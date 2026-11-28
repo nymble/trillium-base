@@ -298,6 +298,21 @@ pub struct Out {
     last: Mutex<Graph>,
     pub unclaimed: Mutex<Vec<Value>>,
     app: Arc<App>,
+    /// When music last moved between outputs, and the synth's xrun count then.
+    moved: Mutex<Option<(std::time::Instant, u64)>>,
+}
+
+/// Pause (true) a playing player, or resume (false). Returns whether it was playing.
+fn pause_player(on: bool) -> bool {
+    let Ok(mut c) = zpod_mpd::Client::connect_default() else { return false };
+    if on {
+        match c.status() {
+            Ok(st) if st.state == "play" => c.simple("pause 1").is_ok(),
+            _ => false,
+        }
+    } else {
+        c.simple("pause 0").is_ok()
+    }
 }
 
 static OUT: OnceLock<Arc<Out>> = OnceLock::new();
@@ -354,11 +369,27 @@ impl Out {
         let g = parse(&v, &dac);
         let targets = effective(&g, &self.wanted(), &dac);
         let (add, rm) = plan(&g, &targets);
+        // Moving a playing stream from one device's clock to another's made the synth's
+        // graph stall once and left a USB input stuck re-syncing (bursts of synth xruns on
+        // the Pi, DAC <- Scarlett). Pause the player across the move so its stream leaves
+        // the old graph and joins the new one fresh, as it does when play starts.
+        let moving = !rm.is_empty() && !add.is_empty();
+        let paused = moving && pause_player(true);
+        if paused {
+            std::thread::sleep(Duration::from_millis(150));
+        }
         for id in &rm {
             let _ = Command::new("pw-link").args(["-d", &id.to_string()]).output();
         }
         for (o, i) in &add {
             let _ = Command::new("pw-link").args([o.to_string(), i.to_string()]).output();
+        }
+        if paused {
+            std::thread::sleep(Duration::from_millis(150));
+            pause_player(false);
+        }
+        if moving {
+            *self.moved.lock().unwrap() = Some((std::time::Instant::now(), self.app.shared.xruns.load(std::sync::atomic::Ordering::Relaxed)));
         }
         let g = if add.is_empty() && rm.is_empty() { g } else { dump().map(|v| parse(&v, &dac)).unwrap_or(g) };
         *self.last.lock().unwrap() = g.clone();
@@ -398,7 +429,7 @@ impl Out {
 pub fn init(app: Arc<App>) {
     let path = app.paths.config.join("music/outputs.json");
     let want = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).map(|s| s.outputs).unwrap_or_default();
-    let o = Arc::new(Out { path, want: Mutex::new(want), last: Mutex::new(Graph::default()), unclaimed: Mutex::new(vec![]), app: app.clone() });
+    let o = Arc::new(Out { path, want: Mutex::new(want), last: Mutex::new(Graph::default()), unclaimed: Mutex::new(vec![]), app: app.clone(), moved: Mutex::new(None) });
     let _ = OUT.set(o.clone());
     std::thread::Builder::new()
         .name("music-out".into())
@@ -419,6 +450,23 @@ pub fn init(app: Arc<App>) {
             loop {
                 let g = o.apply();
                 let dac = o.dac();
+                // Right after a move, a burst of synth xruns means a device in the DAC's
+                // graph is stuck re-syncing: reset the DAC at once instead of waiting for
+                // the general watchdog (which needs 5/s held for 6 s).
+                let mv = *o.moved.lock().unwrap();
+                if let Some((t, x0)) = mv {
+                    let d = o.app.shared.xruns.load(std::sync::atomic::Ordering::Relaxed).saturating_sub(x0);
+                    if t.elapsed() > Duration::from_secs(20) {
+                        *o.moved.lock().unwrap() = None;
+                    } else if d >= 8 {
+                        *o.moved.lock().unwrap() = None;
+                        o.app.event("warn", format!("{d} synth dropouts right after music changed output; suspending and resuming {dac}"));
+                        match crate::sys::bounce_sink(&dac) {
+                            Ok(()) => o.app.event("info", "DAC sink resumed"),
+                            Err(e) => o.app.event("error", format!("DAC reset: {e}")),
+                        }
+                    }
+                }
                 // The DAC node was re-created: put the synth back on it (links are by name).
                 let now_dac = g.sinks.iter().find(|s| s.name == dac).map(|s| s.id);
                 if !first && now_dac.is_some() && now_dac != dac_id {

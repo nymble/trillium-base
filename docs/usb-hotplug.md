@@ -33,6 +33,15 @@ The 18-30 xrun bursts on 2026-11-26 all fell within WirePlumber restarts, consol
 restarts, music moving to or from the Scarlett, and full-API snapshots that opened the
 meters while USB inputs with their own clocks were in the graph.
 
+## With the Scarlett attached (2026-11-28)
+
+Reproduced once in about 25 min of tests: music playing on the Scarlett only, then moved back
+to the DAC. The Yeti's input (a follower in the DAC's graph) got stuck re-syncing and the synth
+had 122 xruns in 40 s until the general watchdog reset the DAC. Console closed, console open,
+DAC + Scarlett and radio were all clean (0-1 xruns per stretch). Since then the player is paused
+for about 0.3 s while it moves between outputs, and a burst of 8 or more synth xruns within
+20 s of a move resets the DAC at once.
+
 ## MIDI controllers
 
 The MIDI router (`midi.autoconnect`, on by default) connects every new MIDI source to the
