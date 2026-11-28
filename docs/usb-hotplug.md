@@ -42,6 +42,15 @@ DAC + Scarlett and radio were all clean (0-1 xruns per stretch). Since then the 
 for about 0.3 s while it moves between outputs, and a burst of 8 or more synth xruns within
 20 s of a move resets the DAC at once.
 
+Cause, from pw-top / pw-dump during a burst: MPD was on the Scarlett's own clock (not in the
+DAC's group) and the Yeti followed only the DAC, but every ALSA device runs in PipeWire's one
+data loop. When the Scarlett started at the 64-frame quantum it kept under-running (its error
+count climbed to 400+), and each recovery stalled that shared loop, so the DAC's graph missed
+cycles: synth xruns, and the Yeti re-syncing as a symptom. Fix: USB outputs get 512 frames of
+ALSA headroom (`install-dac-pin.sh`), and the fast reset after a move catches what is left.
+Retest, 4 cycles of Scarlett-only / stop-play / DAC / DAC+Scarlett plus radio: 256 synth xruns
+before (two bursts held 50 s each), about 20 after (two short episodes, each reset within 20 s).
+
 ## MIDI controllers
 
 The MIDI router (`midi.autoconnect`, on by default) connects every new MIDI source to the

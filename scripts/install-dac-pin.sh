@@ -9,7 +9,7 @@
 # music sent to two outputs), the DAC's clock drives and the other device follows.
 # Does not restart WirePlumber (that briefly drops every device); the rule applies the
 # next time WirePlumber starts. pilabd re-links the synth to the DAC by name when the DAC
-# node comes back.
+# node comes back. USB outputs also get extra ALSA headroom (see the rule).
 set -eu
 CONF=${XDG_CONFIG_HOME:-$HOME/.config}
 DAC=$(python3 - "$CONF/pilab/settings.toml" <<'PY'
@@ -33,6 +33,13 @@ monitor.alsa.rules = [
   {
     matches = [ { node.name = "$DAC" } ]
     actions = { update-props = { priority.session = 3000, priority.driver = 3000 } }
+  }
+  {
+    # USB outputs (a Scarlett 2i2 for music): more ALSA headroom. All ALSA devices share
+    # one PipeWire data loop, and a USB interface starting at the 64-frame quantum could
+    # keep under-running there, stalling the DAC's graph and the synth with it.
+    matches = [ { node.name = "~alsa_output.usb-.*" } ]
+    actions = { update-props = { api.alsa.headroom = 512 } }
   }
 ]
 EOT
