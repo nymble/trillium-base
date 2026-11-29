@@ -4,22 +4,27 @@
 //! table are derived from them on every scan. Track ids are holding ids, so playlists keep
 //! pointing at the same file across rescans. Release, artist and stream ids are stable hashes.
 
-pub const VERSION: i32 = 1;
+pub const VERSION: i32 = 2;
 
 pub const SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS source (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, collection TEXT NOT NULL,
   read_only INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL DEFAULT 'new', error TEXT NOT NULL DEFAULT '',
-  last_scan INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0
+  last_scan INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0,
+  library_id TEXT NOT NULL DEFAULT '', role TEXT NOT NULL DEFAULT '', address_hint TEXT NOT NULL DEFAULT ''
 );
 -- One row per audio file. meta is the tag read (JSON), reused while size and mtime match.
 CREATE TABLE IF NOT EXISTS holding (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source_id TEXT NOT NULL, collection TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
   size INTEGER NOT NULL, mtime INTEGER NOT NULL,
-  sha256 TEXT,                      -- filled by the future duplicate pass
+  sha256 TEXT,                      -- from files.tsv, or verified on copy
   fingerprint TEXT,                 -- acoustic fingerprint, future (Chromaprint as a separate process)
+  album_id TEXT NOT NULL DEFAULT '', -- catalog album_id (UUID) from album.yaml
+  pinned INTEGER NOT NULL DEFAULT 0,
+  last_used INTEGER NOT NULL DEFAULT 0,
+  cached INTEGER NOT NULL DEFAULT 0, -- 1 = local cache copy (LRU may evict unless pinned)
   codec TEXT NOT NULL DEFAULT '', sample_rate INTEGER NOT NULL DEFAULT 0,
   bit_depth INTEGER NOT NULL DEFAULT 0, channels INTEGER NOT NULL DEFAULT 0,
   bitrate INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0,
@@ -35,7 +40,8 @@ CREATE TABLE IF NOT EXISTS release (
   mbid TEXT NOT NULL DEFAULT '', rg_mbid TEXT NOT NULL DEFAULT '', art TEXT NOT NULL DEFAULT '',
   art_source TEXT NOT NULL DEFAULT '', dir TEXT NOT NULL DEFAULT '', source_id TEXT NOT NULL DEFAULT '',
   tracks INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0,
-  format TEXT NOT NULL DEFAULT ''
+  format TEXT NOT NULL DEFAULT '',
+  album_id TEXT NOT NULL DEFAULT ''  -- catalog album_id (UUID) from album.yaml when known
 );
 CREATE TABLE IF NOT EXISTS track (
   id INTEGER PRIMARY KEY,           -- = holding.id
@@ -86,6 +92,18 @@ CREATE TABLE IF NOT EXISTS dup_decision (
   id INTEGER PRIMARY KEY AUTOINCREMENT, candidate_id INTEGER NOT NULL, kept_holding INTEGER NOT NULL,
   action TEXT NOT NULL DEFAULT 'hide', confirmed_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scan_issue (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL, album_id TEXT NOT NULL DEFAULT '',
+  sha256 TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS holding_sha256 ON holding(sha256);
+CREATE INDEX IF NOT EXISTS holding_album ON holding(album_id);
+CREATE INDEX IF NOT EXISTS release_album ON release(album_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
   kind UNINDEXED, ref UNINDEXED, title, artist, album, extra,
   tokenize = 'unicode61 remove_diacritics 2'

@@ -7,6 +7,8 @@
 
 use crate::art::{self, ArtCache};
 use crate::index::Index;
+use crate::librarian::{self, AlbumYaml, FileRow};
+use crate::smb;
 use crate::sources::SourceCfg;
 use crate::tags::{self, Meta};
 use crate::{sort_key, stable_id};
@@ -66,146 +68,430 @@ pub struct ScanReport {
 const MAX_DEPTH: usize = 12;
 const BATCH: usize = 100;
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, ctl: &ScanCtl) {
+fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, ctl: &ScanCtl, filter: &str) {
     if depth > MAX_DEPTH || ctl.cancel.load(Ordering::Relaxed) {
         return;
     }
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut ents: Vec<_> = rd.flatten().collect();
     ents.sort_by_key(|e| e.file_name());
     for e in ents {
         let name = e.file_name();
         let n = name.to_string_lossy();
-        if n.starts_with('.') || n.starts_with("._") {
+        if librarian::skip_dir(&n) {
             continue;
         }
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
         if ft.is_dir() {
-            walk(&p, depth + 1, out, ctl);
-        } else if (ft.is_file() || ft.is_symlink()) && tags::is_audio(&p) {
+            walk(&p, depth + 1, out, ctl, filter);
+        } else if (ft.is_file() || ft.is_symlink())
+            && tags::is_audio(&p)
+            && librarian::format_matches(&p, filter)
+        {
             out.push(p);
         }
     }
 }
 
 fn mtime_of(md: &std::fs::Metadata) -> i64 {
-    md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0)
+    md.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn record_issue(
+    db: &rusqlite::Connection,
+    kind: &str,
+    album_id: &str,
+    sha256: &str,
+    path: &str,
+    detail: &str,
+) -> Result<(), String> {
+    db.execute(
+        "INSERT INTO scan_issue(kind, album_id, sha256, path, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        rusqlite::params![kind, album_id, sha256, path, detail, crate::now_unix()],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }
 
 /// Scan every source and rebuild the derived tables.
-pub fn scan(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -> Result<ScanReport, String> {
+pub fn scan(
+    ix: &Index,
+    sources: &[SourceCfg],
+    cache: &ArtCache,
+    ctl: &ScanCtl,
+) -> Result<ScanReport, String> {
     let t0 = std::time::Instant::now();
     let mut rep = ScanReport::default();
     let db = &ix.db;
     let es = |x: rusqlite::Error| x.to_string();
+    db.execute("DELETE FROM scan_issue", []).map_err(es)?;
 
     // Forget sources that were removed from the config.
     let ids: HashSet<&str> = sources.iter().map(|s| s.id.as_str()).collect();
     let known: Vec<String> = {
         let mut st = db.prepare("SELECT id FROM source").map_err(es)?;
-        let v = st.query_map([], |r| r.get(0)).map_err(es)?.flatten().collect();
+        let v = st
+            .query_map([], |r| r.get(0))
+            .map_err(es)?
+            .flatten()
+            .collect();
         v
     };
     for k in known.iter().filter(|k| !ids.contains(k.as_str())) {
-        db.execute("DELETE FROM holding WHERE source_id = ?1", [k]).map_err(es)?;
-        db.execute("DELETE FROM source WHERE id = ?1", [k]).map_err(es)?;
+        db.execute("DELETE FROM holding WHERE source_id = ?1", [k])
+            .map_err(es)?;
+        db.execute("DELETE FROM source WHERE id = ?1", [k])
+            .map_err(es)?;
     }
 
     for src in sources {
-        let mut sr = SourceReport { id: src.id.clone(), ..Default::default() };
+        let mut sr = SourceReport {
+            id: src.id.clone(),
+            ..Default::default()
+        };
         db.execute(
             "INSERT INTO source(id, kind, path, collection, read_only, name) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(id) DO UPDATE SET kind = ?2, path = ?3, collection = ?4, read_only = ?5, name = ?6",
             params![src.id, src.kind, src.path, src.collection, src.read_only as i64, src.name],
         )
         .map_err(es)?;
-        let root = src.abs_path();
+        let mut root = src.abs_path();
+        let mut skip_walk = false;
+        if src.enabled && src.kind == "smb" {
+            if !smb::credentials_exist(&src.id) {
+                sr.state = "offline".into();
+                sr.error = format!(
+                    "no credentials file {} (waiting for the read-only account; credentials are never stored in sources.toml)",
+                    smb::credentials_path(&src.id).display()
+                );
+                skip_walk = true;
+            } else {
+                match smb::try_mount(&src.id, &src.host, &src.share) {
+                    Ok(p) => root = p,
+                    Err(e) => {
+                        sr.state = if src.optional {
+                            "offline".into()
+                        } else {
+                            "error".into()
+                        };
+                        sr.error = e;
+                        skip_walk = true;
+                    }
+                }
+            }
+        }
         if !src.enabled {
             sr.state = "disabled".into();
+        } else if skip_walk {
+            // Keep holdings from the last successful index (remote-offline).
         } else if src.kind == "urls" {
-            sr.state = if root.exists() { "ok".into() } else { "offline".into() };
-            sr.files = std::fs::read_to_string(&root).map(|t| crate::m3u::parse(&t).len()).unwrap_or(0);
+            sr.state = if root.exists() {
+                "ok".into()
+            } else {
+                "offline".into()
+            };
+            sr.files = std::fs::read_to_string(&root)
+                .map(|t| crate::m3u::parse(&t).len())
+                .unwrap_or(0);
         } else if !root.is_dir() {
             // Offline drive: keep what we knew, so the library survives an unplugged SSD
             // until the next scan with it attached. Holdings stay; they are marked offline.
-            sr.state = if src.optional { "offline".into() } else { "error".into() };
+            sr.state = if src.optional {
+                "offline".into()
+            } else {
+                "error".into()
+            };
             if !src.optional {
                 sr.error = format!("{} is not a folder", root.display());
             }
         } else {
-            ctl.set_phase(&format!("scanning {}", src.id));
-            let mut files = vec![];
-            walk(&root, 0, &mut files, ctl);
-            sr.files = files.len();
-            let prev: HashMap<String, (i64, i64, i64)> = {
-                let mut st = db.prepare("SELECT path, size, mtime, id FROM holding WHERE source_id = ?1").map_err(es)?;
-                let v = st
-                    .query_map([&src.id], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))
-                    .map_err(es)?
-                    .flatten()
-                    .collect();
-                v
-            };
-            let mut seen = HashSet::new();
-            for chunk in files.chunks(BATCH) {
-                ctl.wait();
-                if ctl.cancel.load(Ordering::Relaxed) {
-                    return Err("scan cancelled".into());
-                }
-                // Read tags outside the write transaction.
-                let mut work = vec![];
-                for p in chunk {
-                    let ps = p.to_string_lossy().to_string();
-                    seen.insert(ps.clone());
-                    ctl.files_seen.fetch_add(1, Ordering::Relaxed);
-                    let Ok(md) = std::fs::metadata(p) else { continue };
-                    let (size, mtime) = (md.len() as i64, mtime_of(&md));
-                    match prev.get(&ps) {
-                        Some((s, m, _)) if *s == size && *m == mtime => continue,
-                        Some(_) => sr.changed += 1,
-                        None => sr.added += 1,
-                    }
-                    let (mut meta, err) = match tags::read(p) {
-                        Ok(m) => (m, String::new()),
-                        Err(x) => (Meta::default(), x),
-                    };
-                    if !err.is_empty() {
-                        sr.unreadable += 1;
-                    }
-                    tags::apply_fallbacks(&mut meta, p);
-                    work.push((ps, size, mtime, meta, err));
-                }
-                if work.is_empty() {
-                    continue;
-                }
-                let tx = db.unchecked_transaction().map_err(es)?;
-                for (ps, size, mtime, m, err) in work {
-                    let js = serde_json::to_string(&m).unwrap_or_else(|_| "{}".into());
-                    tx.execute(
-                        "INSERT INTO holding(source_id, collection, path, size, mtime, codec, sample_rate, bit_depth, channels, bitrate, duration, meta, error)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-                         ON CONFLICT(path) DO UPDATE SET source_id = ?1, collection = ?2, size = ?4, mtime = ?5, codec = ?6, sample_rate = ?7,
-                           bit_depth = ?8, channels = ?9, bitrate = ?10, duration = ?11, meta = ?12, error = ?13, sha256 = NULL",
-                        params![src.id, src.collection, ps, size, mtime, m.codec, m.sample_rate, m.bit_depth, m.channels, m.bitrate, m.duration, js, err],
+            let lib = librarian::detect_library_root(&root);
+            if src.kind == "library" && lib.is_none() {
+                sr.state = if src.optional {
+                    "offline".into()
+                } else {
+                    "error".into()
+                };
+                sr.error = format!("{} has no library.yaml", root.display());
+            } else {
+                if let Some(ref lib) = lib {
+                    db.execute(
+                        "UPDATE source SET library_id = ?2, role = ?3 WHERE id = ?1",
+                        params![src.id, lib.id, lib.role],
                     )
                     .map_err(es)?;
                 }
+                ctl.set_phase(&format!("scanning {}", src.id));
+                let mut files = vec![];
+                walk(&root, 0, &mut files, ctl, &src.format);
+                sr.files = files.len();
+                let prev: HashMap<String, (i64, i64, i64, String)> = {
+                    let mut st = db.prepare("SELECT path, size, mtime, id, COALESCE(sha256,'') FROM holding WHERE source_id = ?1").map_err(es)?;
+                    let v = st
+                        .query_map([&src.id], |r| {
+                            Ok((
+                                r.get::<_, String>(0)?,
+                                (r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, String>(4)?),
+                            ))
+                        })
+                        .map_err(es)?
+                        .flatten()
+                        .collect();
+                    v
+                };
+                // album.yaml / files.tsv, loaded once per album folder.
+                let mut sidecars: HashMap<PathBuf, (Option<AlbumYaml>, HashMap<String, FileRow>)> =
+                    HashMap::new();
+                let mut cover_checked: HashSet<PathBuf> = HashSet::new();
+                let load_side = |dir: &Path,
+                                 sidecars: &mut HashMap<
+                    PathBuf,
+                    (Option<AlbumYaml>, HashMap<String, FileRow>),
+                >| {
+                    if !sidecars.contains_key(dir) {
+                        let album = librarian::load_album_yaml(&dir.join("album.yaml")).ok();
+                        let mut map = HashMap::new();
+                        let tsv = dir.join("files.tsv");
+                        if tsv.is_file() {
+                            if let Ok(rows) = librarian::load_files_tsv(&tsv) {
+                                for r in rows {
+                                    map.insert(r.name.clone(), r);
+                                }
+                            }
+                        }
+                        sidecars.insert(dir.to_path_buf(), (album, map));
+                    }
+                };
+                let mut seen = HashSet::new();
+                for chunk in files.chunks(BATCH) {
+                    ctl.wait();
+                    if ctl.cancel.load(Ordering::Relaxed) {
+                        return Err("scan cancelled".into());
+                    }
+                    // Read tags outside the write transaction.
+                    let mut work = vec![];
+                    for p in chunk {
+                        let ps = p.to_string_lossy().to_string();
+                        seen.insert(ps.clone());
+                        ctl.files_seen.fetch_add(1, Ordering::Relaxed);
+                        let Ok(md) = std::fs::metadata(p) else {
+                            continue;
+                        };
+                        let (size, mtime) = (md.len() as i64, mtime_of(&md));
+                        let adir = librarian::album_dir_of(p, &root);
+                        load_side(&adir, &mut sidecars);
+                        let (album, tsv) = sidecars
+                            .get(&adir)
+                            .cloned()
+                            .unwrap_or((None, HashMap::new()));
+                        let fname = p
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let row = tsv.get(&fname);
+                        let tsv_sha = row.map(|r| r.sha256.clone()).unwrap_or_default();
+                        let tsv_bytes = row.map(|r| r.bytes as i64);
+                        let library_id = album
+                            .as_ref()
+                            .map(|a| a.root.clone())
+                            .filter(|s| !s.is_empty())
+                            .or_else(|| lib.as_ref().map(|l| l.id.clone()))
+                            .unwrap_or_default();
+                        let album_id = album
+                            .as_ref()
+                            .map(|a| librarian::resolve_album_id(a, &library_id))
+                            .unwrap_or_default();
+                        if let (Some(want), true) = (tsv_bytes, tsv_bytes != Some(size)) {
+                            record_issue(
+                                db,
+                                "checksum_mismatch",
+                                &album_id,
+                                &tsv_sha,
+                                &ps,
+                                &format!("files.tsv bytes {want}, file is {size}"),
+                            )?;
+                        }
+                        if !cover_checked.contains(&adir) {
+                            cover_checked.insert(adir.clone());
+                            if let Some(ref a) = album {
+                                let cover = adir.join(if a.music.cover.file.is_empty() {
+                                    "cover.jpg".into()
+                                } else {
+                                    a.music.cover.file.clone()
+                                });
+                                if !cover.is_file() && art::folder_image(&adir).is_none() {
+                                    record_issue(
+                                        db,
+                                        "missing_cover",
+                                        &album_id,
+                                        "",
+                                        &adir.join("cover.jpg").display().to_string(),
+                                        "no cover file",
+                                    )?;
+                                } else if let Some(px) =
+                                    a.music.cover.source_px.iter().copied().min()
+                                {
+                                    if px < 1000 {
+                                        record_issue(
+                                            db,
+                                            "lowres_cover",
+                                            &album_id,
+                                            "",
+                                            &cover.display().to_string(),
+                                            &format!("{px} px"),
+                                        )?;
+                                    }
+                                }
+                            }
+                        }
+                        let sha_same = !tsv_sha.is_empty()
+                            && prev.get(&ps).map(|v| v.3.as_str()) == Some(tsv_sha.as_str())
+                            && prev.get(&ps).map(|v| v.0) == Some(size);
+                        let mtime_same = prev.get(&ps).map(|v| (v.0, v.1)) == Some((size, mtime));
+                        if sha_same || (tsv_sha.is_empty() && mtime_same) {
+                            // Incremental: sha256 from files.tsv (or size+mtime) matches. Keep meta.
+                            if !album_id.is_empty() || !tsv_sha.is_empty() {
+                                db.execute(
+                                "UPDATE holding SET album_id = CASE WHEN ?2 != '' THEN ?2 ELSE album_id END, sha256 = CASE WHEN ?3 != '' THEN ?3 ELSE sha256 END WHERE path = ?1",
+                                params![ps, album_id, tsv_sha],
+                            )
+                            .map_err(es)?;
+                            }
+                            continue;
+                        }
+                        match prev.get(&ps) {
+                            Some(_) => sr.changed += 1,
+                            None => sr.added += 1,
+                        }
+                        let (mut meta, err) = match tags::read(p) {
+                            Ok(m) => (m, String::new()),
+                            Err(x) => (Meta::default(), x),
+                        };
+                        if !err.is_empty() {
+                            sr.unreadable += 1;
+                            record_issue(db, "undecodable", &album_id, &tsv_sha, &ps, &err)?;
+                        }
+                        tags::apply_fallbacks(&mut meta, p);
+                        if let Some(ref a) = album {
+                            meta.catalog_album_id = album_id.clone();
+                            if meta.album.is_empty() {
+                                meta.album = a.title.clone();
+                            }
+                            if meta.album_artist.is_empty() {
+                                meta.album_artist = a.music.album_artist.clone();
+                            }
+                            if meta.year == 0 {
+                                meta.year = if a.music.original_year > 0 {
+                                    a.music.original_year
+                                } else {
+                                    a.music.year
+                                };
+                            }
+                            if meta.mb_release.is_empty() {
+                                meta.mb_release = a.music.ids.mb_release.clone();
+                            }
+                            if meta.mb_release_group.is_empty() {
+                                meta.mb_release_group = a.music.ids.mb_release_group.clone();
+                            }
+                            if let Some(tr) = a.music.tracks.iter().find(|tr| tr.path == fname) {
+                                if meta.disc == 0 {
+                                    meta.disc = tr.disc;
+                                }
+                                if meta.track == 0 {
+                                    meta.track = tr.no;
+                                }
+                                if meta.title.is_empty() {
+                                    meta.title = tr.title.clone();
+                                }
+                                if meta.artist.is_empty() {
+                                    meta.artist = tr.artist.clone();
+                                }
+                                if meta.mb_recording.is_empty() {
+                                    meta.mb_recording = tr.mb_recording.clone();
+                                }
+                                if meta.mb_track.is_empty() {
+                                    meta.mb_track = tr.mb_release_track.clone();
+                                }
+                                if meta.isrc.is_empty() {
+                                    meta.isrc = tr.isrc.clone();
+                                }
+                            }
+                            let yaml_title = a.title.replace(['’', 'ʻ'], "'");
+                            let tag_title = meta.album.replace(['’', 'ʻ'], "'");
+                            if !yaml_title.is_empty()
+                                && !tag_title.is_empty()
+                                && yaml_title.to_lowercase() != tag_title.to_lowercase()
+                            {
+                                record_issue(
+                                    db,
+                                    "tag_mismatch",
+                                    &album_id,
+                                    &tsv_sha,
+                                    &ps,
+                                    &format!(
+                                        "album.yaml title {yaml_title:?} vs tag {tag_title:?}"
+                                    ),
+                                )?;
+                            }
+                        }
+                        work.push((ps, size, mtime, meta, err, tsv_sha, album_id));
+                    }
+                    if work.is_empty() {
+                        continue;
+                    }
+                    let tx = db.unchecked_transaction().map_err(es)?;
+                    for (ps, size, mtime, m, err, sha, album_id) in work {
+                        let js = serde_json::to_string(&m).unwrap_or_else(|_| "{}".into());
+                        tx.execute(
+                        "INSERT INTO holding(source_id, collection, path, size, mtime, codec, sample_rate, bit_depth, channels, bitrate, duration, meta, error, sha256, album_id)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                         ON CONFLICT(path) DO UPDATE SET source_id = ?1, collection = ?2, size = ?4, mtime = ?5, codec = ?6, sample_rate = ?7,
+                           bit_depth = ?8, channels = ?9, bitrate = ?10, duration = ?11, meta = ?12, error = ?13,
+                           sha256 = CASE WHEN ?14 != '' THEN ?14 ELSE holding.sha256 END,
+                           album_id = CASE WHEN ?15 != '' THEN ?15 ELSE holding.album_id END",
+                        params![src.id, src.collection, ps, size, mtime, m.codec, m.sample_rate, m.bit_depth, m.channels, m.bitrate, m.duration, js, err, sha, album_id],
+                    )
+                    .map_err(es)?;
+                    }
+                    tx.commit().map_err(es)?;
+                }
+                let gone: Vec<i64> = prev
+                    .iter()
+                    .filter(|(p, _)| !seen.contains(*p))
+                    .map(|(_, v)| v.2)
+                    .collect();
+                sr.removed = gone.len();
+                let tx = db.unchecked_transaction().map_err(es)?;
+                for id in gone {
+                    tx.execute("DELETE FROM holding WHERE id = ?1", [id])
+                        .map_err(es)?;
+                }
+                tx.execute(
+                    "UPDATE holding SET collection = ?2 WHERE source_id = ?1",
+                    params![src.id, src.collection],
+                )
+                .map_err(es)?;
                 tx.commit().map_err(es)?;
-            }
-            let gone: Vec<i64> = prev.iter().filter(|(p, _)| !seen.contains(*p)).map(|(_, v)| v.2).collect();
-            sr.removed = gone.len();
-            let tx = db.unchecked_transaction().map_err(es)?;
-            for id in gone {
-                tx.execute("DELETE FROM holding WHERE id = ?1", [id]).map_err(es)?;
-            }
-            tx.execute("UPDATE holding SET collection = ?2 WHERE source_id = ?1", params![src.id, src.collection]).map_err(es)?;
-            tx.commit().map_err(es)?;
-            sr.state = "ok".into();
+                sr.state = "ok".into();
+            } // library.yaml present, or folder / detected library
         }
         db.execute(
             "UPDATE source SET state = ?2, error = ?3, last_scan = ?4, files = ?5 WHERE id = ?1",
-            params![src.id, sr.state, sr.error, crate::now_unix(), sr.files as i64],
+            params![
+                src.id,
+                sr.state,
+                sr.error,
+                crate::now_unix(),
+                sr.files as i64
+            ],
         )
         .map_err(es)?;
         rep.sources.push(sr);
@@ -213,6 +499,27 @@ pub fn scan(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) 
 
     ctl.set_phase("building library");
     rep.art_made = rebuild(ix, sources, cache, ctl)?;
+    {
+        let mut st = db
+            .prepare("SELECT sha256 FROM holding WHERE sha256 IS NOT NULL AND sha256 != '' GROUP BY sha256 HAVING COUNT(DISTINCT CASE WHEN album_id = '' THEN path ELSE album_id END) > 1")
+            .map_err(es)?;
+        let dups: Vec<String> = st
+            .query_map([], |r| r.get(0))
+            .map_err(es)?
+            .flatten()
+            .collect();
+        drop(st);
+        for sha in dups {
+            record_issue(
+                db,
+                "duplicate_sha256",
+                "",
+                &sha,
+                "",
+                "same sha256 in more than one album",
+            )?;
+        }
+    }
     let st = ix.stats()?;
     rep.albums = st.albums;
     rep.tracks = st.tracks;
@@ -231,6 +538,9 @@ struct H {
     size: i64,
     mtime: i64,
     meta: Meta,
+    sha256: String,
+    album_id: String,
+    cached: i64,
 }
 
 #[derive(Default)]
@@ -245,6 +555,7 @@ struct Rel {
     source_id: String,
     collection: String,
     tracks: Vec<usize>,
+    catalog_album_id: String,
 }
 
 fn art_key(parts: &[&str]) -> String {
@@ -266,14 +577,75 @@ struct Card {
     rights: String,
 }
 
-fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -> Result<usize, String> {
+/// When the same track exists as more than one holding (local cache + remote, or two libraries),
+/// keep one track row: a local existing file first, then a playable remote, then any.
+fn preferred_track_indexes(hs: &[H], idxs: &[usize], sources: &[SourceCfg]) -> Vec<usize> {
+    let kind_of = |source_id: &str| -> String {
+        sources
+            .iter()
+            .find(|s| s.id == source_id)
+            .map(|s| s.kind.clone())
+            .unwrap_or_default()
+    };
+    let score = |i: usize| -> i32 {
+        let h = &hs[i];
+        let exists = Path::new(&h.path).is_file();
+        let kind = kind_of(&h.source_id);
+        let remote = kind == "smb" && h.cached == 0;
+        let mut s = 0;
+        if exists {
+            s += 100;
+        }
+        if !remote {
+            s += 20;
+        }
+        if h.cached != 0 {
+            s += 10;
+        }
+        s
+    };
+    let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for &i in idxs {
+        let h = &hs[i];
+        let key = if !h.sha256.is_empty() {
+            format!("sha:{}", h.sha256)
+        } else {
+            format!(
+                "tn:{}:{}:{}",
+                h.meta.disc,
+                h.meta.track,
+                h.meta.title.to_lowercase()
+            )
+        };
+        groups.entry(key).or_default().push(i);
+    }
+    let mut out = vec![];
+    for mut g in groups.into_values() {
+        g.sort_by_key(|&i| std::cmp::Reverse(score(i)));
+        out.push(g[0]);
+    }
+    out.sort_by_key(|&i| (hs[i].meta.disc, hs[i].meta.track, hs[i].path.clone()));
+    out
+}
+
+fn rebuild(
+    ix: &Index,
+    sources: &[SourceCfg],
+    cache: &ArtCache,
+    ctl: &ScanCtl,
+) -> Result<usize, String> {
     let db = &ix.db;
     let es = |x: rusqlite::Error| x.to_string();
     let hs: Vec<H> = {
-        let mut st = db.prepare("SELECT id, source_id, collection, path, size, mtime, meta FROM holding ORDER BY path").map_err(es)?;
+        let mut st = db.prepare("SELECT id, source_id, collection, path, size, mtime, meta, COALESCE(sha256,''), COALESCE(album_id,''), COALESCE(cached,0) FROM holding ORDER BY path").map_err(es)?;
         let v = st
             .query_map([], |r| {
                 let js: String = r.get(6)?;
+                let mut meta: Meta = serde_json::from_str(&js).unwrap_or_default();
+                let album_id: String = r.get(8)?;
+                if meta.catalog_album_id.is_empty() {
+                    meta.catalog_album_id = album_id.clone();
+                }
                 Ok(H {
                     id: r.get(0)?,
                     source_id: r.get(1)?,
@@ -281,7 +653,10 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
                     path: r.get(3)?,
                     size: r.get(4)?,
                     mtime: r.get(5)?,
-                    meta: serde_json::from_str(&js).unwrap_or_default(),
+                    meta,
+                    sha256: r.get(7)?,
+                    album_id,
+                    cached: r.get(9)?,
                 })
             })
             .map_err(es)?
@@ -291,7 +666,11 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
     };
     let added: HashMap<i64, i64> = {
         let mut st = db.prepare("SELECT id, added FROM release").map_err(es)?;
-        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(es)?.flatten().collect();
+        let v = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(es)?
+            .flatten()
+            .collect();
         v
     };
 
@@ -304,11 +683,25 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
             continue;
         }
         let m = &h.meta;
-        let dir = Path::new(&h.path).parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
-        let key = if !m.mb_release.is_empty() {
+        let dir = Path::new(&h.path)
+            .parent()
+            .map(|d| d.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let catalog = if !m.catalog_album_id.is_empty() {
+            m.catalog_album_id.clone()
+        } else {
+            h.album_id.clone()
+        };
+        let key = if !catalog.is_empty() {
+            format!("id:{catalog}")
+        } else if !m.mb_release.is_empty() {
             format!("mb:{}", m.mb_release)
         } else if !m.album_artist.is_empty() {
-            format!("aa:{}\u{1f}{}", m.album.to_lowercase(), m.album_artist.to_lowercase())
+            format!(
+                "aa:{}\u{1f}{}",
+                m.album.to_lowercase(),
+                m.album_artist.to_lowercase()
+            )
         } else {
             format!("dir:{}\u{1f}{}", m.album.to_lowercase(), dir)
         };
@@ -317,8 +710,12 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
             dir: dir.clone(),
             source_id: h.source_id.clone(),
             collection: h.collection.clone(),
+            catalog_album_id: catalog.clone(),
             ..Default::default()
         });
+        if r.catalog_album_id.is_empty() && !catalog.is_empty() {
+            r.catalog_album_id = catalog;
+        }
         if r.album_artist.is_empty() && !m.album_artist.is_empty() {
             r.album_artist = m.album_artist.clone();
         }
@@ -327,9 +724,17 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
             r.rg_mbid = m.mb_release_group.clone();
         }
         if r.mb_artist.is_empty() {
-            r.mb_artist = if m.mb_album_artist.is_empty() { m.mb_artist.clone() } else { m.mb_album_artist.clone() };
+            r.mb_artist = if m.mb_album_artist.is_empty() {
+                m.mb_artist.clone()
+            } else {
+                m.mb_album_artist.clone()
+            };
         }
-        r.artists.push(if m.artist.is_empty() { m.album_artist.clone() } else { m.artist.clone() });
+        r.artists.push(if m.artist.is_empty() {
+            m.album_artist.clone()
+        } else {
+            m.artist.clone()
+        });
         r.tracks.push(i);
     }
 
@@ -337,7 +742,9 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
     let mut artists: HashMap<i64, (String, String)> = HashMap::new();
     let artist_id = |name: &str, mbid: &str, artists: &mut HashMap<i64, (String, String)>| -> i64 {
         let id = stable_id(&["artist", &name.to_lowercase()]);
-        let e = artists.entry(id).or_insert_with(|| (name.to_string(), String::new()));
+        let e = artists
+            .entry(id)
+            .or_insert_with(|| (name.to_string(), String::new()));
         if e.1.is_empty() && !mbid.is_empty() {
             e.1 = mbid.to_string();
         }
@@ -371,8 +778,15 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
     let mut merged: BTreeMap<i64, Rel> = BTreeMap::new();
     for (_, r) in rels {
         let ra = rel_artist_of(&r);
-        let id = if r.mbid.is_empty() {
-            stable_id(&["release", &r.collection, &r.title.to_lowercase(), &ra.to_lowercase()])
+        let id = if !r.catalog_album_id.is_empty() {
+            stable_id(&["release-id", &r.catalog_album_id])
+        } else if r.mbid.is_empty() {
+            stable_id(&[
+                "release",
+                &r.collection,
+                &r.title.to_lowercase(),
+                &ra.to_lowercase(),
+            ])
         } else {
             stable_id(&["release-mb", &r.mbid])
         };
@@ -394,23 +808,39 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
         ctl.wait();
         let rel_artist = rel_artist_of(&r);
         let aid = artist_id(&rel_artist, &r.mb_artist, &mut artists);
-        let year = r.tracks.iter().map(|&i| hs[i].meta.year as i64).filter(|y| *y > 0).min().unwrap_or(0);
+        let year = r
+            .tracks
+            .iter()
+            .map(|&i| hs[i].meta.year as i64)
+            .filter(|y| *y > 0)
+            .min()
+            .unwrap_or(0);
         let mut gc: HashMap<&str, usize> = HashMap::new();
         for &i in &r.tracks {
             if !hs[i].meta.genre.is_empty() {
                 *gc.entry(hs[i].meta.genre.as_str()).or_default() += 1;
             }
         }
-        let genre = gc.into_iter().max_by_key(|(g, n)| (*n, std::cmp::Reverse(*g))).map(|(g, _)| g.to_string()).unwrap_or_default();
+        let genre = gc
+            .into_iter()
+            .max_by_key(|(g, n)| (*n, std::cmp::Reverse(*g)))
+            .map(|(g, _)| g.to_string())
+            .unwrap_or_default();
         let duration: f64 = r.tracks.iter().map(|&i| hs[i].meta.duration).sum();
         let format = release_format(r.tracks.iter().map(|&i| &hs[i].meta));
         // Art: folder image first, then the first embedded picture.
         let (mut art, mut art_source) = (String::new(), String::new());
         if let Some(img) = art::folder_image(Path::new(&r.dir)) {
             if let Ok(md) = std::fs::metadata(&img) {
-                let k = art_key(&[&img.to_string_lossy(), &md.len().to_string(), &mtime_of(&md).to_string()]);
+                let k = art_key(&[
+                    &img.to_string_lossy(),
+                    &md.len().to_string(),
+                    &mtime_of(&md).to_string(),
+                ]);
                 let ok = cache.has(&k) || {
-                    let made = std::fs::read(&img).map(|b| cache.ensure(&k, &b)).unwrap_or(false);
+                    let made = std::fs::read(&img)
+                        .map(|b| cache.ensure(&k, &b))
+                        .unwrap_or(false);
                     art_made += made as usize;
                     made
                 };
@@ -423,9 +853,16 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
         if art.is_empty() {
             if let Some(&i) = r.tracks.iter().find(|&&i| hs[i].meta.has_picture) {
                 let h = &hs[i];
-                let k = art_key(&[&h.path, &h.size.to_string(), &h.mtime.to_string(), "embedded"]);
+                let k = art_key(&[
+                    &h.path,
+                    &h.size.to_string(),
+                    &h.mtime.to_string(),
+                    "embedded",
+                ]);
                 let ok = cache.has(&k) || {
-                    let made = tags::embedded_picture(Path::new(&h.path)).map(|b| cache.ensure(&k, &b)).unwrap_or(false);
+                    let made = tags::embedded_picture(Path::new(&h.path))
+                        .map(|b| cache.ensure(&k, &b))
+                        .unwrap_or(false);
                     art_made += made as usize;
                     made
                 };
@@ -435,7 +872,17 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
                 }
             }
         }
-        rows.push(RelRow { id, r, artist_id: aid, year, genre, art, art_source, duration, format });
+        rows.push(RelRow {
+            id,
+            r,
+            artist_id: aid,
+            year,
+            genre,
+            art,
+            art_source,
+            duration,
+            format,
+        });
     }
 
     // Track artists.
@@ -443,7 +890,11 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
     for row in &rows {
         for &i in &row.r.tracks {
             let m = &hs[i].meta;
-            let n = if m.artist.is_empty() { m.album_artist.clone() } else { m.artist.clone() };
+            let n = if m.artist.is_empty() {
+                m.album_artist.clone()
+            } else {
+                m.artist.clone()
+            };
             let a = artist_id(&n, &m.mb_artist, &mut artists);
             track_artist.insert(i, a);
         }
@@ -454,7 +905,13 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
     for s in sources.iter().filter(|s| s.enabled && s.kind == "urls") {
         if let Ok(t) = std::fs::read_to_string(s.abs_path()) {
             for (pos, en) in crate::m3u::parse(&t).into_iter().enumerate() {
-                streams.push((stable_id(&["stream", &en.url]), s.id.clone(), en.name, en.url, pos as i64));
+                streams.push((
+                    stable_id(&["stream", &en.url]),
+                    s.id.clone(),
+                    en.name,
+                    en.url,
+                    pos as i64,
+                ));
             }
         }
     }
@@ -463,20 +920,33 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
     let tx = db.unchecked_transaction().map_err(es)?;
     tx.execute_batch("DELETE FROM track; DELETE FROM release; DELETE FROM artist; DELETE FROM take; DELETE FROM stream; DELETE FROM fts;").map_err(es)?;
     for (id, (name, mbid)) in &artists {
-        tx.execute("INSERT INTO artist(id, name, sort_name, mbid) VALUES (?1, ?2, ?3, ?4)", params![id, name, sort_key(name), mbid]).map_err(es)?;
+        tx.execute(
+            "INSERT INTO artist(id, name, sort_name, mbid) VALUES (?1, ?2, ?3, ?4)",
+            params![id, name, sort_key(name), mbid],
+        )
+        .map_err(es)?;
     }
     let now = crate::now_unix();
     for row in &rows {
         let artist_name = &artists[&row.artist_id].0;
         tx.execute(
-            "INSERT INTO release(id, collection, title, sort_title, artist_id, year, genre, mbid, rg_mbid, art, art_source, dir, source_id, tracks, duration, added, format)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+            "INSERT INTO release(id, collection, title, sort_title, artist_id, year, genre, mbid, rg_mbid, art, art_source, dir, source_id, tracks, duration, added, format, album_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![row.id, row.r.collection, row.r.title, sort_key(&row.r.title), row.artist_id, row.year, row.genre, row.r.mbid, row.r.rg_mbid,
-                row.art, row.art_source, row.r.dir, row.r.source_id, row.r.tracks.len() as i64, row.duration, added.get(&row.id).copied().unwrap_or(now), row.format],
+                row.art, row.art_source, row.r.dir, row.r.source_id, row.r.tracks.len() as i64, row.duration, added.get(&row.id).copied().unwrap_or(now), row.format, row.r.catalog_album_id],
         )
         .map_err(es)?;
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('album', ?1, ?2, ?3, '', ?4)", params![row.id.to_string(), row.r.title, artist_name, row.genre]).map_err(es)?;
-        for &i in &row.r.tracks {
+        let preferred = preferred_track_indexes(&hs, &row.r.tracks, sources);
+        let ntracks = preferred.len() as i64;
+        if ntracks != row.r.tracks.len() as i64 {
+            tx.execute(
+                "UPDATE release SET tracks = ?2 WHERE id = ?1",
+                params![row.id, ntracks],
+            )
+            .map_err(es)?;
+        }
+        for &i in &preferred {
             let h = &hs[i];
             let m = &h.meta;
             let ta = track_artist[&i];
@@ -505,12 +975,25 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
         let id = if !card.id.is_empty() {
             card.id.clone()
         } else {
-            p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| h.id.to_string())
+            p.file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| h.id.to_string())
         };
-        let exists: Option<i64> = tx.query_row("SELECT 1 FROM take WHERE id = ?1", [&id], |r| r.get(0)).optional().map_err(es)?;
-        let id = if exists.is_some() { format!("{id}-{}", h.id) } else { id };
+        let exists: Option<i64> = tx
+            .query_row("SELECT 1 FROM take WHERE id = ?1", [&id], |r| r.get(0))
+            .optional()
+            .map_err(es)?;
+        let id = if exists.is_some() {
+            format!("{id}-{}", h.id)
+        } else {
+            id
+        };
         let (session, title) = take_titles(&id, &card.created, &h.meta, p);
-        let dur = if card.duration_s > 0.0 { card.duration_s } else { h.meta.duration };
+        let dur = if card.duration_s > 0.0 {
+            card.duration_s
+        } else {
+            h.meta.duration
+        };
         tx.execute(
             "INSERT INTO take(id, holding_id, title, session, created, created_unix, duration, scene, source, role, filed, rights)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
@@ -530,30 +1013,59 @@ fn rebuild(ix: &Index, sources: &[SourceCfg], cache: &ArtCache, ctl: &ScanCtl) -
 /// "tbase-rec-20261124-213005" (or the older "pilab-rec-…") → session "2026-11-24", title "Take 21:30:05".
 fn take_titles(id: &str, created: &str, meta: &Meta, path: &Path) -> (String, String) {
     let digits: String = id.chars().filter(|c| c.is_ascii_digit()).collect();
-    if !meta.title.is_empty() && !(meta.title.starts_with("tbase-rec-") || meta.title.starts_with("pilab-rec-")) && meta.title != id {
-        let session = if created.len() >= 10 { created[..10].to_string() } else { "Recordings".into() };
+    if !meta.title.is_empty()
+        && !(meta.title.starts_with("tbase-rec-") || meta.title.starts_with("pilab-rec-"))
+        && meta.title != id
+    {
+        let session = if created.len() >= 10 {
+            created[..10].to_string()
+        } else {
+            "Recordings".into()
+        };
         return (session, meta.title.clone());
     }
     if digits.len() >= 14 {
         let d = &digits[digits.len() - 14..];
-        return (format!("{}-{}-{}", &d[0..4], &d[4..6], &d[6..8]), format!("Take {}:{}:{}", &d[8..10], &d[10..12], &d[12..14]));
+        return (
+            format!("{}-{}-{}", &d[0..4], &d[4..6], &d[6..8]),
+            format!("Take {}:{}:{}", &d[8..10], &d[10..12], &d[12..14]),
+        );
     }
-    let session = if created.len() >= 10 { created[..10].to_string() } else { "Recordings".into() };
-    (session, path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())
+    let session = if created.len() >= 10 {
+        created[..10].to_string()
+    } else {
+        "Recordings".into()
+    };
+    (
+        session,
+        path.file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default(),
+    )
 }
 
 /// "FLAC 24/96", "MP3", "Vorbis 96 kHz", "Mixed".
 fn release_format<'a>(ms: impl Iterator<Item = &'a Meta>) -> String {
     let v: Vec<&Meta> = ms.collect();
-    let Some(f) = v.first() else { return String::new() };
+    let Some(f) = v.first() else {
+        return String::new();
+    };
     if v.iter().any(|m| m.codec != f.codec) {
         return "Mixed".into();
     }
     let sr = v.iter().map(|m| m.sample_rate).max().unwrap_or(0);
     let bd = v.iter().map(|m| m.bit_depth).max().unwrap_or(0);
-    let khz = |sr: u32| if sr % 1000 == 0 { format!("{}", sr / 1000) } else { format!("{:.1}", sr as f64 / 1000.0) };
+    let khz = |sr: u32| {
+        if sr % 1000 == 0 {
+            format!("{}", sr / 1000)
+        } else {
+            format!("{:.1}", sr as f64 / 1000.0)
+        }
+    };
     match f.codec.as_str() {
-        "FLAC" | "WAV" | "AIFF" | "WavPack" | "APE" | "AAC/ALAC" if bd > 0 && sr > 0 => format!("{} {}/{}", f.codec, bd, khz(sr)),
+        "FLAC" | "WAV" | "AIFF" | "WavPack" | "APE" | "AAC/ALAC" if bd > 0 && sr > 0 => {
+            format!("{} {}/{}", f.codec, bd, khz(sr))
+        }
         c if sr > 48000 => format!("{c} {} kHz", khz(sr)),
         c => c.to_string(),
     }

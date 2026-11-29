@@ -2,19 +2,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Trillium Base music library.
 //!
-//! One index over many sources: folders (local, USB SSD, mounted NAS) and URL lists (M3U).
-//! Two collections that never mix by default: `music` (published, read-only) and
-//! `recordings` (takes made on this unit). Files are never modified; the index is rebuilt
-//! from the files, and the tables for later editing, merging and duplicate handling
-//! (`override`, `merge`, `dup_candidate`, `dup_decision`) are created empty from v1.
+//! One index over many sources: folders, Librarian library roots (`library.yaml`),
+//! read-only SMB mounts, and URL lists (M3U). Two collections that never mix by default:
+//! `music` (published, read-only) and `recordings` (takes made on this unit). Files are
+//! never modified; the index is rebuilt from the files. A library is identified by
+//! `library.yaml` `id`, never by a host or mount path. Schema v2 adds holdings
+//! availability, a local cache (LRU, pinned exempt) and an edits-back outbox.
 //!
 //! Playback is not here: tbased drives MPD as a separate process over its socket protocol.
 
 pub mod art;
+pub mod cache;
+pub mod discover;
 pub mod index;
+pub mod librarian;
 pub mod m3u;
+pub mod outbox;
 pub mod scan;
 pub mod schema;
+pub mod smb;
 pub mod sources;
 pub mod tags;
 
@@ -69,7 +75,10 @@ fn fold(c: char) -> char {
 }
 
 pub fn now_unix() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Expand a leading `~/` against `$HOME`.

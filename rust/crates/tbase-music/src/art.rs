@@ -30,12 +30,19 @@ impl ArtCache {
         if !valid_key(key) {
             return None;
         }
-        let size = SIZES.iter().copied().find(|s| *s >= want).unwrap_or(*SIZES.last().unwrap());
+        let size = SIZES
+            .iter()
+            .copied()
+            .find(|s| *s >= want)
+            .unwrap_or(*SIZES.last().unwrap());
         let p = self.path(key, size);
         if p.exists() {
             Some(p)
         } else {
-            SIZES.iter().map(|s| self.path(key, *s)).find(|p| p.exists())
+            SIZES
+                .iter()
+                .map(|s| self.path(key, *s))
+                .find(|p| p.exists())
         }
     }
 
@@ -44,12 +51,16 @@ impl ArtCache {
         if self.has(key) {
             return true;
         }
-        let Ok(img) = image::load_from_memory(bytes) else { return false };
+        let Ok(img) = image::load_from_memory(bytes) else {
+            return false;
+        };
         if std::fs::create_dir_all(&self.dir).is_err() {
             return false;
         }
         for &s in SIZES {
-            let t = img.resize_to_fill(s, s, image::imageops::FilterType::Lanczos3).to_rgb8();
+            let t = img
+                .resize_to_fill(s, s, image::imageops::FilterType::Lanczos3)
+                .to_rgb8();
             let mut out = Vec::new();
             let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85);
             if t.write_with_encoder(enc).is_err() {
@@ -82,14 +93,19 @@ pub fn folder_image(dir: &Path) -> Option<PathBuf> {
         .map(|e| e.path())
         .filter(|p| {
             p.is_dir()
-                && p.file_name().and_then(|s| s.to_str()).map(|n| SUBDIRS.iter().any(|s| n.eq_ignore_ascii_case(s))).unwrap_or(false)
+                && p.file_name()
+                    .and_then(|s| s.to_str())
+                    .map(|n| SUBDIRS.iter().any(|s| n.eq_ignore_ascii_case(s)))
+                    .unwrap_or(false)
         })
         .collect();
     subs.sort();
     subs.iter().find_map(|d| pick_image(d, true))
 }
 
-const SUBDIRS: &[&str] = &["covers", "cover", "scans", "artwork", "art", "images", "img"];
+const SUBDIRS: &[&str] = &[
+    "covers", "cover", "scans", "artwork", "art", "images", "img",
+];
 
 fn pick_image(dir: &Path, numbered: bool) -> Option<PathBuf> {
     let mut images = vec![];
@@ -100,14 +116,22 @@ fn pick_image(dir: &Path, numbered: bool) -> Option<PathBuf> {
         }
     }
     images.sort();
-    let stem = |p: &PathBuf| p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    let stem = |p: &PathBuf| {
+        p.file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string()
+    };
     for n in NAMES {
         if let Some(p) = images.iter().find(|p| stem(p).eq_ignore_ascii_case(n)) {
             return Some(p.clone());
         }
     }
     if numbered {
-        if let Some(p) = images.iter().find(|p| matches!(stem(p).trim_start_matches('0'), "1")) {
+        if let Some(p) = images
+            .iter()
+            .find(|p| matches!(stem(p).trim_start_matches('0'), "1"))
+        {
             return Some(p.clone());
         }
     }

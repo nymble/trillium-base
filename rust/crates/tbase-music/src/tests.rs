@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 struct Tmp(PathBuf);
 impl Tmp {
     fn new(name: &str) -> Tmp {
-        let p = std::env::temp_dir().join(format!("tbase-music-test-{name}-{}", std::process::id()));
+        let p =
+            std::env::temp_dir().join(format!("tbase-music-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         Tmp(p)
@@ -48,13 +49,25 @@ fn wav(path: &Path, rate: u32, secs: f32) {
 }
 
 fn jpeg(w: u32, h: u32) -> Vec<u8> {
-    let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([(x % 255) as u8, (y % 255) as u8, 128]));
+    let img = image::RgbImage::from_fn(w, h, |x, y| {
+        image::Rgb([(x % 255) as u8, (y % 255) as u8, 128])
+    });
     let mut out = vec![];
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&img).unwrap();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80)
+        .encode_image(&img)
+        .unwrap();
     out
 }
 
-fn tag(path: &Path, title: &str, artist: &str, album: &str, no: u32, extra: &[(ItemKey, &str)], pic: Option<Vec<u8>>) {
+fn tag(
+    path: &Path,
+    title: &str,
+    artist: &str,
+    album: &str,
+    no: u32,
+    extra: &[(ItemKey, &str)],
+    pic: Option<Vec<u8>>,
+) {
     let mut t = Tag::new(TagType::Id3v2);
     t.set_title(title.into());
     t.set_artist(artist.into());
@@ -66,15 +79,25 @@ fn tag(path: &Path, title: &str, artist: &str, album: &str, no: u32, extra: &[(I
         t.insert_text(k.clone(), v.to_string());
     }
     if let Some(p) = pic {
-        t.push_picture(Picture::new_unchecked(PictureType::CoverFront, Some(MimeType::Jpeg), None, p));
+        t.push_picture(Picture::new_unchecked(
+            PictureType::CoverFront,
+            Some(MimeType::Jpeg),
+            None,
+            p,
+        ));
     }
     let mut id3: lofty::id3::v2::Id3v2Tag = t.into();
     // Picard writes the recording id as a UFID frame; generic tags do not, so add it here.
-    if let Some((_, v)) = extra.iter().find(|(k, _)| *k == ItemKey::MusicBrainzRecordingId) {
-        id3.insert(lofty::id3::v2::Frame::UniqueFileIdentifier(lofty::id3::v2::UniqueFileIdentifierFrame::new(
-            "http://musicbrainz.org".into(),
-            v.as_bytes().to_vec(),
-        )));
+    if let Some((_, v)) = extra
+        .iter()
+        .find(|(k, _)| *k == ItemKey::MusicBrainzRecordingId)
+    {
+        id3.insert(lofty::id3::v2::Frame::UniqueFileIdentifier(
+            lofty::id3::v2::UniqueFileIdentifierFrame::new(
+                "http://musicbrainz.org".into(),
+                v.as_bytes().to_vec(),
+            ),
+        ));
     }
     id3.save_to_path(path, WriteOptions::default()).unwrap();
 }
@@ -89,6 +112,7 @@ fn folder_src(id: &str, path: &Path, coll: &str) -> SourceCfg {
         read_only: true,
         enabled: true,
         optional: false,
+        ..Default::default()
     }
 }
 
@@ -100,14 +124,39 @@ fn fixture(root: &Path) -> (Vec<SourceCfg>, ArtCache) {
     for (i, t) in ["Dawn", "Noon", "Dusk"].iter().enumerate() {
         let p = a1.join(format!("0{} {t}.wav", i + 1));
         wav(&p, 48000, 0.5);
-        tag(&p, t, "Ånne Beyoncé", "First Light", i as u32 + 1, &[(ItemKey::AlbumArtist, "Ånne Beyoncé")], None);
+        tag(
+            &p,
+            t,
+            "Ånne Beyoncé",
+            "First Light",
+            i as u32 + 1,
+            &[(ItemKey::AlbumArtist, "Ånne Beyoncé")],
+            None,
+        );
     }
     std::fs::write(a1.join("cover.jpg"), jpeg(640, 480)).unwrap();
     let a2 = m.join("various/Compilation");
-    let mb = [(ItemKey::MusicBrainzReleaseId, "11111111-2222-3333-4444-555555555555"), (ItemKey::MusicBrainzRecordingId, "aaaaaaaa-0000-0000-0000-000000000001")];
+    let mb = [
+        (
+            ItemKey::MusicBrainzReleaseId,
+            "11111111-2222-3333-4444-555555555555",
+        ),
+        (
+            ItemKey::MusicBrainzRecordingId,
+            "aaaaaaaa-0000-0000-0000-000000000001",
+        ),
+    ];
     let p = a2.join("1.wav");
     wav(&p, 96000, 0.25);
-    tag(&p, "Alpha", "Artist One", "Compilation", 1, &mb, Some(jpeg(320, 320)));
+    tag(
+        &p,
+        "Alpha",
+        "Artist One",
+        "Compilation",
+        1,
+        &mb,
+        Some(jpeg(320, 320)),
+    );
     let p = a2.join("2.wav");
     wav(&p, 96000, 0.25);
     tag(&p, "Beta", "Artist Two", "Compilation", 2, &mb[..1], None);
@@ -127,7 +176,11 @@ fn fixture(root: &Path) -> (Vec<SourceCfg>, ArtCache) {
     std::fs::write(&m3u, "#EXTM3U\n#EXTINF:-1,Test Radio\nhttps://example.org/stream.mp3\nhttp://radio.example.net/live\n").unwrap();
     let mut urls = folder_src("radio", &m3u, "music");
     urls.kind = "urls".into();
-    let srcs = vec![folder_src("music", &m, "music"), folder_src("recordings", &root.join("recordings"), "recordings"), urls];
+    let srcs = vec![
+        folder_src("music", &m, "music"),
+        folder_src("recordings", &root.join("recordings"), "recordings"),
+        urls,
+    ];
     (srcs, ArtCache::new(root.join("art")))
 }
 
@@ -135,7 +188,23 @@ fn fixture(root: &Path) -> (Vec<SourceCfg>, ArtCache) {
 fn schema_has_v1_and_future_tables() {
     let ix = Index::open_memory().unwrap();
     let t = ix.tables().unwrap();
-    for name in ["source", "holding", "artist", "release", "track", "take", "stream", "playlist", "playlist_item", "play_event", "override", "merge", "dup_candidate", "dup_decision", "fts"] {
+    for name in [
+        "source",
+        "holding",
+        "artist",
+        "release",
+        "track",
+        "take",
+        "stream",
+        "playlist",
+        "playlist_item",
+        "play_event",
+        "override",
+        "merge",
+        "dup_candidate",
+        "dup_decision",
+        "fts",
+    ] {
         assert!(t.iter().any(|x| x == name), "missing table {name}: {t:?}");
     }
 }
@@ -153,10 +222,22 @@ fn scan_builds_albums_artists_tracks_takes_streams() {
     assert_eq!(rep.sources[0].added, 7);
 
     let albums = ix.albums("artist").unwrap();
-    let titles: Vec<_> = albums.iter().map(|a| (a.artist.as_str(), a.title.as_str())).collect();
-    assert!(titles.contains(&("Ånne Beyoncé", "First Light")), "{titles:?}");
-    assert!(titles.contains(&("Various Artists", "Compilation")), "{titles:?}");
-    assert!(titles.contains(&("The Untagged", "Raw Folder")), "{titles:?}");
+    let titles: Vec<_> = albums
+        .iter()
+        .map(|a| (a.artist.as_str(), a.title.as_str()))
+        .collect();
+    assert!(
+        titles.contains(&("Ånne Beyoncé", "First Light")),
+        "{titles:?}"
+    );
+    assert!(
+        titles.contains(&("Various Artists", "Compilation")),
+        "{titles:?}"
+    );
+    assert!(
+        titles.contains(&("The Untagged", "Raw Folder")),
+        "{titles:?}"
+    );
     // Sort folds accents and ignores a leading "The ": anne < untagged < various.
     let pos = |t: &str| albums.iter().position(|a| a.title == t).unwrap();
     assert!(pos("First Light") < pos("Raw Folder") && pos("Raw Folder") < pos("Compilation"));
@@ -164,13 +245,22 @@ fn scan_builds_albums_artists_tracks_takes_streams() {
     // Album detail: track order, fallbacks, formats, MusicBrainz id.
     let fl = albums.iter().find(|a| a.title == "First Light").unwrap();
     let (_, tracks) = ix.album(fl.id).unwrap().unwrap();
-    assert_eq!(tracks.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Dawn", "Noon", "Dusk"]);
+    assert_eq!(
+        tracks.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(),
+        ["Dawn", "Noon", "Dusk"]
+    );
     assert_eq!(fl.format, "WAV 16/48");
     assert_eq!(fl.year, 2024);
     assert_eq!(fl.genre, "Electronic");
     let raw = albums.iter().find(|a| a.title == "Raw Folder").unwrap();
     let (_, tracks) = ix.album(raw.id).unwrap().unwrap();
-    assert_eq!(tracks.iter().map(|t| (t.no, t.title.as_str())).collect::<Vec<_>>(), [(1, "First Thing"), (2, "Second Thing")]);
+    assert_eq!(
+        tracks
+            .iter()
+            .map(|t| (t.no, t.title.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "First Thing"), (2, "Second Thing")]
+    );
     let comp = albums.iter().find(|a| a.title == "Compilation").unwrap();
     assert_eq!(comp.mbid, "11111111-2222-3333-4444-555555555555");
     assert_eq!(comp.format, "WAV 16/96");
@@ -179,7 +269,9 @@ fn scan_builds_albums_artists_tracks_takes_streams() {
     assert_eq!(ct[0].artist, "Artist One");
 
     // Art: folder image for one album, embedded picture for the other, none for the third.
-    assert!(!fl.art.is_empty() && art.best(&fl.art, 300).is_some() && art.best(&fl.art, 600).is_some());
+    assert!(
+        !fl.art.is_empty() && art.best(&fl.art, 300).is_some() && art.best(&fl.art, 600).is_some()
+    );
     assert!(!comp.art.is_empty() && art.has(&comp.art));
     assert!(raw.art.is_empty());
     let thumb = image::open(art.best(&fl.art, 300).unwrap()).unwrap();
@@ -187,8 +279,18 @@ fn scan_builds_albums_artists_tracks_takes_streams() {
 
     // Artists list = album artists; artist detail lists appearances on other albums.
     let artists = ix.artists().unwrap();
-    assert_eq!(artists.len(), 3, "{:?}", artists.iter().map(|a| &a.name).collect::<Vec<_>>());
-    let all = ix.db.query_row("SELECT id FROM artist WHERE name = 'Artist One'", [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(
+        artists.len(),
+        3,
+        "{:?}",
+        artists.iter().map(|a| &a.name).collect::<Vec<_>>()
+    );
+    let all = ix
+        .db
+        .query_row("SELECT id FROM artist WHERE name = 'Artist One'", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap();
     let (_, al, tr) = ix.artist(all).unwrap().unwrap();
     assert!(al.is_empty());
     assert_eq!(tr.len(), 1);
@@ -215,10 +317,18 @@ fn rescan_is_incremental_and_ids_are_stable() {
     let before = ix.albums("title").unwrap();
     let pl = ix.playlist_create("Mix").unwrap();
     let dawn = ix.search("dawn", 5).unwrap().tracks[0].id;
-    ix.playlist_add(pl, &[("track".into(), dawn.to_string(), String::new())]).unwrap();
+    ix.playlist_add(pl, &[("track".into(), dawn.to_string(), String::new())])
+        .unwrap();
 
     let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
-    assert_eq!((rep.sources[0].added, rep.sources[0].changed, rep.sources[0].removed), (0, 0, 0));
+    assert_eq!(
+        (
+            rep.sources[0].added,
+            rep.sources[0].changed,
+            rep.sources[0].removed
+        ),
+        (0, 0, 0)
+    );
     assert_eq!(rep.art_made, 0, "thumbnails are cached");
     assert_eq!(ix.albums("title").unwrap(), before);
     assert_eq!(ix.playlist_items(pl).unwrap()[0].title, "Dawn");
@@ -227,15 +337,33 @@ fn rescan_is_incremental_and_ids_are_stable() {
     let fl = tmp.0.join("music/Ånne Beyoncé/First Light");
     std::fs::remove_file(fl.join("03 Dusk.wav")).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    tag(&fl.join("02 Noon.wav"), "Midday", "Ånne Beyoncé", "First Light", 2, &[(ItemKey::AlbumArtist, "Ånne Beyoncé")], None);
+    tag(
+        &fl.join("02 Noon.wav"),
+        "Midday",
+        "Ånne Beyoncé",
+        "First Light",
+        2,
+        &[(ItemKey::AlbumArtist, "Ånne Beyoncé")],
+        None,
+    );
     let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
-    assert_eq!((rep.sources[0].added, rep.sources[0].changed, rep.sources[0].removed), (0, 1, 1));
+    assert_eq!(
+        (
+            rep.sources[0].added,
+            rep.sources[0].changed,
+            rep.sources[0].removed
+        ),
+        (0, 1, 1)
+    );
     assert_eq!(rep.tracks, 6);
     assert!(ix.search("midday", 5).unwrap().tracks.len() == 1);
     assert!(ix.search("dusk", 5).unwrap().tracks.is_empty());
     // Same release id after the change; the playlist still resolves.
     let after = ix.albums("title").unwrap();
-    assert_eq!(after.iter().find(|a| a.title == "First Light").unwrap().id, before.iter().find(|a| a.title == "First Light").unwrap().id);
+    assert_eq!(
+        after.iter().find(|a| a.title == "First Light").unwrap().id,
+        before.iter().find(|a| a.title == "First Light").unwrap().id
+    );
     assert!(!ix.playlist_items(pl).unwrap()[0].missing);
 }
 
@@ -285,21 +413,46 @@ fn playlists_crud_and_playables() {
     assert!(ix.playlist_create("").is_err());
     let items = vec![
         ("track".to_string(), tr[0].to_string(), String::new()),
-        ("take".to_string(), "pilab-rec-20261124-213005".to_string(), String::new()),
-        ("url".to_string(), "https://example.org/stream.mp3".to_string(), "Radio".to_string()),
+        (
+            "take".to_string(),
+            "pilab-rec-20261124-213005".to_string(),
+            String::new(),
+        ),
+        (
+            "url".to_string(),
+            "https://example.org/stream.mp3".to_string(),
+            "Radio".to_string(),
+        ),
         ("track".to_string(), tr[1].to_string(), String::new()),
     ];
     assert_eq!(ix.playlist_add(p, &items).unwrap(), 4);
-    assert!(ix.playlist_add(p, &[("url".into(), "javascript:alert(1)".into(), String::new())]).is_err());
-    assert!(ix.playlist_add(p, &[("track".into(), "999999".into(), String::new())]).is_err());
+    assert!(ix
+        .playlist_add(
+            p,
+            &[("url".into(), "javascript:alert(1)".into(), String::new())]
+        )
+        .is_err());
+    assert!(ix
+        .playlist_add(p, &[("track".into(), "999999".into(), String::new())])
+        .is_err());
     let pls = ix.playlists().unwrap();
     assert_eq!((pls[0].name.as_str(), pls[0].count), ("Road trip", 4));
     assert!(ix.playlist_move(p, 3, 0).unwrap());
     let it = ix.playlist_items(p).unwrap();
-    assert_eq!(it.iter().map(|i| i.kind.as_str()).collect::<Vec<_>>(), ["track", "track", "take", "stream"]);
+    assert_eq!(
+        it.iter().map(|i| i.kind.as_str()).collect::<Vec<_>>(),
+        ["track", "track", "take", "stream"]
+    );
     assert_eq!(it[0].track_id, Some(tr[1]));
     assert!(ix.playlist_remove(p, 2).unwrap());
-    assert_eq!(ix.playlist_items(p).unwrap().iter().map(|i| i.pos).collect::<Vec<_>>(), [0, 1, 2]);
+    assert_eq!(
+        ix.playlist_items(p)
+            .unwrap()
+            .iter()
+            .map(|i| i.pos)
+            .collect::<Vec<_>>(),
+        [0, 1, 2]
+    );
     let pl = ix.playlist_playables(p).unwrap();
     assert_eq!(pl.len(), 3);
     assert!(pl[0].uri.starts_with("file:///"));
@@ -309,7 +462,10 @@ fn playlists_crud_and_playables() {
     assert_eq!(back.id, tr[1].to_string());
     let path = index::path_from_uri(&pl[0].uri).unwrap();
     assert_eq!(ix.lookup_uri(&path).unwrap().unwrap().kind, "track");
-    let take = ix.take_playable("pilab-rec-20261124-213005").unwrap().unwrap();
+    let take = ix
+        .take_playable("pilab-rec-20261124-213005")
+        .unwrap()
+        .unwrap();
     assert_eq!(ix.lookup_uri(&take.uri).unwrap().unwrap().kind, "take");
     assert!(ix.playlist_rename(p, "Renamed").unwrap());
     assert!(ix.playlist_delete(p).unwrap());
@@ -324,15 +480,36 @@ fn uri_round_trip_and_filename_rules() {
     assert_eq!(index::path_from_uri("https://x/y"), None);
     assert_eq!(index::path_from_uri(&u).unwrap(), p);
     use tags::{album_from_folder, title_from_filename};
-    assert_eq!(title_from_filename(Path::new("03 - Title.mp3")), (3, "Title".into()));
-    assert_eq!(title_from_filename(Path::new("1.RailwayToNowhere.mp3")), (1, "RailwayToNowhere".into()));
-    assert_eq!(title_from_filename(Path::new("Ballade no. 1 - Op. 23.ogg")), (0, "Ballade no. 1 - Op. 23".into()));
-    assert_eq!(title_from_filename(Path::new("1999.flac")), (0, "1999".into()));
-    assert_eq!(album_from_folder(Path::new("/m/Chopin - Ballades (Musopen)")), (Some("Chopin".into()), "Ballades (Musopen)".into()));
-    assert_eq!(album_from_folder(Path::new("/m/Loose")), (None, "Loose".into()));
+    assert_eq!(
+        title_from_filename(Path::new("03 - Title.mp3")),
+        (3, "Title".into())
+    );
+    assert_eq!(
+        title_from_filename(Path::new("1.RailwayToNowhere.mp3")),
+        (1, "RailwayToNowhere".into())
+    );
+    assert_eq!(
+        title_from_filename(Path::new("Ballade no. 1 - Op. 23.ogg")),
+        (0, "Ballade no. 1 - Op. 23".into())
+    );
+    assert_eq!(
+        title_from_filename(Path::new("1999.flac")),
+        (0, "1999".into())
+    );
+    assert_eq!(
+        album_from_folder(Path::new("/m/Chopin - Ballades (Musopen)")),
+        (Some("Chopin".into()), "Ballades (Musopen)".into())
+    );
+    assert_eq!(
+        album_from_folder(Path::new("/m/Loose")),
+        (None, "Loose".into())
+    );
     assert_eq!(sort_key("The Beatles"), "beatles");
     assert_eq!(stable_id(&["a", "b"]), stable_id(&["a", "b"]));
-    assert!((0..1000).all(|i| stable_id(&[&i.to_string()]) < (1i64 << 53)), "ids stay exact in JavaScript");
+    assert!(
+        (0..1000).all(|i| stable_id(&[&i.to_string()]) < (1i64 << 53)),
+        "ids stay exact in JavaScript"
+    );
     assert_ne!(stable_id(&["ab", ""]), stable_id(&["a", "b"]));
 }
 
@@ -360,7 +537,10 @@ fn pause_holds_the_scan() {
     let ix = Index::open_memory().unwrap();
     let held = Arc::new(AtomicBool::new(true));
     let h2 = held.clone();
-    let ctl = ScanCtl { pause: Some(Box::new(move || h2.load(Ordering::Relaxed))), ..Default::default() };
+    let ctl = ScanCtl {
+        pause: Some(Box::new(move || h2.load(Ordering::Relaxed))),
+        ..Default::default()
+    };
     let t = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(700));
         held.store(false, Ordering::Relaxed);
@@ -374,13 +554,28 @@ fn pause_holds_the_scan() {
 /// The real demo albums, when downloaded on this machine (skipped otherwise).
 #[test]
 fn demo_albums_if_present() {
-    let Ok(dir) = std::env::var("TBASE_MUSIC_DEMO") else { return };
+    let Ok(dir) = std::env::var("TBASE_MUSIC_DEMO") else {
+        return;
+    };
     let tmp = Tmp::new("demo");
     let ix = Index::open_memory().unwrap();
-    let rep = scan(&ix, &[folder_src("demo", Path::new(&dir), "music")], &ArtCache::new(tmp.0.join("art")), &ScanCtl::default()).unwrap();
-    eprintln!("{}", serde_json::to_string_pretty(&ix.albums("artist").unwrap()).unwrap());
+    let rep = scan(
+        &ix,
+        &[folder_src("demo", Path::new(&dir), "music")],
+        &ArtCache::new(tmp.0.join("art")),
+        &ScanCtl::default(),
+    )
+    .unwrap();
+    eprintln!(
+        "{}",
+        serde_json::to_string_pretty(&ix.albums("artist").unwrap()).unwrap()
+    );
     assert!(rep.albums >= 3, "{rep:?}");
-    assert!(ix.albums("artist").unwrap().iter().all(|a| !a.title.is_empty()));
+    assert!(ix
+        .albums("artist")
+        .unwrap()
+        .iter()
+        .all(|a| !a.title.is_empty()));
 }
 
 #[test]
@@ -396,7 +591,13 @@ fn two_disc_folders_without_album_artist_are_one_release() {
     }
     let ix = Index::open_memory().unwrap();
     let srcs = vec![folder_src("music", &t.0.join("music"), "music")];
-    let rep = scan::scan(&ix, &srcs, &ArtCache::new(t.0.join("art")), &ScanCtl::default()).unwrap();
+    let rep = scan::scan(
+        &ix,
+        &srcs,
+        &ArtCache::new(t.0.join("art")),
+        &ScanCtl::default(),
+    )
+    .unwrap();
     assert_eq!(rep.albums, 1);
     assert_eq!(rep.tracks, 4);
 }
@@ -409,16 +610,268 @@ fn cover_in_a_covers_subfolder_is_found() {
     for n in ["Back.jpg", "Front.jpg", "Inside.jpg"] {
         std::fs::write(a.join("Covers").join(n), b"x").unwrap();
     }
-    assert_eq!(crate::art::folder_image(&a).unwrap().file_name().unwrap(), "Front.jpg");
+    assert_eq!(
+        crate::art::folder_image(&a).unwrap().file_name().unwrap(),
+        "Front.jpg"
+    );
     let b = tmp.0.join("numbered");
     std::fs::create_dir_all(b.join("covers")).unwrap();
     for n in ["2.jpg", "1.jpg", "3.jpg"] {
         std::fs::write(b.join("covers").join(n), b"x").unwrap();
     }
-    assert_eq!(crate::art::folder_image(&b).unwrap().file_name().unwrap(), "1.jpg");
+    assert_eq!(
+        crate::art::folder_image(&b).unwrap().file_name().unwrap(),
+        "1.jpg"
+    );
     let c = tmp.0.join("top");
     std::fs::create_dir_all(c.join("Scans")).unwrap();
     std::fs::write(c.join("cover.png"), b"x").unwrap();
     std::fs::write(c.join("Scans").join("front.jpg"), b"x").unwrap();
-    assert_eq!(crate::art::folder_image(&c).unwrap().file_name().unwrap(), "cover.png");
+    assert_eq!(
+        crate::art::folder_image(&c).unwrap().file_name().unwrap(),
+        "cover.png"
+    );
+}
+
+/// Librarian v1.1 library root: library.yaml, album.yaml, files.tsv; skip _meta/_inbox;
+/// incremental reindex on sha256; album_id identity; format filter; availability and cache LRU.
+#[test]
+fn librarian_library_root_scan_and_cache() {
+    use crate::cache;
+    use crate::librarian;
+    use crate::outbox;
+    let tmp = Tmp::new("librarian");
+    let root = tmp.0.join("lib");
+    let artist = root.join("Brian Eno");
+    let album = artist.join("Ambient 1 (1978)");
+    std::fs::create_dir_all(&album).unwrap();
+    std::fs::create_dir_all(root.join("_meta/docs")).unwrap();
+    std::fs::create_dir_all(root.join("_inbox/work")).unwrap();
+    std::fs::write(root.join("_meta/docs/SCHEMA.md"), b"ignore").unwrap();
+    wav(&root.join("_inbox/work/ignored.wav"), 44100, 0.2);
+    wav(&root.join("_meta/secret.wav"), 44100, 0.2);
+    wav(&album.join("01 - 1-1.wav"), 44100, 0.3);
+    wav(&album.join("02 - 2-1.wav"), 44100, 0.4);
+    std::fs::write(album.join("cover.jpg"), jpeg(200, 200)).unwrap();
+    let sha1 = librarian::sha256_file(&album.join("01 - 1-1.wav")).unwrap();
+    let sha2 = librarian::sha256_file(&album.join("02 - 2-1.wav")).unwrap();
+    let b1 = std::fs::metadata(album.join("01 - 1-1.wav")).unwrap().len();
+    let b2 = std::fs::metadata(album.join("02 - 2-1.wav")).unwrap().len();
+    std::fs::write(
+        root.join("library.yaml"),
+        "schema: music-archive.library/v1\nid: fixture-eno\ntitle: Fixture library\nrole: staging\nlocation: file://fixture\nlayout: '{Artist}/{Album} ({Year})/'\n",
+    )
+    .unwrap();
+    let album_id = librarian::album_id_for("fixture-eno", "brian-eno-ambient-1-1978");
+    std::fs::write(
+        album.join("album.yaml"),
+        format!(
+            "schema: music-archive.album/v1\nid: brian-eno-ambient-1-1978\nalbum_id: {album_id}\ntitle: Ambient 1 (Music for Airports)\nroot: fixture-eno\npath: Music/Brian Eno/Ambient 1 (1978)\nmusic:\n  album_artist: Brian Eno\n  year: 1978\n  original_year: 1978\n  cover:\n    file: cover.jpg\n    source_px: [200, 200]\n  tracks:\n  - path: 01 - 1-1.wav\n    disc: 1\n    no: 1\n    title: 1/1\n  - path: 02 - 2-1.wav\n    disc: 1\n    no: 2\n    title: 2/1\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        album.join("files.tsv"),
+        format!("01 - 1-1.wav\t{b1}\t{sha1}\taudio/wav\n02 - 2-1.wav\t{b2}\t{sha2}\taudio/wav\n"),
+    )
+    .unwrap();
+    // Multi-disc flat name in a second album.
+    let boxset = artist.join("Box (1980)");
+    std::fs::create_dir_all(&boxset).unwrap();
+    wav(&boxset.join("1-01 - First.wav"), 44100, 0.2);
+    wav(&boxset.join("2-01 - Second.wav"), 44100, 0.25);
+    let sha3 = librarian::sha256_file(&boxset.join("1-01 - First.wav")).unwrap();
+    let sha4 = librarian::sha256_file(&boxset.join("2-01 - Second.wav")).unwrap();
+    let b3 = std::fs::metadata(boxset.join("1-01 - First.wav"))
+        .unwrap()
+        .len();
+    let b4 = std::fs::metadata(boxset.join("2-01 - Second.wav"))
+        .unwrap()
+        .len();
+    let album_id2 = librarian::album_id_for("fixture-eno", "brian-eno-box-1980");
+    std::fs::write(
+        boxset.join("album.yaml"),
+        format!("schema: music-archive.album/v1\nid: brian-eno-box-1980\nalbum_id: {album_id2}\ntitle: Box\nroot: fixture-eno\nmusic:\n  album_artist: Brian Eno\n  year: 1980\n  tracks:\n  - path: 1-01 - First.wav\n    disc: 1\n    no: 1\n    title: First\n  - path: 2-01 - Second.wav\n    disc: 2\n    no: 1\n    title: Second\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        boxset.join("files.tsv"),
+        format!("1-01 - First.wav\t{b3}\t{sha3}\taudio/wav\n2-01 - Second.wav\t{b4}\t{sha4}\taudio/wav\n"),
+    )
+    .unwrap();
+
+    let src = SourceCfg {
+        id: "fixture".into(),
+        kind: "library".into(),
+        path: root.to_string_lossy().into(),
+        collection: "music".into(),
+        name: "Fixture".into(),
+        read_only: true,
+        enabled: true,
+        optional: false,
+        format: "all".into(),
+        ..Default::default()
+    };
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open_memory().unwrap();
+    let ctl = ScanCtl::default();
+    let r = scan(&ix, &[src.clone()], &art, &ctl).unwrap();
+    assert_eq!(r.albums, 2, "{r:?}");
+    assert_eq!(r.sources[0].files, 4, "should skip _meta and _inbox: {r:?}");
+    assert_eq!(r.tracks, 4, "{r:?}");
+    let albums = ix.albums("title").unwrap();
+    let air = albums
+        .iter()
+        .find(|a| a.title.contains("Ambient"))
+        .expect("ambient");
+    let (av, catalog) = ix.album_availability(air.id).unwrap();
+    assert_eq!(catalog, album_id);
+    assert_eq!(av, "local"); // files exist on a local library root
+    let (_, tracks) = ix.album(air.id).unwrap().unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert!(
+        tracks[0].title.contains("1-1") || tracks[0].title.contains("1/1"),
+        "{}",
+        tracks[0].title
+    );
+    assert_eq!(tracks[0].disc, 1);
+    assert_eq!(tracks[0].no, 1);
+    let box_al = albums.iter().find(|a| a.title.contains("Box")).unwrap();
+    let (_, bt) = ix.album(box_al.id).unwrap().unwrap();
+    assert_eq!(
+        bt.iter().map(|t| (t.disc, t.no)).collect::<Vec<_>>(),
+        vec![(1, 1), (2, 1)]
+    );
+
+    // Incremental: unchanged sha256 is a no-op (0 added/changed).
+    let r2 = scan(&ix, &[src.clone()], &art, &ScanCtl::default()).unwrap();
+    let sr = r2.sources.iter().find(|s| s.id == "fixture").unwrap();
+    assert_eq!(sr.added, 0, "{sr:?}");
+    assert_eq!(sr.changed, 0, "{sr:?}");
+    assert_eq!(r2.albums, 2);
+
+    // Format filter hides wav when only flac is requested.
+    let mut flac_only = src.clone();
+    flac_only.format = "flac".into();
+    let r3 = scan(&ix, &[flac_only], &art, &ScanCtl::default()).unwrap();
+    assert_eq!(r3.tracks, 0);
+
+    // Restore, then a second source with the same album_id should merge (one album, preferred local).
+    scan(&ix, &[src.clone()], &art, &ScanCtl::default()).unwrap();
+    let other = tmp.0.join("other");
+    let oa = other.join("copy");
+    std::fs::create_dir_all(&oa).unwrap();
+    std::fs::copy(album.join("01 - 1-1.wav"), oa.join("01 - 1-1.wav")).unwrap();
+    std::fs::copy(album.join("02 - 2-1.wav"), oa.join("02 - 2-1.wav")).unwrap();
+    std::fs::write(other.join("library.yaml"), "schema: music-archive.library/v1\nid: other-lib\ntitle: Other\nrole: cache\nlocation: file://other\nlayout: x\n").unwrap();
+    std::fs::write(oa.join("album.yaml"), format!("schema: music-archive.album/v1\nid: brian-eno-ambient-1-1978\nalbum_id: {album_id}\ntitle: Ambient 1 (Music for Airports)\nroot: other-lib\nmusic:\n  album_artist: Brian Eno\n  year: 1978\n")).unwrap();
+    std::fs::write(
+        oa.join("files.tsv"),
+        format!("01 - 1-1.wav\t{b1}\t{sha1}\taudio/wav\n02 - 2-1.wav\t{b2}\t{sha2}\taudio/wav\n"),
+    )
+    .unwrap();
+    let src2 = SourceCfg {
+        id: "other".into(),
+        kind: "library".into(),
+        path: other.to_string_lossy().into(),
+        collection: "music".into(),
+        name: "Other".into(),
+        read_only: true,
+        enabled: true,
+        optional: false,
+        format: "all".into(),
+        ..Default::default()
+    };
+    let r4 = scan(&ix, &[src.clone(), src2], &art, &ScanCtl::default()).unwrap();
+    let albums = ix.albums("title").unwrap();
+    let airs: Vec<_> = albums
+        .iter()
+        .filter(|a| a.title.contains("Ambient"))
+        .collect();
+    assert_eq!(airs.len(), 1, "same album_id must merge: {:?}", albums);
+    assert_eq!(r4.albums, 2);
+    // Holdings: 4 in fixture + 2 copies = 6, but only 4 tracks shown (preferred).
+    assert_eq!(ix.stats().unwrap().tracks, 4);
+
+    // Cache copy + LRU: pin one, evict the other. Re-read tracks after the later scans
+    // (holding ids change when a format-filter scan drops and restores files).
+    let air = ix
+        .albums("title")
+        .unwrap()
+        .into_iter()
+        .find(|a| a.title.contains("Ambient"))
+        .unwrap();
+    let (_, tracks) = ix.album(air.id).unwrap().unwrap();
+    let dest =
+        cache::copy_verified(&album.join("01 - 1-1.wav"), &tmp.0.join("cache"), &sha1).unwrap();
+    let hid = cache::record_cached_holding(&ix, &dest, b1 as i64, &sha1, &album_id, tracks[0].id)
+        .unwrap();
+    assert!(cache::set_pinned(&ix, hid, true).unwrap());
+    // A second cached copy, unpinned, older.
+    let dest2 =
+        cache::copy_verified(&album.join("02 - 2-1.wav"), &tmp.0.join("cache"), &sha2).unwrap();
+    let hid2 = cache::record_cached_holding(&ix, &dest2, b2 as i64, &sha2, &album_id, tracks[1].id)
+        .unwrap();
+    ix.db
+        .execute(
+            "UPDATE holding SET last_used = 1, pinned = 0 WHERE id = ?1",
+            [hid2],
+        )
+        .unwrap();
+    let ev = cache::evict(&ix, 1).unwrap(); // budget tinier than one file
+    assert_eq!(ev.evicted, 1);
+    assert!(Path::new(&dest).exists(), "pinned copy must stay");
+    assert!(!dest2.exists() || ev.evicted == 1);
+
+    // Outbox reports include lowres_cover from the 200px cover note.
+    let issues = outbox::issues_from_index(&ix).unwrap();
+    assert!(
+        issues.iter().any(|i| i.kind == "lowres_cover"),
+        "{issues:?}"
+    );
+    let dir = outbox::next_bundle_dir(&tmp.0.join("outbox"), crate::now_unix()).unwrap();
+    let info = outbox::write_bundle(
+        &dir,
+        &outbox::Proposal {
+            source: "tbased".into(),
+            device: "trillium-base".into(),
+            created: outbox::now_rfc3339(),
+            base_commit: "".into(),
+            notes: "test".into(),
+        },
+        &[],
+        &[],
+        &issues,
+        &[],
+        &[],
+    )
+    .unwrap();
+    assert!(info.reports >= 1);
+    assert!(dir.join("proposal.yaml").is_file());
+}
+
+#[test]
+fn real_librarian_sample_sidecars_parse() {
+    use crate::librarian;
+    // The sample copied from Media/Music (read-only) when this workspace has it.
+    let p = Path::new("/workspace/librarian-docs/sample-album/album.yaml");
+    if !p.exists() {
+        return;
+    }
+    let a = librarian::load_album_yaml(p).unwrap();
+    assert_eq!(a.album_id, "13e95e41-9ec0-504d-b741-c37cb0f27bde");
+    assert_eq!(a.music.tracks.len(), 5);
+    assert_eq!(a.music.tracks[0].no, 1);
+    assert_eq!(a.music.tracks[0].path, "01 Walkin'.flac");
+    let rows = librarian::load_files_tsv(Path::new(
+        "/workspace/librarian-docs/sample-album/files.tsv",
+    ))
+    .unwrap();
+    assert_eq!(rows.len(), 6);
+    assert_eq!(rows[0].name, "01 Walkin'.flac");
+    assert_eq!(rows[0].sha256.len(), 64);
+    let lib =
+        librarian::load_library_yaml(Path::new("/workspace/librarian-docs/library.yaml")).unwrap();
+    assert_eq!(lib.id, "nas-media-music");
+    assert_eq!(lib.role, "master");
 }

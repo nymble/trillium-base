@@ -16,3 +16,6 @@ toml.workspace = true
 rusqlite = { version = "0.32", features = ["bundled"] }
 lofty = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde_yaml = "0.9"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v5"] }

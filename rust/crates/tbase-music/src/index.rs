@@ -202,10 +202,22 @@ fn take_row(r: &Row) -> rusqlite::Result<Take> {
     })
 }
 fn artist_row(r: &Row) -> rusqlite::Result<Artist> {
-    Ok(Artist { id: r.get(0)?, name: r.get(1)?, albums: r.get(2)?, tracks: r.get(3)?, art: r.get(4)?, mbid: r.get(5)? })
+    Ok(Artist {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        albums: r.get(2)?,
+        tracks: r.get(3)?,
+        art: r.get(4)?,
+        mbid: r.get(5)?,
+    })
 }
 fn stream_row(r: &Row) -> rusqlite::Result<Stream> {
-    Ok(Stream { id: r.get(0)?, name: r.get(1)?, url: r.get(2)?, source_id: r.get(3)? })
+    Ok(Stream {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        url: r.get(2)?,
+        source_id: r.get(3)?,
+    })
 }
 
 type R<T> = Result<T, String>;
@@ -228,6 +240,41 @@ pub fn fts_query(q: &str) -> Option<String> {
     }
 }
 
+fn migrate_v2(db: &Connection) -> R<()> {
+    // Existing v1 databases: CREATE TABLE IF NOT EXISTS left the old columns in place.
+    for sql in [
+        "ALTER TABLE holding ADD COLUMN album_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE holding ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE holding ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE holding ADD COLUMN cached INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE release ADD COLUMN album_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE source ADD COLUMN library_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE source ADD COLUMN role TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE source ADD COLUMN address_hint TEXT NOT NULL DEFAULT ''",
+    ] {
+        if let Err(err) = db.execute(sql, []) {
+            let m = err.to_string();
+            if !m.contains("duplicate column") {
+                return Err(m);
+            }
+        }
+    }
+    db.execute_batch(
+        "CREATE INDEX IF NOT EXISTS holding_sha256 ON holding(sha256);
+         CREATE INDEX IF NOT EXISTS holding_album ON holding(album_id);
+         CREATE INDEX IF NOT EXISTS release_album ON release(album_id);
+         CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS scan_issue (
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           kind TEXT NOT NULL, album_id TEXT NOT NULL DEFAULT '',
+           sha256 TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '',
+           detail TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL
+         );",
+    )
+    .map_err(e)?;
+    Ok(())
+}
+
 impl Index {
     pub fn open(path: &Path) -> R<Index> {
         if let Some(d) = path.parent() {
@@ -242,16 +289,34 @@ impl Index {
     }
 
     fn init(db: Connection) -> R<Index> {
-        db.busy_timeout(std::time::Duration::from_secs(5)).map_err(e)?;
-        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF;").map_err(e)?;
+        db.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(e)?;
+        db.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF;",
+        )
+        .map_err(e)?;
+        let from: i32 = db
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap_or(0);
         db.execute_batch(crate::schema::SQL).map_err(e)?;
-        db.pragma_update(None, "user_version", crate::schema::VERSION).map_err(e)?;
+        if from > 0 && from < 2 {
+            migrate_v2(&db)?;
+        }
+        db.pragma_update(None, "user_version", crate::schema::VERSION)
+            .map_err(e)?;
         Ok(Index { db })
     }
 
     pub fn tables(&self) -> R<Vec<String>> {
-        let mut st = self.db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table') ORDER BY name").map_err(e)?;
-        let v = st.query_map([], |r| r.get(0)).map_err(e)?.flatten().collect();
+        let mut st = self
+            .db
+            .prepare("SELECT name FROM sqlite_master WHERE type IN ('table') ORDER BY name")
+            .map_err(e)?;
+        let v = st
+            .query_map([], |r| r.get(0))
+            .map_err(e)?
+            .flatten()
+            .collect();
         Ok(v)
     }
 
@@ -266,7 +331,12 @@ impl Index {
             playlists: c("SELECT COUNT(*) FROM playlist")?,
             holdings: c("SELECT COUNT(*) FROM holding")?,
             errors: c("SELECT COUNT(*) FROM holding WHERE error != ''")?,
-            duration: self.db.query_row("SELECT COALESCE(SUM(duration),0) FROM track", [], |r| r.get(0)).map_err(e)?,
+            duration: self
+                .db
+                .query_row("SELECT COALESCE(SUM(duration),0) FROM track", [], |r| {
+                    r.get(0)
+                })
+                .map_err(e)?,
         })
     }
 
@@ -277,16 +347,36 @@ impl Index {
             "added" => "r.added DESC, r.sort_title",
             _ => "a.sort_name, r.year, r.sort_title",
         };
-        let mut st = self.db.prepare(&format!("{ALBUM_SQL} ORDER BY {order}")).map_err(e)?;
-        let v = st.query_map([], album_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let mut st = self
+            .db
+            .prepare(&format!("{ALBUM_SQL} ORDER BY {order}"))
+            .map_err(e)?;
+        let v = st
+            .query_map([], album_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         Ok(v)
     }
 
     pub fn album(&self, id: i64) -> R<Option<(Album, Vec<Track>)>> {
-        let a = self.db.query_row(&format!("{ALBUM_SQL} WHERE r.id = ?1"), [id], album_row).optional().map_err(e)?;
+        let a = self
+            .db
+            .query_row(&format!("{ALBUM_SQL} WHERE r.id = ?1"), [id], album_row)
+            .optional()
+            .map_err(e)?;
         let Some(a) = a else { return Ok(None) };
-        let mut st = self.db.prepare(&format!("{TRACK_SQL} WHERE t.release_id = ?1 ORDER BY t.disc, t.no, t.title")).map_err(e)?;
-        let t = st.query_map([id], track_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let mut st = self
+            .db
+            .prepare(&format!(
+                "{TRACK_SQL} WHERE t.release_id = ?1 ORDER BY t.disc, t.no, t.title"
+            ))
+            .map_err(e)?;
+        let t = st
+            .query_map([id], track_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         Ok(Some((a, t)))
     }
 
@@ -296,39 +386,78 @@ impl Index {
             .db
             .prepare(&format!("{ARTIST_SQL} WHERE EXISTS (SELECT 1 FROM release r WHERE r.artist_id = a.id) ORDER BY a.sort_name"))
             .map_err(e)?;
-        let v = st.query_map([], artist_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let v = st
+            .query_map([], artist_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         Ok(v)
     }
 
     pub fn artist(&self, id: i64) -> R<Option<(Artist, Vec<Album>, Vec<Track>)>> {
-        let a = self.db.query_row(&format!("{ARTIST_SQL} WHERE a.id = ?1"), [id], artist_row).optional().map_err(e)?;
+        let a = self
+            .db
+            .query_row(&format!("{ARTIST_SQL} WHERE a.id = ?1"), [id], artist_row)
+            .optional()
+            .map_err(e)?;
         let Some(a) = a else { return Ok(None) };
-        let mut st = self.db.prepare(&format!("{ALBUM_SQL} WHERE r.artist_id = ?1 ORDER BY r.year, r.sort_title")).map_err(e)?;
-        let albums = st.query_map([id], album_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let mut st = self
+            .db
+            .prepare(&format!(
+                "{ALBUM_SQL} WHERE r.artist_id = ?1 ORDER BY r.year, r.sort_title"
+            ))
+            .map_err(e)?;
+        let albums = st
+            .query_map([id], album_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         let mut st = self
             .db
             .prepare(&format!("{TRACK_SQL} WHERE t.artist_id = ?1 AND r.artist_id != ?1 ORDER BY r.sort_title, t.disc, t.no"))
             .map_err(e)?;
-        let tracks = st.query_map([id], track_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let tracks = st
+            .query_map([id], track_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         Ok(Some((a, albums, tracks)))
     }
 
     pub fn tracks(&self, limit: i64, offset: i64) -> R<Vec<Track>> {
         let mut st = self
             .db
-            .prepare(&format!("{TRACK_SQL} ORDER BY t.title COLLATE NOCASE, a.sort_name LIMIT ?1 OFFSET ?2"))
+            .prepare(&format!(
+                "{TRACK_SQL} ORDER BY t.title COLLATE NOCASE, a.sort_name LIMIT ?1 OFFSET ?2"
+            ))
             .map_err(e)?;
-        let v = st.query_map(params![limit, offset], track_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let v = st
+            .query_map(params![limit, offset], track_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         Ok(v)
     }
 
     pub fn track(&self, id: i64) -> R<Option<Track>> {
-        self.db.query_row(&format!("{TRACK_SQL} WHERE t.id = ?1"), [id], track_row).optional().map_err(e)
+        self.db
+            .query_row(&format!("{TRACK_SQL} WHERE t.id = ?1"), [id], track_row)
+            .optional()
+            .map_err(e)
     }
 
     pub fn takes(&self) -> R<Vec<Take>> {
-        let mut st = self.db.prepare(&format!("{TAKE_SQL} ORDER BY k.created_unix DESC, k.id DESC")).map_err(e)?;
-        let v = st.query_map([], take_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let mut st = self
+            .db
+            .prepare(&format!(
+                "{TAKE_SQL} ORDER BY k.created_unix DESC, k.id DESC"
+            ))
+            .map_err(e)?;
+        let v = st
+            .query_map([], take_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         Ok(v)
     }
 
@@ -341,27 +470,50 @@ impl Index {
     }
 
     pub fn take(&self, id: &str) -> R<Option<Take>> {
-        self.db.query_row(&format!("{TAKE_SQL} WHERE k.id = ?1"), [id], take_row).optional().map_err(e)
+        self.db
+            .query_row(&format!("{TAKE_SQL} WHERE k.id = ?1"), [id], take_row)
+            .optional()
+            .map_err(e)
     }
 
     pub fn streams(&self) -> R<Vec<Stream>> {
-        let mut st = self.db.prepare("SELECT id, name, url, source_id FROM stream ORDER BY source_id, pos").map_err(e)?;
-        let v = st.query_map([], stream_row).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let mut st = self
+            .db
+            .prepare("SELECT id, name, url, source_id FROM stream ORDER BY source_id, pos")
+            .map_err(e)?;
+        let v = st
+            .query_map([], stream_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
         Ok(v)
     }
 
     pub fn stream(&self, id: i64) -> R<Option<Stream>> {
-        self.db.query_row("SELECT id, name, url, source_id FROM stream WHERE id = ?1", [id], stream_row).optional().map_err(e)
+        self.db
+            .query_row(
+                "SELECT id, name, url, source_id FROM stream WHERE id = ?1",
+                [id],
+                stream_row,
+            )
+            .optional()
+            .map_err(e)
     }
 
     pub fn search(&self, q: &str, limit: i64) -> R<SearchResult> {
         let mut out = SearchResult::default();
-        let Some(fq) = fts_query(q) else { return Ok(out) };
+        let Some(fq) = fts_query(q) else {
+            return Ok(out);
+        };
         let mut st = self
             .db
             .prepare("SELECT kind, ref FROM fts WHERE fts MATCH ?1 ORDER BY bm25(fts, 0, 0, 4.0, 2.0, 1.0, 0.5) LIMIT 400")
             .map_err(e)?;
-        let hits: Vec<(String, String)> = st.query_map([fq], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?.flatten().collect();
+        let hits: Vec<(String, String)> = st
+            .query_map([fq], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(e)?
+            .flatten()
+            .collect();
         for (kind, rf) in hits {
             match kind.as_str() {
                 "album" if (out.albums.len() as i64) < limit => {
@@ -398,12 +550,105 @@ impl Index {
     // ---- playable items (URIs handed to MPD) ------------------------------------------------
 
     pub fn path_of_holding(&self, id: i64) -> R<Option<String>> {
-        self.db.query_row("SELECT path FROM holding WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(e)
+        self.db
+            .query_row("SELECT path FROM holding WHERE id = ?1", [id], |r| r.get(0))
+            .optional()
+            .map_err(e)
+    }
+
+    /// Prefer a local (or cached) copy of the same sha256 / catalog album track that exists
+    /// on disk; otherwise a mounted remote path; otherwise the original holding path.
+    pub fn preferred_path_of_holding(&self, id: i64) -> R<Option<(i64, String)>> {
+        let row: Option<(String, String, i64, i64)> = self
+            .db
+            .query_row(
+                "SELECT COALESCE(sha256,''), COALESCE(album_id,''),
+                        COALESCE((SELECT disc FROM track WHERE id = ?1), 0),
+                        COALESCE((SELECT no FROM track WHERE id = ?1), 0)
+                 FROM holding WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .map_err(e)?;
+        let Some((sha, album_id, disc, no)) = row else {
+            return Ok(None);
+        };
+        let mut cands: Vec<(i64, String, i64, String, i64)> = vec![];
+        if !sha.is_empty() {
+            let mut st = self
+                .db
+                .prepare(
+                    "SELECT h.id, h.path, h.cached, s.kind, h.pinned
+                     FROM holding h JOIN source s ON s.id = h.source_id
+                     WHERE h.sha256 = ?1",
+                )
+                .map_err(e)?;
+            cands = st
+                .query_map([&sha], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })
+                .map_err(e)?
+                .flatten()
+                .collect();
+        }
+        if cands.is_empty() && !album_id.is_empty() {
+            let mut st = self
+                .db
+                .prepare(
+                    "SELECT h.id, h.path, h.cached, s.kind, h.pinned
+                     FROM holding h JOIN source s ON s.id = h.source_id
+                     JOIN track t ON t.id = h.id
+                     WHERE h.album_id = ?1 AND t.disc = ?2 AND t.no = ?3",
+                )
+                .map_err(e)?;
+            cands = st
+                .query_map(params![album_id, disc, no], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })
+                .map_err(e)?
+                .flatten()
+                .collect();
+        }
+        let orig = self.path_of_holding(id)?;
+        if cands.is_empty() {
+            return Ok(orig.map(|p| (id, p)));
+        }
+        let score = |path: &str, cached: i64, kind: &str, pinned: i64| -> i32 {
+            let exists = std::path::Path::new(path).is_file();
+            let local = kind != "smb" || cached != 0;
+            let mut s = 0;
+            if exists {
+                s += 100;
+            }
+            if local {
+                s += 20;
+            }
+            if cached != 0 {
+                s += 10;
+            }
+            if pinned != 0 {
+                s += 1;
+            }
+            s
+        };
+        cands.sort_by_key(|c| std::cmp::Reverse(score(&c.1, c.2, &c.3, c.4)));
+        if let Some((hid, path, _, _, _)) = cands.into_iter().next() {
+            if std::path::Path::new(&path).is_file() || orig.as_deref() == Some(path.as_str()) {
+                return Ok(Some((hid, path)));
+            }
+        }
+        Ok(orig.map(|p| (id, p)))
     }
 
     pub fn track_playable(&self, id: i64) -> R<Option<Playable>> {
-        let Some(t) = self.track(id)? else { return Ok(None) };
-        let Some(p) = self.path_of_holding(id)? else { return Ok(None) };
+        let Some(t) = self.track(id)? else {
+            return Ok(None);
+        };
+        let Some((hid, p)) = self.preferred_path_of_holding(id)? else {
+            return Ok(None);
+        };
+        let _ = hid;
         Ok(Some(Playable {
             kind: "track".into(),
             id: t.id.to_string(),
@@ -419,12 +664,20 @@ impl Index {
     pub fn take_playable(&self, id: &str) -> R<Option<Playable>> {
         let row: Option<(String, i64)> = self
             .db
-            .query_row("SELECT k.id, k.holding_id FROM take k WHERE k.id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row(
+                "SELECT k.id, k.holding_id FROM take k WHERE k.id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()
             .map_err(e)?;
         let Some((_, hid)) = row else { return Ok(None) };
-        let Some(t) = self.take(id)? else { return Ok(None) };
-        let Some(p) = self.path_of_holding(hid)? else { return Ok(None) };
+        let Some(t) = self.take(id)? else {
+            return Ok(None);
+        };
+        let Some(p) = self.path_of_holding(hid)? else {
+            return Ok(None);
+        };
         Ok(Some(Playable {
             kind: "take".into(),
             id: t.id.clone(),
@@ -449,7 +702,9 @@ impl Index {
     }
 
     pub fn album_playables(&self, id: i64) -> R<Vec<Playable>> {
-        let Some((_, tracks)) = self.album(id)? else { return Ok(vec![]) };
+        let Some((_, tracks)) = self.album(id)? else {
+            return Ok(vec![]);
+        };
         let mut v = vec![];
         for t in tracks {
             if let Some(p) = self.track_playable(t.id)? {
@@ -460,7 +715,9 @@ impl Index {
     }
 
     pub fn artist_playables(&self, id: i64) -> R<Vec<Playable>> {
-        let Some((_, albums, tracks)) = self.artist(id)? else { return Ok(vec![]) };
+        let Some((_, albums, tracks)) = self.artist(id)? else {
+            return Ok(vec![]);
+        };
         let mut v = vec![];
         for a in albums {
             v.extend(self.album_playables(a.id)?);
@@ -479,7 +736,12 @@ impl Index {
             let p = match (&it.track_id, &it.take_id, &it.url) {
                 (Some(t), _, _) => self.track_playable(*t)?,
                 (_, Some(k), _) => self.take_playable(k)?,
-                (_, _, Some(u)) => Some(Playable { kind: "stream".into(), title: it.title.clone(), uri: u.clone(), ..Default::default() }),
+                (_, _, Some(u)) => Some(Playable {
+                    kind: "stream".into(),
+                    title: it.title.clone(),
+                    uri: u.clone(),
+                    ..Default::default()
+                }),
                 _ => None,
             };
             if let Some(p) = p {
@@ -494,13 +756,22 @@ impl Index {
         if let Some(path) = path_from_uri(uri) {
             let row: Option<(i64, String)> = self
                 .db
-                .query_row("SELECT id, collection FROM holding WHERE path = ?1", [&path], |r| Ok((r.get(0)?, r.get(1)?)))
+                .query_row(
+                    "SELECT id, collection FROM holding WHERE path = ?1",
+                    [&path],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
                 .optional()
                 .map_err(e)?;
             if let Some((hid, coll)) = row {
                 if coll == "recordings" {
-                    let tid: Option<String> =
-                        self.db.query_row("SELECT id FROM take WHERE holding_id = ?1", [hid], |r| r.get(0)).optional().map_err(e)?;
+                    let tid: Option<String> = self
+                        .db
+                        .query_row("SELECT id FROM take WHERE holding_id = ?1", [hid], |r| {
+                            r.get(0)
+                        })
+                        .optional()
+                        .map_err(e)?;
                     if let Some(t) = tid {
                         return self.take_playable(&t);
                     }
@@ -512,14 +783,38 @@ impl Index {
         }
         let s: Option<Stream> = self
             .db
-            .query_row("SELECT id, name, url, source_id FROM stream WHERE url = ?1 LIMIT 1", [uri], stream_row)
+            .query_row(
+                "SELECT id, name, url, source_id FROM stream WHERE url = ?1 LIMIT 1",
+                [uri],
+                stream_row,
+            )
             .optional()
             .map_err(e)?;
-        Ok(s.map(|s| Playable { kind: "stream".into(), id: s.id.to_string(), title: s.name, subtitle: "Internet radio".into(), uri: s.url, ..Default::default() }))
+        Ok(s.map(|s| Playable {
+            kind: "stream".into(),
+            id: s.id.to_string(),
+            title: s.name,
+            subtitle: "Internet radio".into(),
+            uri: s.url,
+            ..Default::default()
+        }))
     }
 
     pub fn log_play(&self, kind: &str, rf: &str) -> R<()> {
-        self.db.execute("INSERT INTO play_event(at, kind, ref) VALUES (?1, ?2, ?3)", params![crate::now_unix(), kind, rf]).map_err(e)?;
+        self.db
+            .execute(
+                "INSERT INTO play_event(at, kind, ref) VALUES (?1, ?2, ?3)",
+                params![crate::now_unix(), kind, rf],
+            )
+            .map_err(e)?;
+        if kind == "track" {
+            if let Ok(id) = rf.parse::<i64>() {
+                let _ = crate::cache::touch(self, id);
+                if let Ok(Some((hid, _))) = self.preferred_path_of_holding(id) {
+                    let _ = crate::cache::touch(self, hid);
+                }
+            }
+        }
         Ok(())
     }
 
@@ -538,7 +833,16 @@ impl Index {
             )
             .map_err(e)?;
         let v = st
-            .query_map([], |r| Ok(Playlist { id: r.get(0)?, name: r.get(1)?, count: r.get(2)?, duration: r.get(3)?, art: r.get(4)?, updated: r.get(5)? }))
+            .query_map([], |r| {
+                Ok(Playlist {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    count: r.get(2)?,
+                    duration: r.get(3)?,
+                    art: r.get(4)?,
+                    updated: r.get(5)?,
+                })
+            })
             .map_err(e)?
             .collect::<Result<_, _>>()
             .map_err(e)?;
@@ -552,18 +856,36 @@ impl Index {
     pub fn playlist_create(&self, name: &str) -> R<i64> {
         let n = clean_name(name)?;
         let now = crate::now_unix();
-        self.db.execute("INSERT INTO playlist(name, created, updated) VALUES (?1, ?2, ?2)", params![n, now]).map_err(e)?;
+        self.db
+            .execute(
+                "INSERT INTO playlist(name, created, updated) VALUES (?1, ?2, ?2)",
+                params![n, now],
+            )
+            .map_err(e)?;
         Ok(self.db.last_insert_rowid())
     }
 
     pub fn playlist_rename(&self, id: i64, name: &str) -> R<bool> {
         let n = clean_name(name)?;
-        Ok(self.db.execute("UPDATE playlist SET name = ?2, updated = ?3 WHERE id = ?1", params![id, n, crate::now_unix()]).map_err(e)? > 0)
+        Ok(self
+            .db
+            .execute(
+                "UPDATE playlist SET name = ?2, updated = ?3 WHERE id = ?1",
+                params![id, n, crate::now_unix()],
+            )
+            .map_err(e)?
+            > 0)
     }
 
     pub fn playlist_delete(&self, id: i64) -> R<bool> {
-        self.db.execute("DELETE FROM playlist_item WHERE playlist_id = ?1", [id]).map_err(e)?;
-        Ok(self.db.execute("DELETE FROM playlist WHERE id = ?1", [id]).map_err(e)? > 0)
+        self.db
+            .execute("DELETE FROM playlist_item WHERE playlist_id = ?1", [id])
+            .map_err(e)?;
+        Ok(self
+            .db
+            .execute("DELETE FROM playlist WHERE id = ?1", [id])
+            .map_err(e)?
+            > 0)
     }
 
     pub fn playlist_items(&self, id: i64) -> R<Vec<PlaylistItem>> {
@@ -572,13 +894,26 @@ impl Index {
             .prepare("SELECT pos, track_id, take_id, url, title FROM playlist_item WHERE playlist_id = ?1 ORDER BY pos")
             .map_err(e)?;
         let raw: Vec<(i64, Option<i64>, Option<String>, Option<String>, String)> = st
-            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+            .query_map([id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
             .map_err(e)?
             .collect::<Result<_, _>>()
             .map_err(e)?;
         let mut out = vec![];
         for (pos, tr, tk, url, title) in raw {
-            let mut it = PlaylistItem { pos, kind: String::new(), title: title.clone(), subtitle: String::new(), duration: 0.0, art: String::new(), track_id: tr, take_id: tk.clone(), url: url.clone(), missing: false };
+            let mut it = PlaylistItem {
+                pos,
+                kind: String::new(),
+                title: title.clone(),
+                subtitle: String::new(),
+                duration: 0.0,
+                art: String::new(),
+                track_id: tr,
+                take_id: tk.clone(),
+                url: url.clone(),
+                missing: false,
+            };
             if let Some(t) = tr {
                 it.kind = "track".into();
                 match self.track(t)? {
@@ -614,7 +949,14 @@ impl Index {
         if self.playlist(id)?.is_none() {
             return Err("no such playlist".into());
         }
-        let mut pos: i64 = self.db.query_row("SELECT COALESCE(MAX(pos)+1, 0) FROM playlist_item WHERE playlist_id = ?1", [id], |r| r.get(0)).map_err(e)?;
+        let mut pos: i64 = self
+            .db
+            .query_row(
+                "SELECT COALESCE(MAX(pos)+1, 0) FROM playlist_item WHERE playlist_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
         let mut n = 0;
         for (kind, rf, title) in items {
             match kind.as_str() {
@@ -647,7 +989,13 @@ impl Index {
     }
 
     pub fn playlist_remove(&self, id: i64, pos: i64) -> R<bool> {
-        let n = self.db.execute("DELETE FROM playlist_item WHERE playlist_id = ?1 AND pos = ?2", params![id, pos]).map_err(e)?;
+        let n = self
+            .db
+            .execute(
+                "DELETE FROM playlist_item WHERE playlist_id = ?1 AND pos = ?2",
+                params![id, pos],
+            )
+            .map_err(e)?;
         self.renumber(id)?;
         self.touch(id)?;
         Ok(n > 0)
@@ -659,13 +1007,21 @@ impl Index {
             return Ok(false);
         }
         let tx = self.db.unchecked_transaction().map_err(e)?;
-        tx.execute("UPDATE playlist_item SET pos = -1 WHERE playlist_id = ?1 AND pos = ?2", params![id, from]).map_err(e)?;
+        tx.execute(
+            "UPDATE playlist_item SET pos = -1 WHERE playlist_id = ?1 AND pos = ?2",
+            params![id, from],
+        )
+        .map_err(e)?;
         if from < to {
             tx.execute("UPDATE playlist_item SET pos = pos - 1 WHERE playlist_id = ?1 AND pos > ?2 AND pos <= ?3", params![id, from, to]).map_err(e)?;
         } else {
             tx.execute("UPDATE playlist_item SET pos = pos + 1 WHERE playlist_id = ?1 AND pos >= ?3 AND pos < ?2", params![id, from, to]).map_err(e)?;
         }
-        tx.execute("UPDATE playlist_item SET pos = ?2 WHERE playlist_id = ?1 AND pos = -1", params![id, to]).map_err(e)?;
+        tx.execute(
+            "UPDATE playlist_item SET pos = ?2 WHERE playlist_id = ?1 AND pos = -1",
+            params![id, to],
+        )
+        .map_err(e)?;
         tx.commit().map_err(e)?;
         self.touch(id)?;
         Ok(true)
@@ -674,27 +1030,156 @@ impl Index {
     fn renumber(&self, id: i64) -> R<()> {
         let tx = self.db.unchecked_transaction().map_err(e)?;
         let rows: Vec<i64> = {
-            let mut st = tx.prepare("SELECT rowid FROM playlist_item WHERE playlist_id = ?1 ORDER BY pos").map_err(e)?;
-            let v = st.query_map([id], |r| r.get(0)).map_err(e)?.flatten().collect();
+            let mut st = tx
+                .prepare("SELECT rowid FROM playlist_item WHERE playlist_id = ?1 ORDER BY pos")
+                .map_err(e)?;
+            let v = st
+                .query_map([id], |r| r.get(0))
+                .map_err(e)?
+                .flatten()
+                .collect();
             v
         };
         for (i, rid) in rows.iter().enumerate() {
-            tx.execute("UPDATE playlist_item SET pos = ?1 WHERE rowid = ?2", params![i as i64, rid]).map_err(e)?;
+            tx.execute(
+                "UPDATE playlist_item SET pos = ?1 WHERE rowid = ?2",
+                params![i as i64, rid],
+            )
+            .map_err(e)?;
         }
         tx.commit().map_err(e)
     }
 
     fn touch(&self, id: i64) -> R<()> {
-        self.db.execute("UPDATE playlist SET updated = ?2 WHERE id = ?1", params![id, crate::now_unix()]).map_err(e)?;
+        self.db
+            .execute(
+                "UPDATE playlist SET updated = ?2 WHERE id = ?1",
+                params![id, crate::now_unix()],
+            )
+            .map_err(e)?;
         Ok(())
     }
 
+    /// Catalog album_id (UUID) and availability: `local`, `remote-playable`, `remote-offline`, or empty
+    /// when the album has no library/SMB holdings (a plain local folder).
+    pub fn album_availability(&self, release_id: i64) -> R<(String, String)> {
+        let catalog: String = self
+            .db
+            .query_row(
+                "SELECT COALESCE(album_id,'') FROM release WHERE id = ?1",
+                [release_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(e)?
+            .unwrap_or_default();
+        let mut st = self
+            .db
+            .prepare(
+                "SELECT h.path, h.cached, s.kind, h.sha256
+                 FROM track t
+                 JOIN holding h ON h.id = t.id
+                 JOIN source s ON s.id = h.source_id
+                 WHERE t.release_id = ?1
+                 UNION
+                 SELECT h.path, h.cached, s.kind, h.sha256
+                 FROM holding h JOIN source s ON s.id = h.source_id
+                 WHERE h.album_id != '' AND h.album_id = (SELECT album_id FROM release WHERE id = ?1)",
+            )
+            .map_err(e)?;
+        let rows: Vec<(String, i64, String, String)> = st
+            .query_map([release_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .map_err(e)?
+            .flatten()
+            .collect();
+        if rows.is_empty() {
+            return Ok((String::new(), catalog));
+        }
+        let mut has_remote_src = false;
+        let mut local_ok = false;
+        let mut remote_ok = false;
+        for (path, cached, kind, _) in &rows {
+            let exists = std::path::Path::new(path).is_file();
+            let remote = kind == "smb" && *cached == 0;
+            if remote {
+                has_remote_src = true;
+            }
+            if exists && !remote {
+                local_ok = true;
+            } else if exists && remote {
+                remote_ok = true;
+            } else if remote {
+                has_remote_src = true;
+            }
+        }
+        let av = if local_ok {
+            "local"
+        } else if remote_ok {
+            "remote-playable"
+        } else if has_remote_src
+            || (!catalog.is_empty()
+                && !rows
+                    .iter()
+                    .any(|(p, _, _, _)| std::path::Path::new(p).is_file()))
+        {
+            "remote-offline"
+        } else if !catalog.is_empty() {
+            "local"
+        } else {
+            ""
+        };
+        Ok((av.to_string(), catalog))
+    }
+
+    pub fn track_availability(&self, track_id: i64) -> R<String> {
+        let Some((hid, path)) = self.preferred_path_of_holding(track_id)? else {
+            return Ok(String::new());
+        };
+        let _ = hid;
+        if std::path::Path::new(&path).is_file() {
+            let kind: String = self
+                .db
+                .query_row(
+                    "SELECT s.kind, h.cached FROM holding h JOIN source s ON s.id = h.source_id WHERE h.path = ?1",
+                    [&path],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+                )
+                .optional()
+                .map_err(e)?
+                .map(|(k, c)| if k == "smb" && c == 0 { "remote-playable".into() } else { "local".into() })
+                .unwrap_or_else(|| "local".into());
+            return Ok(kind);
+        }
+        Ok("remote-offline".into())
+    }
+
+    pub fn with_availability<T: serde::Serialize>(
+        &self,
+        value: T,
+        release_id: i64,
+    ) -> R<serde_json::Value> {
+        let mut v = serde_json::to_value(value).unwrap_or(serde_json::Value::Null);
+        let (av, catalog) = self.album_availability(release_id)?;
+        if let serde_json::Value::Object(ref mut m) = v {
+            if !av.is_empty() {
+                m.insert("availability".into(), serde_json::Value::String(av));
+            }
+            if !catalog.is_empty() {
+                m.insert("catalog_id".into(), serde_json::Value::String(catalog));
+            }
+        }
+        Ok(v)
+    }
+
     pub fn sources_state(&self) -> R<Vec<serde_json::Value>> {
-        let mut st = self.db.prepare("SELECT id, state, error, last_scan, files FROM source ORDER BY id").map_err(e)?;
+        let mut st = self.db.prepare("SELECT id, state, error, last_scan, files, COALESCE(library_id,''), COALESCE(role,''), COALESCE(address_hint,'') FROM source ORDER BY id").map_err(e)?;
         let v = st
             .query_map([], |r| {
                 Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "state": r.get::<_, String>(1)?, "error": r.get::<_, String>(2)?,
-                    "last_scan": r.get::<_, i64>(3)?, "files": r.get::<_, i64>(4)?}))
+                    "last_scan": r.get::<_, i64>(3)?, "files": r.get::<_, i64>(4)?,
+                    "library_id": r.get::<_, String>(5)?, "role": r.get::<_, String>(6)?, "address_hint": r.get::<_, String>(7)?}))
             })
             .map_err(e)?
             .flatten()
@@ -722,5 +1207,7 @@ pub fn path_from_uri(uri: &str) -> Option<String> {
     if uri.starts_with('/') {
         return Some(uri.to_string());
     }
-    uri.strip_prefix("file://").filter(|p| p.starts_with('/')).map(str::to_string)
+    uri.strip_prefix("file://")
+        .filter(|p| p.starts_with('/'))
+        .map(str::to_string)
 }

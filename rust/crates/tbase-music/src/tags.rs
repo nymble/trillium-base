@@ -8,11 +8,17 @@ use lofty::prelude::{Accessor, ItemKey};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-pub const AUDIO_EXT: &[&str] = &["flac", "mp3", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "wv", "ape", "mpc"];
+pub const AUDIO_EXT: &[&str] = &[
+    "flac", "mp3", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "wv", "ape",
+    "mpc",
+];
 pub const IMAGE_EXT: &[&str] = &["jpg", "jpeg", "png"];
 
 pub fn ext_lower(p: &Path) -> String {
-    p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+    p.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 pub fn is_audio(p: &Path) -> bool {
@@ -66,6 +72,9 @@ pub struct Meta {
     pub duration: f64,
     #[serde(default)]
     pub has_picture: bool,
+    /// Catalog album_id (UUID) from album.yaml, when the file is in a Librarian tree.
+    #[serde(default)]
+    pub catalog_album_id: String,
 }
 
 fn codec_name(ft: &FileType) -> &'static str {
@@ -101,7 +110,11 @@ pub fn read(path: &Path) -> Result<Meta, String> {
         ..Default::default()
     };
     if let Some(t) = f.primary_tag().or_else(|| f.first_tag()) {
-        let s = |k: &ItemKey| t.get_string(k).map(|v| v.trim().to_string()).unwrap_or_default();
+        let s = |k: &ItemKey| {
+            t.get_string(k)
+                .map(|v| v.trim().to_string())
+                .unwrap_or_default()
+        };
         m.title = t.title().map(|v| v.trim().to_string()).unwrap_or_default();
         m.artist = t.artist().map(|v| v.trim().to_string()).unwrap_or_default();
         m.album = t.album().map(|v| v.trim().to_string()).unwrap_or_default();
@@ -110,7 +123,11 @@ pub fn read(path: &Path) -> Result<Meta, String> {
         m.disc = t.disk().unwrap_or(0);
         m.year = t.year().unwrap_or(0);
         if m.year == 0 {
-            for k in [ItemKey::RecordingDate, ItemKey::ReleaseDate, ItemKey::OriginalReleaseDate] {
+            for k in [
+                ItemKey::RecordingDate,
+                ItemKey::ReleaseDate,
+                ItemKey::OriginalReleaseDate,
+            ] {
                 if let Some(y) = s(&k).get(..4).and_then(|y| y.parse().ok()) {
                     m.year = y;
                     break;
@@ -149,7 +166,12 @@ pub fn embedded_picture(path: &Path) -> Option<Vec<u8>> {
 
 /// "03 - Title", "03. Title", "03_Title", "1.Title" → (3, "Title"). No leading digits → (0, stem).
 pub fn title_from_filename(path: &Path) -> (u32, String) {
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").trim().to_string();
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
     let digits: String = stem.chars().take_while(|c| c.is_ascii_digit()).collect();
     if !digits.is_empty() && digits.len() <= 3 {
         let rest = &stem[digits.len()..];
@@ -163,7 +185,11 @@ pub fn title_from_filename(path: &Path) -> (u32, String) {
 
 /// "Artist - Album" → (Some(artist), album); otherwise (None, folder name).
 pub fn album_from_folder(dir: &Path) -> (Option<String>, String) {
-    let name = dir.file_name().and_then(|s| s.to_str()).unwrap_or("").trim();
+    let name = dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .trim();
     if let Some((a, b)) = name.split_once(" - ") {
         if !a.trim().is_empty() && !b.trim().is_empty() {
             return (Some(a.trim().to_string()), b.trim().to_string());
@@ -174,6 +200,20 @@ pub fn album_from_folder(dir: &Path) -> (Option<String>, String) {
 
 /// Fill missing title, track number, album and artist from the file and folder names.
 pub fn apply_fallbacks(m: &mut Meta, path: &Path) {
+    if m.disc == 0 || m.track == 0 {
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        let (d, n) = crate::librarian::disc_track_from_name(name);
+        if m.disc == 0 {
+            if let Some(d) = d {
+                m.disc = d;
+            }
+        }
+        if m.track == 0 {
+            if let Some(n) = n {
+                m.track = n;
+            }
+        }
+    }
     if m.title.is_empty() || m.track == 0 {
         let (n, t) = title_from_filename(path);
         if m.title.is_empty() {
