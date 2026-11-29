@@ -939,35 +939,36 @@ impl App {
                 clients.push(p.client.clone());
             }
         }
-        let node = |c: &str| nodes.iter().find(|n| n.label == c);
+        // One JACK client can be two PipeWire nodes with the same name (a USB microphone is a
+        // sink and a source called alike), so look at every node of that name, and take the
+        // sink's monitor ports and the capture ports separately.
+        let nodes_of = |c: &str| nodes.iter().filter(|n| n.label == c).collect::<Vec<_>>();
         // sinks first, then capture and apps
-        clients.sort_by_key(|c| match node(c).map(|n| n.role) {
-            Some("sink") => 0,
-            Some("source") => 1,
-            _ => 2,
-        });
+        clients.sort_by_key(|c| if nodes_of(c).iter().any(|n| n.role == "sink") { 0 } else if nodes_of(c).iter().any(|n| n.role == "source") { 1 } else { 2 });
         for c in clients {
-            let n = node(&c);
-            if n.is_some_and(|n| n.airplay) {
+            let ns = nodes_of(&c);
+            if ns.iter().any(|n| n.airplay) {
                 continue;
             }
-            let is_sink = n.is_some_and(|n| n.role == "sink");
-            if is_sink && !n.is_some_and(|n| n.state == "running") {
-                continue;
+            let has_sink = ns.iter().any(|n| n.role == "sink");
+            let sink_running = ns.iter().any(|n| n.role == "sink" && n.state == "running");
+            let has_source = ns.iter().any(|n| n.role == "source");
+            let mut ports: Vec<&crate::audio::GraphPort> = vec![];
+            let mut take = |monitor: bool| {
+                ports.extend(graph.iter().filter(|p| p.client == c && p.dir == "out" && p.kind == "audio" && p.short.starts_with("monitor_") == monitor).take(2));
+            };
+            if has_sink && sink_running {
+                take(true);
             }
             // A capture device is metered only while something else uses it (the input
             // strip, a recorder). Linking an idle USB microphone just to meter it would wake
             // it and pull its clock into the DAC's graph as one more resampled follower,
-            // which cost the synth bursts of xruns when graphs changed.
-            // (`connections` already leaves out the meter inputs.)
-            if n.is_some_and(|n| n.role == "source") && !graph.iter().any(|p| p.client == c && p.dir == "out" && !p.connections.is_empty()) {
-                continue;
+            // which cost the synth bursts of xruns when graphs changed. (`connections`
+            // already leaves out the meter inputs.)
+            let in_use = graph.iter().any(|p| p.client == c && p.dir == "out" && p.kind == "audio" && !p.short.starts_with("monitor_") && !p.connections.is_empty());
+            if !has_sink && !has_source || has_source && in_use {
+                take(false);
             }
-            let ports: Vec<&crate::audio::GraphPort> = graph
-                .iter()
-                .filter(|p| p.client == c && p.dir == "out" && p.kind == "audio" && (p.short.starts_with("monitor_") == is_sink))
-                .take(2)
-                .collect();
             if want.len() + ports.len() > crate::audio::METER_PORTS {
                 break;
             }
