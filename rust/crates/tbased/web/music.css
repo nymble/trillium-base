@@ -144,3 +144,14 @@
 .mu-atoast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 130px; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: var(--r-ctl, 10px); background: var(--panel-raised); box-shadow: 0 6px 24px rgba(0,0,0,0.5); z-index: 60; font-size: 13px; }
 .mu-atoast.hidden { display: none; }
 .mu-atoast .btn { min-height: 40px; }
+
+/* Availability badges and the Libraries / cache / outbox panels (added next to Sources; existing views unchanged). */
+.mu-av { margin-left: 6px; vertical-align: middle; }
+.mu-av.on-shelf { color: var(--text-2); }
+.mu-t2 .mu-av { margin-left: 8px; }
+.mu-lib-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 10px; }
+.mu-lib-add label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.mu-lib-add .input, .mu-lib-add select { min-width: 12rem; }
+.mu-cache-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
+.mu-cache-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.mu-cache-row .input { width: 8rem; }

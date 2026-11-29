@@ -98,6 +98,12 @@ fn mdns_service(port: u16) -> String {
 <service-group>
   <name replace-wildcards="yes">{d} (%h)</name>
 {typed}  <service>
+    <type>{lib}</type>
+    <port>{port}</port>
+    <txt-record>role=branch</txt-record>
+    <txt-record>product={d}</txt-record>
+  </service>
+  <service>
     <type>_http._tcp</type>
     <port>{port}</port>
     <txt-record>path=/</txt-record>
@@ -105,7 +111,8 @@ fn mdns_service(port: u16) -> String {
 </service-group>
 "#,
         d = brand::DEVICE_NAME,
-        p = brand::PRODUCT_NAME
+        p = brand::PRODUCT_NAME,
+        lib = brand::MDNS_LIBRARY_TYPE,
     )
 }
 

@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use tbase_music::scan::ScanCtl;
-use tbase_music::{ArtCache, Index, ScanReport, Sources};
+use tbase_music::{cache, discover, outbox, smb, ArtCache, Index, ScanReport, SourceCfg, Sources};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use zpod_mpd::Client;
@@ -69,6 +69,17 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/music/trash/{id}/restore", "Put a trashed recording back"),
     ("DELETE", "/api/v1/music/trash/{id}", "{confirm:\"delete\"} delete one trashed recording for good"),
     ("POST", "/api/v1/music/trash/empty", "{confirm:\"delete\"} empty the recordings trash for good"),
+    ("GET", "/api/v1/music/libraries", "Configured library roots, discovery hints (addresses are hints; identity is library.yaml id), cache and outbox"),
+    ("POST", "/api/v1/music/libraries", "{kind: library|folder|smb, path?, host?, share?, id?, name?, format?} add a source (not a replace); smb credentials stay in /etc/trillium-base/credentials/<id>-ro"),
+    ("GET", "/api/v1/music/discover", "Browse _tbase-library._tcp and _smb._tcp; cache addresses as hints only; nothing is mounted or added"),
+    ("GET", "/api/v1/music/cache", "Cache budget, used bytes, and the initial estimate from free space"),
+    ("PUT", "/api/v1/music/cache", "{budget_bytes} set the cache budget (console setting)"),
+    ("POST", "/api/v1/music/cache/evict", "LRU-evict unpinned cache copies until the budget is met"),
+    ("POST", "/api/v1/music/albums/{id}/copy", "Copy this album to the local cache with sha256 verify; prefer the local copy afterwards"),
+    ("POST", "/api/v1/music/albums/{id}/pin", "Pin cached copies of this album so LRU will not evict them"),
+    ("DELETE", "/api/v1/music/albums/{id}/pin", "Unpin this album"),
+    ("GET", "/api/v1/music/outbox", "Edits-back proposal bundles"),
+    ("POST", "/api/v1/music/outbox", "{notes?, playlist_id?} write a proposal bundle (annotations, reports, optional playlist yaml + m3u8)"),
 ];
 
 pub struct ScanState {
@@ -393,6 +404,13 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/trash/empty", post(trash_empty))
         .route("/music/trash/{id}", delete(trash_purge))
         .route("/music/trash/{id}/restore", post(trash_restore))
+        .route("/music/libraries", get(libraries_get).post(libraries_add))
+        .route("/music/discover", get(discover_get))
+        .route("/music/cache", get(cache_get).put(cache_put))
+        .route("/music/cache/evict", post(cache_evict))
+        .route("/music/albums/{id}/copy", post(album_copy))
+        .route("/music/albums/{id}/pin", post(album_pin).delete(album_unpin))
+        .route("/music/outbox", get(outbox_get).post(outbox_new))
 }
 
 /// MPD records: split a pair list at each "file" key.
@@ -517,6 +535,10 @@ async fn sources_get() -> R {
                 json!({
                     "id": c.id, "kind": c.kind, "path": c.path, "collection": c.collection, "name": c.name,
                     "optional": c.optional, "enabled": c.enabled, "read_only": c.read_only,
+                    "format": c.format, "host": c.host, "share": c.share, "address_hint": c.address_hint,
+                    "library_id": if c.library_id.is_empty() { state["library_id"].as_str().unwrap_or("").to_string() } else { c.library_id.clone() },
+                    "role": if c.role.is_empty() { state["role"].as_str().unwrap_or("").to_string() } else { c.role.clone() },
+                    "credentials": if c.kind == "smb" { json!(smb::credentials_exist(&c.id)) } else { Value::Null },
                     "present": c.abs_path().exists(), "state": state["state"], "files": state["files"],
                     "last_scan": state["last_scan"], "error": state["error"],
                 })
@@ -560,12 +582,36 @@ fn pid(s: &str) -> Result<i64, String> {
 }
 
 async fn albums(Query(q): Query<ListQ>) -> R {
-    blk(move |m| Ok(json!({ "albums": m.ix.lock().unwrap().albums(q.sort.as_deref().unwrap_or("artist"))? }))).await
+    blk(move |m| {
+        let ix = m.ix.lock().unwrap();
+        let albums = ix.albums(q.sort.as_deref().unwrap_or("artist"))?;
+        let mut list = vec![];
+        for a in albums {
+            list.push(ix.with_availability(a.clone(), a.id)?);
+        }
+        Ok(json!({ "albums": list }))
+    })
+    .await
 }
 
 async fn album(Path(id): Path<String>) -> R {
     blk(move |m| match m.ix.lock().unwrap().album(pid(&id)?)? {
-        Some((a, t)) => Ok(json!({ "album": a, "tracks": t })),
+        Some((a, t)) => {
+            let ix = m.ix.lock().unwrap();
+            let album = ix.with_availability(a.clone(), a.id)?;
+            let mut tracks = vec![];
+            for tr in t {
+                let mut v = serde_json::to_value(&tr).unwrap_or(Value::Null);
+                let av = ix.track_availability(tr.id)?;
+                if let Value::Object(ref mut m) = v {
+                    if !av.is_empty() {
+                        m.insert("availability".into(), json!(av));
+                    }
+                }
+                tracks.push(v);
+            }
+            Ok(json!({ "album": album, "tracks": tracks }))
+        }
         None => Err("not found: no such album".into()),
     })
     .await
@@ -587,7 +633,19 @@ async fn tracks(Query(q): Query<ListQ>) -> R {
     blk(move |m| {
         let ix = m.ix.lock().unwrap();
         let total = ix.stats()?.tracks;
-        Ok(json!({ "total": total, "tracks": ix.tracks(q.limit.unwrap_or(500).clamp(1, 5000), q.offset.unwrap_or(0).max(0))? }))
+        let tracks = ix.tracks(q.limit.unwrap_or(500).clamp(1, 5000), q.offset.unwrap_or(0).max(0))?;
+        let mut list = vec![];
+        for tr in tracks {
+            let mut v = serde_json::to_value(&tr).unwrap_or(Value::Null);
+            let av = ix.track_availability(tr.id)?;
+            if let Value::Object(ref mut m) = v {
+                if !av.is_empty() {
+                    m.insert("availability".into(), json!(av));
+                }
+            }
+            list.push(v);
+        }
+        Ok(json!({ "total": total, "tracks": list }))
     })
     .await
 }
@@ -1144,4 +1202,274 @@ async fn trash_purge(Path(id): Path<String>, body: Option<Json<ConfirmBody>>) ->
 async fn trash_empty(body: Option<Json<ConfirmBody>>) -> R {
     let c = body.map(|b| b.0.confirm).unwrap_or_default();
     blk(move |m| purge_common(m, None, &c)).await
+}
+
+fn cache_dir() -> PathBuf {
+    cache::default_cache_dir()
+}
+fn outbox_dir() -> PathBuf {
+    outbox::default_outbox_dir()
+}
+fn discovered_path(m: &Music) -> PathBuf {
+    m.sources_path.parent().unwrap_or(PathBuf::from(".").as_path()).join("discovered.json")
+}
+
+async fn libraries_get() -> R {
+    blk(|m| {
+        let s = m.sources()?;
+        let st = m.ix.lock().unwrap().sources_state()?;
+        let mut libraries = vec![];
+        for c in &s.source {
+            if c.kind != "library" && c.kind != "smb" && c.kind != "folder" {
+                continue;
+            }
+            let state = st.iter().find(|x| x["id"] == c.id.as_str()).cloned().unwrap_or(json!({}));
+            let lib_id = if !c.library_id.is_empty() { c.library_id.clone() } else { state["library_id"].as_str().unwrap_or("").to_string() };
+            libraries.push(json!({
+                "id": c.id, "kind": c.kind, "name": c.name, "path": c.abs_path().display().to_string(),
+                "library_id": lib_id, "role": if c.role.is_empty() { state["role"].as_str().unwrap_or("").to_string() } else { c.role.clone() },
+                "host": c.host, "share": c.share, "address_hint": c.address_hint, "format": c.format,
+                "state": state["state"], "files": state["files"], "error": state["error"],
+                "present": c.abs_path().exists(),
+                "credentials": if c.kind == "smb" { json!(smb::credentials_exist(&c.id)) } else { Value::Null },
+            }));
+        }
+        let hints = discover::HintCache::load(&discovered_path(m));
+        let cache_st = cache::status(&m.ix.lock().unwrap(), &cache_dir(), &cache_dir())?;
+        let bundles = outbox::list_bundles(&outbox_dir()).unwrap_or_default();
+        Ok(json!({
+            "libraries": libraries,
+            "discovered": hints.found,
+            "cache": cache_st,
+            "outbox": bundles,
+            "outbox_dir": outbox_dir().display().to_string(),
+            "credentials_dir": smb::CREDENTIALS_DIR,
+        }))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+struct LibraryAdd {
+    kind: Option<String>,
+    path: Option<String>,
+    host: Option<String>,
+    share: Option<String>,
+    id: Option<String>,
+    name: Option<String>,
+    format: Option<String>,
+}
+
+async fn libraries_add(Json(b): Json<LibraryAdd>) -> R {
+    blk(move |m| {
+        let kind = b.kind.unwrap_or_else(|| "library".into());
+        if !matches!(kind.as_str(), "library" | "folder" | "smb") {
+            return Err("kind must be library, folder or smb".into());
+        }
+        let mut srcs = m.sources()?;
+        let id = b.id.filter(|s| !s.is_empty()).unwrap_or_else(|| {
+            if kind == "smb" {
+                let h = b.host.clone().unwrap_or_default();
+                let share = b.share.clone().unwrap_or_default();
+                let raw: String = format!("{h}-{share}").chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+                let raw = raw.trim_matches('-').to_string();
+                if raw.is_empty() { "smb-lib".into() } else { raw }
+            } else {
+                "lib".into()
+            }
+        });
+        if srcs.get(&id).is_some() {
+            return Err(format!("source id {id} already exists"));
+        }
+        let cfg = SourceCfg {
+            id: id.clone(),
+            kind: kind.clone(),
+            path: b.path.unwrap_or_default(),
+            collection: "music".into(),
+            name: b.name.unwrap_or_else(|| id.clone()),
+            read_only: true,
+            enabled: true,
+            optional: true,
+            format: b.format.unwrap_or_else(|| "all".into()),
+            host: b.host.unwrap_or_default(),
+            share: b.share.unwrap_or_default(),
+            ..Default::default()
+        };
+        cfg.validate()?;
+        srcs.source.push(cfg);
+        crate::paths::write_atomic(&m.sources_path, srcs.to_toml().as_bytes()).map_err(|e| e.to_string())?;
+        let started = start_scan(m);
+        Ok(json!({ "ok": true, "id": id, "scan": started }))
+    })
+    .await
+}
+
+async fn discover_get() -> R {
+    blk(|m| {
+        let found = discover::browse_all()?;
+        let mut cache = discover::HintCache::load(&discovered_path(m));
+        cache.merge_and_save(&found, &discovered_path(m))?;
+        Ok(json!({
+            "found": found,
+            "cached": cache.found,
+            "note": "Addresses are hints only. A library is identified by library.yaml id. SMB hosts are not probed until a credentials file exists. Nothing is added automatically; use POST /music/libraries.",
+        }))
+    })
+    .await
+}
+
+async fn cache_get() -> R {
+    blk(|m| {
+        let st = cache::status(&m.ix.lock().unwrap(), &cache_dir(), &cache_dir())?;
+        Ok(json!(st))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+struct CacheBody {
+    budget_bytes: Option<u64>,
+}
+
+async fn cache_put(Json(b): Json<CacheBody>) -> R {
+    blk(move |m| {
+        let Some(n) = b.budget_bytes else { return Err("budget_bytes is required".into()) };
+        cache::set_budget(&m.ix.lock().unwrap(), n)?;
+        let st = cache::status(&m.ix.lock().unwrap(), &cache_dir(), &cache_dir())?;
+        Ok(json!(st))
+    })
+    .await
+}
+
+async fn cache_evict() -> R {
+    blk(|m| {
+        let st = cache::status(&m.ix.lock().unwrap(), &cache_dir(), &cache_dir())?;
+        let ev = cache::evict(&m.ix.lock().unwrap(), st.budget_bytes)?;
+        Ok(json!(ev))
+    })
+    .await
+}
+
+async fn album_copy(Path(id): Path<String>) -> R {
+    blk(move |m| {
+        let id = pid(&id)?;
+        let ix = m.ix.lock().unwrap();
+        let Some((_, tracks)) = ix.album(id)? else { return Err("not found: no such album".into()) };
+        let mut copied = 0usize;
+        let mut skipped = 0usize;
+        let mut errors = vec![];
+        for t in tracks {
+            let Some((hid, path)) = ix.preferred_path_of_holding(t.id)? else { skipped += 1; continue };
+            let p = std::path::Path::new(&path);
+            if !p.is_file() {
+                errors.push(format!("{} is not readable", path));
+                continue;
+            }
+            // Already a local cache copy, or a local non-smb file: skip.
+            let kind: String = ix
+                .db
+                .query_row("SELECT s.kind FROM holding h JOIN source s ON s.id = h.source_id WHERE h.id = ?1", [hid], |r| r.get(0))
+                .unwrap_or_default();
+            let cached: i64 = ix.db.query_row("SELECT COALESCE(cached,0) FROM holding WHERE id = ?1", [hid], |r| r.get(0)).unwrap_or(0);
+            if cached != 0 || kind != "smb" {
+                skipped += 1;
+                continue;
+            }
+            let sha: String = ix.db.query_row("SELECT COALESCE(sha256,'') FROM holding WHERE id = ?1", [hid], |r| r.get(0)).unwrap_or_default();
+            let album_id: String = ix.db.query_row("SELECT COALESCE(album_id,'') FROM holding WHERE id = ?1", [hid], |r| r.get(0)).unwrap_or_default();
+            drop_in_place();
+            match cache::copy_verified(p, &cache_dir(), &sha) {
+                Ok(dest) => {
+                    let size = std::fs::metadata(&dest).map(|m| m.len() as i64).unwrap_or(0);
+                    cache::record_cached_holding(&ix, &dest, size, &sha, &album_id, hid)?;
+                    copied += 1;
+                }
+                Err(e) => errors.push(e),
+            }
+        }
+        fn drop_in_place() {}
+        Ok(json!({ "ok": errors.is_empty(), "copied": copied, "skipped": skipped, "errors": errors }))
+    })
+    .await
+}
+
+async fn album_pin(Path(id): Path<String>) -> R {
+    blk(move |m| {
+        let n = cache::pin_release(&m.ix.lock().unwrap(), pid(&id)?, true)?;
+        Ok(json!({ "ok": true, "pinned": n }))
+    })
+    .await
+}
+
+async fn album_unpin(Path(id): Path<String>) -> R {
+    blk(move |m| {
+        let n = cache::pin_release(&m.ix.lock().unwrap(), pid(&id)?, false)?;
+        Ok(json!({ "ok": true, "pinned": n }))
+    })
+    .await
+}
+
+async fn outbox_get() -> R {
+    blk(|_| {
+        let dir = outbox_dir();
+        Ok(json!({ "dir": dir.display().to_string(), "bundles": outbox::list_bundles(&dir)? }))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+struct OutboxBody {
+    notes: Option<String>,
+    playlist_id: Option<i64>,
+}
+
+async fn outbox_new(Json(b): Json<OutboxBody>) -> R {
+    blk(move |m| {
+        let dir = outbox::next_bundle_dir(&outbox_dir(), tbase_music::now_unix())?;
+        let ix = m.ix.lock().unwrap();
+        let reports = outbox::issues_from_index(&ix)?;
+        let mut playlists = vec![];
+        if let Some(pid) = b.playlist_id {
+            let (name, created, updated, entries) = outbox::playlist_entries(&ix, pid)?;
+            let uuid = outbox::playlist_uuid(pid);
+            let yaml = outbox::playlist_yaml(&uuid, &name, "shared", created, updated, &entries);
+            let m3u = outbox::playlist_m3u8(&name, &entries);
+            playlists.push((uuid, yaml, Some(m3u)));
+        }
+        // Optional stats from play_event, if any.
+        let mut stats = vec![];
+        if let Ok(mut st) = ix.db.prepare(
+            "SELECT kind, ref, COUNT(*), MAX(at) FROM play_event GROUP BY kind, ref LIMIT 500",
+        ) {
+            if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))) {
+                for row in rows.flatten() {
+                    stats.push(outbox::StatRow {
+                        kind: row.0,
+                        album_id: String::new(),
+                        sha256: String::new(),
+                        path: row.1,
+                        count: row.2,
+                        last_played: outbox::rfc3339_at(row.3),
+                    });
+                }
+            }
+        }
+        let info = outbox::write_bundle(
+            &dir,
+            &outbox::Proposal {
+                source: "tbased".into(),
+                device: "trillium-base".into(),
+                created: outbox::now_rfc3339(),
+                base_commit: String::new(),
+                notes: b.notes.unwrap_or_default(),
+            },
+            &[],
+            &[],
+            &reports,
+            &stats,
+            &playlists,
+        )?;
+        Ok(json!(info))
+    })
+    .await
 }
