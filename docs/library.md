@@ -1,6 +1,6 @@
-# pilab library: sources, tiers, roots and manifests
+# Trillium Base library: sources, tiers, roots and manifests
 
-pilab is a fixed-size distribution and also a small local archive. This document says
+Trillium Base is a fixed-size distribution and also a small local archive. This document says
 what ships in the image, where bigger collections live, how content moves on and off a
 unit, and how manifests map to Dublin Core catalog records.
 
@@ -16,18 +16,18 @@ Files:
 
 ## Rules
 
-1. Records and typed links, not copies. pilab never copies third-party bytes into this repo.
+1. Records and typed links, not copies. Trillium Base never copies third-party bytes into this repo.
    The repo holds manifests; bytes come from the source at build or install time.
 2. Every byte traces to a `sources.yaml` entry. Unknown licence means it does not install.
 3. The base image is CC0-only (plus our own repo content), so its credits are short and
    carry no personal names. Attribution-licensed packs install their own CREDITS file.
-4. A pilab copy is a working mirror, never the master, and never counts as a backup.
+4. A Trillium Base copy is a working mirror, never the master, and never counts as a backup.
    A NAS (or other archive) is canonical for anything mirrored from it. The one exception:
    recordings made on the unit are masters until they are filed to an archive, and only until then.
 5. Masters are never evicted. Mirrors and cache copies can be deleted at any time because
    the canonical copy is elsewhere.
 6. Nothing on the network is mounted automatically. Discovery suggests; the console adds.
-7. pilab never formats, repartitions or relabels a disk. It works inside its own
+7. Trillium Base never formats, repartitions or relabels a disk. It works inside its own
    `pilab-library/` folder on whatever drive is attached.
 8. Licences are recorded, never guessed. Unknown means `LicenseRef-unknown`.
 
@@ -35,9 +35,9 @@ Files:
 
 | tier | where | size | what | writable |
 | --- | --- | --- | --- | --- |
-| a. base | `/usr/share/pilab/library` in the image | budget 256 MiB | starter waveforms, samples, presets, manuals | no |
+| a. base | `/usr/share/trillium-base/library` in the image | budget 256 MiB | starter waveforms, samples, presets, manuals | no |
 | b. drive | `pilab-library/` folder on an attached existing disk, exposed at `/srv/library` | whatever is free | sound packs, books, recordings, cache | yes, inside `pilab-library/` only |
-| c. network | hosts on the same LAN: NAS (canonical), Macs, other pilabs, ZPOD | any | read-only mounts or on-demand rsync; one push target for recordings | read-only, except the recordings push |
+| c. network | hosts on the same LAN: NAS (canonical), Macs, other Trillium Base units, ZPOD | any | read-only mounts or on-demand rsync; one push target for recordings | read-only, except the recordings push |
 | d. external | internet, through the pack installer | any | packs fetched with checksum and licence check | no |
 
 ### a. Base image (fixed size)
@@ -50,8 +50,8 @@ leaving about 70 MiB headroom. Exact list in `library/base-pack.yaml`:
 | AKWF original single-cycle set, 4,358 waveforms | akwf (CC0) | 6.1 MiB |
 | 28 small FreePats banks: 2 pianos, FM piano, drawbar organ, accordion, nylon and electric guitar, bass, ukulele, harp, kalimba, clarinet, tenor sax, ocarina, xylophone, tubular bells, timpani, world and synth percussion, 9 synth banks | freepats-cc0 (CC0) | 122 MiB |
 | VCSL starter kit: kick, snare, toms, hi-hat, cymbals, claps and 8 hand percussion sets, converted to FLAC | vcsl (CC0) | ~45 MiB (76.5 MiB as WAV) |
-| Named presets per synthesis family, scenes, demo patterns | pilab | ~4 MiB |
-| pilab manuals plus up to five public domain EPUBs | pilab, standard-ebooks | ~8 MiB |
+| Named presets per synthesis family, scenes, demo patterns | Trillium Base | ~4 MiB |
+| Trillium Base manuals plus up to five public domain EPUBs | Trillium Base, standard-ebooks | ~8 MiB |
 
 Why 256 MiB: the whole image should fit and flash quickly on a 16 GB card, survive many
 rebuilds, and still play a full General-MIDI-style range out of the box (keys, plucked,
@@ -65,14 +65,14 @@ is never reformatted. Rules:
 - Mounted by filesystem UUID at `/mnt/pilab-drive` with `nofail,noexec,nodev,nosuid,noatime`.
   The UUID is pinned the first time the owner adds the root in the console; another disk
   in the same port is ignored until added.
-- pilab creates and uses one folder, `/mnt/pilab-drive/pilab-library/`, bind-mounted to
+- Trillium Base creates and uses one folder, `/mnt/pilab-drive/pilab-library/`, bind-mounted to
   `/srv/library`. It never reads, lists, moves or deletes anything outside that folder.
   The console shows the rest of the disk only as used space.
 - No format, repartition, relabel, `fsck -y`, or ownership change of the disk root. If the
   filesystem cannot be mounted safely read-write on Linux (e.g. APFS, or NTFS/exFAT needing
   a journal replay), the console offers read-only use and says why.
 - On exFAT or NTFS there are no Unix permissions or symlinks; the layout below uses neither.
-- The cache budget is set against free space on the disk, not its size, and pilab stops
+- The cache budget is set against free space on the disk, not its size, and Trillium Base stops
   writing when free space falls below a floor (default 10 % of the disk or 20 GiB,
   whichever is smaller) so the owner's other data always has room.
 
@@ -92,12 +92,12 @@ without renaming:
   cache/                     # evictable copies of network items
 ```
 
-Without a drive, `cache/` falls back to `/var/cache/pilab/library` with a 2 GiB cap, and
-recordings go to `/var/lib/pilab/recordings/` on the SD card with a size warning.
+Without a drive, `cache/` falls back to `/var/cache/trillium-base/library` with a 2 GiB cap, and
+recordings go to `/var/lib/trillium-base/recordings/` on the SD card with a size warning.
 
 ### c. Network sources on the same LAN
 
-pilab and its sources can be anywhere on the same network. Supported root kinds:
+Trillium Base and its sources can be anywhere on the same network. Supported root kinds:
 
 - `smb`: NAS shares, read-only, SMB 3.1.1 with signing and encryption. Mounted on demand
   by systemd automount under `/mnt/net/{root-id}` and unmounted after idle. Recommended:
@@ -106,7 +106,7 @@ pilab and its sources can be anywhere on the same network. Supported root kinds:
 - `nfs`: NFSv4 only (no rpcbind needed), read-only, for NAS exports when available.
 - `ssh`: rsync over SSH from a Mac or Linux host. Nothing is mounted; files are fetched.
   Host key pinned. Preferred for laptops.
-- `pilab`: another pilab or a ZPOD serving its manifests and files read-only over HTTPS
+- `tbase`: another Trillium Base or a ZPOD serving its manifests and files read-only over HTTPS
   with a pinned certificate after pairing.
 
 ### Example NAS layout
@@ -114,16 +114,16 @@ pilab and its sources can be anywhere on the same network. Supported root kinds:
 The paths below are an example; any share layout works because roots name their own
 subpaths.
 
-| NAS path (example) | pilab use | notes |
+| NAS path (example) | Trillium Base use | notes |
 | --- | --- | --- |
 | `Media/Sounds/{library}/` | read-only source; mirror into `sounds/{library}/` | third-party sample libraries (VCSL, FreePats), one catalog record per library with `dc.rights` and source URL; lowest backup priority because they can be downloaded again |
 | `Media/Books/` | read-only browsing | nothing depends on its shape; treat it as a tree of files and read metadata from the files |
 | `Media/Music/` | read-only browsing | mirror slices only from a clean, tagged tree |
-| `Archive/.../recordings/{record-id}/` | push target for recordings | the only NAS path pilab writes to; separate account limited to that folder, off by default |
+| `Archive/.../recordings/{record-id}/` | push target for recordings | the only NAS path Trillium Base writes to; separate account limited to that folder, off by default |
 
 ### d. External sources
 
-Fetched only by the pack installer (`pilab lib install <pack>`):
+Fetched only by the pack installer (`trillium-base lib install <pack>`):
 
 1. Read the pack index (signed by us) and its manifest.
 2. Check the pack's `source` exists in `sources.yaml` with status `shippable` or
@@ -134,16 +134,16 @@ Fetched only by the pack installer (`pilab lib install <pack>`):
 
 ## Library roots registry
 
-The console manages `/etc/pilab/library/roots.yaml` (example: `library/roots.example.yaml`).
+The console manages `/etc/trillium-base/library/roots.yaml` (example: `library/roots.example.yaml`).
 Each root:
 
 | field | meaning |
 | --- | --- |
 | `id` | kebab-case, unique on the unit |
-| `kind` | `base`, `drive`, `smb`, `nfs`, `ssh`, `http`, `pilab` |
+| `kind` | `base`, `drive`, `smb`, `nfs`, `ssh`, `http`, `tbase` |
 | `path` / `url` / `host` / `share` | where it is |
 | `types` | which library types it holds: waveforms, samples, soundfont, dataset, books, music, recordings, presets |
-| `read_only` | pilab never writes to it |
+| `read_only` | Trillium Base never writes to it |
 | `mount` | `at-boot`, `on-demand`, `never` (fetch only) |
 | `trust` | `image`, `owned`, `home`, `venue`, `public` |
 | `network_profiles` | which network profiles may activate it |
@@ -161,7 +161,7 @@ gateway MAC address, and a pinned identity from a known host (NAS SMB server or 
 Mac's SSH host key). Profiles:
 
 - `home`: all facts match. Home roots may mount.
-- `venue`: anything else. Only `base`, `drive` and paired `pilab` peers. No credentials leave
+- `venue`: anything else. Only `base`, `drive` and paired `tbase` peers. No credentials leave
   the unit, no SMB mounts, no automatic discovery replies beyond what the scene enables.
 - `offline`: no network. Base and drive only.
 
@@ -177,7 +177,7 @@ is one bundle: one catalog record per bundle, never one per file. Per-file data
 goes in a sidecar TSV so the YAML stays readable.
 
 ```yaml
-schema: pilab.manifest/v1
+schema: tbase.manifest/v1
 id: freepats-upright-piano-kw-small        # kebab-case, matches the catalog record id if catalogued
 title: Upright Piano KW (small)
 source: freepats-cc0                        # id in library/sources.yaml
@@ -196,35 +196,35 @@ files: files.tsv                            # path<TAB>bytes<TAB>sha256<TAB>medi
 sha256_of_files_tsv: "<hex>"
 catalog_record: ""                          # external catalog record id, if any
 canonical: nas://nas.local/Media/Sounds/freepats/upright-piano-kw-small   # the master; empty only for unfiled recordings
-holdings:                                   # other verified copies (pilab copies are never backups)
-  - pilab://pilab.local/base/samples/freepats/upright-piano-kw-small
+holdings:                                   # other verified copies (Trillium Base copies are never backups)
+  - tbase://pilab.local/base/samples/freepats/upright-piano-kw-small
 dc:
   title: Upright Piano KW (small)
   type: Collection                          # DCMI Type
   format: audio/flac
   rights: CC0-1.0                           # optional; SPDX id, LicenseRef-proprietary, LicenseRef-unknown; never guessed
   source: https://freepats.zenvoid.org/
-  identifier: pilab://pilab.local/base/samples/freepats/upright-piano-kw-small
+  identifier: tbase://pilab.local/base/samples/freepats/upright-piano-kw-small
   date: "2019"
   subject: [sound, redownloadable, media]   # catalog subject terms
-topics: [pilab]                             # catalog topic
+topics: [tbase]                             # catalog topic
 ```
 
 Crosswalk to generic catalog record fields:
 
-| pilab manifest | catalog record | Dublin Core |
+| Trillium Base manifest | catalog record | Dublin Core |
 | --- | --- | --- |
 | `id` | `id` | |
 | `title` | `title` | `dc:title` |
-| `dc.identifier` (`pilab://host/root/path`) | `path` / `sources` | `dc:identifier` |
+| `dc.identifier` (`tbase://host/root/path`) | `path` / `sources` | `dc:identifier` |
 | `canonical` (NAS) | `nas_path` | `dc:identifier` |
-| `holdings` (`pilab://`) | `sources` | `dc:identifier` |
+| `holdings` (`tbase://`) | `sources` | `dc:identifier` |
 | `bytes`, `file_count` | `bytes`, `file_count` | `dc:extent` |
 | `dc.type` | `dc.type` | `dc:type` |
 | `dc.format` | `dc.format` | `dc:format` |
 | `dc.subject` | `concepts` | `dc:subject` |
 | `license` / `dc.rights` | `dc.rights` (optional, SPDX id) | `dc:rights` |
-| `topics` | `topics` (`pilab`) | |
+| `topics` | `topics` (`tbase`) | |
 | `role: master` (unfiled recording) | concept `unique` | |
 | `role: mirror/cache` | concept `redownloadable` | |
 
@@ -233,11 +233,11 @@ Rights values: an SPDX id when the licence is known (`CC0-1.0`, `CC-BY-4.0`,
 when nobody has checked. Never guess. The pack installer refuses `LicenseRef-unknown`
 items, and the console filters on this field.
 
-`pilab://` is the holding scheme for copies on a unit, next to `file://` and `nas://`, in the form
-`pilab://{host}/{root-id}/{path}`. A `pilab://` holding is a working mirror: it is never the
+`tbase://` is the holding scheme for copies on a unit, next to `file://` and `nas://`, in the form
+`tbase://{host}/{root-id}/{path}`. A `tbase://` holding is a working mirror: it is never the
 master and never counts toward the 3-2-1 copies. Dedup is by sha256.
 
-### pilab as a partial store and archive client
+### Trillium Base as a partial store and archive client
 
 - **Partial store.** A unit holds working mirrors of some collections (base packs, sample
   libraries mirrored from a NAS). Its manifests list what it holds with a sha256 per file.
@@ -264,14 +264,14 @@ All moves use rsync (installed on the Pi) with checksums verified against the ma
 
 | command | does |
 | --- | --- |
-| `pilab lib ls [--root R] [--type T]` | list packs and collections across roots, with licence and role |
-| `pilab lib fetch <id> [--to drive]` | rsync from the best available root (drive, then LAN, then internet pack), verify sha256, write manifest |
-| `pilab lib pin <id>` / `unpin` | keep or release a copy against eviction |
-| `pilab lib evict <id>` | delete a local copy if it is `mirror` or `cache`, unpinned, and the canonical copy is verified |
-| `pilab lib push <id> --to nas-archive` | rsync a recording to the archive root's `recordings/{record-id}/`; mark `mirror` after the remote checksum matches |
-| `pilab lib unfiled` | list recordings still held only on this unit |
-| `pilab lib verify [<id>]` | re-hash files against manifests; report drift |
-| `pilab lib gc` | evict least-recently-used cache items until under `cache_budget_gib` |
+| `trillium-base lib ls [--root R] [--type T]` | list packs and collections across roots, with licence and role |
+| `trillium-base lib fetch <id> [--to drive]` | rsync from the best available root (drive, then LAN, then internet pack), verify sha256, write manifest |
+| `trillium-base lib pin <id>` / `unpin` | keep or release a copy against eviction |
+| `trillium-base lib evict <id>` | delete a local copy if it is `mirror` or `cache`, unpinned, and the canonical copy is verified |
+| `trillium-base lib push <id> --to nas-archive` | rsync a recording to the archive root's `recordings/{record-id}/`; mark `mirror` after the remote checksum matches |
+| `trillium-base lib unfiled` | list recordings still held only on this unit |
+| `trillium-base lib verify [<id>]` | re-hash files against manifests; report drift |
+| `trillium-base lib gc` | evict least-recently-used cache items until under `cache_budget_gib` |
 
 Fetch picks a source in this order: already on drive, LAN roots allowed by the current
 profile, internet pack. Eviction never touches `master`, `pinned`, or anything whose
@@ -280,7 +280,7 @@ canonical copy is not verified.
 ## Discovery on the LAN
 
 Avahi is installed and running on the Pi. The console browses mDNS for `_smb._tcp`,
-`_nfs._tcp`, `_sftp-ssh._tcp` and our own `_pilab-lib._tcp` (a pilab or ZPOD advertising a
+`_nfs._tcp`, `_sftp-ssh._tcp` and our own `_pilab-lib._tcp` (a Trillium Base or ZPOD advertising a
 read-only manifest endpoint). Results show as "found, not added". Adding one asks for the
 root fields and shows its risk line. Advertising `_pilab-lib._tcp` is off by default and a
 per-scene toggle, because it tells a venue network what the unit holds.
@@ -302,7 +302,7 @@ per-scene toggle, because it tells a venue network what the unit holds.
 
 ## Sample library (installed now)
 
-`scripts/fetch-samples.sh` (wrapper for `scripts/pilab-samples.py`) installs the base-pack
+`scripts/fetch-samples.sh` (wrapper for `scripts/tbase-samples.py`) installs the base-pack
 samples onto a unit, never into git:
 
 - 28 FreePats banks from `library/samples-base.tsv`: pinned URL, archive sha256 and size.
@@ -314,32 +314,32 @@ samples onto a unit, never into git:
   open-hat choke, crashes 49/57, tambourine 54, cowbell 56, bongos 60/61, congas 62-64,
   shakers 69/70, claves 75, woodblocks 76/77, cajon 27/28). Velocity layers from `_vN_` or
   dynamics names; round robin from `_rrN`. Converted to FLAC when `flac` is installed.
-- Root: `/srv/library` if present and writable, else `~/.local/share/pilab/library`.
+- Root: `/srv/library` if present and writable, else `~/.local/share/trillium-base/library`.
   Layout: `samples/freepats/{id}/`, `samples/vcsl-starter/`, `manifest/{id}.yaml` plus
-  `manifest/{id}.files.tsv` (`pilab.manifest/v1`, sha256 per file), and the runtime index
+  `manifest/{id}.files.tsv` (`tbase.manifest/v1`, sha256 per file), and the runtime index
   `samples/index.json` that the console reads.
 - Needs `python3`, `tar`, `xz` and `7z` (`sudo apt install 7zip`).
 
-Presets (in code, `pilab-core/src/presets.rs`): Upright Piano, Starter Kit (GM), Picked
+Presets (in code, `tbase-core/src/presets.rs`): Upright Piano, Starter Kit (GM), Picked
 Bass, Kalimba, Choir Pad, Sweep Pad, Nylon Guitar, Drawbar Organ, Synth Percussion. The
 `samples` scene uses piano ch 1, kit ch 10, bass ch 2, kalimba ch 3, pad ch 4.
 
 ## ZPOD
 
-ZPOD uses the same `pilab.manifest/v1` format and sources list. Differences:
+ZPOD uses the same `tbase.manifest/v1` format and sources list. Differences:
 
 - Small SD storage, so its base pack is a profile of ours: AKWF set, a few tiny FreePats
   banks at 44.1 kHz, a handful of books, and playback copies of music (AAC or Ogg), never
   masters.
-- It adds and removes books and music by fetching packs from a pilab or the NAS through
+- It adds and removes books and music by fetching packs from a Trillium Base or the NAS through
   the same commands, with a smaller cache budget.
-- Its own unique content (recordings, presets) is `role: master` and syncs to pilab or the
+- Its own unique content (recordings, presets) is `role: master` and syncs to Trillium Base or the
   NAS Archive the same way.
 - Firmware and app packs can share the pack index and signature format later.
 
 ## Design decisions
 
-- `pilab://` copies are working mirrors, never masters, never backups. Recordings are
+- `tbase://` copies are working mirrors, never masters, never backups. Recordings are
   masters only until filed.
 - `dc.rights` is optional and holds an SPDX id; otherwise `LicenseRef-proprietary` or
   `LicenseRef-unknown`. Never guessed.

@@ -1,6 +1,6 @@
-# Acknowledged sources for pilab libraries (sounds, waveforms, datasets, books, music).
+# Acknowledged sources for Trillium Base libraries (sounds, waveforms, datasets, books, music).
 #
-# Every byte that pilab ships, fetches, or indexes from a third party must trace
+# Every byte that Trillium Base ships, fetches, or indexes from a third party must trace
 # back to one entry here. library/ATTRIBUTION.md is generated from this file:
 #   python3 scripts/library-attribution.py > library/ATTRIBUTION.md
 #
@@ -21,7 +21,7 @@
 #                 "unverified" with what is still missing
 #   dc            Dublin Core hints for the catalog crosswalk (docs/library.md)
 
-schema: pilab.sources/v1
+schema: tbase.sources/v1
 updated: 2026-11-19
 
 sources:
@@ -90,7 +90,7 @@ sources:
     verified: "2026-11-25: LICENSE is CC BY 4.0 (GitHub licence metadata and file); upstream page asks for \"Drum samples provided by DrumGizmo.org\" in album credits"
     dc: { type: Collection, format: audio/flac, subject: [sound, samples] }
     notes: >
-      pilab-samples.py mixes each hit's own close mics with the overheads and room mics to one
+      tbase-samples.py mixes each hit's own close mics with the overheads and room mics to one
       stereo FLAC (fixed pans, snare bottom phase-inverted), one gain for the whole kit, and
       writes a General MIDI drum map. That is a modification under CC BY 4.0 and SOURCE.txt says so.
 
@@ -223,7 +223,7 @@ sources:
     reason: >
       Free to use in music, including commercial works, but "must not be sold or made available
       'as is' (i.e. as samples or as a sampler instrument)". So no packs, no base image, and never
-      on a share or pilab endpoint other devices can read. A private copy on an owner's own drive
+      on a share or Trillium Base endpoint other devices can read. A private copy on an owner's own drive
       for composing is fine.
     verified: "2026-11-19: licence text on the sound-samples page"
     dc: { type: Collection, format: audio/mpeg, subject: [sound, samples] }
@@ -282,7 +282,7 @@ sources:
       credit: "Ebooks from Standard Ebooks; their work is dedicated to the public domain (CC0 1.0)."
     size:
       upstream: "unverified (roughly 1-2 MB per EPUB)"
-      base_subset: "up to 8 MiB: a handful of EPUBs plus pilab's own manuals"
+      base_subset: "up to 8 MiB: a handful of EPUBs plus Trillium Base's own manuals"
     tier: base
     status: shippable
     verified: "2026-11-19: About page states the texts are believed U.S. public domain and the project's work is dedicated to the public domain"
@@ -361,4 +361,4 @@ sources:
     status: allowed-not-shipped
     verified: "2026-11-25: archive.org metadata licenseurl is http://creativecommons.org/publicdomain/zero/1.0/ for all three items; files checked by SHA-256 in scripts/fetch-music-demo.sh"
     dc: { type: Sound, format: "audio/mpeg, audio/ogg", subject: [sound, music] }
-    notes: "Fetched on install into ~/.local/share/pilab/music/demo by scripts/fetch-music-demo.sh; not in the base image. Internet radio stations in home/.config/pilab/music/streams.m3u are links only, nothing is stored."
+    notes: "Fetched on install into ~/.local/share/trillium-base/music/demo by scripts/fetch-music-demo.sh; not in the base image. Internet radio stations in home/.config/trillium-base/music/streams.m3u are links only, nothing is stored."

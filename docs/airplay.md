@@ -7,14 +7,14 @@ AirPlay is for listening, not for playing live. Both directions add about 1.5 to
 ## Quick use
 
 ```sh
-pilab-airplay status                  # services, listening ports, discovered speakers
-pilab-airplay receiver on|off         # "pilab" appears in Apple AirPlay menus
-pilab-airplay sender on|off           # AirPlay speakers appear as PipeWire sinks
-pilab-airplay speakers                # list them
-pilab-airplay send "Speaker A"             # 6 s, 440 Hz, -20 dBFS test tone at speaker volume 0.25
-pilab-airplay send "Speaker A" synth-gui   # link a running node's outputs to the speaker
-pilab-airplay send "Speaker A" JUCEJack --volume 0.4
-pilab-airplay unsend "Speaker A" [node]    # remove those links
+tbase-airplay status                  # services, listening ports, discovered speakers
+tbase-airplay receiver on|off         # "pilab" appears in Apple AirPlay menus
+tbase-airplay sender on|off           # AirPlay speakers appear as PipeWire sinks
+tbase-airplay speakers                # list them
+tbase-airplay send "Speaker A"             # 6 s, 440 Hz, -20 dBFS test tone at speaker volume 0.25
+tbase-airplay send "Speaker A" synth-gui   # link a running node's outputs to the speaker
+tbase-airplay send "Speaker A" JUCEJack --volume 0.4
+tbase-airplay unsend "Speaker A" [node]    # remove those links
 ```
 
 Every subcommand is idempotent. `on` also enables the unit so the choice survives a reboot, and `off` disables it. `send` leaves the node's existing links (for example to the DAC) in place, so the DAC plays live and the speaker plays the same audio about 2 s later. Speaker names match the AirPlay name, exactly or by prefix, without regard to case. Node names are the PipeWire port prefixes shown by `pw-link -o`.
@@ -44,7 +44,7 @@ Build: `scripts/build-airplay.sh` (see BUILD.md section 10).
 What can be checked without a sender (all done on 2026-11-19):
 
 ```sh
-pilab-airplay status                         # receiver active, TCP 7000 listening
+tbase-airplay status                         # receiver active, TCP 7000 listening
 avahi-browse -rt _airplay._tcp | grep -A3 pilab
 dns-sd -B _airplay._tcp                      # on the Mac: "pilab" is listed
 nc -z pilab.local 7000                       # on the Mac: port reachable
@@ -55,15 +55,15 @@ A headless playback test was not possible. PipeWire's RAOP client speaks classic
 
 ## Sender
 
-PipeWire ships `libpipewire-module-raop-discover` and `libpipewire-module-raop-sink`. These find AirPlay speakers over mDNS and create one PipeWire sink per speaker. On Trillium Base they run in a **separate PipeWire client process** (`pipewire -c pilab-airplay-sender.conf`, user unit `pilab-airplay-sender.service`), not as a drop-in in the main `pipewire.conf.d`. That way, turning the sender on or off never restarts the main realtime graph, so running synths keep playing.
+PipeWire ships `libpipewire-module-raop-discover` and `libpipewire-module-raop-sink`. These find AirPlay speakers over mDNS and create one PipeWire sink per speaker. On Trillium Base they run in a **separate PipeWire client process** (`pipewire -c tbase-airplay-sender.conf`, user unit `tbase-airplay-sender.service`), not as a drop-in in the main `pipewire.conf.d`. That way, turning the sender on or off never restarts the main realtime graph, so running synths keep playing.
 
 Speaker sinks get `priority.session = 100`, so WirePlumber never picks a network speaker as the default sink. The DAC stays the default. The Pi's own receiver is excluded (`raop.discover-local` defaults to false), so it cannot loop to itself.
 
 ### HomePod User-Agent fix
 
-PipeWire 1.4.2 hardcodes `User-Agent: PipeWire/1.4.2` in its RAOP client. Some HomePod software versions answer `403 Forbidden` without a `CSeq` header, and PipeWire then waits forever after `OPTIONS`. With an Apple-style User-Agent the same request gets `200 OK`. Newer PipeWire adds a `raop.user-agent` property for this. Until Trillium Base has one, `pilab-airplay sender on` builds a private module directory:
+PipeWire 1.4.2 hardcodes `User-Agent: PipeWire/1.4.2` in its RAOP client. Some HomePod software versions answer `403 Forbidden` without a `CSeq` header, and PipeWire then waits forever after `OPTIONS`. With an Apple-style User-Agent the same request gets `200 OK`. Newer PipeWire adds a `raop.user-agent` property for this. Until Trillium Base has one, `tbase-airplay sender on` builds a private module directory:
 
-- `~/.local/lib/pilab-pw-modules/` holds symlinks to every system PipeWire module.
+- `~/.local/lib/tbase-pw-modules/` holds symlinks to every system PipeWire module.
 - It also holds a copy of `libpipewire-module-raop-sink.so` with the User-Agent string changed to `AirPlay/366.0`, with the same byte length and NUL padding.
 - The sender unit sets `PIPEWIRE_MODULE_DIR` to that directory. The system module and the main PipeWire are untouched.
 - The copy is rebuilt automatically whenever the system module is newer, for example after a PipeWire upgrade. If a future PipeWire changes the string, the patch step fails loudly. In that case, switch to `raop.user-agent` in `create-stream` instead.
@@ -92,10 +92,10 @@ A default build has no host firewall (no nftables rules, no ufw), so the LAN can
 | Receiver | `nqptp` (dynamic system user) | **UDP 319, 320**, all interfaces | PTP event and general messages |
 | Receiver | `nqptp` | UDP 9000 on 127.0.0.1 and ::1 only | control from shairport-sync |
 | Receiver | `avahi-daemon` (already running) | UDP 5353 | advertises `_airplay._tcp` and `_raop._tcp` as **pilab** |
-| Sender | `pipewire -c pilab-airplay-sender.conf` | nothing while idle | mDNS browse only, through avahi |
+| Sender | `pipewire -c tbase-airplay-sender.conf` | nothing while idle | mDNS browse only, through avahi |
 | Sender | same | **during a send:** UDP 6001 (control, connected to the speaker), UDP 6002 (timing, listens on 0.0.0.0), one ephemeral UDP port (audio) | outbound TCP to the speaker's port 7000 (RTSP) |
 
-When both are off, nothing extra listens (`pilab-airplay status` shows no rows), and the only remaining AirPlay-related service is avahi.
+When both are off, nothing extra listens (`tbase-airplay status` shows no rows), and the only remaining AirPlay-related service is avahi.
 
 Risks to show in a console:
 
@@ -112,7 +112,7 @@ Risks to show in a console:
 | PipeWire RAOP modules | MIT | System package. Trillium Base ships a one-string User-Agent patch of a copy, generated on the device rather than distributed. |
 | FFmpeg libraries (libavcodec etc.) | LGPL-2.1+ as packaged by Debian | dynamically linked |
 
-None of these are linked into Trillium Base's own code. They run as separate processes behind `pilab-airplay`. That wrapper is the pattern to keep for third-party services, especially GPL ones.
+None of these are linked into Trillium Base's own code. They run as separate processes behind `tbase-airplay`. That wrapper is the pattern to keep for third-party services, especially GPL ones.
 
 ## Recovering from an xrun storm (seen during this work)
 

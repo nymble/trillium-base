@@ -690,58 +690,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
-name = "pilab-core"
-version = "0.4.0-beta.1"
-dependencies = [
- "pilab-synth",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "pilab-music"
-version = "0.4.0-beta.1"
-dependencies = [
- "image",
- "lofty",
- "rusqlite",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "pilab-synth"
-version = "0.4.0-beta.1"
-dependencies = [
- "claxon",
- "rustfft",
- "serde",
- "zpod-voices",
-]
-
-[[package]]
-name = "pilabd"
-version = "0.4.0-beta.1"
-dependencies = [
- "axum",
- "jack",
- "libc",
- "pilab-core",
- "pilab-music",
- "pilab-synth",
- "rtrb",
- "serde",
- "serde_json",
- "tokio",
- "toml",
- "zpod-midi",
- "zpod-mpd",
- "zpod-music-core",
-]
-
-[[package]]
 name = "pin-project-lite"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1058,6 +1006,58 @@ name = "sync_wrapper"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bf256ce5efdfa370213c1dabab5935a12e49f2c58d15e9eac2870d3b4f27263"
+
+[[package]]
+name = "tbase-core"
+version = "0.4.0-beta.1"
+dependencies = [
+ "tbase-synth",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "tbase-music"
+version = "0.4.0-beta.1"
+dependencies = [
+ "image",
+ "lofty",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "tbase-synth"
+version = "0.4.0-beta.1"
+dependencies = [
+ "claxon",
+ "rustfft",
+ "serde",
+ "zpod-voices",
+]
+
+[[package]]
+name = "tbased"
+version = "0.4.0-beta.1"
+dependencies = [
+ "axum",
+ "jack",
+ "libc",
+ "tbase-core",
+ "tbase-music",
+ "tbase-synth",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+ "zpod-midi",
+ "zpod-mpd",
+ "zpod-music-core",
+]
 
 [[package]]
 name = "thiserror"

@@ -8,7 +8,7 @@
 # default sink and, whenever graphs join (a USB interface linked to the synth's meters, or
 # music sent to two outputs), the DAC's clock drives and the other device follows.
 # Does not restart WirePlumber (that briefly drops every device); the rule applies the
-# next time WirePlumber starts. pilabd re-links the synth to the DAC by name when the DAC
+# next time WirePlumber starts. tbased re-links the synth to the DAC by name when the DAC
 # node comes back. USB outputs also get extra ALSA headroom (see the rule).
 #
 # Tried and removed (2026-11-28): a separate PipeWire data loop for USB devices. It did not
@@ -17,7 +17,7 @@
 # This script removes a loop drop-in left by that try.
 set -eu
 CONF=${XDG_CONFIG_HOME:-$HOME/.config}
-DAC=$(python3 - "$CONF/pilab/settings.toml" <<'PY'
+DAC=$(python3 - "$CONF/trillium-base/settings.toml" <<'PY'
 import sys, tomllib
 try:
     s = tomllib.load(open(sys.argv[1], "rb"))
@@ -47,13 +47,15 @@ monitor.alsa.rules = [
   }
 ]
 EOT
-if cmp -s "$TMP" "$DIR/51-pilab-dac.conf" 2>/dev/null; then
+if cmp -s "$TMP" "$DIR/51-tbase-dac.conf" 2>/dev/null; then
   rm -f "$TMP"
   echo "DAC pin: unchanged ($DAC)"
 else
-  install -m 644 "$TMP" "$DIR/51-pilab-dac.conf"
+  install -m 644 "$TMP" "$DIR/51-tbase-dac.conf"
   rm -f "$TMP"
   echo "DAC pin: written for $DAC (applies the next time WirePlumber starts)"
 fi
+# The file under its old name (pre-rename), or two copies would both load.
+rm -f "$DIR/51-pilab-dac.conf"
 # The earlier data-loop try (read by PipeWire at its next start).
 rm -f "$CONF/pipewire/pipewire.conf.d/51-usb-data-loop.conf"

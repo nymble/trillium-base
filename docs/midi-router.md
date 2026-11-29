@@ -36,7 +36,7 @@ settings protocol is unaffected (it does not go through the router).
 
 ## Persistence
 
-`~/.config/pilab/midi-router.json` (`format: pilab-midi-router`, `version: 1`), written
+`~/.config/trillium-base/midi-router.json` (`format: tbase-midi-router`, `version: 1`), written
 atomically on every change. `POST /api/v1/midi/router/reset` restores the default.
 
 ## Monitor
@@ -76,7 +76,7 @@ trillium-base midi reset
 
 FluidSynth (General MIDI, FluidR3_GM SoundFont by default, TimGM6mb selectable) and
 ZynAddSubFX (32 banks from `zynaddsubfx-data`) run as user services
-`pilab-fluidsynth.service` and `pilab-zynaddsubfx.service`, under PipeWire's JACK, with no
+`tbase-fluidsynth.service` and `tbase-zynaddsubfx.service`, under PipeWire's JACK, with no
 network access (`PrivateNetwork=yes`: FluidSynth's command shell and ZynAddSubFX's OSC port
 stay off the LAN). Their audio comes back into Trillium Synth's `engine_l/engine_r` inputs
 and goes through the same master level and limiter as the built-in synth.

@@ -1,11 +1,11 @@
 <!-- Copyright (C) 2026 M-of-N. SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Gesture-to-sound latency
 
-Measured on the lab Pi 5 (PREEMPT_RT, PipeWire 1.4.2 at 48 kHz, pilabd on isolated CPU 3, built-in / Katana DAC at 0.70, master −18 dB, Trillium Zero firmware 0.8.0) on 24 November 2026, America/Los_Angeles. Tap percussion stayed off (parameter 11 = 0). Deployed build: `880d841` (6:09 PM PT).
+Measured on the lab Pi 5 (PREEMPT_RT, PipeWire 1.4.2 at 48 kHz, tbased on isolated CPU 3, built-in / Katana DAC at 0.70, master −18 dB, Trillium Zero firmware 0.8.0) on 24 November 2026, America/Los_Angeles. Tap percussion stayed off (parameter 11 = 0). Deployed build: `880d841` (6:09 PM PT).
 
 ## Method
 
-1. **MIDI-to-recorded-audio (in process).** Arm the console recorder, wait 400 ms, send a short note through `trillium-base note 72 80 0.25`, stop the take, and measure the time from the note command to the first sample above −60 dBFS and −40 dBFS in the 32-bit float WAV (post master and limiter). This path includes the CLI/HTTP hop into pilabd and the synth attack. It does **not** include the DAC output buffer. Keep the DAC at 0.70 and master at −18 dB. With master at −18 dB the recorded peak is typically around −31 dBFS, so −20 dBFS is not used as a threshold. Input-strip recording is turned off for these takes so the Yeti is not mixed in, then restored.
+1. **MIDI-to-recorded-audio (in process).** Arm the console recorder, wait 400 ms, send a short note through `trillium-base note 72 80 0.25`, stop the take, and measure the time from the note command to the first sample above −60 dBFS and −40 dBFS in the 32-bit float WAV (post master and limiter). This path includes the CLI/HTTP hop into tbased and the synth attack. It does **not** include the DAC output buffer. Keep the DAC at 0.70 and master at −18 dB. With master at −18 dB the recorded peak is typically around −31 dBFS, so −20 dBFS is not used as a threshold. Input-strip recording is turned off for these takes so the Yeti is not mixed in, then restored.
 2. **Telemetry clock.** Take a 2 s, 20 Hz telemetry lease and look at `time_ms` deltas and how they compare to wall time.
 3. **MIDI responsiveness (mic off vs on).** `tools/measure-midi-responsiveness.py` records ALSA sequencer port 0 arrival deltas (instrument MIDI), telemetry cadence, CPU on core 3, and PipeWire xruns. The Zero's MIDI and 16 kHz PCM share one full-speed USB device and the firmware's medium executor, so this is also a check for firmware-side delay when the PCM stream is running. The script does not write to the device unless `--mic` is passed. **Not run in this pass:** the Zero was unplugged.
 4. **Strike-to-sound (needs a physical tap).** `tools/measure-strike-to-sound.py` arms a take and prints `GO — strike the Trillium Zero once, then keep still.` It then reports the first onset after GO. For a two-source comparison, also capture the Yeti (or a DAC loopback into the Yeti) in the same window and cross-correlate onsets. A mixed console take alone cannot split the acoustic tap from the synth output. **Not run in this pass.**
@@ -47,14 +47,14 @@ The first sample above −60 dBFS was already near the start of the 10 ms attack
 
 ### Quantum 64 → 32 (tried, not kept)
 
-A user-unit drop-in set `PIPEWIRE_LATENCY=32/48000` and pilabd was restarted (DAC still 0.70, master −18 dB). This was **not** a safe improvement on this machine:
+A user-unit drop-in set `PIPEWIRE_LATENCY=32/48000` and tbased was restarted (DAC still 0.70, master −18 dB). This was **not** a safe improvement on this machine:
 
 * xruns went from 2 at restart to **16** over a short measurement, with `xrun_rate` 1.5–2.0 / s
 * DSP load reported **~100 %**
 * `pw-top` showed the Yeti capture at quantum 32 with errors, and the DAC sink with a large error count
 * MIDI-to-sample takes were unreliable (one take never crossed −60 dBFS after the pre-roll; −40 dBFS was not observed)
 
-The drop-in was removed and the service restarted at **64 / 48000**. After that, xruns were 2 with rate 0, DSP load about 5–6 %, DAC 0.70, master −18 dB, scene `default`. System `default.clock.min-quantum` remains 32, but pilabd stays at 64 until a tighter graph is stable (for example without pulling the Yeti into a 32-frame quantum).
+The drop-in was removed and the service restarted at **64 / 48000**. After that, xruns were 2 with rate 0, DSP load about 5–6 %, DAC 0.70, master −18 dB, scene `default`. System `default.clock.min-quantum` remains 32, but tbased stays at 64 until a tighter graph is stable (for example without pulling the Yeti into a 32-frame quantum).
 
 ### Microphone stream interference and strike-to-sound
 
@@ -64,7 +64,7 @@ Not measured in this pass: the Trillium Zero was unplugged (no USB `1209:0003`, 
 
 | Lever | Status | Notes |
 |---|---|---|
-| Kernel / CPU 3 isolation | Already in the image (earlier approval) | pilabd audio thread on isolated core 3 |
+| Kernel / CPU 3 isolation | Already in the image (earlier approval) | tbased audio thread on isolated core 3 |
 | Default amp attack 10 ms → 1 ms | Applied in code (`880d841`) | Factory default only; the lab's saved `default` scene still has Warm Saw at 10 ms until that slot is edited or a new factory scene is saved |
 | `PIPEWIRE_LATENCY` 64→32 | Tried; **reverted** | xruns and 100 % DSP load at 32; stays 64 |
 | DAC period count | Not changed | Typically two periods; lowering it is a PipeWire/ALSA sink change and needs a stability check |
@@ -112,7 +112,7 @@ One strike, one moment. The command prints its cue from the Zero's sensors (for 
 * `strike_to_midi_ms`, `strike_to_sound_ms`: acoustic onset to MIDI and to sound.
 * `diagnosis`: `ok`, or why no note arrived (for example tap percussion off with no strip).
 
-The result is printed, logged as a console event, and written to `~/.local/share/pilab/measurements/strike-YYYYMMDD-HHMMSS.json` (America/Los_Angeles on the lab unit). The synth onset is taken from a sticky peak that the status loop does not drain. The take also records MIDI note-ons and writes a synth-only WAV (the input strip is left out for the duration, then restored). `trillium-base measure strike --rehearse` runs the same measurement with an injected note instead of a person (a rehearsal on the lab unit measured MIDI to synth at 2.1 ms).
+The result is printed, logged as a console event, and written to `~/.local/share/trillium-base/measurements/strike-YYYYMMDD-HHMMSS.json` (America/Los_Angeles on the lab unit). The synth onset is taken from a sticky peak that the status loop does not drain. The take also records MIDI note-ons and writes a synth-only WAV (the input strip is left out for the duration, then restored). `trillium-base measure strike --rehearse` runs the same measurement with an injected note instead of a person (a rehearsal on the lab unit measured MIDI to synth at 2.1 ms).
 
 The first take on 25 November 2026 at 7:57 AM PT (before this Zero was set up for motion-only strikes) heard the strike on the Zero mic (`acoustic_ms` 7006, peak −31.7 dBFS, baseline −49.9) but recorded `synth_ms` null and `baseline_synth_db` −120. Cable 0 was still linked to `Trillium Synth:in_1`; Warm Saw (1 ms attack), master −18 dB and DAC 0.70 were unchanged; the 41 Zero settings still matched the saved profile (tap percussion = 0, strike directions = 0). The mixed recording (Yeti input strip + synth) showed room noise around −30 dBFS and a 0 dBFS clip at 6.85 s from the Yeti, not from the engine. A host-generated `trillium-base note 72 80 0.25` immediately produced a voice and a peak of about −38 dBFS. The synth was fine; the Zero sent no note-on for a body strike with tap percussion off.
 

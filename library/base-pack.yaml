@@ -1,16 +1,16 @@
-# Base image library: what ships inside every pilab image.
+# Base image library: what ships inside every Trillium Base image.
 # Hard budget: 256 MiB (unpacked). The image build fails if the built
-# /usr/share/pilab/library tree is larger than budget_mib.
+# /usr/share/trillium-base/library tree is larger than budget_mib.
 # Sizes are upstream unpacked sizes checked on 2026-11-19; "est" means estimated.
 # Every item must come from a source with status: shippable in sources.yaml.
 
-schema: pilab.pack/v1
+schema: tbase.pack/v1
 id: base
-title: pilab base library
+title: Trillium Base base library
 version: 0.1.0
 budget_mib: 256
 license_policy: [CC0-1.0]          # base image stays CC0-only (plus our own repo content)
-install_path: /usr/share/pilab/library
+install_path: /usr/share/trillium-base/library
 read_only: true
 
 groups:
@@ -96,7 +96,7 @@ groups:
     est_mib: 45
 
   - id: presets
-    source: pilab
+    source: tbase
     path: presets
     items:
       - { name: "Named presets per synthesis family, scenes, demo patterns, wavetable mipmaps cache seed", est_mib: 4 }
@@ -105,7 +105,7 @@ groups:
     source: standard-ebooks
     path: books
     items:
-      - { name: "pilab manuals (EPUB/HTML) plus up to five public domain EPUBs", est_mib: 8 }
+      - { name: "Trillium Base manuals (EPUB/HTML) plus up to five public domain EPUBs", est_mib: 8 }
 
 totals:
   freepats_mib: 122.0

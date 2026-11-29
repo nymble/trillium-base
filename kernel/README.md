@@ -7,7 +7,7 @@ the CPU isolation command line is applied on the lab unit (2026-11-20).
 | File | What |
 | --- | --- |
 | `configs/6.18.60+rpt-rpi-v8-rt.config` | Full config of the running kernel (`/boot/config-6.18.60+rpt-rpi-v8-rt`), unmodified |
-| `snapshots/2026-11-20-pilab.txt` | Boot and RT tuning snapshot (`scripts/capture-tuning.sh`, MAC scrubbed) |
+| `snapshots/2026-11-20-tbase.txt` | Boot and RT tuning snapshot (`scripts/capture-tuning.sh`, MAC scrubbed) |
 | `trillium-rt.fragment` | Proposed config deltas, each with its reason |
 | `cmdline-proposed.txt` | Kernel command-line additions for CPU 3 isolation (reference) |
 | `cpu-isolation.sh` | Applies/reverts CPU 3 isolation: `cmdline.txt` (with backups) + boot service for IRQs, workqueues, kthreads |
@@ -22,7 +22,7 @@ the CPU isolation command line is applied on the lab unit (2026-11-20).
   `HZ=250`, `NO_HZ_IDLE`, no `NO_HZ_FULL`, modules unsigned, default governor ondemand.
 - CPU tuning is userspace only:
   - systemd `CPUAffinity=0-2` (`etc/systemd/system.conf.d/10-cpu-affinity.conf`) keeps
-    services off CPU 3; pilabd's audio thread is placed on CPU 3.
+    services off CPU 3; tbased's audio thread is placed on CPU 3.
   - `cpu-performance.service` sets all four cores to `performance` (2.4 GHz).
   - **Kernel isolation** (since 2026-11-20, `cpu-isolation.sh`): `isolcpus=managed_irq,domain,3
     irqaffinity=0-2`; `trillium-cpu-isolation.service` moves movable IRQs, unbound
@@ -54,7 +54,7 @@ sudo sh kernel/cpu-isolation.sh revert && sudo reboot   # undo
 - Only adds parameters the running kernel supports (`nohz_full`, `rcu_nocbs` need
   `CONFIG_NO_HZ_FULL` / `CONFIG_RCU_NOCB_CPU`).
 - `AUDIO_CPU` and `HOUSEKEEPING` override the defaults (3 and 0-2).
-- pilabd pins its audio thread to CPU 3 explicitly, which `isolcpus` allows.
+- tbased pins its audio thread to CPU 3 explicitly, which `isolcpus` allows.
 
 ## Reproducing the running kernel
 
@@ -74,7 +74,7 @@ so a bad kernel falls back. That step changes the boot partition and needs appro
 
 ## Measuring
 
-- `pilab-bench` (installed at `/usr/local/bin`) runs cyclictest idle and under load and
+- `tbase-bench` (installed at `/usr/local/bin`) runs cyclictest idle and under load and
   writes `bench/<date>-<kernel>.txt`. Compare max latency per CPU, especially CPU 3.
 - Xruns: `/api/v1/status` `xruns` and `xrun_rate`, and `pw-top` ERR column. Target: zero
   xruns over a 1-hour soak at quantum 64 with the synth at 32 voices, then try 32.

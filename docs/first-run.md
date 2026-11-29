@@ -35,7 +35,7 @@ ten minutes** with no terminal.
 ## Proposed setup wizard
 
 A resumable, skippable flow at `/#setup`, shown on the first visit after pairing and from
-Settings afterwards. State lives in `~/.config/pilab/setup.toml` (which steps are done), so it
+Settings afterwards. State lives in `~/.config/trillium-base/setup.toml` (which steps are done), so it
 survives a reload. Every step uses calls the console already has, except where marked new.
 
 | Step | The owner sees | Uses |

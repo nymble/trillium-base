@@ -12,13 +12,13 @@ synth's MIDI inputs automatically.
 |---|---|
 | Kernel | The card appears (`/proc/asound/cards`). |
 | PipeWire / WirePlumber | Creates its outputs (sinks) and inputs (sources) within a second or two. |
-| Default output | Stays the DAC. `~/.config/wireplumber/wireplumber.conf.d/51-pilab-dac.conf` (written by `scripts/install-dac-pin.sh` from the `audio.dac_sink` setting) gives the DAC, matched by node **name** (not card number), session and driver priority 3000; USB devices get about 1000. |
-| Synth output | Never moves. pilabd links the synth's outputs to the configured port names (`audio.output_ports`). If the DAC node disappears and comes back (WirePlumber restart, replug), pilabd re-links it by name within about 2 s and logs "DAC reappeared". |
+| Default output | Stays the DAC. `~/.config/wireplumber/wireplumber.conf.d/51-tbase-dac.conf` (written by `scripts/install-dac-pin.sh` from the `audio.dac_sink` setting) gives the DAC, matched by node **name** (not card number), session and driver priority 3000; USB devices get about 1000. |
+| Synth output | Never moves. tbased links the synth's outputs to the configured port names (`audio.output_ports`). If the DAC node disappears and comes back (WirePlumber restart, replug), tbased re-links it by name within about 2 s and logs "DAC reappeared". |
 | Synth clock | The DAC drives the synth's graph. When graphs join (the console's meters tap a USB device, or music plays on DAC and USB together), the DAC stays the driver and the USB device follows, resampled by PipeWire. |
 | Input strip | Connects only the configured source (`input.source`, a glob). A new microphone or interface input is not used until you pick it as the input source in the console. |
 | Music player | Keeps playing where it was going (the DAC by default). The new output appears in the Music page's output picker and the CLI's `trillium-base music outputs`, with an event "audio device added: Scarlett 2i2 USB: 1 output(s) (FL FR), 2 input(s). Not used until you pick it". |
 | Console meters | While someone views the meters, they tap running outputs, app streams and only those capture devices something else already uses (the input strip's source). An idle USB microphone is never woken just to be metered, so it does not join the DAC's graph as an extra clock. |
-| Not picked up | If the kernel has a USB card that PipeWire has not set up after about 10 s, pilabd logs a warning and the output picker shows it. Fix: replug, or `systemctl --user restart wireplumber` (the synth re-links by itself). |
+| Not picked up | If the kernel has a USB card that PipeWire has not set up after about 10 s, tbased logs a warning and the output picker shows it. Fix: replug, or `systemctl --user restart wireplumber` (the synth re-links by itself). |
 
 Seen on a Pi with a WirePlumber that had been up for five days: a Scarlett 2i2 plugged in
 appeared in the kernel but not in PipeWire until WirePlumber was restarted. The warning

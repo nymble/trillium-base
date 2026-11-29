@@ -8,27 +8,27 @@ DAC, beside the synth. The browser is the remote; sound comes out of the Trilliu
 
 | Piece | What it is | Where |
 | --- | --- | --- |
-| Library index | `pilab-music` crate: sources, scanner, SQLite + FTS5 index, cover-art cache, M3U lists | `rust/crates/pilab-music` |
-| API | `/api/v1/music/...` in pilabd (list: `GET /api/v1/endpoints`) | `rust/crates/pilabd/src/music.rs` |
-| CLI | `trillium-base music ...` | `rust/crates/pilabd/src/music_cli.rs` |
-| Player | MPD, a separate GPL process (`pilab-mpd.service`), driven over its private UNIX socket with the `zpod-mpd` client; pilabd does not link MPD | `home/.config/pilab/mpd.conf.in`, `home/.config/systemd/user/pilab-mpd.service` |
-| Page | `web/music.js`, `web/music.css`; one nav entry | `rust/crates/pilabd/web` |
-| Demo content | Three CC0 albums from the Internet Archive and four radio links | `scripts/fetch-music-demo.sh`, `home/.config/pilab/music/streams.m3u`, `library/ATTRIBUTION.md` (id `music-demo`) |
+| Library index | `tbase-music` crate: sources, scanner, SQLite + FTS5 index, cover-art cache, M3U lists | `rust/crates/tbase-music` |
+| API | `/api/v1/music/...` in tbased (list: `GET /api/v1/endpoints`) | `rust/crates/tbased/src/music.rs` |
+| CLI | `trillium-base music ...` | `rust/crates/tbased/src/music_cli.rs` |
+| Player | MPD, a separate GPL process (`tbase-mpd.service`), driven over its private UNIX socket with the `zpod-mpd` client; tbased does not link MPD | `home/.config/trillium-base/mpd.conf.in`, `home/.config/systemd/user/tbase-mpd.service` |
+| Page | `web/music.js`, `web/music.css`; one nav entry | `rust/crates/tbased/web` |
+| Demo content | Three CC0 albums from the Internet Archive and four radio links | `scripts/fetch-music-demo.sh`, `home/.config/trillium-base/music/streams.m3u`, `library/ATTRIBUTION.md` (id `music-demo`) |
 
 ## Sources and collections
 
-Sources are listed in `~/.config/pilab/music/sources.toml` (defaults below when the file is
+Sources are listed in `~/.config/trillium-base/music/sources.toml` (defaults below when the file is
 absent; `PUT /api/v1/music/sources` writes it). Every source is read-only: the scanner never
 writes to music files.
 
 | id | kind | path | collection |
 | --- | --- | --- | --- |
-| demo | folder | `~/.local/share/pilab/music/demo` | music |
+| demo | folder | `~/.local/share/trillium-base/music/demo` | music |
 | local | folder | `~/Music` | music |
 | drive | folder | `/srv/library/music` (the USB SSD, when mounted) | music |
-| recordings | folder | the recorder's folder (`[recording] location`, default `~/.local/share/pilab/recordings`) | recordings |
+| recordings | folder | the recorder's folder (`[recording] location`, default `~/.local/share/trillium-base/recordings`) | recordings |
 | drive-recordings | folder | `/srv/library/recordings` | recordings |
-| radio | urls | `~/.config/pilab/music/streams.m3u` | music |
+| radio | urls | `~/.config/trillium-base/music/streams.m3u` | music |
 
 Two collections never mix: **Music** (published releases) and **Recordings** (takes made on
 this unit, with their record cards). A missing optional source is "not connected" and keeps
@@ -37,7 +37,7 @@ the source removed.
 
 ## Index
 
-`~/.local/state/pilab/music/library.sqlite` (WAL). Holdings (one row per file: path, size,
+`~/.local/state/trillium-base/music/library.sqlite` (WAL). Holdings (one row per file: path, size,
 mtime, codec, rate, bit depth, channels, duration, tags as JSON) are kept between scans;
 tags are read again only when size or mtime change. Releases, artists, tracks, takes,
 streams and the search table are rebuilt from holdings after every scan, with stable ids
@@ -55,7 +55,7 @@ Grouping and fallbacks:
 - Cover art: `cover|folder|front|album|albumart|0cover.jpg|png` in the album folder (or the
   only image there), else the same in a `Covers/`, `Scans/`, `Artwork/`, `Art/` or `Images/`
   subfolder (where `1.jpg` / `01.jpg` counts as the front), else the first embedded picture. Thumbnails: 300 and 600 px square JPEGs
-  in `~/.cache/pilab/music-art`.
+  in `~/.cache/trillium-base/music-art`.
 - Search: FTS5, prefix match per word, accents ignored (`beyon` finds Beyoncé).
 
 ### The index in plain terms
@@ -87,24 +87,24 @@ file's sha256 for duplicate checks (the column exists), ReplayGain values read f
 (for display only; playback stays unprocessed), and MusicBrainz ids used only as they come
 in the tags (for grouping and future links), with no audio fingerprint service.
 
-The scan runs on a background thread at nice 15 on CPUs 0-2 (pilabd's affinity; CPU 3 is
+The scan runs on a background thread at nice 15 on CPUs 0-2 (tbased's affinity; CPU 3 is
 the synth's), holds while a recording is running, writes in short transactions, starts 15 s
-after pilabd starts, and re-runs when the recordings folder changes.
+after tbased starts, and re-runs when the recordings folder changes.
 
 ## Playback and levels
 
 - MPD plays `file://` paths from the index (local socket clients only) and stream URLs. It
-  keeps no database of its own and listens only on `~/.local/state/pilab/mpd/socket`
-  (`MPD_HOST` in `pilabd.service`). Debian's system and user `mpd` units are masked so no
+  keeps no database of its own and listens only on `~/.local/state/trillium-base/mpd/socket`
+  (`MPD_HOST` in `tbased.service`). Debian's system and user `mpd` units are masked so no
   other MPD opens the DAC.
 - Output: MPD's PipeWire stream is started with `node.autoconnect = false`, so WirePlumber
-  never links it. pilabd (`music_out.rs`) links it **by node name** to the outputs picked
+  never links it. tbased (`music_out.rs`) links it **by node name** to the outputs picked
   on the Music page: the DAC by default, or a USB interface, AirPlay speakers (from the
   AirPlay sender), or several at once. A picked output that is unplugged is skipped; if none
   is left, music falls back to the DAC. Plugging in an interface never takes the music (or
   the synth) over. The DAC sink level (0.70) and the synth master (−18 dB) are not touched.
   See "Outputs" below.
-- Volume is MPD's software volume: a fresh player starts at **40%**, and pilabd holds it at
+- Volume is MPD's software volume: a fresh player starts at **40%**, and tbased holds it at
   or below **80%** (`DEFAULT_VOLUME`, `MAX_VOLUME` in `music.rs`); a higher request is capped
   and reported. ReplayGain and normalisation are off.
 - Bit-perfect, honestly: the PipeWire graph stays at 48 kHz and quantum 64 for the synth.
@@ -121,8 +121,8 @@ after pilabd starts, and re-runs when the recordings folder changes.
   in steady playback. `node.async` was tried (2026-11-25) and removed: after a night idle the
   player's stream errored on every graph cycle, MPD reported "play" at 0:00 and nothing was
   heard (2026-11-26).
-- Watchdog: if MPD reports "play" but the position has not moved for 8 s, pilabd reopens
-  the player output; after 20 s it restarts `pilab-mpd` and resumes at the same place (at
+- Watchdog: if MPD reports "play" but the position has not moved for 8 s, tbased reopens
+  the player output; after 20 s it restarts `tbase-mpd` and resumes at the same place (at
   most once every 2 minutes). The Music page shows a note when this happens.
 
 ## Outputs
@@ -132,7 +132,7 @@ after pilabd starts, and re-runs when the recordings folder changes.
 present) and active (linked now), the USB stream capabilities from
 `/proc/asound/cardN/stream0`, and any USB sound card the kernel has that PipeWire has not
 set up. `PUT {outputs:[node.name, ...]}` chooses (saved in
-`~/.config/pilab/music/outputs.json`; empty = the DAC; up to 4). The player bar shows the
+`~/.config/trillium-base/music/outputs.json`; empty = the DAC; up to 4). The player bar shows the
 output chip ("Allo Katana · 2 ch"); tapping it opens the picker. CLI:
 `trillium-base music outputs`, `trillium-base music output dac|NAME..` (name, or the start
 of the label, e.g. `output scarlett kitchen`).
@@ -173,11 +173,11 @@ trillium-base music repeat on|off | shuffle on|off | stream add NAME URL | strea
 
 ## Tests
 
-- `cargo test -p pilab-music`: schema, scan (tags, fallbacks, MusicBrainz ids, art),
+- `cargo test -p tbase-music`: schema, scan (tags, fallbacks, MusicBrainz ids, art),
   incremental rescan, offline and removed sources, search, playlists, URIs, M3U, sources,
-  pause during recording. `PILAB_MUSIC_DEMO=DIR` also scans the real demo albums.
+  pause during recording. `TBASE_MUSIC_DEMO=DIR` also scans the real demo albums.
 - `python3 scripts/music-smoke.py [--port N] [--no-play]`: API smoke test against a running
-  pilabd (reads the token from `~/.config/pilab/console-token`, never prints it); plays a few
+  tbased (reads the token from `~/.config/trillium-base/console-token`, never prints it); plays a few
   seconds at the default volume, checks the cap, then stops and clears the queue.
 
 ## Later (see the library plan)

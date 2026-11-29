@@ -1,0 +1,121 @@
+<!doctype html>
+<!-- Copyright (C) 2026 M-of-N. SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0C0C0D">
+<meta name="application-name" content="{{DEVICE_NAME}}">
+<meta name="tbase-build" content="{{BUILD}}">
+<meta name="tbase-commit" content="{{COMMIT}}">
+<title>{{PRODUCT_NAME}} · {{DEVICE_NAME}}</title>
+<link rel="icon" type="image/svg+xml" href="/brand/rhodonea-app-dark.svg?v={{BUILD}}">
+<link rel="manifest" href="/manifest.webmanifest?v={{BUILD}}">
+<link rel="apple-touch-icon" sizes="180x180" href="/brand/app-icon-180.png?v={{BUILD}}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trillium Base">
+<link rel="stylesheet" href="/brand/tokens.css?v={{BUILD}}">
+<link rel="stylesheet" href="/theme.css?v={{BUILD}}">
+<link rel="stylesheet" href="/app.css?v={{BUILD}}">
+<link rel="stylesheet" href="/music.css?v={{BUILD}}">
+</head>
+<body data-product="{{PRODUCT_NAME}}" data-version="{{VERSION}}">
+<a class="skip" href="#main">Skip to content</a>
+<noscript><p class="noscript">{{PRODUCT_NAME}} needs JavaScript. Enable it for this page and reload.</p></noscript>
+<div id="pair" class="pair hidden">
+  <main class="pair-card" aria-labelledby="pair-title">
+    <img src="/brand/lockup-primary.svg?v={{BUILD}}" alt="Trillium" class="pair-lockup">
+    <h1 id="pair-title">Pair this browser with {{DEVICE_NAME}}</h1>
+    <p class="muted">Run <code>trillium-base pair --qr</code> on the device and scan the QR code with your phone, or type the 8-character code it shows. <code>trillium-base pair</code> prints the full token instead.</p>
+    <form id="pair-form">
+      <label class="lbl" for="pair-token">Pairing token or one-time code</label>
+      <input id="pair-token" class="input mono" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ABCD-1234">
+      <button class="btn primary" type="submit">Pair this browser</button>
+    </form>
+    <p id="pair-msg" class="pair-msg small" role="alert"></p>
+    <p class="muted small mono" id="pair-device"></p>
+  </main>
+</div>
+
+<div id="app" class="app hidden">
+  <header class="top">
+    <a class="brand" href="#play" aria-label="{{DEVICE_NAME}} console, Play">
+      <img src="/brand/lockup-primary.svg?v={{BUILD}}" alt="Trillium" class="lockup">
+      <span class="brand-text">
+        <span class="product">Base</span>
+        <span class="host mono" id="hostline">—</span>
+      </span>
+    </a>
+    <div class="chips" role="group" aria-label="Device status">
+      <div class="hchip" title="Trillium Synth engine"><span class="dot" id="st-engine"></span><span class="k">Synth</span><span class="v" id="st-engine-v">—</span></div>
+      <div class="hchip" title="Active voices"><span class="k">Voices</span><span class="v mono" id="st-voices">0/32</span></div>
+      <div class="hchip" title="Audio thread load"><span class="k">DSP</span><span class="v mono" id="st-dsp">—</span></div>
+      <div class="hchip" title="Audio dropouts since the synth started"><span class="k">Xruns</span><span class="v mono" id="st-xruns">0</span></div>
+      <div class="hchip" title="DAC output state"><span class="dot" id="st-dac"></span><span class="k">DAC</span><span class="v mono" id="st-dac-v">—</span></div>
+      <div class="hchip" title="SoC temperature"><span class="k">Temp</span><span class="v mono" id="st-temp">—</span></div>
+      <div class="hchip" title="Active scene"><span class="k">Scene</span><span class="v" id="st-scene">—</span><span class="dirty hidden" id="st-dirty" title="Unsaved changes" aria-label="Unsaved changes">●</span></div>
+    </div>
+    <div class="master">
+      <div class="meters" title="Output peak (post limiter)" role="img" aria-label="Output level meters">
+        <div class="meter"><div class="fill" id="m-l"></div></div>
+        <div class="meter"><div class="fill" id="m-r"></div></div>
+      </div>
+      <div class="master-ctl">
+        <label for="master" class="k">Master</label>
+        <input type="range" id="master" min="-60" max="-6" step="0.5" value="-18" aria-label="Master level">
+        <output class="mono v" id="master-v" for="master">-18.0 dB</output>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn ghost rec" id="btn-rec" type="button" title="Record the synth output locally" aria-pressed="false"><span class="rec-dot"></span><span id="rec-label">Rec</span></button>
+      <button class="btn ghost panic" id="btn-panic" type="button" title="All sound off">Panic</button>
+    </div>
+  </header>
+
+  <nav class="side" id="nav" aria-label="Console sections">
+    <a href="#play" data-view="play"><img src="/brand/ui-icons/trillium.svg?v={{BUILD}}" alt=""><span>Play</span></a>
+    <a href="#listen" data-view="listen"><img src="/brand/ui-icons/headphones.svg?v={{BUILD}}" alt=""><span>Listen</span></a>
+    <a href="#music" data-view="music"><img src="/icons/music.svg?v={{BUILD}}" alt=""><span>Music</span></a>
+    <a href="#record" data-view="record"><img src="/brand/ui-icons/record.svg?v={{BUILD}}" alt=""><span>Record</span></a>
+    <a href="#devices" data-view="devices"><img src="/brand/ui-icons/touch.svg?v={{BUILD}}" alt=""><span>Devices</span></a>
+    <a href="#sounds" data-view="sounds" aria-label="Sounds &amp; apps"><img src="/brand/ui-icons/instrument.svg?v={{BUILD}}" alt=""><span class="lg">Sounds &amp; apps</span><span class="sm" aria-hidden="true">Sounds</span></a>
+    <a href="#settings" data-view="settings"><img src="/brand/ui-icons/firmware-update.svg?v={{BUILD}}" alt=""><span>Settings</span></a>
+    <div class="side-foot">
+      <button class="btn ghost small" id="btn-kbd" type="button" aria-controls="kbd" aria-expanded="false">Keyboard</button>
+    </div>
+  </nav>
+
+  <main id="main" class="main" tabindex="-1"></main>
+
+  <section id="kbd" class="kbd hidden" aria-label="Play test keyboard">
+    <div class="kbd-ctl">
+      <div class="seg" id="kbd-target">
+        <button data-t="route" class="on" title="Play through the MIDI map as the 'console' input">Through map</button>
+        <button data-t="sound" title="Play the sound selected in Sounds directly">Selected sound</button>
+      </div>
+      <span class="k">Octave</span><button class="btn ghost small" id="oct-dn">−</button><span class="mono v" id="oct-v">C4</span><button class="btn ghost small" id="oct-up">+</button>
+      <span class="k">Vel</span><input type="range" id="kbd-vel" min="1" max="127" value="90"><span class="mono v" id="kbd-vel-v">90</span>
+      <span class="k">Bend</span><input type="range" id="kbd-bend" min="-8192" max="8191" value="0" class="spring"><span class="k">Mod</span><input type="range" id="kbd-mod" min="0" max="127" value="0">
+      <span class="muted small">Computer keys: A W S E D F T G Y H U J K O L P, Z/X octave</span>
+    </div>
+    <div class="keys" id="keys"></div>
+  </section>
+
+  <footer class="foot">
+    <span class="foot-l"><span>Trillium, an Ambient Lab project</span><span class="mono" id="foot-ver"></span></span>
+    <span class="foot-r"><span>Copyright (C) 2026 M-of-N</span><a href="https://m-of-n.com/ambient-lab/trillium/base/" target="_blank" rel="noopener noreferrer">Trillium Base</a><a href="https://github.com/nymble/trillium-base" target="_blank" rel="noopener noreferrer">Source</a></span>
+  </footer>
+  <div id="newver" class="newver hidden" role="status" aria-live="polite">
+    <span>New version available<span id="newver-detail" class="mono muted"></span></span>
+    <button class="btn" id="newver-reload" type="button">Reload</button>
+    <button class="btn ghost" id="newver-close" type="button" aria-label="Dismiss">×</button>
+  </div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</div>
+<script src="/music.js?v={{BUILD}}"></script>
+<script src="/app.js?v={{BUILD}}"></script>
+</body>
+</html>

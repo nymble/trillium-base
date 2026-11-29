@@ -2,10 +2,10 @@
 # Copyright (C) 2026 Paul Lambert
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 # Fetch the demo albums for the Music page (CC0 1.0, credits in library/ATTRIBUTION.md,
-# source id music-demo) into ~/.local/share/pilab/music/demo. About 81 MB. Checks SHA-256.
+# source id music-demo) into ~/.local/share/trillium-base/music/demo. About 81 MB. Checks SHA-256.
 #   sh scripts/fetch-music-demo.sh [DEST]
 set -eu
-DEST=${1:-$HOME/.local/share/pilab/music/demo}
+DEST=${1:-$HOME/.local/share/trillium-base/music/demo}
 BASE=https://archive.org/download
 TMP=$DEST/.partial
 mkdir -p "$TMP"

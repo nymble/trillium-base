@@ -5,6 +5,11 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Rename from pilab
+
+- Binaries `tbased` / `tbasectl`, units `tbased.service` / `tbase-mpd.service`, crates `tbase-core` / `tbase-synth` / `tbase-music` / `tbased`, directories under `trillium-base` (config, data, state, cache, /etc, /var/lib), `TBASE_*` variables, `tbase.manifest/v1`-style ids and `tbase://`. New takes are `tbase-rec-…`.
+- Existing units are migrated in place by `scripts/migrate-legacy-names.sh` (data moved, old names left as links, library index and config paths rewritten, originals kept as `*.pre-rename`). The old names keep working for one release. The hostname `pilab`, `_pilab._tcp` and the AirPlay name "pilab" are unchanged. Details: README, "Rename from pilab".
+
 ### Six-view console
 
 - Navigation is **Play, Listen, Record, Devices, Sounds & apps, Settings** (six tabs on the phone bar too). System, Patch panel (was Signals), Scenes, Scene MIDI map and Set up sit under Settings > Advanced or Sounds & apps, with a back link.

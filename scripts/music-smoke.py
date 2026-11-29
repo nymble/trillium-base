@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Paul Lambert
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-"""API smoke test for the Music page endpoints against a running pilabd.
+"""API smoke test for the Music page endpoints against a running tbased.
 
     python3 scripts/music-smoke.py [--port 8410] [--no-play] [--keep-playing]
 
-Reads the console token from ~/.config/pilab/console-token (never printed). Plays at most
+Reads the console token from ~/.config/trillium-base/console-token (never printed). Plays at most
 a few seconds at the default volume unless --no-play, then stops and restores the queue
 state it found (stopped). Exit status 0 when every check passes.
 """
@@ -14,7 +14,7 @@ import json, os, sys, time, urllib.request, urllib.error
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8410
 PLAY = "--no-play" not in sys.argv
 CFG = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
-TOKEN = open(os.path.join(CFG, "pilab", "console-token")).read().strip()
+TOKEN = open(os.path.join(CFG, "trillium-base", "console-token")).read().strip()
 BASE = f"http://127.0.0.1:{PORT}/api/v1"
 fails = []
 
@@ -170,7 +170,7 @@ import struct, time, wave
 _, tk, _ = call("GET", "/music/takes")
 loc = tk.get("location", "")
 if loc and os.path.isdir(loc):
-    tid = time.strftime("pilab-smoke-%Y%m%d-%H%M%S")
+    tid = time.strftime("tbase-smoke-%Y%m%d-%H%M%S")
     d = os.path.join(loc, tid)
     os.makedirs(d, exist_ok=True)
     with wave.open(os.path.join(d, tid + ".wav"), "wb") as w:

@@ -44,8 +44,8 @@ def onset(ch, sr, thresh=10 ** (-45 / 20), pre=0.0):
     return first, peak
 
 def newest_take():
-    root = Path.home() / ".local/share/pilab/recordings"
-    takes = sorted(root.glob("pilab-rec-*/pilab-rec-*.wav"), key=lambda p: p.stat().st_mtime)
+    root = Path.home() / ".local/share/trillium-base/recordings"
+    takes = sorted([*root.glob("tbase-rec-*/tbase-rec-*.wav"), *root.glob("pilab-rec-*/pilab-rec-*.wav")], key=lambda p: p.stat().st_mtime)
     return takes[-1] if takes else None
 
 def main():

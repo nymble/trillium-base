@@ -6,7 +6,7 @@ input strip, and a stored profile for each Trillium Zero.
 
 ## Audio input strip
 
-pilabd registers two audio inputs on its JACK client, `Trillium Synth:input_l`
+tbased registers two audio inputs on its JACK client, `Trillium Synth:input_l`
 and `input_r`. Every 2 s the system loop links the ports that match
 `[input] source` in `settings.toml` (a glob over JACK port names, for example
 `Yeti Nano*:capture_*`). A mono source feeds both sides. Only links the strip
@@ -37,7 +37,7 @@ by its USB socket (`zero-<usb path>`), so the same socket keeps its profile.
 
 * **First sight:** HELLO, GET_STATUS and every configuration page are read. If no
   profile exists, the settings are stored in
-  `~/.config/pilab/devices/<key>.toml`. Nothing is written to the device.
+  `~/.config/trillium-base/devices/<key>.toml`. Nothing is written to the device.
 * **Reconnect** (new sequencer client, or a new boot id seen by a 30 s HELLO): the
   device is read again and compared with its profile. Differences are reported as
   an event and shown in the Devices view. **Nothing is sent automatically.**
@@ -53,9 +53,9 @@ API: `GET /api/v1/devices`, `POST /api/v1/devices/{key}/snapshot`,
 `POST /api/v1/devices/{key}/reapply`, `GET /api/v1/devices/{key}/telemetry?hz=&ms=`.
 CLI: `trillium-base devices`.
 
-The SysEx codec is `pilab_core::zero` (fresh code; protocol notes in
+The SysEx codec is `tbase_core::zero` (fresh code; protocol notes in
 [trillium-zero.md](trillium-zero.md)). The diagnostics serial port is never
-opened by pilabd.
+opened by tbased.
 
 
 ## Profiles and USB ports
@@ -107,14 +107,14 @@ card, `POST /api/v1/devices/{key}/mic {on, confirm}`, or
 the 41 settings (including tap percussion = off) are unchanged. The on/off flag
 is stored in the device's profile (`mic = true`) and is sent again on reconnect.
 
-While the stream is on, pilabd publishes a PipeWire source named
+While the stream is on, tbased publishes a PipeWire source named
 **Trillium Zero Mic** (`capture_FL` / `capture_FR`), resampling 16 kHz to 48 kHz
 (exact 3× linear interpolation). It is selectable as the input strip source
 (`Trillium Zero Mic*:capture_*`) and appears on the Signals patch panel. It is
 not connected to the DAC unless you turn input monitoring on (confirm required).
 The capture thread stays off CPU 3.
 
-A strike-to-sound take is `trillium-base measure strike` (or `POST /api/v1/measure/strike`). It prints GO, waits up to 60 s, and writes `~/.local/share/pilab/measurements/strike-*.json` plus a console event.
+A strike-to-sound take is `trillium-base measure strike` (or `POST /api/v1/measure/strike`). It prints GO, waits up to 60 s, and writes `~/.local/share/trillium-base/measurements/strike-*.json` plus a console event.
 
 The Yeti Nano and the Nordic `1915:1025` capture remain available as input
 strip sources.

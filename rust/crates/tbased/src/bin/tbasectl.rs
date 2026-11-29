@@ -1,0 +1,623 @@
+// Copyright (C) 2026 M-of-N
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+//! tbasectl: local command line for the Trillium Base service (also installed as
+//! `trillium-base`, a symlink to this binary).
+//!
+//! ```text
+//! tbasectl pair [--rotate]      show (or replace) the pairing token and console URLs
+//! tbasectl pair --qr            one-time pairing code (5 min, single use) as a QR code + URL
+//! tbasectl status               engine and machine status
+//! tbasectl note NOTE [VEL] [SECONDS]   play a test note through the console port
+//! tbasectl gain DB              set the master level (capped at -6 dBFS)
+//! tbasectl run on|off           fade the synth in or out
+//! tbasectl panic                all sound off
+//! tbasectl scenes | load NAME | save NAME
+//! tbasectl record on|off
+//! tbasectl devices show [KEY]   Trillium Zero sensors (present / not fitted / running), note path, settings
+//! tbasectl measure strike [--rehearse]   one strike: Zero note-on, synth onset, acoustic onset (JSON result)
+//! tbasectl apps [list | show ID | validate FILE | enable ID | disable ID]   app manifests
+//! tbasectl zero [show | schema | presets | preset ID | set NAME=VALUE... | action A | export | import FILE | save-preset NAME | auto on|off] [--key KEY]
+//! tbasectl firmware [status | latest | check FILE.uf2 | update FILE.uf2 --confirm [--allow-downgrade]] [--key KEY]
+//! tbasectl music [status | scan | sources | albums | search TEXT | play KIND ID | queue | pause | next | vol N ...]
+//! ```
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::time::Duration;
+
+#[path = "../apps_cli.rs"]
+mod apps_cli;
+#[path = "../music_cli.rs"]
+mod music_cli;
+
+const PORT: u16 = 8410;
+
+fn config_dir() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".config"));
+    tbase_core::legacy::migrate_dir(&base); // an old pilab config directory moves across once
+    base.join(tbase_core::legacy::DIR)
+}
+
+fn token() -> String {
+    std::fs::read_to_string(config_dir().join("console-token")).map(|s| s.trim().to_string()).unwrap_or_else(|_| {
+        eprintln!("no pairing token yet: start the service first (systemctl --user start tbased)");
+        std::process::exit(1)
+    })
+}
+
+fn port() -> u16 {
+    tbase_core::legacy::env("TBASE_PORT").and_then(|p| p.parse().ok()).unwrap_or(PORT)
+}
+
+fn http(method: &str, path: &str, body: Option<String>) -> Result<String, String> {
+    http_timeout(method, path, body, 10)
+}
+
+fn http_timeout(method: &str, path: &str, body: Option<String>, secs: u64) -> Result<String, String> {
+    let mut s = TcpStream::connect(("127.0.0.1", port())).map_err(|e| format!("cannot reach tbased on port {}: {e}", port()))?;
+    s.set_read_timeout(Some(Duration::from_secs(secs))).ok();
+    let body = body.unwrap_or_default();
+    let req = format!(
+        "{method} /api/v1{path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        token(),
+        body.len()
+    );
+    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).map_err(|e| e.to_string())?;
+    let (head, rest) = resp.split_once("\r\n\r\n").unwrap_or((&resp, ""));
+    let code: u16 = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") { dechunk(rest) } else { rest.to_string() };
+    if (200..300).contains(&code) {
+        Ok(body)
+    } else {
+        Err(format!("HTTP {code}: {body}"))
+    }
+}
+
+fn dechunk(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some((len, tail)) = rest.split_once("\r\n") {
+        let n = usize::from_str_radix(len.trim(), 16).unwrap_or(0);
+        if n == 0 || tail.len() < n {
+            break;
+        }
+        out.push_str(&tail[..n]);
+        rest = tail[n..].trim_start_matches("\r\n");
+    }
+    out
+}
+
+fn addrs() -> Vec<String> {
+    std::process::Command::new("hostname")
+        .arg("-I")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().filter(|a| !a.contains(':')).map(|s| s.to_string()).collect())
+        .unwrap_or_default()
+}
+
+/// Writes a one-time pairing code (8 characters, no look-alikes, valid 5 minutes, single
+/// use) and shows it as a QR code pointing at the console. The console exchanges it for
+/// the token, so the token itself never has to be typed or shown.
+fn pair_qr() {
+    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+    const TTL: u64 = 300;
+    let mut buf = [0u8; 8];
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut buf)).expect("urandom");
+    let code: String = buf.iter().map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char).collect();
+    let shown = format!("{}-{}", &code[..4], &code[4..]);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let path = config_dir().join("pair-code");
+    let tmp = path.with_extension("tmp");
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).expect("write pairing code");
+        writeln!(f, "{code} {}", now + TTL).unwrap();
+    }
+    std::fs::rename(&tmp, &path).expect("rename pairing code");
+    let url = format!("http://{}.local:{}/#pair={shown}", hostname(), port());
+    let qr = std::process::Command::new("qrencode").args(["-t", "ansiutf8", "-m", "2", &url]).output();
+    match qr {
+        Ok(o) if o.status.success() => println!("{}", String::from_utf8_lossy(&o.stdout)),
+        _ => println!("(install qrencode to show a scannable QR code here)\n"),
+    }
+    println!("Scan with a phone camera, or open:\n\n    {url}\n");
+    println!("Or type the code into the console's pairing box:  {shown}");
+    println!("Valid for {} minutes, works once. A new `pair --qr` replaces it.", TTL / 60);
+}
+
+fn hostname() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname").map(|s| s.trim().to_string()).unwrap_or_else(|_| "pilab".into())
+}
+
+fn out(r: Result<String, String>) {
+    match r {
+        Ok(b) => println!("{b}"),
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn main() {
+    // Exit quietly when piped into head and the like, instead of panicking on EPIPE.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    match a.as_slice() {
+        ["pair", rest @ ..] if rest.contains(&"--qr") => pair_qr(),
+        ["pair", rest @ ..] => {
+            let path = config_dir().join("console-token");
+            if rest.contains(&"--rotate") {
+                let mut buf = [0u8; 24];
+                std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut buf)).expect("urandom");
+                let t: String = buf.iter().map(|b| format!("{b:02x}")).collect();
+                let tmp = path.with_extension("tmp");
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).expect("write token");
+                    writeln!(f, "{t}").unwrap();
+                }
+                std::fs::rename(&tmp, &path).expect("rename token");
+                println!("New token written; paired browsers must re-enter it (tbased picks it up within 2 s).");
+            }
+            let t = token();
+            println!("Pairing token (keep it private; type it into the console once per browser):\n\n    {t}\n");
+            println!("Console:");
+            println!("    http://{}.local:{}/", hostname(), port());
+            for ip in addrs() {
+                println!("    http://{ip}:{}/", port());
+            }
+        }
+        ["status"] => out(http("GET", "/status", None)),
+        ["system"] => out(http("GET", "/system", None)),
+        ["note", n, rest @ ..] => {
+            let note: u8 = n.parse().unwrap_or(69).min(127);
+            let vel: u8 = rest.first().and_then(|v| v.parse().ok()).unwrap_or(90).clamp(1, 127);
+            let secs: f32 = rest.get(1).and_then(|v| v.parse().ok()).unwrap_or(1.0f32).clamp(0.05, 30.0);
+            out(http("POST", "/midi", Some(format!("{{\"bytes\":[144,{note},{vel}]}}"))));
+            std::thread::sleep(Duration::from_secs_f32(secs));
+            out(http("POST", "/midi", Some(format!("{{\"bytes\":[128,{note},0]}}"))));
+        }
+        ["gain", db] => out(http("POST", "/master", Some(format!("{{\"db\":{}}}", db.parse::<f32>().unwrap_or(-18.0))))),
+        ["run", v] => out(http("POST", "/engine", Some(format!("{{\"run\":{}}}", *v == "on")))),
+        ["panic"] => out(http("POST", "/panic", Some("{}".into()))),
+        ["scenes"] => out(http("GET", "/scenes", None)),
+        ["load", name] => out(http("POST", &format!("/scenes/{}/load", name.replace(' ', "%20")), Some("{}".into()))),
+        ["save", name] => out(http("POST", &format!("/scenes/{}/save", name.replace(' ', "%20")), Some("{}".into()))),
+        ["record", v] => out(http("POST", "/record", Some(format!("{{\"on\":{}}}", *v == "on")))),
+        ["devices"] => out(http("GET", "/devices", None)),
+        ["devices", "show"] => devices_show(None),
+        ["devices", "show", key] => devices_show(Some(key)),
+        ["devices", "snapshot", key] => out(http("POST", &format!("/devices/{}/snapshot", key.replace(' ', "%20")), Some("{}".into()))),
+        ["devices", "reapply", key] => out(http("POST", &format!("/devices/{}/reapply", key.replace(' ', "%20")), Some("{\"confirm\":true}".into()))),
+        ["devices", "telemetry", key] => out(http("GET", &format!("/devices/{}/telemetry?hz=20&ms=1000", key.replace(' ', "%20")), None)),
+        ["devices", "telemetry", key, hz] => out(http("GET", &format!("/devices/{}/telemetry?hz={}&ms=1000", key.replace(' ', "%20"), hz), None)),
+        ["devices", "telemetry", key, hz, ms] => out(http("GET", &format!("/devices/{}/telemetry?hz={}&ms={}", key.replace(' ', "%20"), hz, ms), None)),
+        ["devices", "mic", key, "on"] => out(http("POST", &format!("/devices/{}/mic", key.replace(' ', "%20")), Some("{\"on\":true,\"confirm\":true}".into()))),
+        ["devices", "mic", key, "off"] => out(http("POST", &format!("/devices/{}/mic", key.replace(' ', "%20")), Some("{\"on\":false}".into()))),
+        ["measure", "strike"] | ["measure", "strike", "--rehearse"] => {
+            let rehearse = a.len() == 3;
+            // Print the cue immediately; the HTTP call blocks for up to 60 s.
+            let cue = if rehearse {
+                "REHEARSAL — no strike needed: the Base injects one note on the Zero's input and times it to the synth.".to_string()
+            } else {
+                http("GET", "/measure/strike/cue", None)
+                    .ok()
+                    .and_then(|b| serde_json::from_str::<serde_json::Value>(&b).ok())
+                    .and_then(|v| v["cue"].as_str().map(|s| s.to_string()))
+                    .unwrap_or_else(|| "GO — strike the Trillium Zero once, then keep still.".into())
+            };
+            println!("{cue}");
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            out(http_timeout("POST", "/measure/strike", Some(format!("{{\"timeout_s\":60,\"rehearse\":{rehearse}}}")), 75))
+        }
+        ["apps", rest @ ..] => {
+            if let Err(e) = apps_cli::run(rest) {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        ["zero", rest @ ..] => zero_cli(rest),
+        ["firmware", rest @ ..] => firmware_cli(rest),
+        ["midi", rest @ ..] => midi_cli(rest),
+        ["engines", rest @ ..] => engines_cli(rest),
+        ["music", rest @ ..] => music_cli::run(rest, &http),
+        ["inputs"] => out(http("GET", "/midi/inputs", None)),
+        ["input"] => out(http("GET", "/input", None)),
+        ["input", "source", glob] => out(http("POST", "/input", Some(format!("{{\"source\":{}}}", json_str(glob))))),
+        ["input", "gain", db] => out(http("POST", "/input", Some(format!("{{\"gain_db\":{}}}", db.parse::<f32>().unwrap_or(0.0))))),
+        ["input", "record", v] => out(http("POST", "/input", Some(format!("{{\"record\":{}}}", *v == "on")))),
+        ["input", "monitor", "off"] => out(http("POST", "/input", Some("{\"monitor\":false}".into()))),
+        _ => {
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [status|latest|check FILE|update FILE --confirm] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off] | {}", prog(), music_cli::USAGE);
+            std::process::exit(2);
+        }
+    }
+}
+
+/// Human-readable Trillium Zero summary: sensors, which sensor path makes notes, key settings.
+fn devices_show(only: Option<&str>) {
+    let body = match http("GET", "/devices", None) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+    let zeros = v["zeros"].as_array().cloned().unwrap_or_default();
+    let mut shown = 0;
+    for z in zeros.iter().filter(|z| only.map_or(true, |k| z["key"] == k)) {
+        shown += 1;
+        let up = if z["found"].is_null() { "disconnected" } else { "connected" };
+        println!("Trillium Zero {}  ({up}, firmware {}, profile {})", z["key"].as_str().unwrap_or("?"), z["hello"]["firmware"].as_str().unwrap_or("?"), z["profile_state"].as_str().unwrap_or("?"));
+        println!("Sensors:");
+        for s in z["sensors"].as_array().cloned().unwrap_or_default() {
+            println!("  {:<20} {:<12} {}", s["label"].as_str().unwrap_or(""), s["state"].as_str().unwrap_or("").replace('_', " "), s["detail"].as_str().unwrap_or(""));
+        }
+        let np = &z["note_path"];
+        println!("Notes: {}{}", np["summary"].as_str().unwrap_or("?"), if np["strike_ready"] == true { "  [strike ready]" } else { "" });
+        if let Some(h) = np["hint"].as_str().filter(|h| !h.is_empty()) {
+            println!("  {h}");
+        }
+        let get = |id: u64| z["params"].as_array().and_then(|a| a.iter().find(|p| p["id"] == id)).map(|p| p["value"].to_string()).unwrap_or_else(|| "?".into());
+        println!("Settings: mode {} · tap percussion {} (ch {} note {}) · strike directions {} · tap threshold {} centi-g · mic {}", get(14), get(11), get(12), get(13), get(31), get(25), if z["mic"] == true { "on" } else { "off" });
+    }
+    if shown == 0 {
+        println!("No Trillium Zero found.");
+    }
+}
+
+fn json_str(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// Name this binary was run as (`tbasectl` or the `trillium-base` alias).
+fn prog() -> String {
+    std::env::args().next().and_then(|a| std::path::Path::new(&a).file_name().map(|f| f.to_string_lossy().to_string())).unwrap_or_else(|| "tbasectl".into())
+}
+
+
+fn die(e: impl std::fmt::Display) -> ! {
+    eprintln!("{e}");
+    std::process::exit(1)
+}
+
+fn get_json(path: &str) -> serde_json::Value {
+    serde_json::from_str(&http("GET", path, None).unwrap_or_else(|e| die(e))).unwrap_or_default()
+}
+
+/// Splits `--key KEY` out of the arguments; without it, the first connected Zero.
+fn zero_key(args: &[&str]) -> (String, Vec<String>) {
+    let mut key = None;
+    let mut rest = vec![];
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if *a == "--key" {
+            key = it.next().map(|k| k.to_string());
+        } else {
+            rest.push(a.to_string());
+        }
+    }
+    let key = key.unwrap_or_else(|| {
+        let v = get_json("/devices");
+        v["zeros"].as_array().and_then(|z| z.iter().find(|z| !z["found"].is_null()).and_then(|z| z["key"].as_str().map(str::to_string))).unwrap_or_else(|| die("no Trillium Zero connected (or pass --key KEY)"))
+    });
+    (key, rest)
+}
+
+fn enc(k: &str) -> String {
+    k.replace(' ', "%20")
+}
+
+fn zero_cli(args: &[&str]) {
+    use tbase_core::zero_map::{self, Kind};
+    let show_val = |s: &zero_map::Spec, v: u64| -> String {
+        let v16 = v as u16;
+        match s.kind {
+            Kind::Channel => format!("ch {}", v + 1),
+            Kind::Note => {
+                let d = zero_map::gm_drum(v16);
+                if s.group == "strikes" && !d.is_empty() { format!("{v} {} ({d})", zero_map::note_name(v16)) } else { format!("{v} {}", zero_map::note_name(v16)) }
+            }
+            Kind::Bool => (if v == 1 { "on" } else { "off" }).into(),
+            Kind::Choice => s.choices.iter().find(|c| c.0 as u64 == v).map(|c| c.1.to_string()).unwrap_or_else(|| v.to_string()),
+            _ => format!("{v}{}", if s.unit.is_empty() { String::new() } else { format!(" {}", s.unit) }),
+        }
+    };
+    match args.first().copied().unwrap_or("show") {
+        "schema" => {
+            for (g, label, _) in zero_map::GROUPS {
+                println!("{label}");
+                for s in zero_map::SPECS.iter().filter(|s| s.group == *g) {
+                    let range = if s.choices.is_empty() { format!("{}..{}", s.min, s.max) } else { s.choices.iter().map(|c| format!("{}={}", c.0, c.1)).collect::<Vec<_>>().join(", ") };
+                    println!("  {:>2} {:<24} {:<34} default {:<6} {range}", s.id, s.key, s.name, s.default);
+                }
+            }
+        }
+        "presets" => {
+            for p in get_json("/zero/presets")["presets"].as_array().cloned().unwrap_or_default() {
+                println!("{:<16} {:<22} {}{}", p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""), p["summary"].as_str().unwrap_or(""), if p["builtin"] == false { "  (saved)" } else { "" });
+            }
+        }
+        "show" => {
+            let (key, _) = zero_key(&args[args.len().min(1)..]);
+            let v = get_json("/devices");
+            let Some(z) = v["zeros"].as_array().and_then(|a| a.iter().find(|z| z["key"] == key.as_str()).cloned()) else { die("not found") };
+            println!("Trillium Zero {key} · firmware {} · {}{}", z["hello"]["firmware"].as_str().unwrap_or("?"), z["summary"].as_str().unwrap_or(""), z["preset"].as_str().filter(|p| !p.is_empty()).map(|p| format!(" · mapping \"{p}\"")).unwrap_or_default());
+            println!("Profile: {}, {}", z["profile_state"].as_str().unwrap_or("?"), if z["manual"] == true { "re-applied by hand" } else { "re-applied automatically on connect" });
+            let params = z["params"].as_array().cloned().unwrap_or_default();
+            for (g, label, _) in zero_map::GROUPS {
+                println!("{label}");
+                for s in zero_map::SPECS.iter().filter(|s| s.group == *g) {
+                    let Some(p) = params.iter().find(|p| p["id"] == s.id as u64) else { continue };
+                    let val = p["value"].as_u64().unwrap_or(0);
+                    let stored = p["stored"].as_u64();
+                    let mark = match stored { Some(x) if x != val => format!("   (stored: {})", show_val(s, x)), _ => String::new() };
+                    println!("  {:>2} {:<34} {}{mark}", s.id, s.name, show_val(s, val));
+                }
+            }
+        }
+        "set" => {
+            let (key, rest) = zero_key(&args[1..]);
+            let mut vals = serde_json::Map::new();
+            let mut save = true;
+            for a in &rest {
+                if a == "--no-save" {
+                    save = false;
+                    continue;
+                }
+                let (k, v) = a.split_once('=').unwrap_or_else(|| die(format!("expected NAME=VALUE, got {a}")));
+                let spec = zero_map::lookup(k).unwrap_or_else(|| die(format!("unknown setting {k} (see: zero schema)")));
+                let n = zero_map::parse_value(spec, v).unwrap_or_else(|e| die(e));
+                vals.insert(spec.id.to_string(), serde_json::json!(n));
+            }
+            if vals.is_empty() {
+                die("usage: zero set NAME=VALUE ... (names: zero schema; notes as C2 or 36; channels 1-16)");
+            }
+            out(http("POST", &format!("/devices/{}/settings", enc(&key)), Some(serde_json::json!({ "values": vals, "save": save }).to_string())));
+        }
+        "preset" => {
+            let (key, rest) = zero_key(&args[1..]);
+            let id = rest.iter().find(|a| !a.starts_with("--")).cloned().unwrap_or_else(|| die("usage: zero preset ID (see: zero presets)"));
+            let scene = !rest.iter().any(|a| a == "--no-scene");
+            out(http("POST", &format!("/devices/{}/preset", enc(&key)), Some(serde_json::json!({ "id": id, "scene": scene }).to_string())));
+        }
+        "action" => {
+            let (key, rest) = zero_key(&args[1..]);
+            let a = rest.first().cloned().unwrap_or_else(|| die("usage: zero action panic|recalibrate|led-test|restore-defaults|zero-orientation"));
+            out(http("POST", &format!("/devices/{}/action", enc(&key)), Some(serde_json::json!({ "action": a }).to_string())));
+        }
+        "export" => {
+            let (key, _) = zero_key(&args[1..]);
+            out(http("GET", &format!("/devices/{}/export", enc(&key)), None));
+        }
+        "import" => {
+            let (key, rest) = zero_key(&args[1..]);
+            let f = rest.first().cloned().unwrap_or_else(|| die("usage: zero import FILE.json"));
+            let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap_or_else(|e| die(e))).unwrap_or_else(|e| die(e));
+            out(http("POST", &format!("/devices/{}/import", enc(&key)), Some(serde_json::json!({ "preset": j }).to_string())));
+        }
+        "save-preset" => {
+            let (key, rest) = zero_key(&args[1..]);
+            let name = rest.join(" ");
+            if name.is_empty() {
+                die("usage: zero save-preset NAME");
+            }
+            out(http("POST", "/zero/presets", Some(serde_json::json!({ "name": name, "key": key }).to_string())));
+        }
+        "auto" => {
+            let (key, rest) = zero_key(&args[1..]);
+            let manual = match rest.first().map(String::as_str) {
+                Some("on") => false,
+                Some("off") => true,
+                _ => die("usage: zero auto on|off"),
+            };
+            out(http("POST", &format!("/devices/{}/auto", enc(&key)), Some(serde_json::json!({ "manual": manual }).to_string())));
+        }
+        other => die(format!("unknown: zero {other}")),
+    }
+}
+
+fn firmware_cli(args: &[&str]) {
+    match args.first().copied().unwrap_or("status") {
+        "status" => out(http_timeout("GET", "/firmware", None, 20)),
+        "latest" => out(http_timeout("GET", "/firmware?refresh=1", None, 20)),
+        "check" => {
+            let f = args.get(1).unwrap_or_else(|| die("usage: firmware check FILE.uf2"));
+            let p = std::fs::canonicalize(f).unwrap_or_else(|e| die(e));
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            // Store it on the Base like a console upload (read-only towards the Zero).
+            let bytes = std::fs::read(&p).unwrap_or_else(|e| die(e));
+            let dir = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")).join("trillium-base/firmware");
+            let _ = std::fs::create_dir_all(&dir);
+            if p.parent() != Some(dir.as_path()) && name.ends_with(".uf2") {
+                let _ = std::fs::write(dir.join(name), &bytes);
+            }
+            out(http("POST", &format!("/firmware/check?path={}", dir.join(name).to_string_lossy().replace(' ', "%20")), Some(String::new())));
+        }
+        "update" => {
+            let (key, rest) = zero_key(&args[1..]);
+            let f = rest.iter().find(|a| !a.starts_with("--")).cloned().unwrap_or_else(|| die("usage: firmware update FILE.uf2 --confirm"));
+            let name = std::path::Path::new(&f).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let confirm = rest.iter().any(|a| a == "--confirm");
+            if !confirm {
+                die("This writes the Trillium Zero's flash. Check the image first (firmware check FILE), then add --confirm.");
+            }
+            let down = rest.iter().any(|a| a == "--allow-downgrade");
+            out(http_timeout("POST", "/firmware/update", Some(serde_json::json!({ "key": key, "name": name, "confirm": true, "allow_downgrade": down }).to_string()), 120));
+        }
+        other => die(format!("unknown: firmware {other}")),
+    }
+}
+
+
+fn qenc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~*".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+fn note_arg(s: &str) -> u8 {
+    s.parse::<u8>().ok().or_else(|| tbase_core::zero_map::note_number(s).map(|n| n as u8)).filter(|n| *n <= 127).unwrap_or_else(|| die(format!("not a note: {s} (0-127 or a name like C4)")))
+}
+
+fn print_router(v: &serde_json::Value) {
+    let st = v["status"].as_array().cloned().unwrap_or_default();
+    println!("MIDI routes (scene plays on: {})", v["scene_engine"].as_str().filter(|s| !s.is_empty()).unwrap_or("built-in synth"));
+    for r in v["config"]["routes"].as_array().cloned().unwrap_or_default() {
+        let id = r["id"].as_str().unwrap_or("");
+        let s = st.iter().find(|x| x["id"] == id).cloned().unwrap_or_default();
+        let mut opts = vec![];
+        if let Some(c) = r["channels"].as_array().filter(|c| !c.is_empty()) {
+            opts.push(format!("ch {}", c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")));
+        }
+        if r["to_channel"].as_u64().unwrap_or(0) > 0 {
+            opts.push(format!("-> ch {}", r["to_channel"]));
+        }
+        if r["note_lo"].as_u64() != Some(0) || r["note_hi"].as_u64() != Some(127) {
+            opts.push(format!("keys {}-{}", r["note_lo"], r["note_hi"]));
+        }
+        if let Some(t) = r["types"].as_array().filter(|c| !c.is_empty()) {
+            opts.push(t.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("+"));
+        }
+        if r["transpose"].as_i64().unwrap_or(0) != 0 {
+            opts.push(format!("transpose {:+}", r["transpose"].as_i64().unwrap_or(0)));
+        }
+        let state = if s["active"].as_bool() == Some(true) { "live".to_string() } else { s["note"].as_str().unwrap_or("idle").to_string() };
+        println!("  {id:<20} {} -> {}  {}  [{state}]", r["from"].as_str().unwrap_or(""), r["to"].as_str().unwrap_or(""), opts.join(", "));
+    }
+    let prof = v["config"]["profiles"].as_array().cloned().unwrap_or_default();
+    if !prof.is_empty() {
+        println!("Device profiles");
+        for p in prof {
+            println!("  {}  {}", p["matches"].as_str().unwrap_or(""), serde_json::to_string(&p).unwrap_or_default());
+        }
+    }
+    println!("Sources: {}", v["sources"].as_array().map(|a| a.iter().filter_map(|s| s["label"].as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default());
+    println!("Destinations: synth, scene, fluidsynth, zynaddsubfx{}", v["destinations"].as_array().map(|a| a.iter().filter_map(|s| s["label"].as_str()).map(|l| format!(", \"*{l}*\"")).collect::<String>()).unwrap_or_default());
+}
+
+fn midi_cli(args: &[&str]) {
+    match args {
+        [] | ["routes"] => print_router(&get_json("/midi/router")),
+        ["reset"] => out(http("POST", "/midi/router/reset", Some("{}".into())).map(|_| "router reset: every input to the scene".into())),
+        ["route", "add", from, to, rest @ ..] => {
+            let mut b = serde_json::json!({ "from": from, "to": to });
+            let mut it = rest.iter();
+            while let Some(a) = it.next() {
+                let v = it.next().unwrap_or_else(|| die(format!("{a} needs a value")));
+                match *a {
+                    "--ch" => b["channels"] = serde_json::json!(v.split(',').map(|c| c.trim().parse::<u8>().unwrap_or_else(|_| die("channels are 1-16"))).collect::<Vec<_>>()),
+                    "--to-ch" => b["to_channel"] = serde_json::json!(v.parse::<u8>().unwrap_or_else(|_| die("--to-ch 1-16"))),
+                    "--keys" => {
+                        let (lo, hi) = v.split_once('-').unwrap_or_else(|| die("--keys LO-HI, e.g. C2-B3 or 36-59"));
+                        b["note_lo"] = serde_json::json!(note_arg(lo));
+                        b["note_hi"] = serde_json::json!(note_arg(hi));
+                    }
+                    "--types" => b["types"] = serde_json::json!(v.split(',').collect::<Vec<_>>()),
+                    "--transpose" => b["transpose"] = serde_json::json!(v.parse::<i8>().unwrap_or_else(|_| die("--transpose -48..48"))),
+                    "--name" => b["name"] = serde_json::json!(v),
+                    _ => die(format!("unknown option {a}")),
+                }
+            }
+            match http("POST", "/midi/router/routes", Some(b.to_string())) {
+                Ok(t) => print_router(&serde_json::from_str(&t).unwrap_or_default()),
+                Err(e) => die(e),
+            }
+        }
+        ["route", "rm", id] => match http("DELETE", &format!("/midi/router/routes/{}", qenc(id)), None) {
+            Ok(t) => print_router(&serde_json::from_str(&t).unwrap_or_default()),
+            Err(e) => die(e),
+        },
+        ["route", on @ ("on" | "off"), id] => {
+            let v = get_json("/midi/router");
+            let mut r = v["config"]["routes"].as_array().and_then(|a| a.iter().find(|r| r["id"] == *id).cloned()).unwrap_or_else(|| die("no such route"));
+            r["enabled"] = serde_json::json!(*on == "on");
+            match http("PUT", &format!("/midi/router/routes/{}", qenc(id)), Some(r.to_string())) {
+                Ok(t) => print_router(&serde_json::from_str(&t).unwrap_or_default()),
+                Err(e) => die(e),
+            }
+        }
+        ["profile", "set", m, kv @ ..] => {
+            let v = get_json("/midi/router");
+            let mut p = v["config"]["profiles"].as_array().and_then(|a| a.iter().find(|p| p["matches"] == *m).cloned()).unwrap_or_else(|| serde_json::json!({ "matches": m }));
+            for a in kv {
+                let (k, val) = a.split_once('=').unwrap_or_else(|| die("profile settings are key=value: enabled, channel, transpose, velocity_scale, velocity_fixed, block, name"));
+                p[k] = match k {
+                    "enabled" => serde_json::json!(matches!(val, "on" | "true" | "yes" | "1")),
+                    "block" => serde_json::json!(val.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>()),
+                    "name" => serde_json::json!(val),
+                    "velocity_scale" => serde_json::json!(val.parse::<f32>().unwrap_or_else(|_| die("velocity_scale is a number"))),
+                    "channel" | "velocity_fixed" => serde_json::json!(val.parse::<u8>().unwrap_or_else(|_| die(format!("{k} is a number")))),
+                    "transpose" => serde_json::json!(val.parse::<i8>().unwrap_or_else(|_| die("transpose is a number"))),
+                    _ => die(format!("unknown profile setting {k}")),
+                };
+            }
+            match http("PUT", "/midi/router/profiles", Some(p.to_string())) {
+                Ok(t) => print_router(&serde_json::from_str(&t).unwrap_or_default()),
+                Err(e) => die(e),
+            }
+        }
+        ["profile", "rm", m] => match http("DELETE", &format!("/midi/router/profiles?matches={}", qenc(m)), None) {
+            Ok(t) => print_router(&serde_json::from_str(&t).unwrap_or_default()),
+            Err(e) => die(e),
+        },
+        ["monitor", "--csv"] => out(http("GET", "/midi/monitor.csv", None)),
+        ["monitor", "--clear"] => out(http("DELETE", "/midi/monitor", None).map(|_| "MIDI monitor cleared".into())),
+        ["monitor", rest @ ..] => {
+            let follow = rest.contains(&"--follow");
+            let mut since = 0u64;
+            let first = get_json("/midi/monitor?limit=40");
+            let mut batch = first;
+            loop {
+                for e in batch["events"].as_array().cloned().unwrap_or_default() {
+                    let to = e["to"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                    println!("{:>9.3}s  {:<28} ch{:<2} {:<10} {:<16} -> {}", e["t"].as_f64().unwrap_or(0.0), e["source"].as_str().unwrap_or(""), e["ch"], e["kind"].as_str().unwrap_or(""), e["text"].as_str().unwrap_or(""), if to.is_empty() { "(filtered)".into() } else { to });
+                }
+                since = batch["last"].as_u64().unwrap_or(since);
+                if !follow {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                batch = get_json(&format!("/midi/monitor?since={since}"));
+            }
+        }
+        _ => die(format!("usage: {} midi [routes | route add FROM TO [opts] | route rm|on|off ID | profile set MATCH k=v.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset]", prog())),
+    }
+}
+
+fn engines_cli(args: &[&str]) {
+    match args {
+        [] | ["list"] => {
+            let v = get_json("/engines");
+            for e in v["engines"].as_array().cloned().unwrap_or_default() {
+                let state = if e["running"].as_bool() == Some(true) { "running" } else if e["installed"].as_bool() == Some(true) { "stopped" } else { "not installed" };
+                println!("{:<12} {:<26} {:<8} {}  sound: {}", e["id"].as_str().unwrap_or(""), e["name"].as_str().unwrap_or(""), state, e["license"].as_str().unwrap_or(""), e["sound"].as_str().unwrap_or("-"));
+            }
+            println!("{} SoundFonts, {} ZynAddSubFX instruments", v["soundfonts"].as_array().map(|a| a.len()).unwrap_or(0), v["zyn_instruments"].as_array().map(|a| a.len()).unwrap_or(0));
+        }
+        ["start", id] => out(http("POST", &format!("/engines/{id}/start"), Some("{}".into()))),
+        ["stop", id] => out(http("POST", &format!("/engines/{id}/stop"), Some("{}".into()))),
+        ["sound", id, file] => out(http("POST", &format!("/engines/{id}/sound"), Some(serde_json::json!({ "file": file }).to_string()))),
+        ["program", id, ch, p] => out(http("POST", &format!("/engines/{id}/program"), Some(serde_json::json!({ "channel": ch.parse::<u8>().unwrap_or(0), "program": p.parse::<u8>().unwrap_or(0) }).to_string()))),
+        ["scene", id] => out(http("POST", &format!("/engines/{id}/scene"), Some("{}".into()))),
+        _ => die(format!("usage: {} engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID]   (ID: fluidsynth, zynaddsubfx)", prog())),
+    }
+}

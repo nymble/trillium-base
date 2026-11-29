@@ -1,15 +1,15 @@
 #!/bin/sh
 # Copyright (C) 2026 M-of-N
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-# Fetch the Adventure Kid Waveforms (AKWF, CC0 1.0) single-cycle library for the pilab
+# Fetch the Adventure Kid Waveforms (AKWF, CC0 1.0) single-cycle library for Trillium Base
 # synth's wavetable oscillator. The library is never committed to this repo.
 # Run on the Pi as user lab:  sh scripts/fetch-akwf.sh        (about 60 MB, one time)
-# Result: ~/.local/share/pilab/library/akwf/AKWF_*/AKWF_*.wav plus SOURCE.txt.
+# Result: ~/.local/share/trillium-base/library/akwf/AKWF_*/AKWF_*.wav plus SOURCE.txt.
 # Re-running updates to the latest upstream commit.
 set -eu
 REPO=https://github.com/KristofferKarlAxelEkstrand/AKWF-FREE
-DEST="${PILAB_AKWF_DIR:-$HOME/.local/share/pilab/library/akwf}"
-SRC="${XDG_CACHE_HOME:-$HOME/.cache}/pilab/akwf-src"
+DEST="${TBASE_AKWF_DIR:-$HOME/.local/share/trillium-base/library/akwf}"
+SRC="${XDG_CACHE_HOME:-$HOME/.cache}/trillium-base/akwf-src"
 
 mkdir -p "$(dirname "$SRC")" "$(dirname "$DEST")"
 if [ -d "$SRC/.git" ]; then
@@ -34,7 +34,7 @@ Source:  $REPO
 Commit:  $COMMIT
 Fetched: $(date -u +%Y-%m-%dT%H:%M:%SZ)
 License: CC0 1.0 Universal (public domain dedication), per upstream.
-Not part of the pilab repo; fetched by scripts/fetch-akwf.sh.
+Not part of the Trillium Base repo; fetched by scripts/fetch-akwf.sh.
 SRC_EOF
 rm -rf "$DEST.old"
 [ -d "$DEST" ] && mv "$DEST" "$DEST.old"

@@ -8,7 +8,7 @@
 | --- | --- |
 | BlueZ | 5.82 (Raspberry Pi build). `bluetoothd` is built with MIDI support (`--enable-midi`, links the ALSA sequencer MIDI event coder), so BLE MIDI *peripherals* the Pi connects to as central (keyboards, controllers) appear as MIDI ports |
 | PipeWire / WirePlumber | The bluez5 plugin runs a **BLE-MIDI GATT server**: the BLE-MIDI service UUID `03b80e5a-ede8-4b33-a751-6ce34ec4c700` is registered with BlueZ and shows up as the PipeWire node `bluez_midi.server` ("BLE MIDI 1", `Midi/Bridge`) |
-| Trillium Synth | pilabd autoconnects `BLE MIDI 1:out -> Trillium Synth:in_1` (MIDI input 1); it is visible and re-patchable in the console patch panel |
+| Trillium Synth | tbased autoconnects `BLE MIDI 1:out -> Trillium Synth:in_1` (MIDI input 1); it is visible and re-patchable in the console patch panel |
 | Advertising | **Not advertised by default**: the GATT service exists but no LE advertisement, so a Mac or iPhone cannot discover the unit. `tools/ble-midi-advertise.py` (installed as `/usr/local/sbin/trillium-ble-midi`) adds a time-boxed advertisement and pairing agent |
 | Adapter | Powered on, not discoverable (classic), pairable; `bluetooth.service` enabled. "Bluetooth off by default" is a pending item for the image |
 

@@ -6,7 +6,7 @@
 #   sh snapshot-api.sh [out-dir]      then copy the directory to the machine that runs the preview
 set -eu
 OUT=${1:-./api-snap}
-TOKEN=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/pilab/console-token")
+TOKEN=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/trillium-base/console-token")
 mkdir -p "$OUT"
 for e in info status system versions storage audio/devices scene scenes midi/inputs library/samples \
          library/presets library/akwf graph mixer meters settings recordings input devices endpoints \
