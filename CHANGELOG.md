@@ -5,6 +5,16 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Branch library (PL-11)
+
+- Sources can be a Librarian library root (`library.yaml` + per-album `album.yaml` / `files.tsv`, schema v1.1), a folder, or a read-only SMB share (CIFS vers=3.0). Credentials are only ever read from `/etc/trillium-base/credentials/<source-id>-ro`, never from `sources.toml`. A library is identified by `library.yaml` `id`, never by a host or address.
+- Incremental reindex is keyed on sha256 from `files.tsv`. `_meta/` and `_inbox/` are skipped. A format filter (`all` / `flac` / `lossy`) can limit which files are indexed. Multi-disc albums use flat `D-NN` filenames. `album_id` comes from `album.yaml` (UUID5 of `{library}:{slug}` if missing).
+- Discovery: `_tbase-library._tcp` is advertised next to the existing console types. The console and `trillium-base music discover` browse that type and `_smb._tcp`. Found addresses are cached as hints only; nothing is mounted or added automatically. SMB is not probed until a credentials file exists.
+- Each album can show Local / On shelf / Offline. Playback prefers a local copy; a mounted remote can be played in place; **Copy to this unit** verifies sha256.
+- Cache budget is settable in Music > Library, with an initial estimate from free space (10% of the library drive, or 10% of this unit capped at 2 GiB). LRU evicts unpinned copies; pinned copies stay.
+- Edits-back proposal bundles are written under `/var/lib/trillium-base/outbox/<date>-<n>/` (or `~/.local/share/trillium-base/outbox` if that path is not writable), matching `proposal.schema.json`: `proposal.yaml`, `annotations/`, `corrections.tsv`, `reports.tsv`, optional `stats.tsv`, and `playlists/<id>.yaml` keyed on sha256 with an `.m3u8` export.
+- Console: new panels only (Libraries, cache settings, availability badges, outbox). Existing Music views are unchanged. ZPOD sync and a fully distributed compare/merge are not in this release.
+
 ### Music player (MPD) errors
 
 - The console no longer shows "player (MPD) not reachable: mpd i/o: Resource temporarily unavailable (os error 11)" for a brief stall. Cause: the music watchdog sent `disableoutput` when playback looked stuck; that command deadlocked MPD's main thread against its PipeWire output, `accept()` stopped, the UNIX socket backlog filled, and new connections failed with EAGAIN. The watchdog no longer uses `disableoutput`; it restarts the player process if playback is stuck or MPD stops answering. Connects are probed with a timeout so a full backlog cannot hang the console, and transient errors reuse the last good status.

@@ -112,6 +112,15 @@ if ! cmp -s "$TMP" /etc/avahi/services/tbase-console.service 2>/dev/null; then
 fi
 rm -f "$TMP"
 
+# SMB credentials live here (IT creates <source-id>-ro). Never written by this install.
+sudo install -d -m 750 /etc/trillium-base/credentials
+# Proposal bundles for the Librarian. tbased falls back to ~/.local/share/trillium-base/outbox
+# if this directory is not writable.
+sudo install -d -m 775 /var/lib/trillium-base/outbox
+if grp=$(id -gn 2>/dev/null); then
+  sudo chgrp "$grp" /etc/trillium-base /etc/trillium-base/credentials /var/lib/trillium-base /var/lib/trillium-base/outbox 2>/dev/null || true
+fi
+
 [ -d "$HOME/.local/share/trillium-base/library/akwf" ] || sh "$REPO/scripts/fetch-akwf.sh"
 
 # Music page: MPD as a separate player process, its config and the demo albums.

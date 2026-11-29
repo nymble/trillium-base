@@ -354,3 +354,11 @@ ZPOD uses the same `tbase.manifest/v1` format and sources list. Differences:
 - Licence for presets and our own content: GPL-3.0-or-later with a commercial option
   (LICENSE, LICENSE-COMMERCIAL.md). Recordings stay `LicenseRef-proprietary` unless the
   owner chooses otherwise.
+
+## Branch libraries (music)
+
+The music player can attach more than one library root (Librarian schema v1.1) and
+an SMB share. See `docs/music.md` (Branch libraries). Credentials for an SMB source
+are only ever read from `/etc/trillium-base/credentials/<source-id>-ro`. This unit
+never writes into a library tree; corrections go to the outbox as proposal bundles.
+Discovery uses `_tbase-library._tcp`; found addresses are hints, not identity.

@@ -35,6 +35,26 @@ this unit, with their record cards). A missing optional source is "not connected
 its last index, so unplugging the drive does not empty the library until the next scan with
 the source removed.
 
+## Branch libraries
+
+Trillium Base is a branch, not a second master. A `kind = "library"` source is a
+Librarian tree (schema v1.1: `library.yaml` at the root, `album.yaml` + `files.tsv`
+in each album folder). Identity is `library.yaml` `id`, never a host or mount path.
+`kind = "smb"` is a read-only CIFS mount (`vers=3.0`); the credentials file is
+`/etc/trillium-base/credentials/<source-id>-ro` and is never stored in `sources.toml`.
+A missing credentials file leaves the source offline.
+
+Scan skips `_meta/` and `_inbox/`. Reindex is incremental on the sha256 in `files.tsv`.
+`format = "flac"` or `"lossy"` filters files. Multi-disc albums use flat `D-NN` names.
+`album_id` is taken from `album.yaml`.
+
+The Music > Library panel lists library roots, offers a network browse
+(`_tbase-library._tcp` and `_smb._tcp`; addresses are hints only; nothing is added
+automatically), cache settings (an initial estimate from free space, then a settable
+budget; LRU evicts unpinned copies), and an edits-back outbox
+(`/var/lib/trillium-base/outbox/<date>-<n>/`). Album and track rows can show Local,
+On shelf, or Offline. Playback prefers a local copy. ZPOD sync is a later release.
+
 ## Index
 
 `~/.local/state/trillium-base/music/library.sqlite` (WAL). Holdings (one row per file: path, size,
