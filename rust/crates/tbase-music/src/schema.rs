@@ -101,9 +101,6 @@ CREATE TABLE IF NOT EXISTS scan_issue (
   sha256 TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '',
   detail TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS holding_sha256 ON holding(sha256);
-CREATE INDEX IF NOT EXISTS holding_album ON holding(album_id);
-CREATE INDEX IF NOT EXISTS release_album ON release(album_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
   kind UNINDEXED, ref UNINDEXED, title, artist, album, extra,
   tokenize = 'unicode61 remove_diacritics 2'

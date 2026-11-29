@@ -875,3 +875,99 @@ fn real_librarian_sample_sidecars_parse() {
     assert_eq!(lib.id, "nas-media-music");
     assert_eq!(lib.role, "master");
 }
+
+/// A library.sqlite written by schema v1 must open and keep its rows after the v2 migration.
+#[test]
+fn v1_database_migrates_to_v2_without_losing_rows() {
+    let tmp = Tmp::new("migrate-v1");
+    let path = tmp.0.join("library.sqlite");
+    {
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            r#"
+            CREATE TABLE source (
+              id TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, collection TEXT NOT NULL,
+              read_only INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL DEFAULT '',
+              state TEXT NOT NULL DEFAULT 'new', error TEXT NOT NULL DEFAULT '',
+              last_scan INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE holding (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              source_id TEXT NOT NULL, collection TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
+              size INTEGER NOT NULL, mtime INTEGER NOT NULL,
+              sha256 TEXT, fingerprint TEXT,
+              codec TEXT NOT NULL DEFAULT '', sample_rate INTEGER NOT NULL DEFAULT 0,
+              bit_depth INTEGER NOT NULL DEFAULT 0, channels INTEGER NOT NULL DEFAULT 0,
+              bitrate INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0,
+              meta TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', seen INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE artist (
+              id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_name TEXT NOT NULL, mbid TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE release (
+              id INTEGER PRIMARY KEY, collection TEXT NOT NULL, title TEXT NOT NULL, sort_title TEXT NOT NULL,
+              artist_id INTEGER NOT NULL, year INTEGER NOT NULL DEFAULT 0, genre TEXT NOT NULL DEFAULT '',
+              mbid TEXT NOT NULL DEFAULT '', rg_mbid TEXT NOT NULL DEFAULT '', art TEXT NOT NULL DEFAULT '',
+              art_source TEXT NOT NULL DEFAULT '', dir TEXT NOT NULL DEFAULT '', source_id TEXT NOT NULL DEFAULT '',
+              tracks INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0,
+              format TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE track (
+              id INTEGER PRIMARY KEY, release_id INTEGER NOT NULL, artist_id INTEGER NOT NULL, title TEXT NOT NULL,
+              disc INTEGER NOT NULL DEFAULT 0, no INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0,
+              genre TEXT NOT NULL DEFAULT '', year INTEGER NOT NULL DEFAULT 0,
+              mb_recording TEXT NOT NULL DEFAULT '', mb_track TEXT NOT NULL DEFAULT '', isrc TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE take (
+              id TEXT PRIMARY KEY, holding_id INTEGER NOT NULL, title TEXT NOT NULL, session TEXT NOT NULL,
+              created TEXT NOT NULL DEFAULT '', created_unix INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0,
+              scene TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', role TEXT NOT NULL DEFAULT '',
+              filed INTEGER NOT NULL DEFAULT 0, rights TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE stream (
+              id INTEGER PRIMARY KEY, source_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, pos INTEGER NOT NULL
+            );
+            CREATE TABLE playlist (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, rules TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE playlist_item (
+              playlist_id INTEGER NOT NULL, pos INTEGER NOT NULL, track_id INTEGER, take_id TEXT, url TEXT, title TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE play_event (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL);
+            CREATE TABLE override (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, entity_id TEXT NOT NULL,
+              field TEXT NOT NULL, value TEXT NOT NULL, origin TEXT NOT NULL DEFAULT 'console',
+              batch TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, undone INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE merge (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, from_id INTEGER NOT NULL,
+              into_id INTEGER NOT NULL, at INTEGER NOT NULL, undone INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE dup_candidate (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL,
+              signals TEXT NOT NULL DEFAULT '', score REAL NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'open'
+            );
+            CREATE TABLE dup_decision (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, candidate_id INTEGER NOT NULL, kept_holding INTEGER NOT NULL,
+              action TEXT NOT NULL DEFAULT 'hide', confirmed_at INTEGER NOT NULL
+            );
+            CREATE VIRTUAL TABLE fts USING fts5(kind UNINDEXED, ref UNINDEXED, title, artist, album, extra, tokenize = 'unicode61 remove_diacritics 2');
+            INSERT INTO holding(source_id, collection, path, size, mtime, codec, duration, meta)
+              VALUES ('local', 'music', '/tmp/a.flac', 100, 1, 'FLAC', 1.0, '{"title":"Kept","album":"Stay","artist":"X","album_artist":"X","track":1}');
+            "#,
+        )
+        .unwrap();
+        db.pragma_update(None, "user_version", 1).unwrap();
+    }
+    let ix = Index::open(&path).unwrap();
+    let v: i32 = ix.db.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(v, 2);
+    let n: i64 = ix.db.query_row("SELECT COUNT(*) FROM holding", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
+    // New columns exist and are usable.
+    ix.db.execute("UPDATE holding SET album_id = 'x', pinned = 1, cached = 0, last_used = 0 WHERE id = 1", []).unwrap();
+    let albums = ix.albums("title").unwrap();
+    // A v1 holding has no derived release until a scan; just confirm open succeeded.
+    let _ = albums;
+    assert!(ix.tables().unwrap().iter().any(|t| t == "kv"));
+}

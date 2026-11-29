@@ -113,7 +113,8 @@ fi
 rm -f "$TMP"
 
 # SMB credentials live here (IT creates <source-id>-ro). Never written by this install.
-sudo install -d -m 750 /etc/trillium-base/credentials
+sudo install -d -m 750 /etc/trillium-base /etc/trillium-base/credentials
+sudo chmod 750 /etc/trillium-base /etc/trillium-base/credentials
 # Proposal bundles for the Librarian. tbased falls back to ~/.local/share/trillium-base/outbox
 # if this directory is not writable.
 sudo install -d -m 775 /var/lib/trillium-base/outbox

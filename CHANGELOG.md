@@ -13,6 +13,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 - Each album can show Local / On shelf / Offline. Playback prefers a local copy; a mounted remote can be played in place; **Copy to this unit** verifies sha256.
 - Cache budget is settable in Music > Library, with an initial estimate from free space (10% of the library drive, or 10% of this unit capped at 2 GiB). LRU evicts unpinned copies; pinned copies stay.
 - Edits-back proposal bundles are written under `/var/lib/trillium-base/outbox/<date>-<n>/` (or `~/.local/share/trillium-base/outbox` if that path is not writable), matching `proposal.schema.json`: `proposal.yaml`, `annotations/`, `corrections.tsv`, `reports.tsv`, optional `stats.tsv`, and `playlists/<id>.yaml` keyed on sha256 with an `.m3u8` export.
+- Opening a v1 `library.sqlite` migrates in place (new columns are added before their indexes). A first deploy that hit this ran on a temporary empty index; the on-disk library was not modified.
 - Console: new panels only (Libraries, cache settings, availability badges, outbox). Existing Music views are unchanged. ZPOD sync and a fully distributed compare/merge are not in this release.
 
 ### Music player (MPD) errors

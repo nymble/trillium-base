@@ -302,6 +302,15 @@ impl Index {
         if from > 0 && from < 2 {
             migrate_v2(&db)?;
         }
+        // Indexes on columns added in v2. Must run after migrate_v2 on an existing
+        // v1 file: CREATE TABLE IF NOT EXISTS leaves the old tables in place, so
+        // putting these indexes in schema::SQL would fail before ALTER ran.
+        db.execute_batch(
+            "CREATE INDEX IF NOT EXISTS holding_sha256 ON holding(sha256);
+             CREATE INDEX IF NOT EXISTS holding_album ON holding(album_id);
+             CREATE INDEX IF NOT EXISTS release_album ON release(album_id);",
+        )
+        .map_err(e)?;
         db.pragma_update(None, "user_version", crate::schema::VERSION)
             .map_err(e)?;
         Ok(Index { db })
