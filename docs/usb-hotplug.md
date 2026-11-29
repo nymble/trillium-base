@@ -42,14 +42,27 @@ DAC + Scarlett and radio were all clean (0-1 xruns per stretch). Since then the 
 for about 0.3 s while it moves between outputs, and a burst of 8 or more synth xruns within
 20 s of a move resets the DAC at once.
 
-Cause, from pw-top / pw-dump during a burst: MPD was on the Scarlett's own clock (not in the
-DAC's group) and the Yeti followed only the DAC, but every ALSA device runs in PipeWire's one
-data loop. When the Scarlett started at the 64-frame quantum it kept under-running (its error
-count climbed to 400+), and each recovery stalled that shared loop, so the DAC's graph missed
-cycles: synth xruns, and the Yeti re-syncing as a symptom. Fix: USB outputs get 512 frames of
-ALSA headroom (`install-dac-pin.sh`), and the fast reset after a move catches what is left.
-Retest, 4 cycles of Scarlett-only / stop-play / DAC / DAC+Scarlett plus radio: 256 synth xruns
-before (two bursts held 50 s each), about 20 after (two short episodes, each reset within 20 s).
+What was found during a burst (pw-top / pw-dump): MPD was on the Scarlett's own clock (not in
+the DAC's group) and the Yeti followed only the DAC. The Scarlett's error count climbed and
+the Yeti capture logged "follower delay ~2500 ... resync" every couple of seconds; the DAC's
+error count climbed with it. USB outputs get 512 frames of ALSA headroom
+(`install-dac-pin.sh`); the fast reset after a move catches what is left.
+
+Tried and removed (2026-11-28), none of which helped:
+
+- A separate PipeWire data loop for the USB devices (own thread, own CPU). Four more
+  Scarlett-only cycles gave about 410 synth xruns, no better than before. Removed.
+- Moving the USB controller interrupts to another CPU. No change. Not adopted.
+
+Retest numbers, honestly: an earlier 4-cycle run gave 19 xruns after the headroom change
+(256 before), but repeats with the same settings gave 129, 0 and 138 xruns per start, and
+about 400 per 4 cycles. So the headroom change did not cure it; the burst is intermittent
+(roughly every other Scarlett-only start). Music on the DAC only, on the DAC + Scarlett, and
+radio stay clean in every run. Open: Scarlett-only start/stop-play can still burst synth
+xruns for up to about 20 s until the fast reset clears it; use DAC + Scarlett if that
+matters. Sample-lock of DAC + Scarlett: the DAC drives the graph and the Scarlett follows
+with PipeWire's adaptive resampling, so the two do not drift apart, but they keep a fixed
+offset of roughly the Scarlett's headroom (512 frames, about 10 ms). Not measured acoustically.
 
 ## MIDI controllers
 

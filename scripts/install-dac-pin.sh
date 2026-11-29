@@ -11,12 +11,10 @@
 # next time WirePlumber starts. pilabd re-links the synth to the DAC by name when the DAC
 # node comes back. USB outputs also get extra ALSA headroom (see the rule).
 #
-# Also gives USB audio devices a PipeWire data loop (real-time thread) of their own. All ALSA
-# devices otherwise share data-loop.0 with the DAC, and a USB interface that under-runs (a
-# Scarlett starting at the 64-frame quantum) held that thread up and stalled the DAC's graph
-# and the synth with it. Loop 0 (DAC, synth, everything else) keeps CPUs 0-1 and the top
-# priority; loop 1 ("usb.rt": USB devices only) runs on CPU 2 below it. Needs PipeWire to be
-# restarted once to take effect (the installer does not do it).
+# Tried and removed (2026-11-28): a separate PipeWire data loop for USB devices. It did not
+# stop the synth xruns when music starts on a Scarlett alone (about 400 per 4-cycle test
+# against 19 with the one shared loop), nor did moving the USB interrupts to another CPU.
+# This script removes a loop drop-in left by that try.
 set -eu
 CONF=${XDG_CONFIG_HOME:-$HOME/.config}
 DAC=$(python3 - "$CONF/pilab/settings.toml" <<'PY'
@@ -42,15 +40,10 @@ monitor.alsa.rules = [
     actions = { update-props = { priority.session = 3000, priority.driver = 3000 } }
   }
   {
-    # USB outputs (a Scarlett 2i2 for music): more ALSA headroom. All ALSA devices share
-    # one PipeWire data loop, and a USB interface starting at the 64-frame quantum could
-    # keep under-running there, stalling the DAC's graph and the synth with it.
+    # USB outputs (a Scarlett 2i2 for music): more ALSA headroom, so a USB interface that
+    # starts at the 64-frame quantum does not keep under-running.
     matches = [ { node.name = "~alsa_output.usb-.*" } ]
-    actions = { update-props = { api.alsa.headroom = 512, node.loop.class = "usb.rt", node.loop.name = "data-loop.1" } }
-  }
-  {
-    matches = [ { node.name = "~alsa_input.usb-.*" } ]
-    actions = { update-props = { node.loop.class = "usb.rt", node.loop.name = "data-loop.1" } }
+    actions = { update-props = { api.alsa.headroom = 512 } }
   }
 ]
 EOT
@@ -62,33 +55,5 @@ else
   rm -f "$TMP"
   echo "DAC pin: written for $DAC (applies the next time WirePlumber starts)"
 fi
-
-# PipeWire: the second data loop.
-PWDIR="$CONF/pipewire/pipewire.conf.d"
-mkdir -p "$PWDIR"
-TMP=$(mktemp)
-cat > "$TMP" <<'EOT'
-# Written by scripts/install-dac-pin.sh (Trillium Base). data-loop.0 is the default loop
-# (DAC, synth clients, apps); data-loop.1 only takes nodes that ask for class usb.rt (USB
-# audio devices, see 51-pilab-dac.conf in WirePlumber's config).
-context.properties = {
-    context.data-loops = [
-        { loop.rt-prio = -1
-          loop.class = [ data.rt audio.rt ]
-          thread.name = data-loop.0
-          thread.affinity = [ 0 1 ] }
-        { loop.rt-prio = 80
-          loop.class = [ usb.rt ]
-          thread.name = data-loop.1
-          thread.affinity = [ 2 ] }
-    ]
-}
-EOT
-if cmp -s "$TMP" "$PWDIR/51-usb-data-loop.conf" 2>/dev/null; then
-  rm -f "$TMP"
-  echo "USB data loop: unchanged"
-else
-  install -m 644 "$TMP" "$PWDIR/51-usb-data-loop.conf"
-  rm -f "$TMP"
-  echo "USB data loop: written (applies the next time PipeWire starts)"
-fi
+# The earlier data-loop try (read by PipeWire at its next start).
+rm -f "$CONF/pipewire/pipewire.conf.d/51-usb-data-loop.conf"
