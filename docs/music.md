@@ -55,6 +55,28 @@ budget; LRU evicts unpinned copies), and an edits-back outbox
 (`/var/lib/trillium-base/outbox/<date>-<n>/`). Album and track rows can show Local,
 On shelf, or Offline. Playback prefers a local copy. ZPOD sync is a later release.
 
+
+The Music > Library panel can add a library without editing files on the unit:
+choose SMB share, a local folder, or a USB drive. Hosts are picked from a
+network browse (`_tbase-library._tcp` and `_smb._tcp`); addresses are hints
+only and are never hard-wired. For SMB, the username and password are posted
+once over the signed-in console session. The privileged helper
+`/usr/local/sbin/tbase-library-helper` writes them root-only (mode 0600) to
+`/etc/trillium-base/credentials/<source-id>-ro`. The password is never logged,
+never returned by the API, and never stored in `sources.toml`. **Test
+connection** mounts the share read-only (`vers=3.0`) at a temporary point,
+lists it, and unmounts, with a clear error if authentication fails, the share
+is missing, the host is unreachable, or the server rejects SMB 3. **Save**
+mounts at `/mnt/net/<source-id>` with a systemd automount so the share returns
+after a reboot or a brief NAS outage. A library can be browsed, disconnected,
+reconnected, rescanned, or removed (local cache copies are kept unless you
+confirm deleting them). Compare two libraries and extract copies to the local
+cache, or write a merge proposal to the outbox; this unit never writes into a
+master library.
+
+A short **Using libraries** page in the same panel walks through these steps.
+
+
 ## Index
 
 `~/.local/state/trillium-base/music/library.sqlite` (WAL). Holdings (one row per file: path, size,

@@ -5,6 +5,12 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Console library management
+
+- Music > Library can add an SMB share, a local folder, or a USB drive from the console. Discovered hosts come from an mDNS/SMB browse (no hard-wired addresses). The password is posted once over the signed-in session and written root-only (0600) by `/usr/local/sbin/tbase-library-helper` to `/etc/trillium-base/credentials/<source-id>-ro`; it is never logged or returned. **Test connection** does a temporary read-only SMB 3 mount, lists the share, and unmounts, with clear errors (authentication failed, share not found, host unreachable, SMB version). **Save** mounts at `/mnt/net/<source-id>` with a systemd automount.
+- Each library row shows a friendly name and description, kind, role, online/offline, last scan, album and track counts, and free space, with Browse, Rescan, Disconnect, Edit and Remove (Remove keeps local cache copies unless you confirm deleting them). The main album grid has an All libraries filter. Auto-reconnect retries a down SMB mount.
+- Per-album copy, remove local copy, pin/unpin and sha256 verify, plus a job queue with progress and cancel. Compare two libraries (only in A / only in B / both / differ by sha256 or album id); selected items can be copied to the local cache or written as a merge proposal in the outbox. The unit never writes a master library directly. A short Using libraries help page is in the console.
+
 ### Branch library (PL-11)
 
 - Sources can be a Librarian library root (`library.yaml` + per-album `album.yaml` / `files.tsv`, schema v1.1), a folder, or a read-only SMB share (CIFS vers=3.0). Credentials are only ever read from `/etc/trillium-base/credentials/<source-id>-ro`, never from `sources.toml`. A library is identified by `library.yaml` `id`, never by a host or address.

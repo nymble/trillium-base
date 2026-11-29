@@ -960,12 +960,23 @@ fn v1_database_migrates_to_v2_without_losing_rows() {
         db.pragma_update(None, "user_version", 1).unwrap();
     }
     let ix = Index::open(&path).unwrap();
-    let v: i32 = ix.db.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    let v: i32 = ix
+        .db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
     assert_eq!(v, 2);
-    let n: i64 = ix.db.query_row("SELECT COUNT(*) FROM holding", [], |r| r.get(0)).unwrap();
+    let n: i64 = ix
+        .db
+        .query_row("SELECT COUNT(*) FROM holding", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(n, 1);
     // New columns exist and are usable.
-    ix.db.execute("UPDATE holding SET album_id = 'x', pinned = 1, cached = 0, last_used = 0 WHERE id = 1", []).unwrap();
+    ix.db
+        .execute(
+            "UPDATE holding SET album_id = 'x', pinned = 1, cached = 0, last_used = 0 WHERE id = 1",
+            [],
+        )
+        .unwrap();
     let albums = ix.albums("title").unwrap();
     // A v1 holding has no derived release until a scan; just confirm open succeeded.
     let _ = albums;

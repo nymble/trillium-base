@@ -87,7 +87,7 @@ lib_id = "tbase-fixture"
 (dest / "library.yaml").write_text(
     "schema: music-archive.library/v1\n"
     "id: %s\n"
-    "title: Local fixture library (branch-library tests)\n"
+    "title: Test library (Librarian format sample)\n"
     "role: staging\n"
     "location: file://tbase-fixture\n"
     "layout: \"{Artist}/{Album}/\"\n"

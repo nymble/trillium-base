@@ -26,6 +26,9 @@ pub struct Found {
     pub library_id: String,
     #[serde(default)]
     pub role: String,
+    /// Local folder path for a USB / media mount. Empty for network finds.
+    #[serde(default)]
+    pub path: String,
 }
 
 impl Found {
@@ -164,6 +167,44 @@ impl HintCache {
         let t = serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".into());
         std::fs::write(path, t).map_err(|e| format!("{}: {e}", path.display()))
     }
+}
+
+/// Removable / user media mounts (USB volumes). Paths only; nothing is added.
+pub fn usb_mounts() -> Vec<Found> {
+    let mut out = vec![];
+    let text = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+    for line in text.lines() {
+        let c: Vec<&str> = line.split_whitespace().collect();
+        if c.len() < 2 {
+            continue;
+        }
+        let dest = c[1];
+        let ok = dest.starts_with("/media/")
+            || dest.starts_with("/run/media/")
+            || dest.starts_with("/mnt/") && !dest.starts_with("/mnt/net");
+        if !ok {
+            continue;
+        }
+        // Skip system-ish mounts.
+        if dest == "/media" || dest.ends_with("/boot") || dest.ends_with("/efi") {
+            continue;
+        }
+        let name = dest.rsplit('/').next().unwrap_or(dest).to_string();
+        out.push(Found {
+            name,
+            service: "usb".into(),
+            host: String::new(),
+            address: String::new(),
+            port: 0,
+            txt: vec![],
+            library_id: String::new(),
+            role: String::new(),
+            path: dest.to_string(),
+        });
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out.dedup_by(|a, b| a.path == b.path);
+    out
 }
 
 #[cfg(test)]

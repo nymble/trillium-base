@@ -1,0 +1,448 @@
+#!/bin/sh
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Privileged helper for console library management.
+#
+# Writes root-only (0600) SMB credentials and mounts a share read-only
+# (CIFS vers=3.0) at /mnt/net/<source-id>, with a systemd automount so the
+# mount survives reboots and NAS outages.
+#
+# Passwords arrive on stdin only — never on argv, never in the environment,
+# never on stdout, never in logs. Do not run this script under `sh -x`.
+#
+# Commands:
+#   write-cred <id>                 stdin: username, password, optional domain
+#   remove-cred <id>
+#   test-mount <id> <host> <share> [subpath]   optional stdin creds (temp file)
+#   install-mount <id> <host> <share> [subpath]
+#   mount-now <id> <host> <share> [subpath]
+#   unmount <id>
+#   remove-mount <id>
+#   status <id>
+set -eu
+# Never trace; passwords could appear in a trace.
+set +x
+
+CRED_DIR=/etc/trillium-base/credentials
+MNT_ROOT=/mnt/net
+TEST_ROOT=/run/trillium-base
+CIFS_VERS=3.0
+
+json() {
+    python3 -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])))' "$1"
+}
+
+die() {
+    # Usage: die CLASS "human message"
+    class=$1
+    msg=$2
+    payload=$(python3 -c 'import json,sys; print(json.dumps({"ok": False, "class": sys.argv[1], "error": sys.argv[2]}))' "$class" "$msg")
+    printf '%s\n' "$payload"
+    exit 1
+}
+
+valid_id() {
+    # 1–64 chars, start alphanumeric, then [A-Za-z0-9._-]
+    echo "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' || return 1
+    [ "$1" != "." ] && [ "$1" != ".." ]
+}
+
+valid_host() {
+    echo "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$' || return 1
+    echo "$1" | grep -Eq '[;&|`$<>(){}]|[[:space:]]' && return 1
+    return 0
+}
+
+valid_share() {
+    echo "$1" | grep -Eq '^[A-Za-z0-9._$ -]+$' || return 1
+    echo "$1" | grep -Eq '[;&|`$<>()]' && return 1
+    return 0
+}
+
+valid_subpath() {
+    [ -z "$1" ] && return 0
+    echo "$1" | grep -Eq '[;&|`$<>()]' && return 1
+    case "$1" in
+        /*|*".."*) return 1 ;;
+    esac
+    return 0
+}
+
+need_root() {
+    [ "$(id -u)" = "0" ] || die other "this helper must run as root (sudo -n)"
+}
+
+cred_path() {
+    printf '%s/%s-ro' "$CRED_DIR" "$1"
+}
+
+unit_prefix() {
+    # systemd-escape -p --suffix=mount /mnt/net/ID → mnt-net-ID.mount
+    systemd-escape -p --suffix=mount "$MNT_ROOT/$1" | sed 's/\.mount$//'
+}
+
+mount_opts() {
+    # $1 = credentials file, $2 = optional subpath (prefixpath)
+    opts="credentials=$1,vers=${CIFS_VERS},ro,noserverino,nounix,iocharset=utf8,file_mode=0444,dir_mode=0555"
+    if [ -n "${2:-}" ]; then
+        sub=$(printf '%s' "$2" | sed 's#^/*##; s#/*$##')
+        opts="$opts,prefixpath=$sub"
+    fi
+    printf '%s' "$opts"
+}
+
+classify_err() {
+    # Lowercased stderr on stdin → class
+    tr '[:upper:]' '[:lower:]' | python3 -c '
+import sys
+s = sys.stdin.read()
+def has(*xs):
+    return any(x in s for x in xs)
+if has("permission denied", "logon_failure", "logon failure", "access denied",
+       "mount error(13)", "nt_status_logon_failure", "nt_status_access_denied",
+       "nt_status_wrong_password", "nt_status_logon_type_not_granted"):
+    print("auth")
+elif has("nt_status_bad_network_name", "mount error(2)", "no such file or directory",
+         "unknown error 2", "nt_status_object_name_not_found", "bad network name"):
+    print("share")
+elif has("network is unreachable", "no route to host", "name or service not known",
+         "host is down", "timed out", "connection timed out", "connection refused",
+         "nt_status_host_unreachable", "nt_status_network_unreachable",
+         "nt_status_io_timeout", "could not resolve"):
+    print("host")
+elif has("dialect", "protocol dialect", "smb3", "vers=", "mount error(95)",
+         "operation not supported", "nt_status_invalid_parameter") and has("smb", "cifs", "vers", "dialect", "protocol"):
+    print("smbver")
+elif "smb" in s and ("dialect" in s or "protocol" in s or "vers" in s):
+    print("smbver")
+else:
+    print("other")
+'
+}
+
+class_message() {
+    case "$1" in
+        auth) printf '%s' "Authentication failed. Check the username and password." ;;
+        share) printf '%s' "Share not found. Check the share name and path on the server." ;;
+        host) printf '%s' "Host unreachable. Check that the server is on and visible on the network." ;;
+        smbver) printf '%s' "The server did not accept SMB 3.0. Trillium Base only mounts SMB 3." ;;
+        *) printf '%s' "${2:-Mount failed.}" ;;
+    esac
+}
+
+write_cred_file() {
+    # $1 dest path. Reads username, password, optional domain from stdin.
+    dest=$1
+    umask 077
+    dir=$(dirname "$dest")
+    mkdir -p "$dir"
+    tmp=$(mktemp "$dir/.tmp.XXXXXX")
+    IFS= read -r user || user=
+    IFS= read -r pass || pass=
+    IFS= read -r domain || domain=
+    # Redirect only to the temp file; never echo these values.
+    {
+        printf 'username=%s\n' "$user"
+        printf 'password=%s\n' "$pass"
+        if [ -n "$domain" ]; then
+            printf 'domain=%s\n' "$domain"
+        fi
+    } >"$tmp"
+    unset user pass domain
+    chmod 0600 "$tmp"
+    chown root:root "$tmp"
+    mv -f "$tmp" "$dest"
+    chmod 0600 "$dest"
+    chown root:root "$dest"
+}
+
+shred_file() {
+    f=$1
+    [ -f "$f" ] || return 0
+    if command -v shred >/dev/null 2>&1; then
+        shred -u "$f" 2>/dev/null || rm -f "$f"
+    else
+        # Overwrite once, then remove. Best-effort on tmpfs.
+        dd if=/dev/zero of="$f" bs=4096 count=1 conv=notrunc 2>/dev/null || true
+        rm -f "$f"
+    fi
+}
+
+is_mounted() {
+    dest=$1
+    [ -e "$dest" ] || return 1
+    awk -v d="$dest" '$2 == d { found=1 } END { exit found ? 0 : 1 }' /proc/mounts
+}
+
+cmd_write_cred() {
+    need_root
+    id=${1:-}
+    valid_id "$id" || die other "invalid source id"
+    mkdir -p "$CRED_DIR"
+    chmod 750 /etc/trillium-base "$CRED_DIR" 2>/dev/null || true
+    write_cred_file "$(cred_path "$id")"
+    json '{"ok":true}'
+}
+
+cmd_remove_cred() {
+    need_root
+    id=${1:-}
+    valid_id "$id" || die other "invalid source id"
+    shred_file "$(cred_path "$id")"
+    json '{"ok":true}'
+}
+
+# test-mount: mount read-only to a temp point, list, unmount. Never leaves a mount.
+cmd_test_mount() {
+    need_root
+    id=${1:-}; host=${2:-}; share=${3:-}; sub=${4:-}
+    valid_id "$id" || die other "invalid source id"
+    valid_host "$host" || die host "Host unreachable. Check that the server is on and visible on the network."
+    valid_share "$share" || die share "Share not found. Check the share name and path on the server."
+    valid_subpath "$sub" || die share "Share not found. Check the share name and path on the server."
+    if ! command -v mount.cifs >/dev/null 2>&1 && ! command -v mount >/dev/null 2>&1; then
+        die other "cifs-utils is not installed on this unit."
+    fi
+    tdir=$TEST_ROOT/test
+    mkdir -p "$tdir/cred" "$tdir/mnt/$id"
+    chmod 700 "$TEST_ROOT" "$tdir" "$tdir/cred" 2>/dev/null || true
+    dest=$tdir/mnt/$id
+    cred=$tdir/cred/$id-ro
+    official=$(cred_path "$id")
+    used_temp=0
+    # If stdin is a tty there are no test creds; use the saved file if present.
+    if [ -t 0 ]; then
+        if [ ! -f "$official" ]; then
+            die auth "Authentication failed. Check the username and password."
+        fi
+        cred=$official
+    else
+        # stdin may be empty (caller used saved creds) or username/password.
+        # Peek: if we can read a username line, treat as creds.
+        IFS= read -r user || user=
+        if [ -n "$user" ]; then
+            # Reconstruct stdin for write_cred_file: we already ate the first line.
+            {
+                printf '%s\n' "$user"
+                cat
+            } | write_cred_file "$cred"
+            unset user
+            used_temp=1
+        elif [ -f "$official" ]; then
+            cred=$official
+        else
+            die auth "Authentication failed. Check the username and password."
+        fi
+    fi
+
+    cleanup() {
+        if is_mounted "$dest"; then
+            umount "$dest" 2>/dev/null || umount -l "$dest" 2>/dev/null || true
+        fi
+        if [ "$used_temp" = "1" ]; then
+            shred_file "$cred"
+        fi
+        rmdir "$dest" 2>/dev/null || true
+    }
+    trap cleanup EXIT INT TERM
+
+    if is_mounted "$dest"; then
+        umount "$dest" 2>/dev/null || umount -l "$dest" 2>/dev/null || true
+    fi
+    opts=$(mount_opts "$cred" "$sub")
+    unc="//$host/$share"
+    set +e
+    err=$(mount -t cifs "$unc" "$dest" -o "$opts" 2>&1)
+    st=$?
+    set -e
+    if [ "$st" -ne 0 ]; then
+        class=$(printf '%s' "$err" | classify_err)
+        # Do not forward raw mount text that might be noisy; keep a short tail without secrets.
+        safe=$(printf '%s' "$err" | tr '\n' ' ' | sed 's/credentials=[^,]*/credentials=(file)/g' | cut -c1-240)
+        msg=$(class_message "$class" "$safe")
+        die "$class" "$msg"
+    fi
+    entries=$(ls -A "$dest" 2>/dev/null | wc -l | tr -d ' ')
+    has_yaml=false
+    [ -f "$dest/library.yaml" ] && has_yaml=true
+    sample=$(ls -A "$dest" 2>/dev/null | head -8 | python3 -c 'import json,sys; print(json.dumps([ln.rstrip("\n") for ln in sys.stdin if ln.strip()]))')
+    lib_id=""
+    if [ "$has_yaml" = "true" ]; then
+        lib_id=$(python3 -c '
+import sys
+try:
+    import yaml  # may be missing
+except Exception:
+    yaml = None
+text = open(sys.argv[1], encoding="utf-8").read()
+if yaml:
+    try:
+        d = yaml.safe_load(text) or {}
+        print(d.get("id") or "")
+        sys.exit(0)
+    except Exception:
+        pass
+for line in text.splitlines():
+    if line.startswith("id:"):
+        print(line.split(":",1)[1].strip().strip("\"'\''"))
+        break
+' "$dest/library.yaml" 2>/dev/null || true)
+    fi
+    python3 -c 'import json,sys; print(json.dumps({"ok": True, "class": "ok", "entries": int(sys.argv[1]), "has_library_yaml": sys.argv[2]=="true", "library_id": sys.argv[3], "sample": json.loads(sys.argv[4])}))' "$entries" "$has_yaml" "$lib_id" "$sample"
+}
+
+write_units() {
+    id=$1; host=$2; share=$3; sub=${4:-}
+    need_root
+    valid_id "$id" && valid_host "$host" && valid_share "$share" && valid_subpath "$sub" || die other "invalid mount arguments"
+    cred=$(cred_path "$id")
+    [ -f "$cred" ] || die auth "No credentials file for this library yet."
+    dest=$MNT_ROOT/$id
+    mkdir -p "$dest"
+    pref=$(unit_prefix "$id")
+    opts=$(mount_opts "$cred" "$sub")
+    unc="//$host/$share"
+    cat >"/etc/systemd/system/${pref}.mount" <<EOF
+# Generated by tbase-library-helper. Do not store secrets here.
+[Unit]
+Description=Trillium Base library ${id} (read-only SMB)
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What=${unc}
+Where=${dest}
+Type=cifs
+Options=${opts}
+TimeoutSec=30
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    cat >"/etc/systemd/system/${pref}.automount" <<EOF
+# Generated by tbase-library-helper.
+[Unit]
+Description=Automount Trillium Base library ${id}
+
+[Automount]
+Where=${dest}
+TimeoutIdleSec=600
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    chmod 0644 "/etc/systemd/system/${pref}.mount" "/etc/systemd/system/${pref}.automount"
+    systemctl daemon-reload
+    # automount, not a boot-time hard mount, so a NAS outage does not block boot.
+    systemctl enable --now "${pref}.automount" >/dev/null
+}
+
+cmd_install_mount() {
+    id=${1:-}; host=${2:-}; share=${3:-}; sub=${4:-}
+    write_units "$id" "$host" "$share" "$sub"
+    dest=$MNT_ROOT/$id
+    # Trigger the automount by listing the directory; do not fail the save if the
+    # server is briefly away — automount will retry.
+    set +e
+    ls "$dest" >/dev/null 2>&1
+    mounted=false
+    is_mounted "$dest" && mounted=true
+    set -e
+    python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": sys.argv[2]=="true"}))' "$dest" "$mounted"
+}
+
+cmd_mount_now() {
+    need_root
+    id=${1:-}; host=${2:-}; share=${3:-}; sub=${4:-}
+    valid_id "$id" || die other "invalid source id"
+    valid_host "$host" || die host "Host unreachable. Check that the server is on and visible on the network."
+    valid_share "$share" || die share "Share not found. Check the share name and path on the server."
+    valid_subpath "$sub" || die share "Share not found. Check the share name and path on the server."
+    dest=$MNT_ROOT/$id
+    if is_mounted "$dest"; then
+        python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": True}))' "$dest"
+        return 0
+    fi
+    pref=$(unit_prefix "$id")
+    if [ -f "/etc/systemd/system/${pref}.automount" ]; then
+        systemctl start "${pref}.automount" >/dev/null 2>&1 || true
+        set +e
+        ls "$dest" >/dev/null 2>&1
+        set -e
+        if is_mounted "$dest"; then
+            python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": True}))' "$dest"
+            return 0
+        fi
+    fi
+    cred=$(cred_path "$id")
+    [ -f "$cred" ] || die auth "No credentials file for this library yet."
+    mkdir -p "$dest"
+    opts=$(mount_opts "$cred" "$sub")
+    unc="//$host/$share"
+    set +e
+    err=$(mount -t cifs "$unc" "$dest" -o "$opts" 2>&1)
+    st=$?
+    set -e
+    if [ "$st" -ne 0 ]; then
+        class=$(printf '%s' "$err" | classify_err)
+        safe=$(printf '%s' "$err" | tr '\n' ' ' | sed 's/credentials=[^,]*/credentials=(file)/g' | cut -c1-240)
+        die "$class" "$(class_message "$class" "$safe")"
+    fi
+    python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": True}))' "$dest"
+}
+
+cmd_unmount() {
+    need_root
+    id=${1:-}
+    valid_id "$id" || die other "invalid source id"
+    dest=$MNT_ROOT/$id
+    pref=$(unit_prefix "$id")
+    systemctl stop "${pref}.automount" >/dev/null 2>&1 || true
+    systemctl stop "${pref}.mount" >/dev/null 2>&1 || true
+    if is_mounted "$dest"; then
+        umount "$dest" 2>/dev/null || umount -l "$dest" 2>/dev/null || true
+    fi
+    json '{"ok":true}'
+}
+
+cmd_remove_mount() {
+    need_root
+    id=${1:-}
+    valid_id "$id" || die other "invalid source id"
+    dest=$MNT_ROOT/$id
+    pref=$(unit_prefix "$id")
+    systemctl disable --now "${pref}.automount" >/dev/null 2>&1 || true
+    systemctl disable --now "${pref}.mount" >/dev/null 2>&1 || true
+    if is_mounted "$dest"; then
+        umount "$dest" 2>/dev/null || umount -l "$dest" 2>/dev/null || true
+    fi
+    rm -f "/etc/systemd/system/${pref}.automount" "/etc/systemd/system/${pref}.mount"
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    rmdir "$dest" 2>/dev/null || true
+    json '{"ok":true}'
+}
+
+cmd_status() {
+    id=${1:-}
+    valid_id "$id" || die other "invalid source id"
+    dest=$MNT_ROOT/$id
+    mounted=false
+    is_mounted "$dest" && mounted=true
+    cred=false
+    [ -f "$(cred_path "$id")" ] && cred=true
+    python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": sys.argv[2]=="true", "credentials": sys.argv[3]=="true"}))' "$dest" "$mounted" "$cred"
+}
+
+cmd=${1:-}
+shift || true
+case "$cmd" in
+    write-cred) cmd_write_cred "$@" ;;
+    remove-cred) cmd_remove_cred "$@" ;;
+    test-mount) cmd_test_mount "$@" ;;
+    install-mount) cmd_install_mount "$@" ;;
+    mount-now) cmd_mount_now "$@" ;;
+    unmount) cmd_unmount "$@" ;;
+    remove-mount) cmd_remove_mount "$@" ;;
+    status) cmd_status "$@" ;;
+    *) die other "unknown command" ;;
+esac

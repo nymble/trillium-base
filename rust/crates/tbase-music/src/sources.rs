@@ -5,7 +5,7 @@
 //! ```toml
 //! [[source]]
 //! id = "drive"
-//! kind = "folder"            # folder | urls | library | smb
+//! kind = "folder"            # folder | urls | library | smb | usb
 //! path = "/srv/library/music"
 //! collection = "music"       # music | recordings
 //! optional = true            # missing path is "offline", not an error
@@ -47,6 +47,9 @@ pub struct SourceCfg {
     /// Last known address (hint only).
     #[serde(default)]
     pub address_hint: String,
+    /// Optional path inside the SMB share (CIFS prefixpath). Not identity.
+    #[serde(default)]
+    pub subpath: String,
     /// `library.yaml` `id`. This is the identity of the library.
     #[serde(default)]
     pub library_id: String,
@@ -87,6 +90,96 @@ impl SourceCfg {
     pub fn is_library_kind(&self) -> bool {
         self.kind == "library" || self.kind == "smb"
     }
+
+    /// Human label for the source kind (never a bare id).
+    pub fn kind_label(&self) -> &'static str {
+        match self.kind.as_str() {
+            "library" => "Librarian root",
+            "smb" => "SMB share",
+            "folder" => "Local folder",
+            "usb" => "USB drive",
+            "urls" => "URL list",
+            _ => "Source",
+        }
+    }
+
+    /// Human label for the library role; empty folder sources are "Local".
+    pub fn role_label(&self) -> String {
+        match self.role.as_str() {
+            "master" => "Master".into(),
+            "mirror" => "Mirror".into(),
+            "staging" => "Staging".into(),
+            "cache" => "Cache".into(),
+            "branch" => "Branch".into(),
+            "" if self.kind == "folder" || self.kind == "usb" => "Local".into(),
+            "" => "—".into(),
+            other => {
+                let mut c = other.chars();
+                match c.next() {
+                    Some(f) => format!("{}{}", f.to_uppercase(), c.as_str()),
+                    None => "—".into(),
+                }
+            }
+        }
+    }
+
+    /// Friendly name: configured name or library.yaml title, never a bare source id when a better name exists.
+    pub fn display_name(&self, db_name: &str, yaml_title: &str) -> String {
+        for cand in [&self.name, db_name, yaml_title] {
+            let t = cand.trim();
+            if !t.is_empty() && t != self.id && t != self.library_id {
+                return t.to_string();
+            }
+        }
+        if !yaml_title.trim().is_empty() {
+            return yaml_title.trim().to_string();
+        }
+        if !self.name.trim().is_empty() {
+            return self.name.clone();
+        }
+        if !self.library_id.is_empty() {
+            return self.library_id.clone();
+        }
+        self.id.clone()
+    }
+
+    /// One-line description under the name.
+    pub fn description(&self, albums: i64) -> String {
+        let n = if albums == 1 {
+            "1 album".into()
+        } else {
+            format!("{albums} albums")
+        };
+        let sample = self.id.contains("fixture")
+            || self.path.contains("fixtures/librarian")
+            || self.library_id.contains("fixture");
+        match self.kind.as_str() {
+            "library" if sample => format!("Librarian format sample · {n}"),
+            "library" => format!("Librarian library · {n}"),
+            "smb" => format!("Read-only SMB share · {n}"),
+            "usb" => format!("USB drive · {n}"),
+            "folder" => format!("Folder on this unit · {n}"),
+            _ => n,
+        }
+    }
+
+    pub fn state_label(state: &str, present: bool, optional: bool) -> String {
+        match state {
+            "ok" => "Online".into(),
+            "offline" | "" if !present => {
+                if optional {
+                    "Offline".into()
+                } else {
+                    "Missing".into()
+                }
+            }
+            "disabled" => "Disconnected".into(),
+            "error" => "Error".into(),
+            "new" => "Not scanned".into(),
+            s if s.is_empty() => "Unknown".into(),
+            s => s.to_string(),
+        }
+    }
     pub fn validate(&self) -> Result<(), String> {
         if self.id.is_empty()
             || !self
@@ -99,9 +192,12 @@ impl SourceCfg {
                 self.id
             ));
         }
-        if !matches!(self.kind.as_str(), "folder" | "urls" | "library" | "smb") {
+        if !matches!(
+            self.kind.as_str(),
+            "folder" | "urls" | "library" | "smb" | "usb"
+        ) {
             return Err(format!(
-                "source {}: kind must be folder, urls, library or smb",
+                "source {}: kind must be folder, urls, library, smb or usb",
                 self.id
             ));
         }
@@ -151,6 +247,7 @@ impl Sources {
                 address_hint: String::new(),
                 library_id: String::new(),
                 role: String::new(),
+                subpath: String::new(),
             };
         Sources {
             source: vec![

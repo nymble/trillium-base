@@ -357,3 +357,90 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// Remove cached copies of a release. Original (non-cache) holdings are left alone.
+pub fn uncache_release(ix: &Index, release_id: i64) -> Result<(usize, u64), String> {
+    let e = |x: rusqlite::Error| x.to_string();
+    let rows: Vec<(i64, String, i64)> = {
+        let mut st = ix
+            .db
+            .prepare(
+                "SELECT h.id, h.path, h.size FROM holding h
+                 WHERE h.cached != 0 AND (
+                    h.id IN (SELECT id FROM track WHERE release_id = ?1)
+                    OR (h.album_id != '' AND h.album_id = (SELECT album_id FROM release WHERE id = ?1))
+                 )",
+            )
+            .map_err(e)?;
+        let rows = st
+            .query_map([release_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(e)?
+            .flatten()
+            .collect();
+        rows
+    };
+    let mut n = 0usize;
+    let mut bytes = 0u64;
+    for (id, path, size) in rows {
+        let _ = std::fs::remove_file(&path);
+        ix.db
+            .execute("DELETE FROM holding WHERE id = ?1", [id])
+            .map_err(e)?;
+        n += 1;
+        bytes += size as u64;
+    }
+    Ok((n, bytes))
+}
+
+/// Verify sha256 of each preferred holding of a release against the stored digest.
+pub fn verify_release(ix: &Index, release_id: i64) -> Result<VerifyReport, String> {
+    let tracks = ix.album(release_id)?.map(|(_, t)| t).unwrap_or_default();
+    let mut rep = VerifyReport {
+        checked: 0,
+        ok: 0,
+        missing: 0,
+        mismatch: 0,
+        errors: vec![],
+    };
+    for t in tracks {
+        let Some((hid, path)) = ix.preferred_path_of_holding(t.id)? else {
+            rep.missing += 1;
+            rep.errors.push(format!("track {}: no file", t.id));
+            continue;
+        };
+        let expected: String = ix
+            .db
+            .query_row(
+                "SELECT COALESCE(sha256,'') FROM holding WHERE id = ?1",
+                [hid],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        match crate::librarian::sha256_file(Path::new(&path)) {
+            Ok(got) => {
+                rep.checked += 1;
+                if expected.is_empty() || got == expected.to_ascii_lowercase() {
+                    rep.ok += 1;
+                } else {
+                    rep.mismatch += 1;
+                    rep.errors
+                        .push(format!("{}: checksum does not match", path));
+                }
+            }
+            Err(e) => {
+                rep.missing += 1;
+                rep.errors.push(e);
+            }
+        }
+    }
+    Ok(rep)
+}
+
+#[derive(Clone, Debug, Serialize, Default)]
+pub struct VerifyReport {
+    pub checked: usize,
+    pub ok: usize,
+    pub missing: usize,
+    pub mismatch: usize,
+    pub errors: Vec<String>,
+}

@@ -368,6 +368,51 @@ impl Index {
         Ok(v)
     }
 
+    /// Albums that have at least one holding (or the release row) in `source_id`.
+    /// `None` or `"all"` returns the full catalog.
+    pub fn albums_for_source(&self, sort: &str, source_id: Option<&str>) -> R<Vec<Album>> {
+        let Some(sid) = source_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "all")
+        else {
+            return self.albums(sort);
+        };
+        let order = match sort {
+            "title" => "r.sort_title, r.year",
+            "year" => "r.year DESC, r.sort_title",
+            "added" => "r.added DESC, r.sort_title",
+            _ => "a.sort_name, r.year, r.sort_title",
+        };
+        let sql = format!(
+            "{ALBUM_SQL} WHERE r.source_id = ?1
+               OR EXISTS (SELECT 1 FROM track t JOIN holding h ON h.id = t.id WHERE t.release_id = r.id AND h.source_id = ?1)
+               OR (r.album_id != '' AND EXISTS (SELECT 1 FROM holding h WHERE h.album_id = r.album_id AND h.source_id = ?1))
+             ORDER BY {order}"
+        );
+        let mut st = self.db.prepare(&sql).map_err(e)?;
+        let v = st
+            .query_map(params![sid], album_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
+        Ok(v)
+    }
+
+    pub fn album_count_for_source(&self, source_id: &str) -> R<i64> {
+        Ok(self.albums_for_source("title", Some(source_id))?.len() as i64)
+    }
+
+    pub fn track_count_for_source(&self, source_id: &str) -> R<i64> {
+        self.db
+            .query_row(
+                "SELECT COUNT(*) FROM track t JOIN holding h ON h.id = t.id WHERE h.source_id = ?1
+                 OR (h.album_id != '' AND h.album_id IN (SELECT album_id FROM holding WHERE source_id = ?1 AND album_id != ''))",
+                [source_id],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
     pub fn album(&self, id: i64) -> R<Option<(Album, Vec<Track>)>> {
         let a = self
             .db

@@ -18,11 +18,14 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use tbase_music::scan::ScanCtl;
-use tbase_music::{cache, discover, outbox, smb, ArtCache, Index, ScanReport, SourceCfg, Sources};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tbase_music::scan::ScanCtl;
+use tbase_music::{cache, discover, outbox, smb, ArtCache, Index, ScanReport, Sources};
 use zpod_mpd::Client;
+
+#[path = "muslib.rs"]
+mod muslib;
 
 use crate::state::App;
 
@@ -70,8 +73,22 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("DELETE", "/api/v1/music/trash/{id}", "{confirm:\"delete\"} delete one trashed recording for good"),
     ("POST", "/api/v1/music/trash/empty", "{confirm:\"delete\"} empty the recordings trash for good"),
     ("GET", "/api/v1/music/libraries", "Configured library roots, discovery hints (addresses are hints; identity is library.yaml id), cache and outbox"),
-    ("POST", "/api/v1/music/libraries", "{kind: library|folder|smb, path?, host?, share?, id?, name?, format?} add a source (not a replace); smb credentials stay in /etc/trillium-base/credentials/<id>-ro"),
-    ("GET", "/api/v1/music/discover", "Browse _tbase-library._tcp and _smb._tcp; cache addresses as hints only; nothing is mounted or added"),
+    ("POST", "/api/v1/music/libraries", "{kind, host?, share?, path?, subpath?, name?, username?, password?} add a source; SMB password is POSTed once and written by the helper (never stored in sources.toml or returned)"),
+    ("POST", "/api/v1/music/libraries/test", "Test a folder or an SMB connection (temp read-only mount, list, unmount). Password is not saved or returned."),
+    ("GET", "/api/v1/music/libraries/{id}", "One library's connectivity and counts"),
+    ("PATCH", "/api/v1/music/libraries/{id}", "Edit name, host, share, path, format, or replace credentials"),
+    ("DELETE", "/api/v1/music/libraries/{id}", "{confirm: remove, delete_local?} remove a library; local cache copies are kept unless delete_local"),
+    ("POST", "/api/v1/music/libraries/{id}/disconnect", "Unmount and leave the source disabled; credentials stay"),
+    ("POST", "/api/v1/music/libraries/{id}/reconnect", "Enable, remount, and rescan"),
+    ("POST", "/api/v1/music/libraries/{id}/rescan", "Rescan this library (runs the shared scanner)"),
+    ("GET", "/api/v1/music/libraries/{id}/albums", "Albums in this library"),
+    ("GET", "/api/v1/music/compare", "Compare two libraries (a, b): only-in-A, only-in-B, both, differ"),
+    ("POST", "/api/v1/music/compare/extract", "Queue a copy of selected albums to the local cache; never writes a master library"),
+    ("POST", "/api/v1/music/compare/merge", "Write a merge proposal to the outbox; never writes a master library"),
+    ("GET", "/api/v1/music/jobs", "File-management job queue"),
+    ("POST", "/api/v1/music/jobs", "{kind: copy|verify|uncache|pin|unpin, album_id}"),
+    ("POST", "/api/v1/music/jobs/{id}/cancel", "Cancel a queued or running job"),
+    ("GET", "/api/v1/music/discover", "Browse _tbase-library._tcp and _smb._tcp plus local USB mounts; cache addresses as hints only; nothing is mounted or added"),
     ("GET", "/api/v1/music/cache", "Cache budget, used bytes, and the initial estimate from free space"),
     ("PUT", "/api/v1/music/cache", "{budget_bytes} set the cache budget (console setting)"),
     ("POST", "/api/v1/music/cache/evict", "LRU-evict unpinned cache copies until the budget is met"),
@@ -109,14 +126,21 @@ pub struct Music {
 static MUSIC: OnceLock<Arc<Music>> = OnceLock::new();
 
 fn svc() -> Result<Arc<Music>, String> {
-    MUSIC.get().cloned().ok_or_else(|| "music library not started".to_string())
+    MUSIC
+        .get()
+        .cloned()
+        .ok_or_else(|| "music library not started".to_string())
 }
 
 fn state_home() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| crate::paths::home().join(".local/state"))
+    std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate::paths::home().join(".local/state"))
 }
 fn cache_home() -> PathBuf {
-    std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| crate::paths::home().join(".cache"))
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate::paths::home().join(".cache"))
 }
 
 /// Default MPD socket (same path the tbase-mpd unit binds).
@@ -136,7 +160,10 @@ pub fn init(app: Arc<App>) {
     let ix = match Index::open(&db_path) {
         Ok(ix) => ix,
         Err(e) => {
-            app.event("error", format!("music library: {e}; using a temporary index"));
+            app.event(
+                "error",
+                format!("music library: {e}; using a temporary index"),
+            );
             match Index::open_memory() {
                 Ok(i) => i,
                 Err(_) => return,
@@ -150,7 +177,14 @@ pub fn init(app: Arc<App>) {
         art: ArtCache::new(cache_home().join("trillium-base/music-art")),
         ix: Mutex::new(ix),
         mpd: Mutex::new(None),
-        scan: Mutex::new(ScanState { running: false, started: 0, finished: 0, last: None, error: String::new(), ctl: None }),
+        scan: Mutex::new(ScanState {
+            running: false,
+            started: 0,
+            finished: 0,
+            last: None,
+            error: String::new(),
+            ctl: None,
+        }),
         recovered: Mutex::new(Value::Null),
         last_player: Mutex::new(None),
         app: app.clone(),
@@ -172,6 +206,7 @@ pub fn init(app: Arc<App>) {
                     last_rec = r;
                     start_scan(&m);
                 }
+                muslib::auto_reconnect(&m);
                 // Hold the volume cap even if another MPD client raised it.
                 let _ = m.with_mpd(|c| {
                     let st = c.status()?;
@@ -201,7 +236,12 @@ impl Music {
         let mut s = Sources::load_or_default(&self.sources_path, &rec)?;
         // The console's own stream list is always a source.
         if !s.source.iter().any(|x| x.kind == "urls") {
-            s.source.extend(Sources::defaults(&rec).source.into_iter().filter(|x| x.kind == "urls"));
+            s.source.extend(
+                Sources::defaults(&rec)
+                    .source
+                    .into_iter()
+                    .filter(|x| x.kind == "urls"),
+            );
         }
         for x in s.source.iter_mut().filter(|x| x.id == "radio") {
             x.path = self.streams_path.to_string_lossy().to_string();
@@ -210,16 +250,24 @@ impl Music {
     }
 
     /// Run `f` on the MPD connection, reconnecting once if the socket went away.
-    fn with_mpd<T>(&self, mut f: impl FnMut(&mut Client) -> zpod_mpd::Result<T>) -> Result<T, String> {
+    fn with_mpd<T>(
+        &self,
+        mut f: impl FnMut(&mut Client) -> zpod_mpd::Result<T>,
+    ) -> Result<T, String> {
         let mut g = self.mpd.lock().unwrap();
         for attempt in 0..3 {
             if g.is_none() {
                 if std::env::var_os("MPD_HOST").is_none() {
-                    return Err("player not configured (MPD_HOST unset; reinstall the console)".into());
+                    return Err(
+                        "player not configured (MPD_HOST unset; reinstall the console)".into(),
+                    );
                 }
                 // Do not call blocking connect() while MPD's accept queue is full: that wait
                 // has no timeout and would hold this mutex (and every music API call) forever.
-                if let Err(e) = crate::mpd_io::wait_connectable(&mpd_socket(), std::time::Duration::from_millis(800)) {
+                if let Err(e) = crate::mpd_io::wait_connectable(
+                    &mpd_socket(),
+                    std::time::Duration::from_millis(800),
+                ) {
                     if attempt < 2 && crate::mpd_io::is_transient_io(e.kind()) {
                         continue;
                     }
@@ -291,7 +339,11 @@ pub fn pause_player(on: bool) -> bool {
 
 fn ack_text(a: &str) -> String {
     // "ACK [50@0] {add} No such directory" -> "add: No such directory"
-    let cmd = a.split('{').nth(1).and_then(|r| r.split('}').next()).unwrap_or("");
+    let cmd = a
+        .split('{')
+        .nth(1)
+        .and_then(|r| r.split('}').next())
+        .unwrap_or("");
     let msg = a.rsplit('}').next().unwrap_or(a).trim();
     if cmd.is_empty() {
         msg.to_string()
@@ -311,36 +363,49 @@ pub fn start_scan(m: &Arc<Music>) -> bool {
         s.error.clear();
     }
     let m2 = m.clone();
-    let spawned = std::thread::Builder::new().name("music-scan".into()).spawn(move || {
-        // Background priority: the synth has CPU 3 to itself; this stays on 0-2 (inherited)
-        // and yields to everything else there.
-        unsafe {
-            let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
-            libc::setpriority(libc::PRIO_PROCESS, tid, 15);
-        }
-        let app = m2.app.clone();
-        let ctl = Arc::new(ScanCtl { pause: Some(Box::new(move || app.recorder.is_recording())), ..Default::default() });
-        m2.scan.lock().unwrap().ctl = Some(ctl.clone());
-        let res = (|| -> Result<ScanReport, String> {
-            let srcs = m2.sources()?;
-            let ix = Index::open(&m2.db_path)?;
-            tbase_music::scan(&ix, &srcs.source, &m2.art, &ctl)
-        })();
-        let mut s = m2.scan.lock().unwrap();
-        s.running = false;
-        s.finished = tbase_music::now_unix();
-        s.ctl = None;
-        match res {
-            Ok(r) => {
-                m2.app.event("info", format!("music scan: {} albums, {} songs, {} recordings, {} streams in {:.1} s", r.albums, r.tracks, r.takes, r.streams, r.seconds));
-                s.last = Some(r);
+    let spawned = std::thread::Builder::new()
+        .name("music-scan".into())
+        .spawn(move || {
+            // Background priority: the synth has CPU 3 to itself; this stays on 0-2 (inherited)
+            // and yields to everything else there.
+            unsafe {
+                let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+                libc::setpriority(libc::PRIO_PROCESS, tid, 15);
             }
-            Err(e) => {
-                m2.app.event("warn", format!("music scan: {e}"));
-                s.error = e;
+            let app = m2.app.clone();
+            let ctl = Arc::new(ScanCtl {
+                pause: Some(Box::new(move || app.recorder.is_recording())),
+                ..Default::default()
+            });
+            m2.scan.lock().unwrap().ctl = Some(ctl.clone());
+            let res = (|| -> Result<ScanReport, String> {
+                let srcs = m2.sources()?;
+                let ix = Index::open(&m2.db_path)?;
+                tbase_music::scan(&ix, &srcs.source, &m2.art, &ctl)
+            })();
+            let mut s = m2.scan.lock().unwrap();
+            s.running = false;
+            s.finished = tbase_music::now_unix();
+            s.ctl = None;
+            match res {
+                Ok(r) => {
+                    m2.app.event(
+                        "info",
+                        format!(
+                            "music scan: {} albums, {} songs, {} recordings, {} streams in {:.1} s",
+                            r.albums, r.tracks, r.takes, r.streams, r.seconds
+                        ),
+                    );
+                    s.last = Some(r);
+                    drop(s);
+                    let _ = muslib::sync_sources_from_index(&m2);
+                }
+                Err(e) => {
+                    m2.app.event("warn", format!("music scan: {e}"));
+                    s.error = e;
+                }
             }
-        }
-    });
+        });
     if spawned.is_err() {
         m.scan.lock().unwrap().running = false;
         return false;
@@ -354,7 +419,10 @@ type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
 type S = State<Arc<App>>;
 
 fn bad(e: impl ToString) -> (StatusCode, Json<Value>) {
-    (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() })))
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "error": e.to_string() })),
+    )
 }
 
 /// Run blocking work (SQLite, MPD socket) off the async workers.
@@ -362,7 +430,9 @@ async fn blk(f: impl FnOnce(&Arc<Music>) -> Result<Value, String> + Send + 'stat
     let m = svc().map_err(bad)?;
     match tokio::task::spawn_blocking(move || f(&m)).await {
         Ok(Ok(v)) => Ok(Json(v)),
-        Ok(Err(e)) if e.starts_with("not found") => Err((StatusCode::NOT_FOUND, Json(json!({ "error": e })))),
+        Ok(Err(e)) if e.starts_with("not found") => {
+            Err((StatusCode::NOT_FOUND, Json(json!({ "error": e }))))
+        }
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),
     }
@@ -388,7 +458,10 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/streams/{id}", delete(stream_del))
         .route("/music/art/{key}", get(art))
         .route("/music/playlists", get(playlists).post(playlist_new))
-        .route("/music/playlists/{id}", get(playlist_get).put(playlist_put).delete(playlist_del))
+        .route(
+            "/music/playlists/{id}",
+            get(playlist_get).put(playlist_put).delete(playlist_del),
+        )
         .route("/music/playlists/{id}/items", post(playlist_add))
         .route("/music/playlists/{id}/items/{pos}", delete(playlist_rm))
         .route("/music/playlists/{id}/move", post(playlist_move))
@@ -404,12 +477,42 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/trash/empty", post(trash_empty))
         .route("/music/trash/{id}", delete(trash_purge))
         .route("/music/trash/{id}/restore", post(trash_restore))
-        .route("/music/libraries", get(libraries_get).post(libraries_add))
+        .route(
+            "/music/libraries",
+            get(muslib::libraries_get).post(muslib::libraries_add),
+        )
+        .route("/music/libraries/test", post(muslib::libraries_test))
+        .route(
+            "/music/libraries/{id}",
+            get(muslib::library_get)
+                .patch(muslib::library_patch)
+                .delete(muslib::library_remove),
+        )
+        .route(
+            "/music/libraries/{id}/disconnect",
+            post(muslib::library_disconnect),
+        )
+        .route(
+            "/music/libraries/{id}/reconnect",
+            post(muslib::library_reconnect),
+        )
+        .route("/music/libraries/{id}/rescan", post(muslib::library_rescan))
+        .route("/music/libraries/{id}/albums", get(muslib::library_albums))
+        .route("/music/compare", get(muslib::compare_get))
+        .route("/music/compare/extract", post(muslib::compare_extract))
+        .route("/music/compare/merge", post(muslib::compare_merge))
+        .route("/music/jobs", get(muslib::jobs_get).post(muslib::jobs_post))
+        .route("/music/jobs/{id}/cancel", post(muslib::job_cancel))
+        .route("/music/albums/{id}/verify", post(muslib::album_verify))
+        .route("/music/albums/{id}/uncache", post(muslib::album_uncache))
         .route("/music/discover", get(discover_get))
         .route("/music/cache", get(cache_get).put(cache_put))
         .route("/music/cache/evict", post(cache_evict))
         .route("/music/albums/{id}/copy", post(album_copy))
-        .route("/music/albums/{id}/pin", post(album_pin).delete(album_unpin))
+        .route(
+            "/music/albums/{id}/pin",
+            post(album_pin).delete(album_unpin),
+        )
         .route("/music/outbox", get(outbox_get).post(outbox_new))
 }
 
@@ -422,7 +525,9 @@ fn records(p: &[(String, String)]) -> Vec<Vec<(String, String)>> {
         }
         out.last_mut().unwrap().push(kv.clone());
     }
-    out.into_iter().filter(|r| r.iter().any(|(k, _)| k == "file")).collect()
+    out.into_iter()
+        .filter(|r| r.iter().any(|(k, _)| k == "file"))
+        .collect()
 }
 
 fn field<'a>(r: &'a [(String, String)], k: &str) -> Option<&'a str> {
@@ -432,19 +537,33 @@ fn field<'a>(r: &'a [(String, String)], k: &str) -> Option<&'a str> {
 fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
     let file = field(r, "file").unwrap_or("");
     let known = m.ix.lock().unwrap().lookup_uri(file).ok().flatten();
-    let dur = field(r, "duration").or(field(r, "Time")).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-    let pos = field(r, "Pos").and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
-    let id = field(r, "Id").and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
+    let dur = field(r, "duration")
+        .or(field(r, "Time"))
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let pos = field(r, "Pos")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(-1);
+    let id = field(r, "Id")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(-1);
     let is_stream = file.starts_with("http://") || file.starts_with("https://");
     // Streams: "Name" is the station, "Title" is the live ICY title.
-    let live = if is_stream { field(r, "Title").unwrap_or("").to_string() } else { String::new() };
+    let live = if is_stream {
+        field(r, "Title").unwrap_or("").to_string()
+    } else {
+        String::new()
+    };
     match known {
         Some(k) => json!({
             "pos": pos, "songid": id, "kind": k.kind, "ref": k.id, "title": k.title, "subtitle": k.subtitle,
             "album_id": k.album_id.to_string(), "art": k.art, "duration": if dur > 0.0 { dur } else { k.duration }, "live": live, "stream": is_stream
         }),
         None => {
-            let title = field(r, "Name").or(field(r, "Title")).map(str::to_string).unwrap_or_else(|| file.rsplit('/').next().unwrap_or(file).to_string());
+            let title = field(r, "Name")
+                .or(field(r, "Title"))
+                .map(str::to_string)
+                .unwrap_or_else(|| file.rsplit('/').next().unwrap_or(file).to_string());
             json!({
                 "pos": pos, "songid": id, "kind": if is_stream { "stream" } else { "file" }, "ref": "", "title": title,
                 "subtitle": if is_stream { "Internet radio".to_string() } else { field(r, "Artist").unwrap_or("").to_string() },
@@ -464,17 +583,36 @@ fn player_json(m: &Music) -> Value {
         Ok((st, cur, version)) => {
             let s = zpod_mpd::Status::from_pairs(&st);
             let audio = field(&st, "audio").unwrap_or("").to_string(); // "44100:16:2" or "44100:f:2"
-            let rate: u32 = audio.split(':').next().and_then(|v| v.parse().ok()).unwrap_or(0);
-            let current = records(&cur).first().map(|r| entry_json(m, r)).unwrap_or(Value::Null);
+            let rate: u32 = audio
+                .split(':')
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let current = records(&cur)
+                .first()
+                .map(|r| entry_json(m, r))
+                .unwrap_or(Value::Null);
             let vol = s.volume.map(|v| v as i64).unwrap_or(-1);
             let path = if rate == 0 {
                 String::new()
             } else if rate == GRAPH_RATE && vol == 100 {
-                format!("{} → PipeWire {} kHz float (unchanged)", audio, GRAPH_RATE / 1000)
+                format!(
+                    "{} → PipeWire {} kHz float (unchanged)",
+                    audio,
+                    GRAPH_RATE / 1000
+                )
             } else if rate == GRAPH_RATE {
-                format!("{} → PipeWire {} kHz float (player volume {vol}%)", audio, GRAPH_RATE / 1000)
+                format!(
+                    "{} → PipeWire {} kHz float (player volume {vol}%)",
+                    audio,
+                    GRAPH_RATE / 1000
+                )
             } else {
-                format!("{} → resampled to {} kHz by the player (soxr), the synth's rate", audio, GRAPH_RATE / 1000)
+                format!(
+                    "{} → resampled to {} kHz by the player (soxr), the synth's rate",
+                    audio,
+                    GRAPH_RATE / 1000
+                )
             };
             let snap = json!({
                 "connected": true, "version": version, "state": s.state, "volume": vol,
@@ -558,7 +696,8 @@ async fn sources_put(Json(body): Json<Sources>) -> R {
                 return Err(format!("duplicate source id {}", s.id));
             }
         }
-        crate::paths::write_atomic(&m.sources_path, body.to_toml().as_bytes()).map_err(|e| e.to_string())?;
+        crate::paths::write_atomic(&m.sources_path, body.to_toml().as_bytes())
+            .map_err(|e| e.to_string())?;
         let started = start_scan(m);
         Ok(json!({ "ok": true, "scan": started }))
     })
@@ -575,6 +714,7 @@ struct ListQ {
     limit: Option<i64>,
     offset: Option<i64>,
     q: Option<String>,
+    source: Option<String>,
 }
 
 fn pid(s: &str) -> Result<i64, String> {
@@ -584,7 +724,8 @@ fn pid(s: &str) -> Result<i64, String> {
 async fn albums(Query(q): Query<ListQ>) -> R {
     blk(move |m| {
         let ix = m.ix.lock().unwrap();
-        let albums = ix.albums(q.sort.as_deref().unwrap_or("artist"))?;
+        let albums =
+            ix.albums_for_source(q.sort.as_deref().unwrap_or("artist"), q.source.as_deref())?;
         let mut list = vec![];
         for a in albums {
             list.push(ix.with_availability(a.clone(), a.id)?);
@@ -633,7 +774,10 @@ async fn tracks(Query(q): Query<ListQ>) -> R {
     blk(move |m| {
         let ix = m.ix.lock().unwrap();
         let total = ix.stats()?.tracks;
-        let tracks = ix.tracks(q.limit.unwrap_or(500).clamp(1, 5000), q.offset.unwrap_or(0).max(0))?;
+        let tracks = ix.tracks(
+            q.limit.unwrap_or(500).clamp(1, 5000),
+            q.offset.unwrap_or(0).max(0),
+        )?;
         let mut list = vec![];
         for tr in tracks {
             let mut v = serde_json::to_value(&tr).unwrap_or(Value::Null);
@@ -651,7 +795,13 @@ async fn tracks(Query(q): Query<ListQ>) -> R {
 }
 
 async fn search(Query(q): Query<ListQ>) -> R {
-    blk(move |m| Ok(js(m.ix.lock().unwrap().search(q.q.as_deref().unwrap_or(""), q.limit.unwrap_or(25).clamp(1, 200))?))).await
+    blk(move |m| {
+        Ok(js(m.ix.lock().unwrap().search(
+            q.q.as_deref().unwrap_or(""),
+            q.limit.unwrap_or(25).clamp(1, 200),
+        )?))
+    })
+    .await
 }
 
 async fn takes() -> R {
@@ -669,7 +819,9 @@ struct StreamBody {
 }
 
 fn read_streams(m: &Music) -> Vec<tbase_music::m3u::Entry> {
-    std::fs::read_to_string(&m.streams_path).map(|t| tbase_music::m3u::parse(&t)).unwrap_or_default()
+    std::fs::read_to_string(&m.streams_path)
+        .map(|t| tbase_music::m3u::parse(&t))
+        .unwrap_or_default()
 }
 
 /// Streams change rarely; rebuild synchronously so the list is current on return.
@@ -686,13 +838,18 @@ async fn stream_add(Json(b): Json<StreamBody>) -> R {
             return Err("url must start with http:// or https://".into());
         }
         let name = b.name.trim();
-        let name = if name.is_empty() { url.clone() } else { name.chars().take(120).collect() };
+        let name = if name.is_empty() {
+            url.clone()
+        } else {
+            name.chars().take(120).collect()
+        };
         let mut v = read_streams(m);
         if v.iter().any(|e| e.url == url) {
             return Err("that stream is already in the list".into());
         }
         v.push(tbase_music::m3u::Entry { name, url });
-        crate::paths::write_atomic(&m.streams_path, tbase_music::m3u::render(&v).as_bytes()).map_err(|e| e.to_string())?;
+        crate::paths::write_atomic(&m.streams_path, tbase_music::m3u::render(&v).as_bytes())
+            .map_err(|e| e.to_string())?;
         if m.scan.lock().unwrap().running {
             return Ok(json!({ "ok": true, "pending": true }));
         }
@@ -704,9 +861,17 @@ async fn stream_add(Json(b): Json<StreamBody>) -> R {
 
 async fn stream_del(Path(id): Path<String>) -> R {
     blk(move |m| {
-        let s = m.ix.lock().unwrap().stream(pid(&id)?)?.ok_or("not found: no such stream")?;
-        let v: Vec<_> = read_streams(m).into_iter().filter(|e| e.url != s.url).collect();
-        crate::paths::write_atomic(&m.streams_path, tbase_music::m3u::render(&v).as_bytes()).map_err(|e| e.to_string())?;
+        let s =
+            m.ix.lock()
+                .unwrap()
+                .stream(pid(&id)?)?
+                .ok_or("not found: no such stream")?;
+        let v: Vec<_> = read_streams(m)
+            .into_iter()
+            .filter(|e| e.url != s.url)
+            .collect();
+        crate::paths::write_atomic(&m.streams_path, tbase_music::m3u::render(&v).as_bytes())
+            .map_err(|e| e.to_string())?;
         rescan_now(m)?;
         Ok(json!({ "ok": true }))
     })
@@ -719,10 +884,24 @@ struct ArtQ {
 }
 
 async fn art(Path(key): Path<String>, Query(q): Query<ArtQ>) -> Response {
-    let Ok(m) = svc() else { return StatusCode::SERVICE_UNAVAILABLE.into_response() };
-    let Some(p) = m.art.best(&key, q.size.unwrap_or(300)) else { return StatusCode::NOT_FOUND.into_response() };
+    let Ok(m) = svc() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let Some(p) = m.art.best(&key, q.size.unwrap_or(300)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     match tokio::task::spawn_blocking(move || std::fs::read(&p)).await {
-        Ok(Ok(b)) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], b).into_response(),
+        Ok(Ok(b)) => (
+            [
+                (header::CONTENT_TYPE, "image/jpeg"),
+                (
+                    header::CACHE_CONTROL,
+                    "private, max-age=31536000, immutable",
+                ),
+            ],
+            b,
+        )
+            .into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -796,7 +975,10 @@ async fn playlist_add(Path(id): Path<String>, Json(b): Json<ItemsBody>) -> R {
             let rf = id_str(&it.id);
             if it.kind == "album" {
                 let (_, tr) = ix.album(pid(&rf)?)?.ok_or("not found: no such album")?;
-                items.extend(tr.into_iter().map(|t| ("track".to_string(), t.id.to_string(), String::new())));
+                items.extend(
+                    tr.into_iter()
+                        .map(|t| ("track".to_string(), t.id.to_string(), String::new())),
+                );
             } else {
                 items.push((it.kind.clone(), rf, it.title.clone()));
             }
@@ -818,7 +1000,8 @@ struct MoveBody {
 }
 
 async fn playlist_move(Path(id): Path<String>, Json(b): Json<MoveBody>) -> R {
-    blk(move |m| Ok(json!({ "ok": m.ix.lock().unwrap().playlist_move(pid(&id)?, b.from, b.to)? }))).await
+    blk(move |m| Ok(json!({ "ok": m.ix.lock().unwrap().playlist_move(pid(&id)?, b.from, b.to)? })))
+        .await
 }
 
 #[derive(Deserialize)]
@@ -870,7 +1053,12 @@ fn playables(m: &Music, b: &PlayBody) -> Result<Vec<tbase_music::index::Playable
             if !tbase_music::m3u::valid_url(&rf) {
                 return Err("url must start with http:// or https://".into());
             }
-            vec![tbase_music::index::Playable { kind: "stream".into(), title: b.title.clone(), uri: rf.clone(), ..Default::default() }]
+            vec![tbase_music::index::Playable {
+                kind: "stream".into(),
+                title: b.title.clone(),
+                uri: rf.clone(),
+                ..Default::default()
+            }]
         }
         k => return Err(format!("unknown kind {k:?}")),
     };
@@ -894,7 +1082,11 @@ async fn play(Json(b): Json<PlayBody>) -> R {
         let items = playables(m, &b)?;
         let uris: Vec<String> = items.iter().map(|p| p.uri.clone()).collect();
         let start = b.start.min(uris.len().saturating_sub(1));
-        let mode = if b.mode.is_empty() { "replace" } else { b.mode.as_str() };
+        let mode = if b.mode.is_empty() {
+            "replace"
+        } else {
+            b.mode.as_str()
+        };
         m.with_mpd(|c| {
             guard_volume(c)?;
             match mode {
@@ -918,7 +1110,11 @@ async fn play(Json(b): Json<PlayBody>) -> R {
                 }
             }
         })?;
-        let rf = if b.kind == "tracks" || b.kind == "takes" { format!("{} items", b.ids.len()) } else { id_str(&b.id) };
+        let rf = if b.kind == "tracks" || b.kind == "takes" {
+            format!("{} items", b.ids.len())
+        } else {
+            id_str(&b.id)
+        };
         let _ = m.ix.lock().unwrap().log_play(&b.kind, &rf);
         Ok(json!({ "ok": true, "queued": uris.len(), "mode": mode }))
     })
@@ -935,11 +1131,19 @@ async fn queue() -> R {
 }
 
 async fn queue_clear() -> R {
-    blk(|m| m.with_mpd(|c| c.simple("clear")).map(|_| json!({ "ok": true }))).await
+    blk(|m| {
+        m.with_mpd(|c| c.simple("clear"))
+            .map(|_| json!({ "ok": true }))
+    })
+    .await
 }
 
 async fn queue_rm(Path(pos): Path<usize>) -> R {
-    blk(move |m| m.with_mpd(|c| c.simple(&format!("delete {pos}"))).map(|_| json!({ "ok": true }))).await
+    blk(move |m| {
+        m.with_mpd(|c| c.simple(&format!("delete {pos}")))
+            .map(|_| json!({ "ok": true }))
+    })
+    .await
 }
 
 async fn queue_play(Path(pos): Path<usize>) -> R {
@@ -960,7 +1164,11 @@ struct MoveQ {
 }
 
 async fn queue_move(Json(b): Json<MoveQ>) -> R {
-    blk(move |m| m.with_mpd(|c| c.simple(&format!("move {} {}", b.from, b.to))).map(|_| json!({ "ok": true }))).await
+    blk(move |m| {
+        m.with_mpd(|c| c.simple(&format!("move {} {}", b.from, b.to)))
+            .map(|_| json!({ "ok": true }))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -1012,14 +1220,24 @@ mod tests {
     use super::*;
     #[test]
     fn mpd_records_and_ack_text() {
-        let p: Vec<(String, String)> = [("file", "/a.flac"), ("Pos", "0"), ("Id", "5"), ("file", "https://x/y"), ("Name", "Radio"), ("Pos", "1")]
-            .iter()
-            .map(|(a, b)| (a.to_string(), b.to_string()))
-            .collect();
+        let p: Vec<(String, String)> = [
+            ("file", "/a.flac"),
+            ("Pos", "0"),
+            ("Id", "5"),
+            ("file", "https://x/y"),
+            ("Name", "Radio"),
+            ("Pos", "1"),
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
         let r = records(&p);
         assert_eq!(r.len(), 2);
         assert_eq!(field(&r[1], "Name"), Some("Radio"));
-        assert_eq!(ack_text("ACK [50@0] {add} No such directory"), "player add: No such directory");
+        assert_eq!(
+            ack_text("ACK [50@0] {add} No such directory"),
+            "player add: No such directory"
+        );
         assert!(DEFAULT_VOLUME < MAX_VOLUME && MAX_VOLUME < 100);
     }
 }
@@ -1057,7 +1275,9 @@ fn spawn_watchdog(m: Arc<Music>) {
                         unreachable += 2;
                         // Status failed: do not clear the stuck counter (that used to
                         // prevent the restart after disableoutput had already wedged MPD).
-                        if unreachable >= 10 && last_restart.elapsed() > std::time::Duration::from_secs(120) {
+                        if unreachable >= 10
+                            && last_restart.elapsed() > std::time::Duration::from_secs(120)
+                        {
                             last_restart = std::time::Instant::now();
                             unreachable = 0;
                             restart_player(&m, None, 0.0, "the player was not responding");
@@ -1083,15 +1303,26 @@ fn spawn_watchdog(m: Arc<Music>) {
 }
 
 fn restart_player(m: &Music, pos: Option<usize>, at: f32, why: &str) {
-    let ok = std::process::Command::new("systemctl").args(["--user", "restart", "tbase-mpd.service"]).status().map(|s| s.success()).unwrap_or(false);
+    let ok = std::process::Command::new("systemctl")
+        .args(["--user", "restart", "tbase-mpd.service"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
     std::thread::sleep(std::time::Duration::from_secs(2));
     *m.mpd.lock().unwrap() = None;
     if let Some(p) = pos {
         let _ = m.with_mpd(|c| c.simple(&format!("seek {p} {at:.1}")));
     }
     let _ = m.with_mpd(|c| c.simple("play"));
-    m.app.event("warn", format!("music: {why}; restarted the player{}", if ok { "" } else { " (restart failed)" }));
-    *m.recovered.lock().unwrap() = json!({ "at": tbase_music::now_unix(), "what": "restarted the player" });
+    m.app.event(
+        "warn",
+        format!(
+            "music: {why}; restarted the player{}",
+            if ok { "" } else { " (restart failed)" }
+        ),
+    );
+    *m.recovered.lock().unwrap() =
+        json!({ "at": tbase_music::now_unix(), "what": "restarted the player" });
 }
 
 // ---- outputs ----------------------------------------------------------------------------------
@@ -1126,7 +1357,12 @@ async fn outputs_put(Json(b): Json<OutBody>) -> R {
 
 /// Folders of the Recordings collection (the only places a delete may touch).
 fn recording_roots(m: &Music) -> Result<Vec<(String, PathBuf)>, String> {
-    Ok(m.sources()?.source.into_iter().filter(|s| s.collection == "recordings" && s.kind == "folder").map(|s| (s.id.clone(), tbase_music::expand(&s.path))).collect())
+    Ok(m.sources()?
+        .source
+        .into_iter()
+        .filter(|s| s.collection == "recordings" && s.kind == "folder")
+        .map(|s| (s.id.clone(), tbase_music::expand(&s.path)))
+        .collect())
 }
 
 async fn take_del(Path(id): Path<String>) -> R {
@@ -1134,11 +1370,21 @@ async fn take_del(Path(id): Path<String>) -> R {
         if m.app.recorder.is_recording() {
             return Err("a recording is running; stop it first".into());
         }
-        let take = m.ix.lock().unwrap().take(&id)?.ok_or_else(|| "not found: no such recording".to_string())?;
-        let (file, source) = m.ix.lock().unwrap().take_file(&id)?.ok_or_else(|| "not found: no such recording".to_string())?;
+        let take =
+            m.ix.lock()
+                .unwrap()
+                .take(&id)?
+                .ok_or_else(|| "not found: no such recording".to_string())?;
+        let (file, source) =
+            m.ix.lock()
+                .unwrap()
+                .take_file(&id)?
+                .ok_or_else(|| "not found: no such recording".to_string())?;
         let roots = recording_roots(m)?;
         let Some((_, root)) = roots.iter().find(|(sid, _)| *sid == source) else {
-            return Err("only recordings can be deleted here (published music is never deleted)".into());
+            return Err(
+                "only recordings can be deleted here (published music is never deleted)".into(),
+            );
         };
         // Stop the player first if it is playing this take.
         let fu = tbase_music::index::file_uri(&file);
@@ -1149,8 +1395,17 @@ async fn take_del(Path(id): Path<String>) -> R {
             }
             Ok(())
         });
-        let e = crate::music_trash::trash(std::path::Path::new(&file), root, &take.id, &take.title, tbase_music::now_unix())?;
-        m.app.event("info", format!("recording \"{}\" moved to the trash ({})", take.title, e.id));
+        let e = crate::music_trash::trash(
+            std::path::Path::new(&file),
+            root,
+            &take.id,
+            &take.title,
+            tbase_music::now_unix(),
+        )?;
+        m.app.event(
+            "info",
+            format!("recording \"{}\" moved to the trash ({})", take.title, e.id),
+        );
         start_scan(m);
         Ok(json!({ "ok": true, "trash": e }))
     })
@@ -1171,7 +1426,10 @@ async fn trash_restore(Path(id): Path<String>) -> R {
     blk(move |m| {
         let roots: Vec<PathBuf> = recording_roots(m)?.into_iter().map(|x| x.1).collect();
         let e = crate::music_trash::restore(&roots, &id)?;
-        m.app.event("info", format!("recording \"{}\" restored from the trash", e.title));
+        m.app.event(
+            "info",
+            format!("recording \"{}\" restored from the trash", e.title),
+        );
         start_scan(m);
         Ok(json!({ "ok": true, "restored": e }))
     })
@@ -1186,11 +1444,20 @@ struct ConfirmBody {
 
 fn purge_common(m: &Music, id: Option<String>, confirm: &str) -> Result<Value, String> {
     if confirm != crate::music_trash::PURGE_CONFIRM {
-        return Err(format!("permanent delete needs {{\"confirm\": \"{}\"}}", crate::music_trash::PURGE_CONFIRM));
+        return Err(format!(
+            "permanent delete needs {{\"confirm\": \"{}\"}}",
+            crate::music_trash::PURGE_CONFIRM
+        ));
     }
     let roots: Vec<PathBuf> = recording_roots(m)?.into_iter().map(|x| x.1).collect();
     let (n, bytes) = crate::music_trash::purge(&roots, id.as_deref())?;
-    m.app.event("info", format!("recordings trash: {n} item(s) deleted for good ({:.1} MB)", bytes as f64 / 1e6));
+    m.app.event(
+        "info",
+        format!(
+            "recordings trash: {n} item(s) deleted for good ({:.1} MB)",
+            bytes as f64 / 1e6
+        ),
+    );
     Ok(json!({ "ok": true, "deleted": n, "bytes": bytes }))
 }
 
@@ -1211,97 +1478,10 @@ fn outbox_dir() -> PathBuf {
     outbox::default_outbox_dir()
 }
 fn discovered_path(m: &Music) -> PathBuf {
-    m.sources_path.parent().unwrap_or(PathBuf::from(".").as_path()).join("discovered.json")
-}
-
-async fn libraries_get() -> R {
-    blk(|m| {
-        let s = m.sources()?;
-        let st = m.ix.lock().unwrap().sources_state()?;
-        let mut libraries = vec![];
-        for c in &s.source {
-            if c.kind != "library" && c.kind != "smb" && c.kind != "folder" {
-                continue;
-            }
-            let state = st.iter().find(|x| x["id"] == c.id.as_str()).cloned().unwrap_or(json!({}));
-            let lib_id = if !c.library_id.is_empty() { c.library_id.clone() } else { state["library_id"].as_str().unwrap_or("").to_string() };
-            libraries.push(json!({
-                "id": c.id, "kind": c.kind, "name": c.name, "path": c.abs_path().display().to_string(),
-                "library_id": lib_id, "role": if c.role.is_empty() { state["role"].as_str().unwrap_or("").to_string() } else { c.role.clone() },
-                "host": c.host, "share": c.share, "address_hint": c.address_hint, "format": c.format,
-                "state": state["state"], "files": state["files"], "error": state["error"],
-                "present": c.abs_path().exists(),
-                "credentials": if c.kind == "smb" { json!(smb::credentials_exist(&c.id)) } else { Value::Null },
-            }));
-        }
-        let hints = discover::HintCache::load(&discovered_path(m));
-        let cache_st = cache::status(&m.ix.lock().unwrap(), &cache_dir(), &cache_dir())?;
-        let bundles = outbox::list_bundles(&outbox_dir()).unwrap_or_default();
-        Ok(json!({
-            "libraries": libraries,
-            "discovered": hints.found,
-            "cache": cache_st,
-            "outbox": bundles,
-            "outbox_dir": outbox_dir().display().to_string(),
-            "credentials_dir": smb::CREDENTIALS_DIR,
-        }))
-    })
-    .await
-}
-
-#[derive(Deserialize, Default)]
-struct LibraryAdd {
-    kind: Option<String>,
-    path: Option<String>,
-    host: Option<String>,
-    share: Option<String>,
-    id: Option<String>,
-    name: Option<String>,
-    format: Option<String>,
-}
-
-async fn libraries_add(Json(b): Json<LibraryAdd>) -> R {
-    blk(move |m| {
-        let kind = b.kind.unwrap_or_else(|| "library".into());
-        if !matches!(kind.as_str(), "library" | "folder" | "smb") {
-            return Err("kind must be library, folder or smb".into());
-        }
-        let mut srcs = m.sources()?;
-        let id = b.id.filter(|s| !s.is_empty()).unwrap_or_else(|| {
-            if kind == "smb" {
-                let h = b.host.clone().unwrap_or_default();
-                let share = b.share.clone().unwrap_or_default();
-                let raw: String = format!("{h}-{share}").chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-                let raw = raw.trim_matches('-').to_string();
-                if raw.is_empty() { "smb-lib".into() } else { raw }
-            } else {
-                "lib".into()
-            }
-        });
-        if srcs.get(&id).is_some() {
-            return Err(format!("source id {id} already exists"));
-        }
-        let cfg = SourceCfg {
-            id: id.clone(),
-            kind: kind.clone(),
-            path: b.path.unwrap_or_default(),
-            collection: "music".into(),
-            name: b.name.unwrap_or_else(|| id.clone()),
-            read_only: true,
-            enabled: true,
-            optional: true,
-            format: b.format.unwrap_or_else(|| "all".into()),
-            host: b.host.unwrap_or_default(),
-            share: b.share.unwrap_or_default(),
-            ..Default::default()
-        };
-        cfg.validate()?;
-        srcs.source.push(cfg);
-        crate::paths::write_atomic(&m.sources_path, srcs.to_toml().as_bytes()).map_err(|e| e.to_string())?;
-        let started = start_scan(m);
-        Ok(json!({ "ok": true, "id": id, "scan": started }))
-    })
-    .await
+    m.sources_path
+        .parent()
+        .unwrap_or(PathBuf::from(".").as_path())
+        .join("discovered.json")
 }
 
 async fn discover_get() -> R {
@@ -1309,10 +1489,12 @@ async fn discover_get() -> R {
         let found = discover::browse_all()?;
         let mut cache = discover::HintCache::load(&discovered_path(m));
         cache.merge_and_save(&found, &discovered_path(m))?;
+        let usb = discover::usb_mounts();
         Ok(json!({
             "found": found,
             "cached": cache.found,
-            "note": "Addresses are hints only. A library is identified by library.yaml id. SMB hosts are not probed until a credentials file exists. Nothing is added automatically; use POST /music/libraries.",
+            "usb": usb,
+            "note": "Addresses are hints only. A library is identified by library.yaml id. SMB hosts are not probed until a credentials file exists. Nothing is added automatically; use POST /music/libraries. USB volumes are listed as folder paths.",
         }))
     })
     .await
@@ -1333,7 +1515,9 @@ struct CacheBody {
 
 async fn cache_put(Json(b): Json<CacheBody>) -> R {
     blk(move |m| {
-        let Some(n) = b.budget_bytes else { return Err("budget_bytes is required".into()) };
+        let Some(n) = b.budget_bytes else {
+            return Err("budget_bytes is required".into());
+        };
         cache::set_budget(&m.ix.lock().unwrap(), n)?;
         let st = cache::status(&m.ix.lock().unwrap(), &cache_dir(), &cache_dir())?;
         Ok(json!(st))
@@ -1441,7 +1625,14 @@ async fn outbox_new(Json(b): Json<OutboxBody>) -> R {
         if let Ok(mut st) = ix.db.prepare(
             "SELECT kind, ref, COUNT(*), MAX(at) FROM play_event GROUP BY kind, ref LIMIT 500",
         ) {
-            if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))) {
+            if let Ok(rows) = st.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            }) {
                 for row in rows.flatten() {
                     stats.push(outbox::StatRow {
                         kind: row.0,

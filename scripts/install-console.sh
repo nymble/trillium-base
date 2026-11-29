@@ -112,9 +112,24 @@ if ! cmp -s "$TMP" /etc/avahi/services/tbase-console.service 2>/dev/null; then
 fi
 rm -f "$TMP"
 
-# SMB credentials live here (IT creates <source-id>-ro). Never written by this install.
+# SMB credentials live here as <source-id>-ro (mode 0600, root only). The
+# privileged helper writes them when a library is added in the console; this
+# install does not write any secrets.
 sudo install -d -m 750 /etc/trillium-base /etc/trillium-base/credentials
 sudo chmod 750 /etc/trillium-base /etc/trillium-base/credentials
+sudo install -d -m 0755 /mnt/net
+sudo install -D -m 0755 "$REPO/scripts/tbase-library-helper" /usr/local/sbin/tbase-library-helper
+if ! dpkg -s cifs-utils >/dev/null 2>&1; then
+  sudo apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends cifs-utils
+fi
+sudo tee /etc/sudoers.d/tbase-library-helper >/dev/null <<'EOF'
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Narrow rule for the library helper. Passwords travel on the helper's stdin only.
+lab ALL=(root) NOPASSWD: /usr/local/sbin/tbase-library-helper
+EOF
+sudo chmod 0440 /etc/sudoers.d/tbase-library-helper
+sudo visudo -cf /etc/sudoers.d/tbase-library-helper
 # Proposal bundles for the Librarian. tbased falls back to ~/.local/share/trillium-base/outbox
 # if this directory is not writable.
 sudo install -d -m 775 /var/lib/trillium-base/outbox

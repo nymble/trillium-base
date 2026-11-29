@@ -155,3 +155,27 @@
 .mu-cache-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
 .mu-cache-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
 .mu-cache-row .input { width: 8rem; }
+
+/* Library management panels (added beside the existing Library sources table). */
+.mu-lib-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 14px; }
+.mu-lib-card { border: 1px solid var(--line, rgba(127,127,127,.28)); border-radius: 10px; padding: 12px 14px; background: var(--card, transparent); }
+.mu-lib-card .mu-t1 { font-weight: 600; }
+.mu-lib-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 6px 0; align-items: center; }
+.mu-lib-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.mu-lib-form { display: grid; gap: 8px; margin-top: 12px; }
+.mu-lib-form label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.mu-lib-form .mu-lib-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.mu-lib-form .mu-lib-row > label { flex: 1 1 140px; }
+.mu-lib-msg { margin-top: 8px; }
+.mu-lib-msg.ok { color: var(--ok, #2a7); }
+.mu-lib-msg.err { color: var(--danger, #c44); }
+.mu-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mu-filters button { border-radius: 999px; }
+.mu-jobs { margin-top: 8px; }
+.mu-help { max-width: 40rem; line-height: 1.45; }
+.mu-help h2 { margin: 0 0 8px; }
+.mu-help h3 { margin: 16px 0 6px; font-size: 1rem; }
+.mu-help p, .mu-help li { margin: 0 0 8px; }
+.mu-cmp-cols { display: grid; gap: 12px; }
+@media (min-width: 720px) { .mu-cmp-cols { grid-template-columns: 1fr 1fr; } }
+.mu-cmp-list { max-height: 320px; overflow: auto; border: 1px solid var(--line, rgba(127,127,127,.28)); border-radius: 8px; padding: 6px; }

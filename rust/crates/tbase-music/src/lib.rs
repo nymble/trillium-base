@@ -13,6 +13,7 @@
 
 pub mod art;
 pub mod cache;
+pub mod compare;
 pub mod discover;
 pub mod index;
 pub mod librarian;

@@ -173,7 +173,7 @@ pub fn scan(
                 );
                 skip_walk = true;
             } else {
-                match smb::try_mount(&src.id, &src.host, &src.share) {
+                match smb::try_mount_ex(&src.id, &src.host, &src.share, &src.subpath) {
                     Ok(p) => root = p,
                     Err(e) => {
                         sr.state = if src.optional {
@@ -223,8 +223,8 @@ pub fn scan(
             } else {
                 if let Some(ref lib) = lib {
                     db.execute(
-                        "UPDATE source SET library_id = ?2, role = ?3 WHERE id = ?1",
-                        params![src.id, lib.id, lib.role],
+                        "UPDATE source SET library_id = ?2, role = ?3, name = CASE WHEN name = '' OR name = id THEN ?4 ELSE name END WHERE id = ?1",
+                        params![src.id, lib.id, lib.role, lib.title],
                     )
                     .map_err(es)?;
                 }
