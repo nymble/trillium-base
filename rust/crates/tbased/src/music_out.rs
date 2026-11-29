@@ -302,17 +302,8 @@ pub struct Out {
     moved: Mutex<Option<(std::time::Instant, u64)>>,
 }
 
-/// Pause (true) a playing player, or resume (false). Returns whether it was playing.
 fn pause_player(on: bool) -> bool {
-    let Ok(mut c) = zpod_mpd::Client::connect_default() else { return false };
-    if on {
-        match c.status() {
-            Ok(st) if st.state == "play" => c.simple("pause 1").is_ok(),
-            _ => false,
-        }
-    } else {
-        c.simple("pause 0").is_ok()
-    }
+    crate::music::pause_player(on)
 }
 
 static OUT: OnceLock<Arc<Out>> = OnceLock::new();

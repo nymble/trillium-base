@@ -90,6 +90,8 @@ pub struct Music {
     pub scan: Mutex<ScanState>,
     /// Last automatic player recovery (time, what), shown on the Music page.
     pub recovered: Mutex<Value>,
+    /// Last successful player snapshot, used so a brief MPD stall is not shown as "not reachable".
+    last_player: Mutex<Option<(std::time::Instant, Value)>>,
     app: Arc<App>,
 }
 
@@ -139,6 +141,7 @@ pub fn init(app: Arc<App>) {
         mpd: Mutex::new(None),
         scan: Mutex::new(ScanState { running: false, started: 0, finished: 0, last: None, error: String::new(), ctl: None }),
         recovered: Mutex::new(Value::Null),
+        last_player: Mutex::new(None),
         app: app.clone(),
     });
     let _ = MUSIC.set(m.clone());
@@ -198,12 +201,36 @@ impl Music {
     /// Run `f` on the MPD connection, reconnecting once if the socket went away.
     fn with_mpd<T>(&self, mut f: impl FnMut(&mut Client) -> zpod_mpd::Result<T>) -> Result<T, String> {
         let mut g = self.mpd.lock().unwrap();
-        for attempt in 0..2 {
+        for attempt in 0..3 {
             if g.is_none() {
                 if std::env::var_os("MPD_HOST").is_none() {
                     return Err("player not configured (MPD_HOST unset; reinstall the console)".into());
                 }
-                let mut c = Client::connect_default().map_err(|e| format!("player (MPD) not reachable: {e}"))?;
+                // Do not call blocking connect() while MPD's accept queue is full: that wait
+                // has no timeout and would hold this mutex (and every music API call) forever.
+                if let Err(e) = crate::mpd_io::wait_connectable(&mpd_socket(), std::time::Duration::from_millis(800)) {
+                    if attempt < 2 && crate::mpd_io::is_transient_io(e.kind()) {
+                        continue;
+                    }
+                    return Err(if crate::mpd_io::is_transient_io(e.kind()) {
+                        "player is busy".into()
+                    } else {
+                        format!("player (MPD) not reachable: {e}")
+                    });
+                }
+                let mut c = match Client::connect_default() {
+                    Ok(c) => c,
+                    Err(e) => {
+                        if attempt < 2 && crate::mpd_io::is_transient(&e) {
+                            continue;
+                        }
+                        return Err(if crate::mpd_io::is_transient(&e) {
+                            "player is busy".into()
+                        } else {
+                            format!("player (MPD) not reachable: {e}")
+                        });
+                    }
+                };
                 // First contact: never start above the cap; a fresh player starts at the default.
                 if let Ok(st) = c.status() {
                     if st.volume.map(|v| v > MAX_VOLUME).unwrap_or(false) {
@@ -218,14 +245,37 @@ impl Music {
                 Err(zpod_mpd::Error::Ack(a)) => return Err(ack_text(&a)),
                 Err(e) => {
                     *g = None;
-                    if attempt == 1 {
-                        return Err(format!("player: {e}"));
+                    if attempt < 2 && crate::mpd_io::is_transient(&e) {
+                        continue;
                     }
+                    return Err(if crate::mpd_io::is_transient(&e) {
+                        "player is busy".into()
+                    } else {
+                        format!("player: {e}")
+                    });
                 }
             }
         }
-        Err("player unavailable".into())
+        Err("player is busy".into())
     }
+}
+
+/// Pause (true) a playing player, or resume (false). Returns whether it was playing.
+/// Uses the shared MPD connection so a move between outputs does not open a second
+/// socket (and cannot fill MPD's small listen backlog).
+pub fn pause_player(on: bool) -> bool {
+    let Ok(m) = svc() else { return false };
+    m.with_mpd(|c| {
+        if on {
+            match c.status() {
+                Ok(st) if st.state == "play" => c.simple("pause 1").map(|_| true),
+                _ => Ok(false),
+            }
+        } else {
+            c.simple("pause 0").map(|_| true)
+        }
+    })
+    .unwrap_or(false)
 }
 
 fn ack_text(a: &str) -> String {
@@ -408,16 +458,29 @@ fn player_json(m: &Music) -> Value {
             } else {
                 format!("{} → resampled to {} kHz by the player (soxr), the synth's rate", audio, GRAPH_RATE / 1000)
             };
-            json!({
+            let snap = json!({
                 "connected": true, "version": version, "state": s.state, "volume": vol,
                 "repeat": s.repeat, "random": s.random, "single": s.single,
                 "pos": s.song.map(|v| v as i64).unwrap_or(-1), "length": s.playlist_len,
                 "elapsed": s.elapsed, "duration": s.duration, "error": s.error,
                 "bitrate": field(&st, "bitrate").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
                 "audio": audio, "output_path": path, "current": current,
-            })
+            });
+            *m.last_player.lock().unwrap() = Some((std::time::Instant::now(), snap.clone()));
+            snap
         }
-        Err(e) => json!({ "connected": false, "error": e, "state": "stop", "volume": -1 }),
+        Err(e) => {
+            // A brief stall (EAGAIN while MPD is not accepting, a timed-out command) is not
+            // "the player is gone": keep the last good snapshot so the console does not flash
+            // an error while music is still playing.
+            if let Some((t, snap)) = m.last_player.lock().unwrap().clone() {
+                if t.elapsed() < std::time::Duration::from_secs(8) {
+                    return snap;
+                }
+            }
+            let down = e.contains("not reachable") && !e.contains("busy");
+            json!({ "connected": false, "error": if down { e } else { "player is busy".into() }, "state": "stop", "volume": -1 })
+        }
     }
 }
 
@@ -906,9 +969,16 @@ mod tests {
 // ---- player watchdog --------------------------------------------------------------------------
 
 /// MPD says "play" but the position has not moved: the PipeWire stream is stuck (seen on the
-/// Pi after a long idle: the stream errored every cycle and nothing played). First reopen the
-/// output; if that does not help, restart the player process and resume. At most one restart
-/// every two minutes.
+/// Pi after a long idle: the stream errored every cycle and nothing played). Restart the
+/// player process and resume. At most one restart every two minutes.
+///
+/// Do not send `disableoutput` / `enableoutput` to recover: on this unit that deadlocked
+/// MPD's main thread (`audio_output_disable_index` → `PlayerControl::LockUpdateAudio`)
+/// against the PipeWire output thread (`PipeWireOutput::Play` waiting on
+/// `pw_thread_loop_wait`). The command loop then stopped calling `accept()`, the UNIX
+/// socket's listen backlog (5) filled, and every new client got EAGAIN ("mpd i/o: Resource
+/// temporarily unavailable (os error 11)"). The earlier watchdog also reset its stuck
+/// counter when status failed, so the restart path never ran and MPD stayed wedged.
 fn spawn_watchdog(m: Arc<Music>) {
     std::thread::Builder::new()
         .name("music-dog".into())
@@ -916,12 +986,26 @@ fn spawn_watchdog(m: Arc<Music>) {
             std::thread::sleep(std::time::Duration::from_secs(20));
             let mut last = (String::new(), -1.0f32, 0usize);
             let mut stuck = 0u32;
+            let mut unreachable = 0u32;
             let mut last_restart = std::time::Instant::now() - std::time::Duration::from_secs(600);
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(2));
-                let Ok(st) = m.with_mpd(|c| c.status()) else {
-                    stuck = 0;
-                    continue;
+                let st = match m.with_mpd(|c| c.status()) {
+                    Ok(st) => {
+                        unreachable = 0;
+                        st
+                    }
+                    Err(_) => {
+                        unreachable += 2;
+                        // Status failed: do not clear the stuck counter (that used to
+                        // prevent the restart after disableoutput had already wedged MPD).
+                        if unreachable >= 10 && last_restart.elapsed() > std::time::Duration::from_secs(120) {
+                            last_restart = std::time::Instant::now();
+                            unreachable = 0;
+                            restart_player(&m, None, 0.0, "the player was not responding");
+                        }
+                        continue;
+                    }
                 };
                 let key = (st.state.clone(), st.elapsed, st.song.unwrap_or(usize::MAX));
                 if st.state == "play" && key == last {
@@ -930,31 +1014,26 @@ fn spawn_watchdog(m: Arc<Music>) {
                     stuck = 0;
                 }
                 last = key;
-                if stuck == 8 {
-                    let _ = m.with_mpd(|c| {
-                        c.simple("disableoutput 0")?;
-                        c.simple("enableoutput 0")
-                    });
-                    m.app.event("warn", "music: playback was stuck; reopened the player output");
-                    *m.recovered.lock().unwrap() = json!({ "at": tbase_music::now_unix(), "what": "reopened the output" });
-                } else if stuck >= 20 && last_restart.elapsed() > std::time::Duration::from_secs(120) {
+                if stuck >= 16 && last_restart.elapsed() > std::time::Duration::from_secs(120) {
                     last_restart = std::time::Instant::now();
                     stuck = 0;
-                    let pos = st.song;
-                    let at = st.elapsed;
-                    let ok = std::process::Command::new("systemctl").args(["--user", "restart", "tbase-mpd.service"]).status().map(|s| s.success()).unwrap_or(false);
-                    std::thread::sleep(std::time::Duration::from_secs(2));
-                    *m.mpd.lock().unwrap() = None;
-                    if let Some(p) = pos {
-                        let _ = m.with_mpd(|c| c.simple(&format!("seek {p} {at:.1}")));
-                    }
-                    let _ = m.with_mpd(|c| c.simple("play"));
-                    m.app.event("warn", format!("music: playback was still stuck; restarted the player{}", if ok { "" } else { " (restart failed)" }));
-                    *m.recovered.lock().unwrap() = json!({ "at": tbase_music::now_unix(), "what": "restarted the player" });
+                    restart_player(&m, st.song, st.elapsed, "playback was stuck");
                 }
             }
         })
         .ok();
+}
+
+fn restart_player(m: &Music, pos: Option<usize>, at: f32, why: &str) {
+    let ok = std::process::Command::new("systemctl").args(["--user", "restart", "tbase-mpd.service"]).status().map(|s| s.success()).unwrap_or(false);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    *m.mpd.lock().unwrap() = None;
+    if let Some(p) = pos {
+        let _ = m.with_mpd(|c| c.simple(&format!("seek {p} {at:.1}")));
+    }
+    let _ = m.with_mpd(|c| c.simple("play"));
+    m.app.event("warn", format!("music: {why}; restarted the player{}", if ok { "" } else { " (restart failed)" }));
+    *m.recovered.lock().unwrap() = json!({ "at": tbase_music::now_unix(), "what": "restarted the player" });
 }
 
 // ---- outputs ----------------------------------------------------------------------------------

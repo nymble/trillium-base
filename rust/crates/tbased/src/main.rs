@@ -19,6 +19,7 @@ mod zeromic;
 mod identity;
 mod library;
 mod mixer;
+mod mpd_io;
 mod music;
 mod music_out;
 mod music_trash;

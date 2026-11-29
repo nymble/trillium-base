@@ -5,6 +5,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Music player (MPD) errors
+
+- The console no longer shows "player (MPD) not reachable: mpd i/o: Resource temporarily unavailable (os error 11)" for a brief stall. Cause: the music watchdog sent `disableoutput` when playback looked stuck; that command deadlocked MPD's main thread against its PipeWire output, `accept()` stopped, the UNIX socket backlog filled, and new connections failed with EAGAIN. The watchdog no longer uses `disableoutput`; it restarts the player process if playback is stuck or MPD stops answering. Connects are probed with a timeout so a full backlog cannot hang the console, and transient errors reuse the last good status.
+
 ### Rename from pilab
 
 - Binaries `tbased` / `tbasectl`, units `tbased.service` / `tbase-mpd.service`, crates `tbase-core` / `tbase-synth` / `tbase-music` / `tbased`, directories under `trillium-base` (config, data, state, cache, /etc, /var/lib), `TBASE_*` variables, `tbase.manifest/v1`-style ids and `tbase://`. New takes are `tbase-rec-…`.
