@@ -7,7 +7,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### AirPlay speaker select
 
-- Choosing an AirPlay speaker on Music > output now moves the player stream to that speaker (This unit is unchecked; tick both to play in two places). The API waits until the stream is actually linked (about 2 s), shows an error if it cannot, and logs a console event on success or failure. Newly linked AirPlay sinks are capped at 40% PipeWire volume; the DAC level and synth master are unchanged. The player bar shows the output that is linked now, not only the one that was chosen.
+- Choosing an AirPlay speaker on Music > output now moves the player stream to that speaker (This unit is unchecked; tick both to play in two places). Links are matched by channel (FL to FL, not by port order), and `pw-link` is given a 2 s timeout so a stuck AirPlay sink cannot freeze the console. The API waits until the stream is actually linked, shows an error if it cannot, and logs a console event on success or failure. Newly linked AirPlay sinks are capped at 40% PipeWire volume; the DAC level and synth master are unchanged. The player bar shows the output that is linked now, not only the one that was chosen.
 
 ### Network tools
 

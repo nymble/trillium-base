@@ -79,13 +79,41 @@ fn s(v: &Value, k: &str) -> String {
     }
 }
 
+/// Normalize a PipeWire channel or port name: "send_FL" / "playback_FL" / "FL" -> "FL".
+pub fn chan_key(c: &str) -> String {
+    let u = c
+        .rsplit(|ch: char| !ch.is_ascii_alphanumeric())
+        .find(|s| !s.is_empty())
+        .unwrap_or(c);
+    match u.to_ascii_uppercase().as_str() {
+        "FL" | "LEFT" | "AUX0" => "FL".into(),
+        "FR" | "RIGHT" | "AUX1" => "FR".into(),
+        "FC" | "CENTER" => "FC".into(),
+        "LFE" | "SUB" => "LFE".into(),
+        "RL" | "RLS" => "RL".into(),
+        "RR" | "RRS" => "RR".into(),
+        "SL" => "SL".into(),
+        "SR" => "SR".into(),
+        other => other.to_string(),
+    }
+}
+
 fn chan_rank(c: &str) -> usize {
     const ORDER: [&str; 8] = ["FL", "FR", "FC", "LFE", "RL", "RR", "SL", "SR"];
-    if let Some(i) = ORDER.iter().position(|x| *x == c) {
+    let key = chan_key(c);
+    if let Some(i) = ORDER.iter().position(|x| *x == key) {
         return i;
     }
     // AUX0, AUX1 ... / 1, 2 ...
-    100 + c.trim_start_matches(|ch: char| !ch.is_ascii_digit()).parse::<usize>().unwrap_or(50)
+    100 + key.trim_start_matches(|ch: char| !ch.is_ascii_digit()).parse::<usize>().unwrap_or(50)
+}
+
+fn port_dir(info: &Value, props: &Value) -> String {
+    let d = s(info, "direction");
+    if !d.is_empty() {
+        return d.to_ascii_lowercase();
+    }
+    s(props, "port.direction").to_ascii_lowercase()
 }
 
 pub fn kind_of(name: &str, api: &str, dac: &str) -> &'static str {
@@ -128,7 +156,7 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
                         c
                     }
                 };
-                ports.entry(node).or_default().push((id, info["direction"].as_str().unwrap_or("").to_string(), ch));
+                ports.entry(node).or_default().push((id, port_dir(info, p), chan_key(&ch)));
             }
             "PipeWire:Interface:Link" => g.links.push(Link {
                 id,
@@ -220,8 +248,14 @@ pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
             if sk.ports.is_empty() {
                 continue;
             }
-            for (i, (op, _)) in outs.iter().enumerate() {
-                let ip = if sk.ports.len() == 1 { sk.ports[0].0 } else { sk.ports.get(i).map(|x| x.0).unwrap_or(sk.ports[sk.ports.len() - 1].0) };
+            for (i, (op, och)) in outs.iter().enumerate() {
+                let ip = sk
+                    .ports
+                    .iter()
+                    .find(|p| chan_key(&p.1) == chan_key(och))
+                    .map(|p| p.0)
+                    .or_else(|| if sk.ports.len() == 1 { Some(sk.ports[0].0) } else { sk.ports.get(i).map(|x| x.0) })
+                    .unwrap_or(sk.ports[sk.ports.len() - 1].0);
                 want.insert((*op, ip));
             }
         }
@@ -265,22 +299,34 @@ pub fn route_gap(g: &Graph, targets: &[String]) -> Option<String> {
     Some(format!("could not route music to {}", labels_for(g, &missing)))
 }
 
+fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
+    Command::new("timeout")
+        .arg(format!("{secs}s"))
+        .arg(cmd)
+        .args(args)
+        .output()
+        .map_err(|e| format!("{cmd}: {e}"))
+}
+
 fn pw_link(args: &[&str]) -> Result<(), String> {
-    let o = Command::new("pw-link").args(args).output().map_err(|e| format!("pw-link: {e}"))?;
+    // pw-link can block for a long time if a RAOP sink is asleep or a crossed
+    // channel pair is requested; never let that freeze the console.
+    let o = run_timeout("pw-link", args, 2)?;
     if o.status.success() {
         return Ok(());
     }
     let err = String::from_utf8_lossy(&o.stderr);
     let out = String::from_utf8_lossy(&o.stdout);
     let m = [err.trim(), out.trim()].into_iter().find(|s| !s.is_empty()).unwrap_or("pw-link failed");
+    if o.status.code() == Some(124) {
+        return Err(format!("timed out: {m}"));
+    }
     Err(m.to_string())
 }
 
 /// Cap a sink's PipeWire volume at `max` (0–1). Never called for the DAC.
 fn cap_sink_volume(id: u32, max: f32) {
-    let cur = Command::new("wpctl")
-        .args(["get-volume", &id.to_string()])
-        .output()
+    let cur = run_timeout("wpctl", &["get-volume", &id.to_string()], 2)
         .ok()
         .and_then(|o| {
             String::from_utf8_lossy(&o.stdout)
@@ -291,7 +337,7 @@ fn cap_sink_volume(id: u32, max: f32) {
     if cur.is_some_and(|v| v <= max + 0.001) {
         return;
     }
-    let _ = Command::new("wpctl").args(["set-volume", &id.to_string(), &format!("{max:.2}")]).output();
+    let _ = run_timeout("wpctl", &["set-volume", &id.to_string(), &format!("{max:.2}")], 2);
 }
 
 /// Kernel sound cards (`/proc/asound/cards`): (number, id, long name).
@@ -351,6 +397,8 @@ pub struct Out {
     app: Arc<App>,
     /// When music last moved between outputs, and the synth's xrun count then.
     moved: Mutex<Option<(std::time::Instant, u64)>>,
+    /// Serialize apply() so the watch loop and a PUT cannot interleave pw-link.
+    apply_lock: Mutex<()>,
 }
 
 fn pause_player(on: bool) -> bool {
@@ -426,6 +474,7 @@ impl Out {
 
     /// Read the graph and make the player's links match the choice. Returns the graph.
     pub fn apply(&self) -> Graph {
+        let _gate = self.apply_lock.lock().unwrap();
         let dac = self.dac();
         let Some(v) = dump() else { return self.last.lock().unwrap().clone() };
         let g = parse(&v, &dac);
@@ -506,7 +555,7 @@ impl Out {
 pub fn init(app: Arc<App>) {
     let path = app.paths.config.join("music/outputs.json");
     let want = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).map(|s| s.outputs).unwrap_or_default();
-    let o = Arc::new(Out { path, want: Mutex::new(want), last: Mutex::new(Graph::default()), unclaimed: Mutex::new(vec![]), app: app.clone(), moved: Mutex::new(None) });
+    let o = Arc::new(Out { path, want: Mutex::new(want), last: Mutex::new(Graph::default()), unclaimed: Mutex::new(vec![]), app: app.clone(), moved: Mutex::new(None), apply_lock: Mutex::new(()) });
     let _ = OUT.set(o.clone());
     std::thread::Builder::new()
         .name("music-out".into())
@@ -680,6 +729,29 @@ mod tests {
         assert!(rm.is_empty());
         // A chosen output that is unplugged: back to the DAC.
         assert_eq!(effective(&g, &["alsa_output.usb-gone".into()], DAC), vec![DAC.to_string()]);
+    }
+
+    #[test]
+    fn plan_matches_raop_channels_by_name_even_when_ports_are_reversed() {
+        let dac = DAC;
+        // FR listed first, and only port.name (send_FL) — not audio.channel.
+        let v = json!([
+            {"id": 96, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": dac, "node.description": "Allo Katana"}}},
+            {"id": 300, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.Kitchen.local", "node.description": "Kitchen", "device.api": "raop"}}},
+            {"id": 165, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "mpd.Trillium Base player"}}},
+            {"id": 50, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FL", "port.name": "output_FL"}}},
+            {"id": 53, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FR", "port.name": "output_FR"}}},
+            {"id": 31, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 300, "port.name": "send_FR"}}},
+            {"id": 30, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 300, "port.name": "send_FL"}}},
+        ]);
+        let g = parse(&v, dac);
+        let kitchen = g.sinks.iter().find(|s| s.kind == "airplay").unwrap();
+        assert_eq!(kitchen.channels, vec!["FL", "FR"]);
+        let (add, rm) = plan(&g, &["raop_sink.Kitchen.local".into()]);
+        assert_eq!(add, vec![(50, 30), (53, 31)], "FL->send_FL, FR->send_FR, never a crossed pair");
+        assert!(rm.is_empty());
+        assert_eq!(chan_key("send_FL"), "FL");
+        assert_eq!(chan_key("playback_FR"), "FR");
     }
 
     #[test]
