@@ -5,6 +5,14 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Now playing
+
+- Tapping the cover or title in the Music bottom bar opens a Now Playing overlay: large art, title and artist, format and output, seek, transport, volume, the output picker, album link, Up next and Played. Existing Music views are unchanged. Close with Close or Escape.
+
+### Player volume 0–100%
+
+- The Music player slider, API and CLI now go to 100%. The previous 80% cap was software headroom so music into the shared PipeWire graph stayed below digital full scale, leaving the DAC (0.70) and synth master (−18 dB) alone. The cap is lifted; those hardware levels are still unchanged. A new player still starts at 40%. Newly linked AirPlay sinks are still started at 40% PipeWire volume.
+
 ### AirPlay speaker select
 
 - Choosing an AirPlay speaker on Music > output now moves the player stream to that speaker (This unit is unchecked; tick both to play in two places). Links are matched by channel (FL to FL, not by port order), and `pw-link` is given a 2 s timeout so a stuck AirPlay sink cannot freeze the console. The API waits until the stream is actually linked, shows an error if it cannot, and logs a console event on success or failure. Newly linked AirPlay sinks are capped at 40% PipeWire volume; the DAC level and synth master are unchanged. The player bar shows the output that is linked now, not only the one that was chosen.

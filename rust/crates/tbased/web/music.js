@@ -947,7 +947,7 @@ function muBar() {
   const cur = p.current || null;
   const playing = p.state === "play";
   const dur = p.duration || (cur && cur.duration) || 0;
-  const vmax = (st && st.volume_max) || 80;
+  const vmax = (st && st.volume_max) || 100;
   if (!el.dataset.built) {
     el.dataset.built = "1";
     el.innerHTML = `<div class="mu-np">${muArt("", "", "sm")}<div class="mu-np-txt"><div class="mu-t1" id="mu-np-t"></div><div class="mu-t2" id="mu-np-s"></div></div></div>
@@ -964,7 +964,7 @@ function muBar() {
       <div class="mu-right">
         <button class="mu-out" id="mu-out" title="Where music plays" aria-label="Output">${muIcon("speaker")}<span class="mu-out-l" id="mu-out-l"></span></button>
         <span class="mu-fmt muted small" id="mu-fmt"></span>
-        <label class="mu-vol" title="Player volume (capped on this unit)">${muIcon("vol")}<input type="range" id="mu-vol" min="0" max="${vmax}" step="1" value="0" aria-label="Player volume"><output class="mono small" id="mu-vol-v"></output></label>
+        <label class="mu-vol" title="Player volume (the DAC level and synth master are unchanged)">${muIcon("vol")}<input type="range" id="mu-vol" min="0" max="${vmax}" step="1" value="0" aria-label="Player volume"><output class="mono small" id="mu-vol-v"></output></label>
         <button class="mu-ib" id="mu-qbtn" aria-label="Queue" aria-expanded="${MU.queueOpen}" title="Queue">${muIcon("queue")}</button>
       </div>`;
     $$("[data-c]", el).forEach((b) => b.onclick = () => {
@@ -980,6 +980,13 @@ function muBar() {
     vl.addEventListener("input", () => { $("#mu-vol-v").textContent = vl.value + "%"; MU.volBusy = performance.now(); debounce("mu-vol", () => muCtl("volume", +vl.value), 120); });
     $("#mu-out", el).onclick = () => muOutputs();
     $("#mu-qbtn", el).onclick = () => { MU.queueOpen = !MU.queueOpen; $("#mu-queue").classList.toggle("hidden", !MU.queueOpen); $("#mu-qbtn").setAttribute("aria-expanded", MU.queueOpen); if (MU.queueOpen) muQueue(); };
+    const np = $(".mu-np", el);
+    np.setAttribute("role", "button");
+    np.tabIndex = 0;
+    np.title = "Now playing";
+    np.setAttribute("aria-label", "Open now playing");
+    np.onclick = () => muNowOpen();
+    np.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); muNowOpen(); } };
   }
   el.classList.toggle("off", !p.connected);
   const art = $(".mu-np .mu-art", el);
@@ -1018,6 +1025,7 @@ function muBar() {
   const warn = o && ((o.missing || []).length || (o.unclaimed_cards || []).length || (o.outputs || []).some((x) => x.used && !x.active));
   $("#mu-out").classList.toggle("warn", !!warn);
   $("#mu-out").title = `Music plays on: ${ol}${p.output_path ? `\n${p.output_path}` : ""}`;
+  if (MU.nowOpen) muNowPaint();
   const rec = st && st.recovered;
   if (rec && rec.at && rec.at !== MU.recSeen) { if (MU.recSeen !== undefined) toast(`Player was stuck; ${rec.what}`); MU.recSeen = rec.at; }
   else if (MU.recSeen === undefined) MU.recSeen = rec && rec.at || 0;
@@ -1036,6 +1044,149 @@ function muMarkPlaying() {
   if (cur.kind === "take") $$(`.mu-row[data-take="${CSS.escape(cur.ref)}"]`).forEach((r) => r.classList.add("now"));
   if (cur.kind === "stream" && cur.ref) $$(`.mu-row[data-stream="${cur.ref}"]`).forEach((r) => r.classList.add("now"));
 }
+// ------------------------------------------------------------------ now playing (overlay; existing views are unchanged)
+function muNowOpen() {
+  MU.nowOpen = true;
+  let d = $("#mu-now");
+  if (!d) {
+    d = document.createElement("div");
+    d.id = "mu-now";
+    d.className = "mu-now hidden";
+    d.setAttribute("role", "dialog");
+    d.setAttribute("aria-label", "Now playing");
+    document.body.appendChild(d);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && MU.nowOpen) muNowClose(); });
+  }
+  d.classList.remove("hidden");
+  muNowPaint();
+  muNowQueue();
+}
+function muNowClose() {
+  MU.nowOpen = false;
+  const d = $("#mu-now");
+  if (d) d.classList.add("hidden");
+}
+function muNowPaint() {
+  const d = $("#mu-now");
+  if (!d || !MU.nowOpen) return;
+  const st = MU.st || {};
+  const p = st.player || { connected: false, state: "stop" };
+  const cur = p.current || null;
+  const playing = p.state === "play";
+  const dur = p.duration || (cur && cur.duration) || 0;
+  const vmax = st.volume_max || 100;
+  if (!d.dataset.built) {
+    d.dataset.built = "1";
+    d.innerHTML = `<div class="mu-now-in">
+      <div class="mu-now-top"><button class="btn ghost" id="mu-now-close">Close</button></div>
+      <div class="mu-now-hero">
+        <div id="mu-now-artwrap">${muArt("", "", "lg")}</div>
+        <div class="mu-now-meta">
+          <h2 class="mu-now-t" id="mu-now-t"></h2>
+          <p class="mu-t2" id="mu-now-s"></p>
+          <p class="muted small" id="mu-now-live"></p>
+          <p class="mono small" id="mu-now-fmt"></p>
+          <div id="mu-now-links" class="mu-now-links"></div>
+          <button class="mu-out" id="mu-now-out" type="button">${muIcon("speaker")}<span class="mu-out-l" id="mu-now-out-l"></span></button>
+        </div>
+      </div>
+      <div class="mu-now-ctrl">
+        <div class="mu-seek"><span class="mono" id="mu-now-el">0:00</span><input type="range" id="mu-now-seek" min="0" max="1" step="1" value="0" aria-label="Position"><span class="mono" id="mu-now-du">0:00</span></div>
+        <div class="mu-btns">
+          <button class="mu-ib" data-nc="random" aria-label="Shuffle" aria-pressed="false">${muIcon("shuffle")}</button>
+          <button class="mu-ib" data-nc="prev" aria-label="Previous">${muIcon("prev")}</button>
+          <button class="mu-ib mu-main" data-nc="toggle" aria-label="Play">${muIcon("play")}</button>
+          <button class="mu-ib" data-nc="next" aria-label="Next">${muIcon("next")}</button>
+          <button class="mu-ib" data-nc="repeat" aria-label="Repeat" aria-pressed="false">${muIcon("repeat")}</button>
+        </div>
+        <label class="mu-vol" title="Player volume (the DAC level and synth master are unchanged)">${muIcon("vol")}<input type="range" id="mu-now-vol" min="0" max="${vmax}" step="1" value="0" aria-label="Player volume"><output class="mono small" id="mu-now-vol-v"></output></label>
+      </div>
+      <div class="mu-now-q" id="mu-now-q"></div>
+    </div>`;
+    $("#mu-now-close", d).onclick = () => muNowClose();
+    $("#mu-now-out", d).onclick = () => muOutputs();
+    $$("[data-nc]", d).forEach((b) => b.onclick = () => muCtl(b.dataset.nc));
+    const sk = $("#mu-now-seek", d);
+    sk.addEventListener("input", () => { MU.seeking = true; $("#mu-now-el").textContent = muTime(sk.value); sk.style.setProperty("--pct", `${(sk.value / (sk.max || 1)) * 100}%`); });
+    sk.addEventListener("change", () => { muCtl("seek", +sk.value); MU.seeking = false; });
+    const vl = $("#mu-now-vol", d);
+    vl.addEventListener("input", () => { $("#mu-now-vol-v").textContent = vl.value + "%"; MU.volBusy = performance.now(); debounce("mu-vol", () => muCtl("volume", +vl.value), 120); });
+  }
+  const artWrap = $("#mu-now-artwrap", d);
+  const artKey = (cur && cur.art) || "";
+  if (artWrap.dataset.key !== artKey) {
+    artWrap.dataset.key = artKey;
+    artWrap.innerHTML = muArt(artKey, (cur && cur.title) || "", "lg");
+    muHydrateArt(artWrap);
+  }
+  $("#mu-now-t").textContent = !p.connected ? "Player not running" : cur ? cur.title : "Nothing playing";
+  $("#mu-now-s").textContent = !p.connected ? (p.error || "") : cur ? (cur.subtitle || "") : "Choose an album, song, recording or station";
+  const live = $("#mu-now-live");
+  if (cur && cur.live) { live.textContent = `On air: ${cur.live}`; live.hidden = false; } else { live.textContent = ""; live.hidden = true; }
+  const fmt = $("#mu-now-fmt");
+  const bits = [p.audio ? muFmt(p.audio, st.graph_rate) : "", p.output_path || ""].filter(Boolean).join(" · ");
+  fmt.textContent = bits;
+  fmt.title = p.output_path || "";
+  const links = $("#mu-now-links");
+  const albumId = cur && cur.album_id && cur.album_id !== "0" ? cur.album_id : "";
+  if (links.dataset.album !== albumId) {
+    links.dataset.album = albumId;
+    links.innerHTML = albumId ? `<button class="btn ghost small" id="mu-now-album">Open album</button>` : "";
+    const ab = $("#mu-now-album", links);
+    if (ab) ab.onclick = () => { muNowClose(); MU.tab = "albums"; muOpen("album", albumId); };
+  }
+  const ol = muOutLabel(st.outputs);
+  $("#mu-now-out-l").textContent = ol;
+  $("#mu-now-out").title = `Music plays on: ${ol}`;
+  const main = $('[data-nc="toggle"]', d);
+  if (main.dataset.s !== String(playing)) { main.dataset.s = String(playing); main.innerHTML = muIcon(playing ? "pause" : "play"); }
+  main.setAttribute("aria-label", playing ? "Pause" : "Play");
+  $('[data-nc="random"]', d).setAttribute("aria-pressed", !!p.random);
+  $('[data-nc="repeat"]', d).setAttribute("aria-pressed", !!p.repeat);
+  const sk = $("#mu-now-seek", d);
+  const isLive = cur && cur.stream;
+  sk.disabled = !cur || isLive || !dur;
+  if (!MU.seeking) {
+    const el2 = (p.elapsed || 0) + (playing ? (performance.now() - MU.stAt) / 1000 : 0);
+    sk.max = Math.max(1, Math.floor(dur)); sk.value = Math.min(Math.floor(el2), sk.max);
+    $("#mu-now-el").textContent = muTime(el2);
+    $("#mu-now-du").textContent = isLive ? "live" : muTime(dur);
+    sk.style.setProperty("--pct", dur ? `${Math.min(100, (el2 / dur) * 100)}%` : "0%");
+  }
+  const vl = $("#mu-now-vol", d);
+  vl.max = vmax;
+  if (performance.now() - MU.volBusy > 1500 && p.volume >= 0) { vl.value = p.volume; $("#mu-now-vol-v").textContent = p.volume + "%"; }
+  vl.disabled = !p.connected;
+  muNowPaintQueue();
+}
+async function muNowQueue() {
+  try { MU.nowQueue = ((await get("/music/queue")).queue) || []; } catch (e) { MU.nowQueue = []; }
+  muNowPaintQueue();
+}
+function muNowPaintQueue() {
+  const el = $("#mu-now-q");
+  if (!el) return;
+  const q = MU.nowQueue || [];
+  const pos = MU.st && MU.st.player ? MU.st.player.pos : -1;
+  const played = q.filter((x) => x.pos >= 0 && x.pos < pos);
+  const up = q.filter((x) => x.pos > pos);
+  const row = (item, tag) => `<div class="mu-row ${item.pos === pos ? "now" : ""}" data-nqpos="${item.pos}" tabindex="0" role="button">
+      ${item.kind === "track" ? muArt(item.art, item.title, "sm") : `<div class="mu-art sm mu-glyph"><span>${item.kind === "take" ? "●" : "≋"}</span></div>`}
+      <div class="grow"><div class="mu-t1">${esc(item.title)}</div><div class="mu-t2">${esc(item.live || item.subtitle)}${tag ? ` · ${tag}` : ""}</div></div>
+      ${item.pos > pos ? `<button class="btn ghost mu-more" data-nqup="${item.pos}" aria-label="Move up">↑</button>` : ""}
+      ${item.pos !== pos ? `<button class="btn ghost mu-more" data-nqrm="${item.pos}" aria-label="Remove ${esc(item.title)}">✕</button>` : ""}
+    </div>`;
+  el.innerHTML = `<div class="mu-now-qh"><h3>Up next</h3><div class="spacer"></div>${q.length ? `<button class="btn ghost small" id="mu-now-qclear">Clear queue</button>` : ""}</div>
+    ${up.length ? up.map((x) => row(x, "")).join("") : `<div class="empty-state">Nothing queued after this track.</div>`}
+    ${played.length ? `<h3 class="mu-now-qh2">Played</h3>${played.map((x) => row(x, "played")).join("")}` : ""}`;
+  const clr = $("#mu-now-qclear", el);
+  if (clr) clr.onclick = async () => { try { await api("DELETE", "/music/queue"); muNowQueue(); muPollNow(); } catch (e) { fail(e); } };
+  $$("[data-nqpos]", el).forEach((r) => r.onclick = async (e) => { if (e.target.closest("button")) return; try { await post(`/music/queue/${r.dataset.nqpos}/play`, {}); muPollNow(); } catch (er) { fail(er); } });
+  $$("[data-nqrm]", el).forEach((b) => b.onclick = async () => { try { await api("DELETE", `/music/queue/${b.dataset.nqrm}`); muNowQueue(); muPollNow(); } catch (er) { fail(er); } });
+  $$("[data-nqup]", el).forEach((b) => b.onclick = async () => { const i = +b.dataset.nqup; try { await post("/music/queue/move", { from: i, to: i - 1 }); muNowQueue(); } catch (er) { fail(er); } });
+  muHydrateArt(el);
+}
+
 async function muQueue() {
   const el = $("#mu-queue");
   if (!el) return;
@@ -1065,7 +1216,7 @@ async function muPollNow() {
     MU.st = st; MU.stAt = performance.now();
     const cur = st.player && st.player.current;
     const key = `${cur ? cur.kind + cur.ref + cur.live : ""}|${st.player && st.player.length}|${st.player && st.player.pos}`;
-    if (key !== muLastKey) { muLastKey = key; muMarkPlaying(); if (MU.queueOpen) muQueue(); }
+    if (key !== muLastKey) { muLastKey = key; muMarkPlaying(); if (MU.queueOpen) muQueue(); if (MU.nowOpen) muNowQueue(); }
     if (MU.sourcesOpen && st.scan && (st.scan.running || st.scan.finished !== (MU.lastScanDone || 0))) { MU.lastScanDone = st.scan.finished; muSources(); }
   } catch (e) { /* keep the last state */ }
   muInFlight = false;
@@ -1076,7 +1227,7 @@ function muStartPoll() {
   muPollNow();
   let n = 0;
   MU.poll = setInterval(() => {
-    if (S.view !== "music" || !$("#mu-bar")) { clearInterval(MU.poll); return; }
+    if (S.view !== "music" || !$("#mu-bar")) { clearInterval(MU.poll); muNowClose(); return; }
     if (++n % 4 === 0 || document.visibilityState === "visible" && n % 2 === 0) muPollNow(); else muBar();
   }, 500);
 }

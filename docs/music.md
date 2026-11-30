@@ -146,9 +146,12 @@ after tbased starts, and re-runs when the recordings folder changes.
   is left, music falls back to the DAC. Plugging in an interface never takes the music (or
   the synth) over. The DAC sink level (0.70) and the synth master (−18 dB) are not touched.
   See "Outputs" below.
-- Volume is MPD's software volume: a fresh player starts at **40%**, and tbased holds it at
-  or below **80%** (`DEFAULT_VOLUME`, `MAX_VOLUME` in `music.rs`); a higher request is capped
-  and reported. ReplayGain and normalisation are off.
+- Volume is MPD's software volume, **0–100%** (`DEFAULT_VOLUME` 40, `MAX_VOLUME` 100 in
+  `music.rs`). A fresh player starts at 40%. 100% is unity: a 48 kHz source reaches PipeWire
+  unscaled. The DAC sink level (0.70) and the synth master (−18 dB) are never changed by this
+  slider. A newly linked AirPlay sink is still started at 40% PipeWire volume so a speaker is
+  not blasted; that cap is only on the AirPlay sink, not on the player slider. ReplayGain and
+  normalisation are off.
 - Bit-perfect, honestly: the PipeWire graph stays at 48 kHz and quantum 64 for the synth.
   MPD's output is fixed at 48 kHz float and kept open (`always_on`): a 48 kHz source at 100%
   player volume reaches PipeWire unchanged (float holds 16/24-bit samples exactly); other
@@ -188,6 +191,13 @@ too. Newly linked AirPlay sinks are capped at 40% PipeWire volume so a speaker i
 blasted; the DAC level (0.70) and synth master (−18 dB) are never changed. Confirm links
 with `pw-link` or `pw-dump` — `wpctl status` often shows only the path to the default
 device, even when the stream is also (or only) linked to an AirPlay sink.
+
+## Now playing
+
+Tap the cover or title in the Music bottom bar to open a Now Playing overlay (Escape or Close to dismiss). Existing Music views are unchanged. The overlay shows large art, title and artist, format / bit depth / sample rate and the output path, progress and seek, transport and volume (0–100%), the output picker, a link to the album when known, Up next (tap to play, remove, move up) and Played from the current queue.
+
+What to add next, in this order (without restructuring the library views): a session history you can scroll back through after the queue has moved on; drag-to-reorder in Up next; richer album credits (year, label, MusicBrainz) on this page; save the queue as a playlist; lyrics only if a local or licensed source exists; a compact “instrument” layout (format + output always visible, as on Volumio / moOde). Roon-style artist biographies and Apple/Spotify time-synced lyrics need a metadata source the unit does not have yet.
+
 
 ## Deleting recordings
 

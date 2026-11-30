@@ -7,7 +7,7 @@
 //! auto-linked; music_out links it by name to the chosen outputs (the DAC by default)
 //! beside the synth. Nothing here touches the DAC level
 //! (0.70) or the synth master (-18 dB). Player volume is MPD's own software volume, starts
-//! at DEFAULT_VOLUME and is held at or below MAX_VOLUME.
+//! at DEFAULT_VOLUME and can be set from 0 to MAX_VOLUME (100).
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -30,7 +30,7 @@ mod muslib;
 use crate::state::App;
 
 pub const DEFAULT_VOLUME: u8 = 40;
-pub const MAX_VOLUME: u8 = 80;
+pub const MAX_VOLUME: u8 = 100;
 /// The PipeWire graph rate the synth runs at; other rates are resampled by MPD (soxr) to it.
 pub const GRAPH_RATE: u32 = 48_000;
 
@@ -1243,7 +1243,7 @@ mod tests {
             ack_text("ACK [50@0] {add} No such directory"),
             "player add: No such directory"
         );
-        assert!(DEFAULT_VOLUME < MAX_VOLUME && MAX_VOLUME < 100);
+        assert!(DEFAULT_VOLUME < MAX_VOLUME && MAX_VOLUME == 100);
     }
 }
 

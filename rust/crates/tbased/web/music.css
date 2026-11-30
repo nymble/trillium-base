@@ -65,7 +65,7 @@
 .mu-bar { position: sticky; bottom: 0; z-index: 5; margin: 0 -20px -24px; padding: 10px 20px max(10px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: center;
   background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
 .mu-bar.off .mu-transport { opacity: 0.5; }
-.mu-np { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.mu-np { display: flex; gap: 12px; align-items: center; min-width: 0; cursor: pointer; border-radius: var(--r-ctl, 10px); }
 .mu-np .mu-art.sm { width: 52px; height: 52px; }
 .mu-np-txt { min-width: 0; }
 .mu-transport { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
@@ -179,3 +179,27 @@
 .mu-cmp-cols { display: grid; gap: 12px; }
 @media (min-width: 720px) { .mu-cmp-cols { grid-template-columns: 1fr 1fr; } }
 .mu-cmp-list { max-height: 320px; overflow: auto; border: 1px solid var(--line, rgba(127,127,127,.28)); border-radius: 8px; padding: 6px; }
+
+
+/* Now playing overlay: opens from the bottom bar art/title; existing views stay as they are. */
+.mu-now { position: fixed; inset: 0; z-index: 40; background: var(--bg); color: var(--text); overflow: auto; padding: 16px 20px max(24px, env(safe-area-inset-bottom)); }
+.mu-now.hidden { display: none; }
+.mu-now-in { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.mu-now-top { display: flex; align-items: center; }
+.mu-now-hero { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.mu-now-hero .mu-art.lg { width: min(320px, 80vw); height: auto; aspect-ratio: 1; flex: none; }
+.mu-now-meta { min-width: 0; flex: 1 1 260px; display: flex; flex-direction: column; gap: 8px; }
+.mu-now-t { margin: 0; font-size: clamp(22px, 4vw, 36px); line-height: 1.15; font-weight: 600; }
+.mu-now-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.mu-now-ctrl { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.mu-now-ctrl .mu-btns { justify-content: center; }
+.mu-now-ctrl .mu-vol { align-self: center; }
+.mu-now-qh { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.mu-now-qh h3, .mu-now-qh2 { margin: 0; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.mu-now-qh2 { margin: 18px 0 8px; }
+@media (max-width: 700px) {
+  .mu-now { padding: 12px 14px max(20px, env(safe-area-inset-bottom)); }
+  .mu-now-hero { justify-content: center; text-align: center; }
+  .mu-now-meta { align-items: center; }
+  .mu-now-ctrl .mu-seek { width: 100%; }
+}
