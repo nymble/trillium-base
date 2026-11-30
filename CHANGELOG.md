@@ -5,6 +5,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### AirPlay speaker select
+
+- Choosing an AirPlay speaker on Music > output now moves the player stream to that speaker (This unit is unchecked; tick both to play in two places). The API waits until the stream is actually linked (about 2 s), shows an error if it cannot, and logs a console event on success or failure. Newly linked AirPlay sinks are capped at 40% PipeWire volume; the DAC level and synth master are unchanged. The player bar shows the output that is linked now, not only the one that was chosen.
+
 ### Network tools
 
 - A network tools toolset is in the release: `tcpdump`, `tshark`, `iftop`, `nethogs`, `iperf3`, `nmap`, `python3-scapy`, `hping3`, and `iputils-arping`, installed with `sudo sh scripts/install-network-tools.sh`. The console user is added to group `wireshark` for non-root capture. `tbase-net` (see `docs/network-tools.md`) lists the tools, shows status, and can take a short capture. These tools are for the owner's own network only.

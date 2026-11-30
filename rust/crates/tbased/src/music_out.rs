@@ -243,6 +243,57 @@ pub fn active(g: &Graph) -> Vec<String> {
     g.sinks.iter().filter(|s| s.ports.iter().any(|p| ins.contains(&p.0))).map(|s| s.name.clone()).collect()
 }
 
+/// Human labels for sink node names (falls back to the name).
+pub fn labels_for(g: &Graph, names: &[String]) -> String {
+    names
+        .iter()
+        .map(|n| g.sinks.iter().find(|s| &s.name == n).map(|s| s.label.clone()).unwrap_or_else(|| n.clone()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Why the player's links do not yet match `targets`. None means they do.
+pub fn route_gap(g: &Graph, targets: &[String]) -> Option<String> {
+    if g.players.is_empty() {
+        return Some("the player stream was not found in PipeWire".into());
+    }
+    let act = active(g);
+    let missing: Vec<String> = targets.iter().filter(|t| !act.iter().any(|a| a == *t)).cloned().collect();
+    if missing.is_empty() {
+        return None;
+    }
+    Some(format!("could not route music to {}", labels_for(g, &missing)))
+}
+
+fn pw_link(args: &[&str]) -> Result<(), String> {
+    let o = Command::new("pw-link").args(args).output().map_err(|e| format!("pw-link: {e}"))?;
+    if o.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&o.stderr);
+    let out = String::from_utf8_lossy(&o.stdout);
+    let m = [err.trim(), out.trim()].into_iter().find(|s| !s.is_empty()).unwrap_or("pw-link failed");
+    Err(m.to_string())
+}
+
+/// Cap a sink's PipeWire volume at `max` (0–1). Never called for the DAC.
+fn cap_sink_volume(id: u32, max: f32) {
+    let cur = Command::new("wpctl")
+        .args(["get-volume", &id.to_string()])
+        .output()
+        .ok()
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .split_whitespace()
+                .nth(1)
+                .and_then(|x| x.parse::<f32>().ok())
+        });
+    if cur.is_some_and(|v| v <= max + 0.001) {
+        return;
+    }
+    let _ = Command::new("wpctl").args(["set-volume", &id.to_string(), &format!("{max:.2}")]).output();
+}
+
 /// Kernel sound cards (`/proc/asound/cards`): (number, id, long name).
 pub fn alsa_cards(text: &str) -> Vec<(u32, String, String)> {
     let mut v = vec![];
@@ -349,7 +400,27 @@ impl Out {
             let _ = std::fs::create_dir_all(d);
         }
         std::fs::write(&self.path, txt).map_err(|e| format!("save outputs: {e}"))?;
-        self.apply();
+        let dac = self.dac();
+        let mut err = None;
+        let mut g = Graph::default();
+        for i in 0..5 {
+            g = self.apply();
+            let targets = effective(&g, &self.wanted(), &dac);
+            err = route_gap(&g, &targets);
+            if err.is_none() {
+                break;
+            }
+            if i + 1 < 5 {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        }
+        let targets = effective(&g, &self.wanted(), &dac);
+        let where_ = if targets.is_empty() { "no output".to_string() } else { labels_for(&g, &targets) };
+        if let Some(e) = err {
+            self.app.event("error", format!("music output: {e}"));
+            return Err(e);
+        }
+        self.app.event("info", format!("music output: playing on {where_}"));
         Ok(self.json())
     }
 
@@ -370,10 +441,25 @@ impl Out {
             std::thread::sleep(Duration::from_millis(150));
         }
         for id in &rm {
-            let _ = Command::new("pw-link").args(["-d", &id.to_string()]).output();
+            // A link that already went away is not a failure.
+            let _ = pw_link(&["-d", &id.to_string()]);
         }
         for (o, i) in &add {
-            let _ = Command::new("pw-link").args([o.to_string(), i.to_string()]).output();
+            if let Err(e) = pw_link(&[&o.to_string(), &i.to_string()]) {
+                eprintln!("[error] music output: pw-link {o}->{i}: {e}");
+            }
+        }
+        // AirPlay speakers default to full PipeWire volume; cap only sinks we just routed to.
+        if !add.is_empty() {
+            for s in &g.sinks {
+                if s.kind != "airplay" || !targets.iter().any(|t| t == &s.name) {
+                    continue;
+                }
+                let ins: BTreeSet<u32> = s.ports.iter().map(|p| p.0).collect();
+                if add.iter().any(|(_, ip)| ins.contains(ip)) {
+                    cap_sink_volume(s.id, 0.40);
+                }
+            }
         }
         if paused {
             std::thread::sleep(Duration::from_millis(150));
@@ -594,6 +680,20 @@ mod tests {
         assert!(rm.is_empty());
         // A chosen output that is unplugged: back to the DAC.
         assert_eq!(effective(&g, &["alsa_output.usb-gone".into()], DAC), vec![DAC.to_string()]);
+    }
+
+    #[test]
+    fn route_gap_reports_unlinked_and_missing_player() {
+        let g = parse(&dump_fixture(), DAC);
+        assert_eq!(route_gap(&g, &[DAC.to_string()]), None);
+        assert_eq!(
+            route_gap(&g, &["raop_sink.Kitchen.local".into()]),
+            Some("could not route music to Kitchen".into())
+        );
+        let mut empty = g.clone();
+        empty.players.clear();
+        assert_eq!(route_gap(&empty, &[DAC.to_string()]), Some("the player stream was not found in PipeWire".into()));
+        assert_eq!(labels_for(&g, &[DAC.to_string(), "raop_sink.Kitchen.local".into()]), "Allo Katana, Kitchen");
     }
 
     #[test]

@@ -203,7 +203,8 @@ async function muTrashPanel(el) {
 // ------------------------------------------------------------------ outputs
 const MU_KIND = { dac: "This unit", usb: "USB", airplay: "AirPlay", bluetooth: "Bluetooth", hdmi: "HDMI", other: "Other" };
 function muOutLabel(o) {
-  const used = ((o && o.outputs) || []).filter((x) => x.used);
+  const outs = (o && o.outputs) || [];
+  const used = outs.some((x) => x.active) ? outs.filter((x) => x.active) : outs.filter((x) => x.used);
   if (!used.length) return "No output";
   const ch = (x) => (x.channels || []).length;
   if (used.length === 1) return `${used[0].label} · ${ch(used[0])} ch`;
@@ -219,7 +220,7 @@ async function muOutputs() {
   const order = ["dac", "usb", "airplay", "bluetooth", "hdmi", "other"].filter((k) => groups[k]);
   const caps = (c) => c && c.playback ? `${c.playback.channels || "?"} out${c.capture ? ` / ${c.capture.channels} in` : ""} · ${Math.min(...(c.playback.rates || [0])) / 1000}–${Math.max(...(c.playback.rates || [0])) / 1000} kHz · ${c.playback.bits || "?"}-bit` : "";
   const row = (x) => `<label class="mu-out-row">
-      <input type="checkbox" value="${esc(x.name)}" ${x.used ? "checked" : ""}>
+      <input type="checkbox" value="${esc(x.name)}" data-kind="${esc(x.kind)}" ${x.used ? "checked" : ""}>
       <span class="grow"><span class="mu-t1">${esc(x.label)}${x.kind === "dac" ? ' <span class="muted small">(default)</span>' : ""}</span>
       <span class="mu-t2">${esc([(x.channels || []).join(" "), caps(x.caps), x.latency ? `delay ${x.latency}` : "", x.active ? "playing now" : ""].filter(Boolean).join(" · "))}</span></span></label>`;
   const airplay = groups.airplay ? "" : `<div class="mu-out-hint"><div class="muted small">AirPlay speakers appear here when the AirPlay sender is on (about 2 s delay; for listening, not playing live).</div><button class="btn ghost small" id="mu-ap-on">Find AirPlay speakers</button></div>`;
@@ -228,7 +229,7 @@ async function muOutputs() {
   d.innerHTML = `<h3>Play music on</h3><div class="dlg-body">
     ${order.map((k) => `<div class="mu-out-group"><div class="mu-out-h muted small">${MU_KIND[k]}</div>${groups[k].map(row).join("")}</div>`).join("")}
     ${airplay}${un}${miss}
-    <p class="muted small">Only music moves. The synth always plays on the DAC; DAC level and master are unchanged. Pick several to play in more than one place.</p></div>
+    <p class="muted small">Only music moves. The synth always plays on the DAC; DAC level and master are unchanged. Choosing an AirPlay speaker moves music off this unit; tick both to play in two places.</p></div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" data-x="dac">DAC only</button><span><button class="btn ghost" data-x="cancel">Cancel</button> <button class="btn primary" data-x="ok">Play here</button></span></div>`;
   document.body.appendChild(d);
   const close = () => { d.close(); d.remove(); };
@@ -238,6 +239,15 @@ async function muOutputs() {
   $('[data-x="ok"]', d).onclick = () => { const v = $$("input[type=checkbox]", d).filter((c) => c.checked).map((c) => c.value); if (!v.length) return toast("Pick at least one output", true); send(v); };
   $('[data-x="dac"]', d).onclick = () => send([]);
   $('[data-x="cancel"]', d).onclick = close;
+  // Checking an AirPlay (or Bluetooth) speaker unchecks the DAC so the stream moves there;
+  // tick This unit again if you want both. The dialog stays open if the move fails.
+  $$("input[type=checkbox]", d).forEach((c) => {
+    c.addEventListener("change", () => {
+      if (!c.checked) return;
+      if (c.getAttribute("data-kind") !== "airplay" && c.getAttribute("data-kind") !== "bluetooth") return;
+      $$("input[type=checkbox]", d).forEach((o) => { if (o.getAttribute("data-kind") === "dac") o.checked = false; });
+    });
+  });
   const ap = $("#mu-ap-on", d);
   if (ap) ap.onclick = async () => {
     if (!(await ask("Turn on the AirPlay sender?", "The unit looks for AirPlay speakers on this network and lists them here. Nothing plays on them until you pick one.", "Turn on"))) return;
@@ -1005,7 +1015,7 @@ function muBar() {
   const o = st && st.outputs;
   const ol = muOutLabel(o);
   if ($("#mu-out-l").textContent !== ol) $("#mu-out-l").textContent = ol;
-  const warn = o && ((o.missing || []).length || (o.unclaimed_cards || []).length);
+  const warn = o && ((o.missing || []).length || (o.unclaimed_cards || []).length || (o.outputs || []).some((x) => x.used && !x.active));
   $("#mu-out").classList.toggle("warn", !!warn);
   $("#mu-out").title = `Music plays on: ${ol}${p.output_path ? `\n${p.output_path}` : ""}`;
   const rec = st && st.recovered;

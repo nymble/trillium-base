@@ -181,7 +181,13 @@ of the label, e.g. `output scarlett kitchen`).
 
 Several outputs play the same stream. They are not sample-locked: a USB interface joins the
 DAC's graph as a resampled follower, and AirPlay adds about 2 s. Use one output for
-critical listening.
+critical listening. Checking an AirPlay (or Bluetooth) speaker in the picker unchecks this
+unit so the stream moves there; tick both if you want both. A successful move is logged as
+a console event ("music output: playing on …"); a failure stays on screen and is logged
+too. Newly linked AirPlay sinks are capped at 40% PipeWire volume so a speaker is not
+blasted; the DAC level (0.70) and synth master (−18 dB) are never changed. Confirm links
+with `pw-link` or `pw-dump` — `wpctl status` often shows only the path to the default
+device, even when the stream is also (or only) linked to an AirPlay sink.
 
 ## Deleting recordings
 
