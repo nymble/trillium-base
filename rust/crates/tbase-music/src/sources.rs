@@ -78,11 +78,22 @@ pub struct Sources {
 }
 
 impl SourceCfg {
+    /// Mount point or configured folder. For SMB this may be the whole share when
+    /// CIFS `prefixpath` was not applied; use [`Self::library_root`] to walk the archive.
     pub fn abs_path(&self) -> PathBuf {
         if self.kind == "smb" && self.path.is_empty() {
             return crate::smb::mount_point(&self.id);
         }
         crate::expand(&self.path)
+    }
+
+    /// Directory that contains `library.yaml` (or the configured folder) and should be walked.
+    ///
+    /// When an SMB share is mounted at the share root instead of `subpath`, this falls back
+    /// to `{mount}/{subpath}` if that directory exists and `library.yaml` is not at the mount
+    /// root. Never writes to the share.
+    pub fn library_root(&self) -> PathBuf {
+        library_root_at(&self.abs_path(), &self.subpath)
     }
     pub fn is_remote(&self) -> bool {
         self.kind == "smb"
@@ -322,5 +333,50 @@ impl Sources {
 
     pub fn get(&self, id: &str) -> Option<&SourceCfg> {
         self.source.iter().find(|s| s.id == id)
+    }
+}
+
+/// Walk root for a source whose mount or folder is `dest` and whose optional share
+/// subfolder is `subpath`. Used by the scanner and by tests; does not create directories.
+pub fn library_root_at(dest: &Path, subpath: &str) -> PathBuf {
+    let dest = dest.to_path_buf();
+    let sub = subpath.trim().trim_matches('/');
+    if sub.is_empty() || dest.join("library.yaml").is_file() {
+        return dest;
+    }
+    let nested = dest.join(sub);
+    if nested.is_dir() {
+        nested
+    } else {
+        dest
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn library_root_uses_subpath_when_yaml_is_nested() {
+        let tmp = std::env::temp_dir().join(format!("tbase-libroot-{}", std::process::id()));
+        let music = tmp.join("Music");
+        fs::create_dir_all(&music).unwrap();
+        fs::write(music.join("library.yaml"), "id: test\n").unwrap();
+        assert_eq!(library_root_at(&tmp, "Music"), music);
+        assert_eq!(library_root_at(&tmp, "/Music/"), music);
+        // prefixpath already applied (yaml at dest): stay at dest
+        assert_eq!(library_root_at(&music, "Music"), music);
+        // no subpath
+        assert_eq!(library_root_at(&tmp, ""), tmp);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn library_root_stays_at_dest_if_subpath_missing() {
+        let tmp = std::env::temp_dir().join(format!("tbase-libroot-miss-{}", std::process::id()));
+        fs::create_dir_all(&tmp).unwrap();
+        assert_eq!(library_root_at(&tmp, "Music"), tmp);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

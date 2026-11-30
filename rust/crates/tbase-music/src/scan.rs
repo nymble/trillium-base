@@ -16,7 +16,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 #[derive(Default)]
@@ -24,7 +24,14 @@ pub struct ScanCtl {
     pub pause: Option<Box<dyn Fn() -> bool + Send + Sync>>,
     pub cancel: AtomicBool,
     pub files_seen: AtomicUsize,
+    pub files_total: AtomicUsize,
+    pub albums_found: AtomicUsize,
+    pub errors: AtomicUsize,
+    pub last_progress: AtomicU64,
+    pub started: AtomicU64,
     pub phase: Mutex<String>,
+    pub folder: Mutex<String>,
+    pub source_id: Mutex<String>,
 }
 
 impl ScanCtl {
@@ -35,10 +42,33 @@ impl ScanCtl {
             }
         }
     }
+    fn touch(&self) {
+        self.last_progress
+            .store(crate::now_unix() as u64, Ordering::Relaxed);
+    }
     fn set_phase(&self, s: &str) {
         if let Ok(mut p) = self.phase.lock() {
             *p = s.to_string();
         }
+        self.touch();
+    }
+    fn set_source(&self, id: &str) {
+        if let Ok(mut g) = self.source_id.lock() {
+            *g = id.to_string();
+        }
+    }
+    fn set_folder(&self, path: &Path, root: &Path) {
+        let rel = path.strip_prefix(root).unwrap_or(path);
+        let folder = rel
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(rel)
+            .to_string_lossy()
+            .into_owned();
+        if let Ok(mut g) = self.folder.lock() {
+            *g = folder;
+        }
+        self.touch();
     }
 }
 
@@ -68,10 +98,18 @@ pub struct ScanReport {
 const MAX_DEPTH: usize = 12;
 const BATCH: usize = 100;
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, ctl: &ScanCtl, filter: &str) {
+fn walk(
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<PathBuf>,
+    ctl: &ScanCtl,
+    filter: &str,
+    root: &Path,
+) {
     if depth > MAX_DEPTH || ctl.cancel.load(Ordering::Relaxed) {
         return;
     }
+    ctl.set_folder(dir, root);
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -86,12 +124,14 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, ctl: &ScanCtl, filter:
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
         if ft.is_dir() {
-            walk(&p, depth + 1, out, ctl, filter);
+            walk(&p, depth + 1, out, ctl, filter, root);
         } else if (ft.is_file() || ft.is_symlink())
             && tags::is_audio(&p)
             && librarian::format_matches(&p, filter)
         {
             out.push(p);
+            ctl.files_total.store(out.len(), Ordering::Relaxed);
+            ctl.touch();
         }
     }
 }
@@ -106,12 +146,14 @@ fn mtime_of(md: &std::fs::Metadata) -> i64 {
 
 fn record_issue(
     db: &rusqlite::Connection,
+    ctl: &ScanCtl,
     kind: &str,
     album_id: &str,
     sha256: &str,
     path: &str,
     detail: &str,
 ) -> Result<(), String> {
+    ctl.errors.fetch_add(1, Ordering::Relaxed);
     db.execute(
         "INSERT INTO scan_issue(kind, album_id, sha256, path, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         rusqlite::params![kind, album_id, sha256, path, detail, crate::now_unix()],
@@ -128,6 +170,11 @@ pub fn scan(
     ctl: &ScanCtl,
 ) -> Result<ScanReport, String> {
     let t0 = std::time::Instant::now();
+    if ctl.started.load(Ordering::Relaxed) == 0 {
+        ctl.started
+            .store(crate::now_unix() as u64, Ordering::Relaxed);
+    }
+    ctl.touch();
     let mut rep = ScanReport::default();
     let db = &ix.db;
     let es = |x: rusqlite::Error| x.to_string();
@@ -162,7 +209,9 @@ pub fn scan(
             params![src.id, src.kind, src.path, src.collection, src.read_only as i64, src.name],
         )
         .map_err(es)?;
-        let mut root = src.abs_path();
+        ctl.set_source(&src.id);
+        // Walk the library folder, not the whole share, when prefixpath was not applied.
+        let mut root = src.library_root();
         let mut skip_walk = false;
         if src.enabled && src.kind == "smb" {
             if !smb::credentials_exist(&src.id) {
@@ -174,7 +223,7 @@ pub fn scan(
                 skip_walk = true;
             } else {
                 match smb::try_mount_ex(&src.id, &src.host, &src.share, &src.subpath) {
-                    Ok(p) => root = p,
+                    Ok(p) => root = crate::sources::library_root_at(&p, &src.subpath),
                     Err(e) => {
                         sr.state = if src.optional {
                             "offline".into()
@@ -228,10 +277,12 @@ pub fn scan(
                     )
                     .map_err(es)?;
                 }
-                ctl.set_phase(&format!("scanning {}", src.id));
+                ctl.set_phase(&format!("listing {}", src.id));
                 let mut files = vec![];
-                walk(&root, 0, &mut files, ctl, &src.format);
+                walk(&root, 0, &mut files, ctl, &src.format, &root);
                 sr.files = files.len();
+                ctl.files_total.store(files.len(), Ordering::Relaxed);
+                ctl.set_phase(&format!("reading {}", src.id));
                 let prev: HashMap<String, (i64, i64, i64, String)> = {
                     let mut st = db.prepare("SELECT path, size, mtime, id, COALESCE(sha256,'') FROM holding WHERE source_id = ?1").map_err(es)?;
                     let v = st
@@ -250,6 +301,7 @@ pub fn scan(
                 let mut sidecars: HashMap<PathBuf, (Option<AlbumYaml>, HashMap<String, FileRow>)> =
                     HashMap::new();
                 let mut cover_checked: HashSet<PathBuf> = HashSet::new();
+                let mut albums_seen: HashSet<PathBuf> = HashSet::new();
                 let load_side = |dir: &Path,
                                  sidecars: &mut HashMap<
                     PathBuf,
@@ -281,11 +333,15 @@ pub fn scan(
                         let ps = p.to_string_lossy().to_string();
                         seen.insert(ps.clone());
                         ctl.files_seen.fetch_add(1, Ordering::Relaxed);
+                        ctl.set_folder(p, &root);
                         let Ok(md) = std::fs::metadata(p) else {
                             continue;
                         };
                         let (size, mtime) = (md.len() as i64, mtime_of(&md));
                         let adir = librarian::album_dir_of(p, &root);
+                        if albums_seen.insert(adir.clone()) {
+                            ctl.albums_found.fetch_add(1, Ordering::Relaxed);
+                        }
                         load_side(&adir, &mut sidecars);
                         let (album, tsv) = sidecars
                             .get(&adir)
@@ -312,6 +368,7 @@ pub fn scan(
                         if let (Some(want), true) = (tsv_bytes, tsv_bytes != Some(size)) {
                             record_issue(
                                 db,
+                                ctl,
                                 "checksum_mismatch",
                                 &album_id,
                                 &tsv_sha,
@@ -330,6 +387,7 @@ pub fn scan(
                                 if !cover.is_file() && art::folder_image(&adir).is_none() {
                                     record_issue(
                                         db,
+                                        ctl,
                                         "missing_cover",
                                         &album_id,
                                         "",
@@ -342,6 +400,7 @@ pub fn scan(
                                     if px < 1000 {
                                         record_issue(
                                             db,
+                                            ctl,
                                             "lowres_cover",
                                             &album_id,
                                             "",
@@ -377,7 +436,7 @@ pub fn scan(
                         };
                         if !err.is_empty() {
                             sr.unreadable += 1;
-                            record_issue(db, "undecodable", &album_id, &tsv_sha, &ps, &err)?;
+                            record_issue(db, ctl, "undecodable", &album_id, &tsv_sha, &ps, &err)?;
                         }
                         tags::apply_fallbacks(&mut meta, p);
                         if let Some(ref a) = album {
@@ -432,6 +491,7 @@ pub fn scan(
                             {
                                 record_issue(
                                     db,
+                                    ctl,
                                     "tag_mismatch",
                                     &album_id,
                                     &tsv_sha,
@@ -444,13 +504,11 @@ pub fn scan(
                         }
                         work.push((ps, size, mtime, meta, err, tsv_sha, album_id));
                     }
-                    if work.is_empty() {
-                        continue;
-                    }
-                    let tx = db.unchecked_transaction().map_err(es)?;
-                    for (ps, size, mtime, m, err, sha, album_id) in work {
-                        let js = serde_json::to_string(&m).unwrap_or_else(|_| "{}".into());
-                        tx.execute(
+                    if !work.is_empty() {
+                        let tx = db.unchecked_transaction().map_err(es)?;
+                        for (ps, size, mtime, m, err, sha, album_id) in work {
+                            let js = serde_json::to_string(&m).unwrap_or_else(|_| "{}".into());
+                            tx.execute(
                         "INSERT INTO holding(source_id, collection, path, size, mtime, codec, sample_rate, bit_depth, channels, bitrate, duration, meta, error, sha256, album_id)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
                          ON CONFLICT(path) DO UPDATE SET source_id = ?1, collection = ?2, size = ?4, mtime = ?5, codec = ?6, sample_rate = ?7,
@@ -460,8 +518,13 @@ pub fn scan(
                         params![src.id, src.collection, ps, size, mtime, m.codec, m.sample_rate, m.bit_depth, m.channels, m.bitrate, m.duration, js, err, sha, album_id],
                     )
                     .map_err(es)?;
+                        }
+                        tx.commit().map_err(es)?;
                     }
-                    tx.commit().map_err(es)?;
+                    let _ = db.execute(
+                        "UPDATE source SET files = ?2, state = 'scanning' WHERE id = ?1",
+                        params![src.id, ctl.files_seen.load(Ordering::Relaxed) as i64],
+                    );
                 }
                 let gone: Vec<i64> = prev
                     .iter()
@@ -512,6 +575,7 @@ pub fn scan(
         for sha in dups {
             record_issue(
                 db,
+                ctl,
                 "duplicate_sha256",
                 "",
                 &sha,

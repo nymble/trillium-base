@@ -65,11 +65,34 @@ fn print_status(v: &Value) {
     );
     let sc = &v["scan"];
     if sc["running"].as_bool() == Some(true) {
-        println!(
-            "scan:    running ({}, {} files)",
-            s(sc, "phase"),
-            sc["files"]
-        );
+        let seen = sc["files"].as_u64().unwrap_or(0);
+        let total = sc["files_total"].as_u64().unwrap_or(0);
+        let counts = if total > 0 {
+            format!("{seen}/{total} files")
+        } else {
+            format!("{seen} files")
+        };
+        let mut extra = String::new();
+        if sc["albums_found"].as_u64().unwrap_or(0) > 0 {
+            extra.push_str(&format!(", {} albums", sc["albums_found"]));
+        }
+        if sc["rate"].as_f64().unwrap_or(0.0) > 0.0 {
+            extra.push_str(&format!(", {}/s", sc["rate"]));
+        }
+        if sc["errors"].as_u64().unwrap_or(0) > 0 {
+            extra.push_str(&format!(", {} errors", sc["errors"]));
+        }
+        let folder = s(sc, "folder");
+        if !folder.is_empty() {
+            extra.push_str(&format!(", in {folder}"));
+        }
+        println!("scan:    running ({}, {counts}{extra})", s(sc, "phase"),);
+        if sc["stalled"].as_bool() == Some(true) {
+            println!("         STALLED: no progress for {}s", sc["stalled_for"]);
+        }
+        if sc["queued"].as_bool() == Some(true) {
+            println!("         another scan is queued after this one");
+        }
     } else if !s(sc, "error").is_empty() {
         println!("scan:    error: {}", s(sc, "error"));
     }

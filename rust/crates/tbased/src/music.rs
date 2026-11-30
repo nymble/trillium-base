@@ -10,7 +10,7 @@
 //! at DEFAULT_VOLUME and can be set from 0 to MAX_VOLUME (100).
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::extract::{Path, Query, State};
@@ -120,6 +120,9 @@ pub struct Music {
     pub recovered: Mutex<Value>,
     /// Last successful player snapshot, used so a brief MPD stall is not shown as "not reachable".
     last_player: Mutex<Option<(std::time::Instant, Value)>>,
+    /// Set when start_scan is called while a scan is already running; the
+    /// current scan is followed by another pass so a newly added library is not skipped.
+    pub pending_rescan: AtomicBool,
     app: Arc<App>,
 }
 
@@ -187,6 +190,7 @@ pub fn init(app: Arc<App>) {
         }),
         recovered: Mutex::new(Value::Null),
         last_player: Mutex::new(None),
+        pending_rescan: AtomicBool::new(false),
         app: app.clone(),
     });
     let _ = MUSIC.set(m.clone());
@@ -356,11 +360,13 @@ pub fn start_scan(m: &Arc<Music>) -> bool {
     {
         let mut s = m.scan.lock().unwrap();
         if s.running {
+            m.pending_rescan.store(true, Ordering::SeqCst);
             return false;
         }
         s.running = true;
         s.started = tbase_music::now_unix();
         s.error.clear();
+        m.pending_rescan.store(false, Ordering::SeqCst);
     }
     let m2 = m.clone();
     let spawned = std::thread::Builder::new()
@@ -400,10 +406,19 @@ pub fn start_scan(m: &Arc<Music>) -> bool {
                     drop(s);
                     let _ = muslib::sync_sources_from_index(&m2);
                 }
+                Err(e) if e == "scan cancelled" => {
+                    m2.app.event("info", "music scan cancelled");
+                    s.error.clear();
+                    drop(s);
+                }
                 Err(e) => {
                     m2.app.event("warn", format!("music scan: {e}"));
                     s.error = e;
+                    drop(s);
                 }
+            }
+            if m2.pending_rescan.swap(false, Ordering::SeqCst) {
+                start_scan(&m2);
             }
         });
     if spawned.is_err() {
@@ -447,6 +462,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/status", get(status))
         .route("/music/sources", get(sources_get).put(sources_put))
         .route("/music/scan", post(scan))
+        .route("/music/scan/cancel", post(scan_cancel))
+        .route("/music/scan/issues", get(scan_issues))
         .route("/music/albums", get(albums))
         .route("/music/albums/{id}", get(album))
         .route("/music/artists", get(artists))
@@ -644,10 +661,31 @@ async fn status() -> R {
     blk(|m| {
         let stats = m.ix.lock().unwrap().stats()?;
         let sc = m.scan.lock().unwrap();
+        let now = tbase_music::now_unix();
+        let files = sc.ctl.as_ref().map(|c| c.files_seen.load(Ordering::Relaxed)).unwrap_or(0);
+        let files_total = sc.ctl.as_ref().map(|c| c.files_total.load(Ordering::Relaxed)).unwrap_or(0);
+        let last_progress = sc
+            .ctl
+            .as_ref()
+            .map(|c| c.last_progress.load(Ordering::Relaxed) as i64)
+            .unwrap_or(0);
+        let elapsed = if sc.running && sc.started > 0 { (now - sc.started).max(1) } else { 0 };
+        let rate = if elapsed > 0 { ((files as f64 / elapsed as f64) * 10.0).round() / 10.0 } else { 0.0 };
+        let stalled_for = if sc.running && last_progress > 0 { now - last_progress } else { 0 };
         let scan = json!({
             "running": sc.running, "started": sc.started, "finished": sc.finished, "error": sc.error,
-            "files": sc.ctl.as_ref().map(|c| c.files_seen.load(Ordering::Relaxed)).unwrap_or(0),
+            "files": files,
+            "files_total": files_total,
+            "albums_found": sc.ctl.as_ref().map(|c| c.albums_found.load(Ordering::Relaxed)).unwrap_or(0),
+            "errors": sc.ctl.as_ref().map(|c| c.errors.load(Ordering::Relaxed)).unwrap_or(0),
             "phase": sc.ctl.as_ref().and_then(|c| c.phase.lock().ok().map(|p| p.clone())).unwrap_or_default(),
+            "folder": sc.ctl.as_ref().and_then(|c| c.folder.lock().ok().map(|p| p.clone())).unwrap_or_default(),
+            "source_id": sc.ctl.as_ref().and_then(|c| c.source_id.lock().ok().map(|p| p.clone())).unwrap_or_default(),
+            "last_progress": last_progress,
+            "rate": rate,
+            "stalled": stalled_for >= 30,
+            "stalled_for": stalled_for.max(0),
+            "queued": m.pending_rescan.load(Ordering::Relaxed),
             "last": sc.last.as_ref().map(js),
         });
         drop(sc);
@@ -665,19 +703,31 @@ async fn sources_get() -> R {
     blk(|m| {
         let s = m.sources()?;
         let st = m.ix.lock().unwrap().sources_state()?;
+        let sc = m.scan.lock().unwrap();
+        let scan_running = sc.running;
+        let scan_id = sc
+            .ctl
+            .as_ref()
+            .and_then(|c| c.source_id.lock().ok().map(|p| p.clone()))
+            .unwrap_or_default();
+        let scan_files = sc.ctl.as_ref().map(|c| c.files_seen.load(Ordering::Relaxed) as i64).unwrap_or(0);
+        drop(sc);
         let list: Vec<Value> = s
             .source
             .iter()
             .map(|c| {
                 let state = st.iter().find(|x| x["id"] == c.id.as_str()).cloned().unwrap_or(json!({}));
+                let scanning = scan_running && scan_id == c.id;
                 json!({
                     "id": c.id, "kind": c.kind, "path": c.path, "collection": c.collection, "name": c.name,
                     "optional": c.optional, "enabled": c.enabled, "read_only": c.read_only,
-                    "format": c.format, "host": c.host, "share": c.share, "address_hint": c.address_hint,
+                    "format": c.format, "host": c.host, "share": c.share, "subpath": c.subpath, "address_hint": c.address_hint,
                     "library_id": if c.library_id.is_empty() { state["library_id"].as_str().unwrap_or("").to_string() } else { c.library_id.clone() },
                     "role": if c.role.is_empty() { state["role"].as_str().unwrap_or("").to_string() } else { c.role.clone() },
                     "credentials": if c.kind == "smb" { json!(smb::credentials_exist(&c.id)) } else { Value::Null },
-                    "present": c.abs_path().exists(), "state": state["state"], "files": state["files"],
+                    "present": c.abs_path().exists(),
+                    "state": if scanning { json!("scanning") } else { state["state"].clone() },
+                    "files": if scanning { json!(scan_files) } else { state["files"].clone() },
                     "last_scan": state["last_scan"], "error": state["error"],
                 })
             })
@@ -705,7 +755,37 @@ async fn sources_put(Json(body): Json<Sources>) -> R {
 }
 
 async fn scan() -> R {
-    blk(|m| Ok(json!({ "ok": true, "started": start_scan(m) }))).await
+    blk(|m| Ok(json!({ "ok": true, "started": start_scan(m), "queued": m.pending_rescan.load(Ordering::Relaxed) }))).await
+}
+
+async fn scan_cancel() -> R {
+    blk(|m| {
+        let s = m.scan.lock().unwrap();
+        let running = s.running;
+        if let Some(ctl) = &s.ctl {
+            ctl.cancel.store(true, Ordering::SeqCst);
+        }
+        // Do not auto-start a follow-up scan after a manual cancel unless something else queued one earlier.
+        Ok(json!({ "ok": true, "cancelling": running }))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+struct IssueQ {
+    source: Option<String>,
+    limit: Option<i64>,
+}
+
+async fn scan_issues(Query(q): Query<IssueQ>) -> R {
+    blk(move |m| {
+        let list =
+            m.ix.lock()
+                .unwrap()
+                .scan_issues(q.source.as_deref(), q.limit.unwrap_or(40))?;
+        Ok(json!({ "issues": list }))
+    })
+    .await
 }
 
 #[derive(Deserialize, Default)]
@@ -742,22 +822,22 @@ async fn album(Path(id): Path<String>) -> R {
     blk(move |m| {
         let ix = m.ix.lock().unwrap();
         match ix.album(pid(&id)?)? {
-        Some((a, t)) => {
-            let album = ix.with_availability(a.clone(), a.id)?;
-            let mut tracks = vec![];
-            for tr in t {
-                let mut v = serde_json::to_value(&tr).unwrap_or(Value::Null);
-                let av = ix.track_availability(tr.id)?;
-                if let Value::Object(ref mut m) = v {
-                    if !av.is_empty() {
-                        m.insert("availability".into(), json!(av));
+            Some((a, t)) => {
+                let album = ix.with_availability(a.clone(), a.id)?;
+                let mut tracks = vec![];
+                for tr in t {
+                    let mut v = serde_json::to_value(&tr).unwrap_or(Value::Null);
+                    let av = ix.track_availability(tr.id)?;
+                    if let Value::Object(ref mut m) = v {
+                        if !av.is_empty() {
+                            m.insert("availability".into(), json!(av));
+                        }
                     }
+                    tracks.push(v);
                 }
-                tracks.push(v);
+                Ok(json!({ "album": album, "tracks": tracks }))
             }
-            Ok(json!({ "album": album, "tracks": tracks }))
-        }
-        None => Err("not found: no such album".into()),
+            None => Err("not found: no such album".into()),
         }
     })
     .await

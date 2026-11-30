@@ -1223,8 +1223,129 @@ impl Index {
             if !catalog.is_empty() {
                 m.insert("catalog_id".into(), serde_json::Value::String(catalog));
             }
+            let locs = self.album_locations(release_id)?;
+            if !locs.is_empty() {
+                m.insert("locations".into(), serde_json::Value::Array(locs));
+            }
         }
         Ok(v)
+    }
+
+    /// Distinct libraries that hold this album (by catalog album_id when known).
+    pub fn album_locations(&self, release_id: i64) -> R<Vec<serde_json::Value>> {
+        let album_id: String = self
+            .db
+            .query_row(
+                "SELECT COALESCE(album_id,'') FROM release WHERE id = ?1",
+                [release_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(e)?
+            .unwrap_or_default();
+        let collect = |st: &mut rusqlite::Statement<'_>, param: &dyn rusqlite::types::ToSql| {
+            st.query_map([param], |r| {
+                Ok(serde_json::json!({
+                    "id": r.get::<_, String>(0)?,
+                    "name": r.get::<_, String>(1)?,
+                    "kind": r.get::<_, String>(2)?,
+                    "state": r.get::<_, String>(3)?,
+                }))
+            })
+            .map_err(e)
+            .map(|rows| rows.flatten().collect())
+        };
+        if album_id.is_empty() {
+            let mut st = self
+                .db
+                .prepare(
+                    "SELECT DISTINCT h.source_id,
+                            COALESCE(NULLIF(s.name,''), h.source_id),
+                            COALESCE(s.kind,''),
+                            COALESCE(s.state,'')
+                     FROM track t
+                     JOIN holding h ON h.id = t.id
+                     LEFT JOIN source s ON s.id = h.source_id
+                     WHERE t.release_id = ?1
+                     ORDER BY 2",
+                )
+                .map_err(e)?;
+            collect(&mut st, &release_id)
+        } else {
+            let mut st = self
+                .db
+                .prepare(
+                    "SELECT DISTINCT h.source_id,
+                            COALESCE(NULLIF(s.name,''), h.source_id),
+                            COALESCE(s.kind,''),
+                            COALESCE(s.state,'')
+                     FROM holding h
+                     LEFT JOIN source s ON s.id = h.source_id
+                     WHERE h.album_id = ?1
+                     ORDER BY 2",
+                )
+                .map_err(e)?;
+            collect(&mut st, &album_id)
+        }
+    }
+
+    pub fn scan_issues(&self, source: Option<&str>, limit: i64) -> R<Vec<serde_json::Value>> {
+        let limit = limit.clamp(1, 200);
+        if let Some(src) = source.map(str::trim).filter(|s| !s.is_empty()) {
+            let safe: String = src
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                .collect();
+            if safe.is_empty() {
+                return Ok(vec![]);
+            }
+            let like = format!("%/{}/%", safe);
+            let like_mnt = format!("/mnt/net/{}/%", safe);
+            let mut st = self
+                .db
+                .prepare(
+                    "SELECT kind, album_id, path, detail, at FROM scan_issue
+                     WHERE path LIKE ?1 OR path LIKE ?2
+                     ORDER BY id DESC LIMIT ?3",
+                )
+                .map_err(e)?;
+            let v = st
+                .query_map(rusqlite::params![like, like_mnt, limit], |r| {
+                    Ok(serde_json::json!({
+                        "kind": r.get::<_, String>(0)?,
+                        "album_id": r.get::<_, String>(1)?,
+                        "path": r.get::<_, String>(2)?,
+                        "detail": r.get::<_, String>(3)?,
+                        "at": r.get::<_, i64>(4)?,
+                    }))
+                })
+                .map_err(e)?
+                .flatten()
+                .collect();
+            Ok(v)
+        } else {
+            let mut st = self
+                .db
+                .prepare(
+                    "SELECT kind, album_id, path, detail, at FROM scan_issue
+                     ORDER BY id DESC LIMIT ?1",
+                )
+                .map_err(e)?;
+            let v = st
+                .query_map(rusqlite::params![limit], |r| {
+                    Ok(serde_json::json!({
+                        "kind": r.get::<_, String>(0)?,
+                        "album_id": r.get::<_, String>(1)?,
+                        "path": r.get::<_, String>(2)?,
+                        "detail": r.get::<_, String>(3)?,
+                        "at": r.get::<_, i64>(4)?,
+                    }))
+                })
+                .map_err(e)?
+                .flatten()
+                .collect();
+            Ok(v)
+        }
     }
 
     pub fn sources_state(&self) -> R<Vec<serde_json::Value>> {

@@ -282,7 +282,18 @@ pub fn try_mount_ex(
     }
     let dest = mount_point(source_id);
     if is_mounted(&dest) {
-        return Ok(dest);
+        // A previous mount of the whole share (no prefixpath) must be remounted
+        // so the scanner does not walk recycle bins and other share folders.
+        if crate::sources::library_root_at(&dest, subpath) != dest {
+            let _ = try_unmount(source_id);
+            if is_mounted(&dest) {
+                // Busy (a scan or the player still has files open). The scanner
+                // falls back to dest/subpath and does not write to the share.
+                return Ok(dest);
+            }
+        } else {
+            return Ok(dest);
+        }
     }
     if helper_available() {
         run_helper(&["mount-now", source_id, host, share, subpath], None)?;

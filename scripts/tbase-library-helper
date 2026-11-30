@@ -174,6 +174,30 @@ is_mounted() {
     awk -v d="$dest" '$2 == d { found=1 } END { exit found ? 0 : 1 }' /proc/mounts
 }
 
+# True when dest is the whole share and the archive lives under $sub (prefixpath not applied).
+needs_prefixpath_remount() {
+    dest=$1
+    sub=$2
+    sub=${sub#/}
+    sub=${sub%/}
+    [ -n "$sub" ] || return 1
+    [ -f "$dest/library.yaml" ] && return 1
+    [ -d "$dest/$sub" ] || return 1
+    return 0
+}
+
+# Stop automount units and unmount dest. Best-effort; a busy mount is left for the scanner fallback.
+unmount_dest() {
+    dest=$1
+    id=$2
+    pref=$(unit_prefix "$id")
+    systemctl stop "${pref}.automount" >/dev/null 2>&1 || true
+    systemctl stop "${pref}.mount" >/dev/null 2>&1 || true
+    if is_mounted "$dest"; then
+        umount "$dest" 2>/dev/null || umount -l "$dest" 2>/dev/null || true
+    fi
+}
+
 cmd_write_cred() {
     need_root
     id=${1:-}
@@ -341,9 +365,14 @@ cmd_install_mount() {
     id=${1:-}; host=${2:-}; share=${3:-}; sub=${4:-}
     write_units "$id" "$host" "$share" "$sub"
     dest=$MNT_ROOT/$id
+    # If an earlier mount attached the whole share, drop it so the new units
+    # (with prefixpath) can take effect. If umount is busy, the scanner walks dest/sub.
+    set +e
+    if is_mounted "$dest" && needs_prefixpath_remount "$dest" "$sub"; then
+        unmount_dest "$dest" "$id"
+    fi
     # Trigger the automount by listing the directory; do not fail the save if the
     # server is briefly away — automount will retry.
-    set +e
     ls "$dest" >/dev/null 2>&1
     mounted=false
     is_mounted "$dest" && mounted=true
@@ -360,8 +389,18 @@ cmd_mount_now() {
     valid_subpath "$sub" || die share "Share not found. Check the share name and path on the server."
     dest=$MNT_ROOT/$id
     if is_mounted "$dest"; then
-        python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": True}))' "$dest"
-        return 0
+        if needs_prefixpath_remount "$dest" "$sub"; then
+            unmount_dest "$dest" "$id"
+        fi
+        if is_mounted "$dest" && ! needs_prefixpath_remount "$dest" "$sub"; then
+            python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": True}))' "$dest"
+            return 0
+        fi
+        if is_mounted "$dest"; then
+            # Still the whole share (umount busy). Leave it; scanner uses dest/sub.
+            python3 -c 'import json,sys; print(json.dumps({"ok": True, "path": sys.argv[1], "mounted": True, "prefixpath": false}))' "$dest"
+            return 0
+        fi
     fi
     pref=$(unit_prefix "$id")
     if [ -f "/etc/systemd/system/${pref}.automount" ]; then

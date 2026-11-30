@@ -307,10 +307,16 @@ function muAvail(av) {
   const cls = av === "local" ? "ok" : av === "remote-playable" ? "on-shelf" : av === "remote-offline" ? "off" : "";
   return ` <span class="badge mu-av ${cls}" title="${esc(av)}">${lab}</span>`;
 }
+function muLocations(locs) {
+  if (!locs || !locs.length) return "";
+  const names = locs.map((l) => (typeof l === "string" ? l : (l.name || l.id))).filter(Boolean);
+  if (!names.length) return "";
+  return ` <span class="mu-locs" title="${esc(names.join(", "))}">${names.map((n) => `<span class="badge">${esc(n)}</span>`).join(" ")}</span>`;
+}
 function muAlbumTile(a) {
   return `<div class="mu-tile" data-album="${a.id}" tabindex="0" role="button" aria-label="${esc(a.title)} by ${esc(a.artist)}">
     <div class="mu-cover">${muArt(a.art, a.title)}<button class="mu-tile-play" data-play-album="${a.id}" aria-label="Play ${esc(a.title)}" title="Play">${muIcon("play")}</button></div>
-    <div class="mu-t1">${esc(a.title)}</div><div class="mu-t2">${esc(a.artist)}${a.year ? ` · ${a.year}` : ""}${muAvail(a.availability)}</div></div>`;
+    <div class="mu-t1">${esc(a.title)}</div><div class="mu-t2">${esc(a.artist)}${a.year ? ` · ${a.year}` : ""}${muAvail(a.availability)}${muLocations(a.locations)}</div></div>`;
 }
 function muBindTiles(el) {
   $$("[data-album]", el).forEach((t) => {
@@ -371,7 +377,7 @@ async function muAlbum(el, id) {
       <div class="mu-hero-txt"><h2>${esc(a.title)}</h2>
         <button class="mu-link" data-artist="${a.artist_id}">${esc(a.artist)}</button>
         <div class="muted small">${[a.genre, a.year || "", `${a.tracks} songs, ${muTotal(a.duration)}`].filter(Boolean).map(esc).join(" · ")}</div>
-        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${a.mbid ? ` <span class="badge" title="MusicBrainz release ${esc(a.mbid)}">MusicBrainz</span>` : ""}${muAvail(a.availability)}</div>
+        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${a.mbid ? ` <span class="badge" title="MusicBrainz release ${esc(a.mbid)}">MusicBrainz</span>` : ""}${muAvail(a.availability)}${muLocations(a.locations)}</div>
         <div class="mu-actions"><button class="btn primary" id="mu-a-play">${muIcon("play")}<span>Play</span></button><button class="btn ghost" id="mu-a-shuf">Shuffle</button><button class="btn ghost" id="mu-a-next">Play next</button><button class="btn ghost" id="mu-a-q">Add to queue</button><button class="btn ghost" id="mu-a-pl">Add to playlist</button>${a.availability && a.availability !== "local" ? `<button class="btn ghost" id="mu-a-copy">Copy to this unit</button>` : ""}<button class="btn ghost" id="mu-a-pin">Pin</button><button class="btn ghost" id="mu-a-unpin">Unpin</button><button class="btn ghost" id="mu-a-verify">Verify</button>${a.availability === "local" || a.availability === "cached" ? `<button class="btn ghost" id="mu-a-uncache">Remove local copy</button>` : ""}</div>
       </div></div>
     <div class="mu-list">${muTrackRows(r.tracks, { albumArtist: a.artist })}</div>`;
@@ -524,6 +530,74 @@ async function muSearch(el) {
 }
 
 // ------------------------------------------------------------------ library sources
+function muScanAgo(ts) {
+  if (!ts) return "—";
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - Number(ts)));
+  if (s < 5) return "just now";
+  if (s < 60) return s + "s ago";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  return Math.floor(s / 3600) + "h ago";
+}
+function muScanBlock(sc, forId) {
+  if (!sc) return "";
+  if (forId && sc.running && sc.source_id && sc.source_id !== forId) return "";
+  if (!sc.running && (forId || (!sc.last && !sc.error))) return "";
+  const seen = +sc.files || 0, tot = +sc.files_total || 0;
+  const counts = tot ? `${seen.toLocaleString()} / ${tot.toLocaleString()} files` : `${seen.toLocaleString()} files`;
+  const bits = [`<div class="mu-scan-live" data-scan-for="${esc(forId || "")}">`];
+  if (sc.running) {
+    bits.push(`<div class="mu-scan-line${sc.stalled ? " stalled" : ""}">`);
+    bits.push(`<div><strong>${esc(sc.phase || "Scanning…")}</strong> · ${counts}`);
+    if (sc.albums_found) bits.push(` · ${(+sc.albums_found).toLocaleString()} albums`);
+    if (sc.rate) bits.push(` · ${esc(String(sc.rate))}/s`);
+    bits.push(`</div>`);
+    if (sc.folder) bits.push(`<div class="mu-t2 mu-scan-folder">${esc(sc.folder)}</div>`);
+    bits.push(`<div class="mu-t2">Started ${esc(muScanAgo(sc.started))}; last progress ${esc(muScanAgo(sc.last_progress))}</div>`);
+    if (sc.stalled) bits.push(`<div class="badge caution">No progress for ${esc(String(sc.stalled_for || 30))}s — may be stuck</div>`);
+    if (+sc.errors) bits.push(` <button type="button" class="btn ghost small" data-scan-errs="${esc(sc.source_id || forId || "")}">${(+sc.errors).toLocaleString()} errors</button>`);
+    if (sc.queued) bits.push(`<div class="mu-t2">A follow-up scan is queued after this one.</div>`);
+    bits.push(`</div>`);
+  } else if (sc.last && !forId) {
+    const L = sc.last;
+    bits.push(`<div class="mu-t2">Last scan: ${L.albums || 0} albums, ${L.tracks || 0} songs in ${Number(L.seconds || 0).toFixed(1)} s</div>`);
+  } else if (sc.error && !forId) {
+    bits.push(`<div class="badge caution">${esc(sc.error)}</div>`);
+  }
+  bits.push(`<div class="mu-scan-issues hidden"></div></div>`);
+  return bits.join("");
+}
+function muPaintScanLive(sc) {
+  $$(".mu-scan-live").forEach((el) => {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = muScanBlock(sc, el.dataset.scanFor || "");
+    const next = wrap.firstElementChild;
+    if (next) el.replaceWith(next);
+  });
+}
+async function muShowScanIssues(btn) {
+  const src = btn.dataset.scanErrs || "";
+  const host = btn.closest(".mu-scan-live, .mu-lib-card, .card") || btn.parentElement;
+  let box = host && host.querySelector(".mu-scan-issues");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "mu-scan-issues";
+    btn.after(box);
+  }
+  try {
+    const r = await get("/music/scan/issues" + (src ? `?source=${encodeURIComponent(src)}&limit=40` : "?limit=40"));
+    const issues = r.issues || [];
+    if (!issues.length) { box.innerHTML = `<div class="mu-t2">No scan issues recorded yet.</div>`; box.classList.remove("hidden"); return; }
+    box.innerHTML = `<details open class="mu-scan-iss"><summary>${issues.length} issue${issues.length === 1 ? "" : "s"}</summary><ul>${issues.map((i) => `<li><strong>${esc(i.kind)}</strong> ${esc(i.detail || "")}<div class="mu-t2">${esc(i.path || "")}</div></li>`).join("")}</ul></details>`;
+    box.classList.remove("hidden");
+  } catch (e) { fail(e); }
+}
+function muBindScan(root) {
+  const scope = root || document;
+  const cxl = $("#mu-scan-cancel", scope) || $("#mu-scan-cancel");
+  if (cxl) cxl.onclick = async () => { try { await post("/music/scan/cancel", {}); toast("Cancelling the scan"); setTimeout(muSources, 300); } catch (e) { fail(e); } };
+  $$("[data-scan-errs]", scope).forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); muShowScanIssues(b); }; });
+}
+
 async function muSources() {
   const el = $("#mu-sources");
   if (!el) return;
@@ -535,10 +609,11 @@ async function muSources() {
   const cache = lib.cache || {};
   const estGiB = (n) => (Number(n) / (1024 * 1024 * 1024)).toFixed(2);
   const budgetVal = cache.budget_bytes != null ? estGiB(cache.budget_bytes) : "";
-  el.innerHTML = `<div class="card mu-src"><div class="card-head"><h3>Library</h3><div class="spacer"></div><button class="btn ghost small" id="mu-scan" ${sc.running ? "disabled" : ""}>${sc.running ? "Scanning…" : "Scan now"}</button></div>
-    <div class="muted small">${counts.albums ?? "–"} albums · ${counts.tracks ?? "–"} songs · ${counts.takes ?? "–"} recordings · ${counts.streams ?? "–"} streams${sc.last ? ` · last scan ${sc.last.seconds.toFixed(1)} s` : ""}${sc.error ? ` · <span class="badge caution">${esc(sc.error)}</span>` : ""}</div>
+  el.innerHTML = `<div class="card mu-src"><div class="card-head"><h3>Library</h3><div class="spacer"></div><button class="btn ghost small" id="mu-scan" ${sc.running ? "disabled" : ""}>${sc.running ? "Scanning…" : "Scan now"}</button>${sc.running ? `<button class="btn ghost small" id="mu-scan-cancel">Cancel scan</button>` : ""}</div>
+    <div class="muted small">${counts.albums ?? "–"} albums · ${counts.tracks ?? "–"} songs · ${counts.takes ?? "–"} recordings · ${counts.streams ?? "–"} streams${sc.last && !sc.running ? ` · last scan ${Number(sc.last.seconds || 0).toFixed(1)} s` : ""}${sc.error ? ` · <span class="badge caution">${esc(sc.error)}</span>` : ""}</div>
+    ${muScanBlock(sc, "")}
     <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Source</th><th>Collection</th><th>Path</th><th class="num">Files</th><th>State</th></tr></thead><tbody>
-    ${(r.sources || []).map((s) => `<tr><td>${esc(s.name || s.id)}${s.library_id ? `<div class="muted small mono">${esc(s.library_id)}</div>` : ""}</td><td class="small">${esc(s.collection)}</td><td class="mono small">${esc(s.path)}</td><td class="num">${s.files ?? ""}</td><td>${s.state === "ok" ? `<span class="badge ok">ok</span>` : s.state === "offline" || !s.present ? `<span class="badge off">${s.optional ? "not connected" : "missing"}</span>` : `<span class="badge">${esc(s.state || "new")}</span>`}</td></tr>`).join("")}
+    ${(r.sources || []).map((s) => `<tr><td>${esc(s.name || s.id)}${s.library_id ? `<div class="muted small mono">${esc(s.library_id)}</div>` : ""}</td><td class="small">${esc(s.collection)}</td><td class="mono small">${esc(s.path)}${s.subpath ? ` · ${esc(s.subpath)}` : ""}</td><td class="num">${s.files == null ? "" : Number(s.files).toLocaleString()}</td><td>${s.state === "ok" ? `<span class="badge ok">ok</span>` : s.state === "scanning" ? `<span class="badge">scanning</span>` : s.state === "offline" || !s.present ? `<span class="badge off">${s.optional ? "not connected" : "missing"}</span>` : `<span class="badge">${esc(s.state || "new")}</span>`}</td></tr>${(sc.running && sc.source_id === s.id) ? `<tr class="mu-scan-row"><td colspan="5">${muScanBlock(sc, s.id)}</td></tr>` : ""}`).join("")}
     </tbody></table></div><div class="muted small">Read-only: files are never changed. Sources are set in ${esc(r.file)}. Editing tags, merging and duplicates come later.</div></div>
 
     <div class="card mu-src"><div class="card-head"><h3>Libraries</h3><div class="spacer"></div>
@@ -604,7 +679,8 @@ async function muSources() {
     ${(lib.outbox || []).length ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Bundle</th><th>Reports</th><th>Playlists</th></tr></thead><tbody>
       ${lib.outbox.map((b) => `<tr><td class="mono small">${esc(b.name)}</td><td class="num">${b.reports ?? 0}</td><td class="num">${b.playlists ?? 0}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="muted small">No bundles yet.</div>`}</div>`;
-  $("#mu-scan", el).onclick = async () => { try { await post("/music/scan", {}); toast("Scanning the library"); setTimeout(muSources, 400); } catch (e) { fail(e); } };
+  $("#mu-scan", el).onclick = async () => { try { const r = await post("/music/scan", {}); toast(r && r.queued && !r.started ? "Scan queued after the one in progress" : "Scanning the library"); setTimeout(muSources, 400); } catch (e) { fail(e); } };
+  muBindScan(el);
   muBindLibPanel(el, lib);
   $("#mu-cache-save", el).onclick = async () => {
     const gib = parseFloat($("#mu-cache-budget", el).value);
@@ -648,6 +724,7 @@ function muLibRow(s) {
       <span class="muted small">${s.albums ?? 0} albums · ${s.tracks ?? 0} tracks${last}${space ? ` · ${esc(space)}` : ""}</span>
     </div>
     ${s.error ? `<div class="badge caution">${esc(s.error)}</div>` : ""}
+    ${MU.st && MU.st.scan ? muScanBlock(MU.st.scan, s.id) : ""}
     <div class="mu-lib-actions">
       <button class="btn small" data-browse="${esc(s.id)}">Browse</button>
       <button class="btn ghost small" data-rescan="${esc(s.id)}">Rescan</button>
@@ -1217,7 +1294,11 @@ async function muPollNow() {
     const cur = st.player && st.player.current;
     const key = `${cur ? cur.kind + cur.ref + cur.live : ""}|${st.player && st.player.length}|${st.player && st.player.pos}`;
     if (key !== muLastKey) { muLastKey = key; muMarkPlaying(); if (MU.queueOpen) muQueue(); if (MU.nowOpen) muNowQueue(); }
-    if (MU.sourcesOpen && st.scan && (st.scan.running || st.scan.finished !== (MU.lastScanDone || 0))) { MU.lastScanDone = st.scan.finished; muSources(); }
+    if (st.scan) {
+      const live = $$(".mu-scan-live");
+      if (live.length && st.scan.running) { muPaintScanLive(st.scan); muBindScan(document); }
+      else if (MU.sourcesOpen && (st.scan.running || st.scan.finished !== (MU.lastScanDone || 0))) { MU.lastScanDone = st.scan.finished; muSources(); }
+    }
   } catch (e) { /* keep the last state */ }
   muInFlight = false;
   muBar();

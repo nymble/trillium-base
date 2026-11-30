@@ -9,9 +9,20 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-/// Directories the scanner must not walk: snapshot, inbox, and common junk.
+/// Directories the scanner must not walk: snapshot, inbox, recycle bins, and common junk.
 pub fn skip_dir(name: &str) -> bool {
-    matches!(name, "_meta" | "_inbox" | "_work") || name.starts_with('.') || name.starts_with("._")
+    let n = name.trim();
+    if n.is_empty() {
+        return false;
+    }
+    let lower = n.to_ascii_lowercase();
+    matches!(n, "_meta" | "_inbox" | "_work")
+        || n.starts_with('.')
+        || n.starts_with("._")
+        || matches!(
+            lower.as_str(),
+            "@recycle" | "#recycle" | "recycle.bin" | "$recycle.bin" | "recycled" | "recycler"
+        )
 }
 
 /// `all` (default), `flac` (lossless), or `lossy`.
@@ -315,8 +326,14 @@ mod tests {
     fn skip_meta_and_inbox() {
         assert!(skip_dir("_meta"));
         assert!(skip_dir("_inbox"));
+        assert!(skip_dir("_work"));
         assert!(skip_dir(".git"));
+        assert!(skip_dir("@Recycle"));
+        assert!(skip_dir("#recycle"));
+        assert!(skip_dir("$RECYCLE.BIN"));
+        assert!(skip_dir("Recycled"));
         assert!(!skip_dir("Brian Eno"));
+        assert!(!skip_dir("Music"));
     }
 
     #[test]

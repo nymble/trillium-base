@@ -203,3 +203,14 @@
   .mu-now-meta { align-items: center; }
   .mu-now-ctrl .mu-seek { width: 100%; }
 }
+
+/* Live scan status inside the existing Library row/panel (not a new page). */
+.mu-scan-live { margin: 8px 0 4px; padding: 8px 10px; border-radius: 8px; background: var(--bg-2, rgba(127,127,127,.08)); }
+.mu-scan-line { font-size: 13px; line-height: 1.45; }
+.mu-scan-folder { word-break: break-all; }
+.mu-scan-issues { margin-top: 8px; }
+.mu-scan-iss ul { margin: 6px 0 0; padding-left: 1.2em; }
+.mu-scan-iss li { margin: 0 0 6px; }
+.mu-locs { margin-left: 6px; }
+.mu-locs .badge { font-weight: 500; }
+.mu-scan-row td { padding-top: 0; border-top: none; }
