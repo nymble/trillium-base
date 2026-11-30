@@ -5,6 +5,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Music console deadlock
+
+- Opening an album page took the library index lock in a `match` scrutinee and then tried to take it again in the arm. That lock is not re-entrant, so the request never finished and every later Music API call (albums list, Library panel, status poll) queued behind it. The rest of the console still loaded because `/` does not use that lock.
+
 ### Console library management
 
 - Music > Library can add an SMB share, a local folder, or a USB drive from the console. Discovered hosts come from an mDNS/SMB browse (no hard-wired addresses). The password is posted once over the signed-in session and written root-only (0600) by `/usr/local/sbin/tbase-library-helper` to `/etc/trillium-base/credentials/<source-id>-ro`; it is never logged or returned. **Test connection** does a temporary read-only SMB 3 mount, lists the share, and unmounts, with clear errors (authentication failed, share not found, host unreachable, SMB version). **Save** mounts at `/mnt/net/<source-id>` with a systemd automount.

@@ -736,9 +736,13 @@ async fn albums(Query(q): Query<ListQ>) -> R {
 }
 
 async fn album(Path(id): Path<String>) -> R {
-    blk(move |m| match m.ix.lock().unwrap().album(pid(&id)?)? {
+    // Take the index lock once. A `match m.ix.lock().unwrap().album(...)` keeps that
+    // guard alive for the whole match, so a second lock() in the arm deadlocks the
+    // process and every later Music API call (albums grid, Library panel, status).
+    blk(move |m| {
+        let ix = m.ix.lock().unwrap();
+        match ix.album(pid(&id)?)? {
         Some((a, t)) => {
-            let ix = m.ix.lock().unwrap();
             let album = ix.with_availability(a.clone(), a.id)?;
             let mut tracks = vec![];
             for tr in t {
@@ -754,6 +758,7 @@ async fn album(Path(id): Path<String>) -> R {
             Ok(json!({ "album": album, "tracks": tracks }))
         }
         None => Err("not found: no such album".into()),
+        }
     })
     .await
 }

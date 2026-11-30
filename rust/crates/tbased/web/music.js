@@ -317,21 +317,24 @@ async function muAlbums(el) {
   const r = await get(q);
   if (MU.tab !== "albums" || MU.detail || MU.q) return;
   const st = MU.st && MU.st.scan;
-  let filters = "";
+  const paint = (filters) => {
+    el.innerHTML = `<div class="mu-bar-top"><div class="seg" id="mu-sort">${[["artist", "Artist"], ["title", "Title"], ["year", "Year"], ["added", "Recently added"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="muted small">${r.albums.length} albums</span></div>
+    ${filters || ""}
+    ${r.albums.length ? `<div class="mu-grid">${r.albums.map(muAlbumTile).join("")}</div>` : `<div class="empty-state">${st && st.running ? "Scanning the library…" : "No albums yet. Add a folder or plug in the library drive, then scan (Library)."}</div>`}`;
+    $$("#mu-sort [data-s]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.sort", b.dataset.s); muBody(); });
+    $$("#mu-lib-filters [data-lib]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.lib", b.dataset.lib); muBody(); });
+    muBindTiles(el);
+  };
+  paint("");
   try {
     const lib = await get("/music/libraries");
+    if (MU.tab !== "albums" || MU.detail || MU.q) return;
     const libs = (lib.libraries || []).filter((s) => s.kind === "library" || s.kind === "smb" || s.kind === "folder" || s.kind === "usb" || s.library_id);
     if (libs.length) {
       const chip = (id, label) => `<button class="btn ghost small ${filter === id ? "on" : ""}" data-lib="${esc(id)}">${esc(label)}</button>`;
-      filters = `<div class="mu-filters" id="mu-lib-filters">${chip("all", "All libraries")}${libs.map((s) => chip(s.id, s.display_name || s.name || s.id)).join("")}</div>`;
+      paint(`<div class="mu-filters" id="mu-lib-filters">${chip("all", "All libraries")}${libs.map((s) => chip(s.id, s.display_name || s.name || s.id)).join("")}</div>`);
     }
-  } catch (e) { /* filters are optional */ }
-  el.innerHTML = `<div class="mu-bar-top"><div class="seg" id="mu-sort">${[["artist", "Artist"], ["title", "Title"], ["year", "Year"], ["added", "Recently added"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="muted small">${r.albums.length} albums</span></div>
-    ${filters}
-    ${r.albums.length ? `<div class="mu-grid">${r.albums.map(muAlbumTile).join("")}</div>` : `<div class="empty-state">${st && st.running ? "Scanning the library…" : "No albums yet. Add a folder or plug in the library drive, then scan (Library)."}</div>`}`;
-  $$("#mu-sort [data-s]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.sort", b.dataset.s); muBody(); });
-  $$("#mu-lib-filters [data-lib]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.lib", b.dataset.lib); muBody(); });
-  muBindTiles(el);
+  } catch (e) { /* filters are optional; the grid is already on screen */ }
 }
 
 function muTrackRows(tracks, opts = {}) {
