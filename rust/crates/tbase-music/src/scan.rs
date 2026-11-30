@@ -11,6 +11,7 @@ use crate::librarian::{self, AlbumYaml, FileRow};
 use crate::smb;
 use crate::sources::SourceCfg;
 use crate::tags::{self, Meta};
+use crate::title::{self, split_edition, title_key, years_compatible};
 use crate::{sort_key, stable_id};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
@@ -93,6 +94,10 @@ pub struct ScanReport {
     pub streams: i64,
     pub art_made: usize,
     pub seconds: f64,
+    #[serde(default)]
+    pub title_merges: usize,
+    #[serde(default)]
+    pub title_skipped: Vec<String>,
 }
 
 const MAX_DEPTH: usize = 12;
@@ -130,7 +135,7 @@ fn walk(
             && librarian::format_matches(&p, filter)
         {
             out.push(p);
-            ctl.files_total.store(out.len(), Ordering::Relaxed);
+            ctl.files_total.fetch_add(1, Ordering::Relaxed);
             ctl.touch();
         }
     }
@@ -281,7 +286,6 @@ pub fn scan(
                 let mut files = vec![];
                 walk(&root, 0, &mut files, ctl, &src.format, &root);
                 sr.files = files.len();
-                ctl.files_total.store(files.len(), Ordering::Relaxed);
                 ctl.set_phase(&format!("reading {}", src.id));
                 let prev: HashMap<String, (i64, i64, i64, String)> = {
                     let mut st = db.prepare("SELECT path, size, mtime, id, COALESCE(sha256,'') FROM holding WHERE source_id = ?1").map_err(es)?;
@@ -561,7 +565,10 @@ pub fn scan(
     }
 
     ctl.set_phase("building library");
-    rep.art_made = rebuild(ix, sources, cache, ctl)?;
+    let rb = rebuild(ix, sources, cache, ctl)?;
+    rep.art_made = rb.art_made;
+    rep.title_merges = rb.title_merges;
+    rep.title_skipped = rb.title_skipped;
     {
         let mut st = db
             .prepare("SELECT sha256 FROM holding WHERE sha256 IS NOT NULL AND sha256 != '' GROUP BY sha256 HAVING COUNT(DISTINCT CASE WHEN album_id = '' THEN path ELSE album_id END) > 1")
@@ -607,7 +614,7 @@ struct H {
     cached: i64,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Rel {
     title: String,
     artists: Vec<String>,
@@ -620,6 +627,8 @@ struct Rel {
     collection: String,
     tracks: Vec<usize>,
     catalog_album_id: String,
+    match_kind: String,
+    edition: String,
 }
 
 fn art_key(parts: &[&str]) -> String {
@@ -692,12 +701,18 @@ fn preferred_track_indexes(hs: &[H], idxs: &[usize], sources: &[SourceCfg]) -> V
     out
 }
 
+struct Rebuild {
+    art_made: usize,
+    title_merges: usize,
+    title_skipped: Vec<String>,
+}
+
 fn rebuild(
     ix: &Index,
     sources: &[SourceCfg],
     cache: &ArtCache,
     ctl: &ScanCtl,
-) -> Result<usize, String> {
+) -> Result<Rebuild, String> {
     let db = &ix.db;
     let es = |x: rusqlite::Error| x.to_string();
     let hs: Vec<H> = {
@@ -769,12 +784,20 @@ fn rebuild(
         } else {
             format!("dir:{}\u{1f}{}", m.album.to_lowercase(), dir)
         };
+        let kind0 = if !catalog.is_empty() {
+            "catalog"
+        } else if !m.mb_release.is_empty() {
+            "mbid"
+        } else {
+            ""
+        };
         let r = rels.entry(key).or_insert_with(|| Rel {
             title: m.album.clone(),
             dir: dir.clone(),
             source_id: h.source_id.clone(),
             collection: h.collection.clone(),
             catalog_album_id: catalog.clone(),
+            match_kind: kind0.into(),
             ..Default::default()
         });
         if r.catalog_album_id.is_empty() && !catalog.is_empty() {
@@ -845,9 +868,13 @@ fn rebuild(
         let id = if !r.catalog_album_id.is_empty() {
             stable_id(&["release-id", &r.catalog_album_id])
         } else if r.mbid.is_empty() {
+            // Directory is part of the id so two folders are not silently fused here.
+            // merge_by_title then joins the same album (disc folders, or a local + NAS copy)
+            // after folding editions and applying the year rule.
             stable_id(&[
-                "release",
+                "release-dir",
                 &r.collection,
+                &r.dir,
                 &r.title.to_lowercase(),
                 &ra.to_lowercase(),
             ])
@@ -867,9 +894,16 @@ fn rebuild(
             }
         }
     }
+    let unmerged = ix.unmerge_keys().unwrap_or_default();
+    let mut title_skipped = Vec::new();
+    let (merged, title_merges) =
+        merge_by_title(merged, &hs, &unmerged, &mut title_skipped, &rel_artist_of);
+    ctl.touch();
+
     let mut rows = vec![];
     for (id, r) in merged {
         ctl.wait();
+        ctl.touch();
         let rel_artist = rel_artist_of(&r);
         let aid = artist_id(&rel_artist, &r.mb_artist, &mut artists);
         let year = r
@@ -982,7 +1016,7 @@ fn rebuild(
 
     // Write everything in one short transaction.
     let tx = db.unchecked_transaction().map_err(es)?;
-    tx.execute_batch("DELETE FROM track; DELETE FROM release; DELETE FROM artist; DELETE FROM take; DELETE FROM stream; DELETE FROM fts;").map_err(es)?;
+    tx.execute_batch("DELETE FROM track; DELETE FROM release; DELETE FROM artist; DELETE FROM take; DELETE FROM stream; DELETE FROM fts; DELETE FROM release_holding;").map_err(es)?;
     for (id, (name, mbid)) in &artists {
         tx.execute(
             "INSERT INTO artist(id, name, sort_name, mbid) VALUES (?1, ?2, ?3, ?4)",
@@ -994,10 +1028,10 @@ fn rebuild(
     for row in &rows {
         let artist_name = &artists[&row.artist_id].0;
         tx.execute(
-            "INSERT INTO release(id, collection, title, sort_title, artist_id, year, genre, mbid, rg_mbid, art, art_source, dir, source_id, tracks, duration, added, format, album_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+            "INSERT INTO release(id, collection, title, sort_title, artist_id, year, genre, mbid, rg_mbid, art, art_source, dir, source_id, tracks, duration, added, format, album_id, match_kind, edition)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
             params![row.id, row.r.collection, row.r.title, sort_key(&row.r.title), row.artist_id, row.year, row.genre, row.r.mbid, row.r.rg_mbid,
-                row.art, row.art_source, row.r.dir, row.r.source_id, row.r.tracks.len() as i64, row.duration, added.get(&row.id).copied().unwrap_or(now), row.format, row.r.catalog_album_id],
+                row.art, row.art_source, row.r.dir, row.r.source_id, row.r.tracks.len() as i64, row.duration, added.get(&row.id).copied().unwrap_or(now), row.format, row.r.catalog_album_id, row.r.match_kind, row.r.edition],
         )
         .map_err(es)?;
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('album', ?1, ?2, ?3, '', ?4)", params![row.id.to_string(), row.r.title, artist_name, row.genre]).map_err(es)?;
@@ -1021,6 +1055,13 @@ fn rebuild(
             )
             .map_err(es)?;
             tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('track', ?1, ?2, ?3, ?4, '')", params![h.id.to_string(), m.title, artists[&ta].0, row.r.title]).map_err(es)?;
+        }
+        for &i in &row.r.tracks {
+            tx.execute(
+                "INSERT OR IGNORE INTO release_holding(release_id, holding_id) VALUES (?1, ?2)",
+                params![row.id, hs[i].id],
+            )
+            .map_err(es)?;
         }
     }
     let release_artists: HashSet<i64> = rows.iter().map(|r| r.artist_id).collect();
@@ -1070,8 +1111,207 @@ fn rebuild(
         tx.execute("INSERT OR IGNORE INTO stream(id, source_id, name, url, pos) VALUES (?1, ?2, ?3, ?4, ?5)", params![id, sid, name, url, pos]).map_err(es)?;
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('stream', ?1, ?2, '', '', ?3)", params![id.to_string(), name, url]).map_err(es)?;
     }
+
     tx.commit().map_err(es)?;
-    Ok(art_made)
+    Ok(Rebuild {
+        art_made,
+        title_merges,
+        title_skipped,
+    })
+}
+
+/// Rebuild the album/artist/track index from holdings already in the database (no file walk).
+pub fn reindex(
+    ix: &Index,
+    sources: &[SourceCfg],
+    cache: &ArtCache,
+    ctl: &ScanCtl,
+) -> Result<ScanReport, String> {
+    let t0 = std::time::Instant::now();
+    if ctl.started.load(Ordering::Relaxed) == 0 {
+        ctl.started
+            .store(crate::now_unix() as u64, Ordering::Relaxed);
+    }
+    ctl.set_phase("building library");
+    let rb = rebuild(ix, sources, cache, ctl)?;
+    let st = ix.stats()?;
+    Ok(ScanReport {
+        albums: st.albums,
+        tracks: st.tracks,
+        takes: st.takes,
+        streams: st.streams,
+        art_made: rb.art_made,
+        seconds: t0.elapsed().as_secs_f64(),
+        title_merges: rb.title_merges,
+        title_skipped: rb.title_skipped,
+        ..Default::default()
+    })
+}
+
+fn year_of(r: &Rel, hs: &[H]) -> i64 {
+    r.tracks
+        .iter()
+        .map(|&i| hs[i].meta.year as i64)
+        .filter(|y| *y > 0)
+        .min()
+        .unwrap_or(0)
+}
+
+fn merge_by_title(
+    merged: BTreeMap<i64, Rel>,
+    hs: &[H],
+    unmerged: &HashSet<String>,
+    skipped: &mut Vec<String>,
+    rel_artist_of: &impl Fn(&Rel) -> String,
+) -> (BTreeMap<i64, Rel>, usize) {
+    let mut artists_for_title: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+    for r in merged.values() {
+        let (base, _) = split_edition(&r.title);
+        let nt = title::fold_key(&base);
+        let na = title::fold_key(&rel_artist_of(r));
+        if nt.is_empty() {
+            continue;
+        }
+        *artists_for_title
+            .entry(nt)
+            .or_default()
+            .entry(na)
+            .or_default() += 1;
+    }
+    for (title, artists) in &artists_for_title {
+        if artists.len() > 1 {
+            let names: Vec<&str> = artists.keys().map(|s| s.as_str()).collect();
+            skipped.push(format!(
+                "same title {title:?} under different artists ({})",
+                names.join(", ")
+            ));
+        }
+    }
+
+    let mut buckets: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+    for (id, r) in &merged {
+        let key = title_key(&rel_artist_of(r), &r.title);
+        if key.ends_with('\x1f') {
+            continue;
+        }
+        buckets.entry(key).or_default().push(*id);
+    }
+
+    let mut used = HashSet::new();
+    let mut out: BTreeMap<i64, Rel> = BTreeMap::new();
+    let mut merges = 0usize;
+    for (key, ids) in buckets {
+        if ids.len() == 1 {
+            let id = ids[0];
+            if used.insert(id) {
+                out.insert(id, merged[&id].clone());
+            }
+            continue;
+        }
+        if unmerged.contains(&key) {
+            for id in ids {
+                if used.insert(id) {
+                    out.insert(id, merged[&id].clone());
+                }
+            }
+            continue;
+        }
+        let mut remaining = ids;
+        remaining.sort();
+        let mut year_conflict_noted = false;
+        while !remaining.is_empty() {
+            let seed = remaining.remove(0);
+            let mut cluster = vec![seed];
+            let mut y = year_of(&merged[&seed], hs);
+            let mut i = 0;
+            while i < remaining.len() {
+                let yi = year_of(&merged[&remaining[i]], hs);
+                if years_compatible(y, yi) {
+                    if y <= 0 {
+                        y = yi;
+                    }
+                    cluster.push(remaining.remove(i));
+                } else {
+                    i += 1;
+                }
+            }
+            if !year_conflict_noted && !remaining.is_empty() {
+                let years: Vec<i64> = cluster
+                    .iter()
+                    .chain(remaining.iter())
+                    .map(|id| year_of(&merged[id], hs))
+                    .filter(|y| *y > 0)
+                    .collect();
+                if years
+                    .iter()
+                    .any(|&a| years.iter().any(|&b| !years_compatible(a, b)))
+                {
+                    let (base, _) = split_edition(&merged[&seed].title);
+                    skipped.push(format!(
+                        "same title {:?} — years differ by more than 1, not merged",
+                        title::fold_key(&base)
+                    ));
+                    year_conflict_noted = true;
+                }
+            }
+            if cluster.len() == 1 {
+                let id = cluster[0];
+                if used.insert(id) {
+                    out.insert(id, merged[&id].clone());
+                }
+                continue;
+            }
+            let keep_id = *cluster
+                .iter()
+                .find(|id| !merged[id].catalog_album_id.is_empty())
+                .or_else(|| cluster.iter().find(|id| !merged[id].mbid.is_empty()))
+                .unwrap_or(&cluster[0]);
+            let mut acc = merged[&cluster[0]].clone();
+            let mut editions: Vec<String> = Vec::new();
+            for &id in &cluster {
+                let r = merged[&id].clone();
+                if id != cluster[0] {
+                    acc.tracks.extend(r.tracks.iter().copied());
+                    acc.artists.extend(r.artists.iter().cloned());
+                    if acc.album_artist.is_empty() {
+                        acc.album_artist = r.album_artist.clone();
+                    }
+                    if acc.catalog_album_id.is_empty() {
+                        acc.catalog_album_id = r.catalog_album_id.clone();
+                    }
+                    if acc.mbid.is_empty() {
+                        acc.mbid = r.mbid.clone();
+                        acc.rg_mbid = r.rg_mbid.clone();
+                    }
+                    if acc.mb_artist.is_empty() {
+                        acc.mb_artist = r.mb_artist.clone();
+                    }
+                }
+                let (base, ed) = split_edition(&r.title);
+                if acc.title.len() > base.len() || acc.title.contains('(') {
+                    acc.title = base;
+                }
+                if !ed.is_empty() && !editions.contains(&ed) {
+                    editions.push(ed);
+                }
+            }
+            acc.edition = editions.join(", ");
+            acc.match_kind = "title".into();
+            for &id in &cluster {
+                used.insert(id);
+            }
+            out.insert(keep_id, acc);
+            merges += cluster.len() - 1;
+        }
+    }
+    for (id, r) in merged {
+        if used.insert(id) {
+            out.insert(id, r);
+        }
+    }
+    skipped.sort();
+    skipped.dedup();
+    (out, merges)
 }
 
 /// "tbase-rec-20261124-213005" (or the older "pilab-rec-…") → session "2026-11-24", title "Take 21:30:05".

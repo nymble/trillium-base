@@ -214,3 +214,16 @@
 .mu-locs { margin-left: 6px; }
 .mu-locs .badge { font-weight: 500; }
 .mu-scan-row td { padding-top: 0; border-top: none; }
+
+dialog.dlg.mu-lib-dlg { width: min(560px, calc(100vw - 24px)); max-width: 560px; }
+.mu-wiz-step { display: grid; gap: 10px; }
+.mu-lib-more { position: relative; display: inline-flex; }
+.mu-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; min-width: 11rem; padding: 4px; background: var(--panel-raised, var(--panel)); color: var(--text); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+.mu-menu.hidden { display: none; }
+.mu-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.mu-menu button:hover, .mu-menu button:focus { background: var(--bg-2, rgba(127,127,127,.12)); }
+.mu-menu button.danger { color: var(--danger, #c44); }
+.mu-other-src { margin: 8px 0 4px; }
+.mu-other-src > summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+.mu-other-src[open] > summary { margin-bottom: 8px; }
+.mu-loc-fmt { font-weight: 400; opacity: .8; }

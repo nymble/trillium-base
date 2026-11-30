@@ -26,6 +26,12 @@ pub struct Album {
     pub collection: String,
     pub source_id: String,
     pub mbid: String,
+    #[serde(default)]
+    pub catalog_id: String,
+    #[serde(default)]
+    pub match_kind: String,
+    #[serde(default)]
+    pub edition: String,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -142,7 +148,7 @@ pub struct SearchResult {
     pub streams: Vec<Stream>,
 }
 
-const ALBUM_SQL: &str = "SELECT r.id, r.title, a.name, r.artist_id, r.year, r.genre, r.tracks, r.duration, r.art, r.format, r.collection, r.source_id, r.mbid FROM release r JOIN artist a ON a.id = r.artist_id";
+const ALBUM_SQL: &str = "SELECT r.id, r.title, a.name, r.artist_id, r.year, r.genre, r.tracks, r.duration, r.art, r.format, r.collection, r.source_id, r.mbid, COALESCE(r.album_id,''), COALESCE(r.match_kind,''), COALESCE(r.edition,'') FROM release r JOIN artist a ON a.id = r.artist_id";
 const TRACK_SQL: &str = "SELECT t.id, t.title, a.name, t.artist_id, r.title, t.release_id, t.disc, t.no, t.duration, r.art, h.codec, h.sample_rate, h.bit_depth, t.mb_recording FROM track t JOIN artist a ON a.id = t.artist_id JOIN release r ON r.id = t.release_id JOIN holding h ON h.id = t.id";
 const TAKE_SQL: &str = "SELECT k.id, k.title, k.session, k.created, k.created_unix, k.duration, k.scene, k.source, k.role, k.filed, k.rights, h.sample_rate, h.channels, h.codec, h.source_id FROM take k JOIN holding h ON h.id = k.holding_id";
 const ARTIST_SQL: &str = "SELECT a.id, a.name, (SELECT COUNT(*) FROM release r WHERE r.artist_id = a.id), (SELECT COUNT(*) FROM track t WHERE t.artist_id = a.id), COALESCE((SELECT r.art FROM release r WHERE r.artist_id = a.id AND r.art != '' ORDER BY r.year, r.sort_title LIMIT 1), ''), a.mbid FROM artist a";
@@ -162,6 +168,9 @@ fn album_row(r: &Row) -> rusqlite::Result<Album> {
         collection: r.get(10)?,
         source_id: r.get(11)?,
         mbid: r.get(12)?,
+        catalog_id: r.get(13).unwrap_or_default(),
+        match_kind: r.get(14).unwrap_or_default(),
+        edition: r.get(15).unwrap_or_default(),
     })
 }
 fn track_row(r: &Row) -> rusqlite::Result<Track> {
@@ -275,6 +284,33 @@ fn migrate_v2(db: &Connection) -> R<()> {
     Ok(())
 }
 
+fn migrate_v3(db: &Connection) -> R<()> {
+    for sql in [
+        "ALTER TABLE release ADD COLUMN match_kind TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE release ADD COLUMN edition TEXT NOT NULL DEFAULT ''",
+    ] {
+        if let Err(err) = db.execute(sql, []) {
+            let m = err.to_string();
+            if !m.contains("duplicate column") {
+                return Err(m);
+            }
+        }
+    }
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS album_unmerge (
+           key TEXT PRIMARY KEY,
+           at INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS release_holding (
+           release_id INTEGER NOT NULL,
+           holding_id INTEGER NOT NULL,
+           PRIMARY KEY (release_id, holding_id)
+         );",
+    )
+    .map_err(e)?;
+    Ok(())
+}
+
 impl Index {
     pub fn open(path: &Path) -> R<Index> {
         if let Some(d) = path.parent() {
@@ -301,6 +337,9 @@ impl Index {
         db.execute_batch(crate::schema::SQL).map_err(e)?;
         if from > 0 && from < 2 {
             migrate_v2(&db)?;
+        }
+        if from < 3 {
+            migrate_v3(&db)?;
         }
         // Indexes on columns added in v2. Must run after migrate_v2 on an existing
         // v1 file: CREATE TABLE IF NOT EXISTS leaves the old tables in place, so
@@ -386,6 +425,7 @@ impl Index {
         let sql = format!(
             "{ALBUM_SQL} WHERE r.source_id = ?1
                OR EXISTS (SELECT 1 FROM track t JOIN holding h ON h.id = t.id WHERE t.release_id = r.id AND h.source_id = ?1)
+               OR EXISTS (SELECT 1 FROM release_holding rh JOIN holding h ON h.id = rh.holding_id WHERE rh.release_id = r.id AND h.source_id = ?1)
                OR (r.album_id != '' AND EXISTS (SELECT 1 FROM holding h WHERE h.album_id = r.album_id AND h.source_id = ?1))
              ORDER BY {order}"
         );
@@ -1231,62 +1271,119 @@ impl Index {
         Ok(v)
     }
 
-    /// Distinct libraries that hold this album (by catalog album_id when known).
+    /// Libraries that hold this album, with a format summary per library.
     pub fn album_locations(&self, release_id: i64) -> R<Vec<serde_json::Value>> {
-        let album_id: String = self
+        let mut st = self
+            .db
+            .prepare(
+                "SELECT h.source_id,
+                        COALESCE(NULLIF(s.name,''), h.source_id),
+                        COALESCE(s.kind,''),
+                        COALESCE(s.state,''),
+                        COALESCE(h.codec,''),
+                        COALESCE(h.bit_depth,0),
+                        COALESCE(h.sample_rate,0),
+                        COALESCE(h.bitrate,0)
+                 FROM release_holding rh
+                 JOIN holding h ON h.id = rh.holding_id
+                 LEFT JOIN source s ON s.id = h.source_id
+                 WHERE rh.release_id = ?1
+                 UNION ALL
+                 SELECT h.source_id,
+                        COALESCE(NULLIF(s.name,''), h.source_id),
+                        COALESCE(s.kind,''),
+                        COALESCE(s.state,''),
+                        COALESCE(h.codec,''),
+                        COALESCE(h.bit_depth,0),
+                        COALESCE(h.sample_rate,0),
+                        COALESCE(h.bitrate,0)
+                 FROM track t
+                 JOIN holding h ON h.id = t.id
+                 LEFT JOIN source s ON s.id = h.source_id
+                 WHERE t.release_id = ?1
+                   AND NOT EXISTS (SELECT 1 FROM release_holding rh WHERE rh.release_id = t.release_id)
+                 ",
+            )
+            .map_err(e)?;
+        let rows = st
+            .query_map(rusqlite::params![release_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, i64>(7)?,
+                ))
+            })
+            .map_err(e)?
+            .flatten()
+            .collect::<Vec<_>>();
+        // Group rows by source and build a format label.
+        let mut order: Vec<String> = Vec::new();
+        let mut groups: std::collections::BTreeMap<
+            String,
+            (String, String, String, Vec<(String, i64, i64, i64)>),
+        > = std::collections::BTreeMap::new();
+        for (id, name, kind, state, codec, bit, rate, br) in rows {
+            let e = groups.entry(id.clone()).or_insert_with(|| {
+                order.push(id.clone());
+                (name, kind, state, Vec::new())
+            });
+            e.3.push((codec, bit, rate, br));
+        }
+        let mut out = Vec::new();
+        for id in order {
+            let (name, kind, state, fmts) = groups.remove(&id).unwrap();
+            let format = format_labels(&fmts);
+            out.push(serde_json::json!({
+                "id": id,
+                "name": name,
+                "kind": kind,
+                "state": state,
+                "format": format,
+            }));
+        }
+        Ok(out)
+    }
+
+    pub fn unmerge_keys(&self) -> R<std::collections::HashSet<String>> {
+        let mut st = self
+            .db
+            .prepare("SELECT key FROM album_unmerge")
+            .map_err(e)?;
+        let v = st
+            .query_map([], |r| r.get(0))
+            .map_err(e)?
+            .flatten()
+            .collect();
+        Ok(v)
+    }
+
+    pub fn add_unmerge_key(&self, key: &str) -> R<()> {
+        self.db
+            .execute(
+                "INSERT INTO album_unmerge(key, at) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET at = excluded.at",
+                rusqlite::params![key, crate::now_unix()],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    pub fn title_key_for_release(&self, id: i64) -> R<Option<String>> {
+        let row: Option<(String, String)> = self
             .db
             .query_row(
-                "SELECT COALESCE(album_id,'') FROM release WHERE id = ?1",
-                [release_id],
-                |r| r.get(0),
+                "SELECT a.name, r.title FROM release r JOIN artist a ON a.id = r.artist_id WHERE r.id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
-            .map_err(e)?
-            .unwrap_or_default();
-        let collect = |st: &mut rusqlite::Statement<'_>, param: &dyn rusqlite::types::ToSql| {
-            st.query_map([param], |r| {
-                Ok(serde_json::json!({
-                    "id": r.get::<_, String>(0)?,
-                    "name": r.get::<_, String>(1)?,
-                    "kind": r.get::<_, String>(2)?,
-                    "state": r.get::<_, String>(3)?,
-                }))
-            })
-            .map_err(e)
-            .map(|rows| rows.flatten().collect())
-        };
-        if album_id.is_empty() {
-            let mut st = self
-                .db
-                .prepare(
-                    "SELECT DISTINCT h.source_id,
-                            COALESCE(NULLIF(s.name,''), h.source_id),
-                            COALESCE(s.kind,''),
-                            COALESCE(s.state,'')
-                     FROM track t
-                     JOIN holding h ON h.id = t.id
-                     LEFT JOIN source s ON s.id = h.source_id
-                     WHERE t.release_id = ?1
-                     ORDER BY 2",
-                )
-                .map_err(e)?;
-            collect(&mut st, &release_id)
-        } else {
-            let mut st = self
-                .db
-                .prepare(
-                    "SELECT DISTINCT h.source_id,
-                            COALESCE(NULLIF(s.name,''), h.source_id),
-                            COALESCE(s.kind,''),
-                            COALESCE(s.state,'')
-                     FROM holding h
-                     LEFT JOIN source s ON s.id = h.source_id
-                     WHERE h.album_id = ?1
-                     ORDER BY 2",
-                )
-                .map_err(e)?;
-            collect(&mut st, &album_id)
-        }
+            .map_err(e)?;
+        Ok(row.map(|(artist, title)| crate::title::title_key(&artist, &title)))
     }
 
     pub fn scan_issues(&self, source: Option<&str>, limit: i64) -> R<Vec<serde_json::Value>> {
@@ -1360,6 +1457,56 @@ impl Index {
             .flatten()
             .collect();
         Ok(v)
+    }
+}
+
+fn format_labels(fmts: &[(String, i64, i64, i64)]) -> String {
+    let mut labels: Vec<String> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (codec, bit, rate, br) in fmts {
+        let lab = holding_format_label(codec, *bit, *rate, *br);
+        if !lab.is_empty() && seen.insert(lab.clone()) {
+            labels.push(lab);
+        }
+    }
+    labels.join(" · ")
+}
+
+fn holding_format_label(codec: &str, bit: i64, rate: i64, bitrate: i64) -> String {
+    let c = codec.trim();
+    if c.is_empty() {
+        return String::new();
+    }
+    let lower = c.to_ascii_lowercase();
+    let lossless = matches!(
+        lower.as_str(),
+        "flac" | "wav" | "aiff" | "aif" | "alac" | "wv" | "ape"
+    );
+    let name = if lossless && lower == "flac" {
+        "FLAC".into()
+    } else if lossless {
+        c.to_uppercase()
+    } else if lower == "mpeg" || lower == "mp3" || lower == "mpga" {
+        "MP3".into()
+    } else if lower == "aac" || lower == "m4a" || lower == "mp4" {
+        "AAC".into()
+    } else if lower == "ogg" || lower == "vorbis" || lower == "opus" {
+        c.to_uppercase()
+    } else {
+        c.to_string()
+    };
+    if lossless && bit > 0 && rate > 0 {
+        format!("{name} {bit}/{}", (rate as f64 / 1000.0).round() as i64)
+    } else if !lossless && bitrate > 0 {
+        format!("{name} {bitrate} kbps")
+    } else if rate > 0 {
+        format!("{name} {} kHz", (rate as f64 / 1000.0).round() as i64)
+    } else {
+        if lossless {
+            name
+        } else {
+            format!("lossy {name}")
+        }
     }
 }
 

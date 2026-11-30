@@ -309,14 +309,22 @@ function muAvail(av) {
 }
 function muLocations(locs) {
   if (!locs || !locs.length) return "";
-  const names = locs.map((l) => (typeof l === "string" ? l : (l.name || l.id))).filter(Boolean);
-  if (!names.length) return "";
-  return ` <span class="mu-locs" title="${esc(names.join(", "))}">${names.map((n) => `<span class="badge">${esc(n)}</span>`).join(" ")}</span>`;
+  return ` <span class="mu-locs">${locs.map((l) => {
+    const name = typeof l === "string" ? l : (l.name || l.id);
+    if (!name) return "";
+    const fmt = (l && l.format) ? String(l.format) : "";
+    const tip = fmt ? `${name} · ${fmt}` : name;
+    return `<span class="badge" title="${esc(tip)}">${esc(name)}${fmt ? ` <span class="mu-loc-fmt">${esc(fmt)}</span>` : ""}</span>`;
+  }).join(" ")}</span>`;
+}
+function muMatchBadge(a) {
+  if (!a || a.match_kind !== "title") return "";
+  return ` <span class="badge" title="These copies were matched by album artist and title">Matched by title</span>`;
 }
 function muAlbumTile(a) {
   return `<div class="mu-tile" data-album="${a.id}" tabindex="0" role="button" aria-label="${esc(a.title)} by ${esc(a.artist)}">
     <div class="mu-cover">${muArt(a.art, a.title)}<button class="mu-tile-play" data-play-album="${a.id}" aria-label="Play ${esc(a.title)}" title="Play">${muIcon("play")}</button></div>
-    <div class="mu-t1">${esc(a.title)}</div><div class="mu-t2">${esc(a.artist)}${a.year ? ` · ${a.year}` : ""}${muAvail(a.availability)}${muLocations(a.locations)}</div></div>`;
+    <div class="mu-t1">${esc(a.title)}${a.edition ? ` <span class="muted small">${esc(a.edition)}</span>` : ""}</div><div class="mu-t2">${esc(a.artist)}${a.year ? ` · ${a.year}` : ""}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div></div>`;
 }
 function muBindTiles(el) {
   $$("[data-album]", el).forEach((t) => {
@@ -377,8 +385,8 @@ async function muAlbum(el, id) {
       <div class="mu-hero-txt"><h2>${esc(a.title)}</h2>
         <button class="mu-link" data-artist="${a.artist_id}">${esc(a.artist)}</button>
         <div class="muted small">${[a.genre, a.year || "", `${a.tracks} songs, ${muTotal(a.duration)}`].filter(Boolean).map(esc).join(" · ")}</div>
-        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${a.mbid ? ` <span class="badge" title="MusicBrainz release ${esc(a.mbid)}">MusicBrainz</span>` : ""}${muAvail(a.availability)}${muLocations(a.locations)}</div>
-        <div class="mu-actions"><button class="btn primary" id="mu-a-play">${muIcon("play")}<span>Play</span></button><button class="btn ghost" id="mu-a-shuf">Shuffle</button><button class="btn ghost" id="mu-a-next">Play next</button><button class="btn ghost" id="mu-a-q">Add to queue</button><button class="btn ghost" id="mu-a-pl">Add to playlist</button>${a.availability && a.availability !== "local" ? `<button class="btn ghost" id="mu-a-copy">Copy to this unit</button>` : ""}<button class="btn ghost" id="mu-a-pin">Pin</button><button class="btn ghost" id="mu-a-unpin">Unpin</button><button class="btn ghost" id="mu-a-verify">Verify</button>${a.availability === "local" || a.availability === "cached" ? `<button class="btn ghost" id="mu-a-uncache">Remove local copy</button>` : ""}</div>
+        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${a.edition ? ` <span class="badge">${esc(a.edition)}</span>` : ""}${a.mbid ? ` <span class="badge" title="MusicBrainz release ${esc(a.mbid)}">MusicBrainz</span>` : ""}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div>
+        <div class="mu-actions"><button class="btn primary" id="mu-a-play">${muIcon("play")}<span>Play</span></button><button class="btn ghost" id="mu-a-shuf">Shuffle</button><button class="btn ghost" id="mu-a-next">Play next</button><button class="btn ghost" id="mu-a-q">Add to queue</button><button class="btn ghost" id="mu-a-pl">Add to playlist</button>${a.availability && a.availability !== "local" ? `<button class="btn ghost" id="mu-a-copy">Copy to this unit</button>` : ""}${a.match_kind === "title" ? `<button class="btn ghost" id="mu-a-unmerge">Unmerge</button>` : ""}<button class="btn ghost" id="mu-a-pin">Pin</button><button class="btn ghost" id="mu-a-unpin">Unpin</button><button class="btn ghost" id="mu-a-verify">Verify</button>${a.availability === "local" || a.availability === "cached" ? `<button class="btn ghost" id="mu-a-uncache">Remove local copy</button>` : ""}</div>
       </div></div>
     <div class="mu-list">${muTrackRows(r.tracks, { albumArtist: a.artist })}</div>`;
   muBindBack(el);
@@ -395,6 +403,11 @@ async function muAlbum(el, id) {
   if (unpin) unpin.onclick = async () => { try { await post(`/music/albums/${a.id}/unpin`, {}); toast("Unpinned"); } catch (e) { fail(e); } };
   const ver = $("#mu-a-verify", el);
   if (ver) ver.onclick = async () => { try { const v = await post(`/music/albums/${a.id}/verify`, {}); toast(v.mismatch ? `${v.mismatch} files did not match` : `Verified ${v.ok || 0} files`); } catch (e) { fail(e); } };
+  const unmerge = $("#mu-a-unmerge", el);
+  if (unmerge) unmerge.onclick = async () => {
+    if (!(await ask("Unmerge this album?", "Copies matched only by title will be listed separately. This is remembered on this unit and is not written to any library.", "Unmerge"))) return;
+    try { await post(`/music/albums/${a.id}/unmerge`, {}); toast("Unmerging… the album list will refresh when the index is ready"); setTimeout(muBody, 800); } catch (e) { fail(e); }
+  };
   const un = $("#mu-a-uncache", el);
   if (un) un.onclick = async () => { if (!(await ask("Remove the local copy?", "The copy on this unit is deleted. The library itself is not changed.", "Remove"))) return; try { const v = await post(`/music/albums/${a.id}/uncache`, {}); toast(v.removed ? `Removed ${v.removed} local ${v.removed === 1 ? "file" : "files"}` : "No local copy"); muBody(); } catch (e) { fail(e); } };
   muBindTrackRows(el, r.tracks, (i) => ({ kind: "album", id: a.id, start: i }));
@@ -609,61 +622,22 @@ async function muSources() {
   const cache = lib.cache || {};
   const estGiB = (n) => (Number(n) / (1024 * 1024 * 1024)).toFixed(2);
   const budgetVal = cache.budget_bytes != null ? estGiB(cache.budget_bytes) : "";
-  el.innerHTML = `<div class="card mu-src"><div class="card-head"><h3>Library</h3><div class="spacer"></div><button class="btn ghost small" id="mu-scan" ${sc.running ? "disabled" : ""}>${sc.running ? "Scanning…" : "Scan now"}</button>${sc.running ? `<button class="btn ghost small" id="mu-scan-cancel">Cancel scan</button>` : ""}</div>
+  const libRows = (lib.libraries || []).filter((s) => (s.kind === "library" || s.kind === "smb" || s.kind === "folder" || s.kind === "usb" || s.library_id) && s.collection !== "recordings" && s.kind !== "urls");
+  const otherSrc = (r.sources || []).filter((s) => s.kind === "urls" || s.collection === "recordings");
+  el.innerHTML = `<div class="card mu-src"><div class="card-head"><h3>Libraries</h3><div class="spacer"></div>
+      <button class="btn ghost small" id="mu-scan" ${sc.running ? "disabled" : ""}>${sc.running ? "Scanning…" : "Scan now"}</button>${sc.running ? `<button class="btn ghost small" id="mu-scan-cancel">Cancel scan</button>` : ""}
+      <button class="btn small" id="mu-lib-open-add">+ Add library</button>
+      <button class="btn ghost small" id="mu-lib-help">Using libraries</button>
+      <button class="btn ghost small" id="mu-lib-compare">Compare</button></div>
     <div class="muted small">${counts.albums ?? "–"} albums · ${counts.tracks ?? "–"} songs · ${counts.takes ?? "–"} recordings · ${counts.streams ?? "–"} streams${sc.last && !sc.running ? ` · last scan ${Number(sc.last.seconds || 0).toFixed(1)} s` : ""}${sc.error ? ` · <span class="badge caution">${esc(sc.error)}</span>` : ""}</div>
     ${muScanBlock(sc, "")}
-    <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Source</th><th>Collection</th><th>Path</th><th class="num">Files</th><th>State</th></tr></thead><tbody>
-    ${(r.sources || []).map((s) => `<tr><td>${esc(s.name || s.id)}${s.library_id ? `<div class="muted small mono">${esc(s.library_id)}</div>` : ""}</td><td class="small">${esc(s.collection)}</td><td class="mono small">${esc(s.path)}${s.subpath ? ` · ${esc(s.subpath)}` : ""}</td><td class="num">${s.files == null ? "" : Number(s.files).toLocaleString()}</td><td>${s.state === "ok" ? `<span class="badge ok">ok</span>` : s.state === "scanning" ? `<span class="badge">scanning</span>` : s.state === "offline" || !s.present ? `<span class="badge off">${s.optional ? "not connected" : "missing"}</span>` : `<span class="badge">${esc(s.state || "new")}</span>`}</td></tr>${(sc.running && sc.source_id === s.id) ? `<tr class="mu-scan-row"><td colspan="5">${muScanBlock(sc, s.id)}</td></tr>` : ""}`).join("")}
-    </tbody></table></div><div class="muted small">Read-only: files are never changed. Sources are set in ${esc(r.file)}. Editing tags, merging and duplicates come later.</div></div>
-
-    <div class="card mu-src"><div class="card-head"><h3>Libraries</h3><div class="spacer"></div>
-      <button class="btn ghost small" id="mu-lib-help">Using libraries</button>
-      <button class="btn ghost small" id="mu-lib-compare">Compare</button>
-      <button class="btn ghost small" id="mu-discover">Look on the network</button></div>
-    <div class="muted small">A library is identified by its library.yaml id, never by a host or address. Addresses are hints only. For an SMB share, enter the username and password here; they are sent once over this signed-in session and stored root-only on the unit, never shown again.</div>
+    <div class="muted small">A library is identified by its library.yaml id, never by a host or address. Addresses are hints only.</div>
     ${lib.error ? `<div class="badge caution">${esc(lib.error)}</div>` : ""}
-    <div class="mu-lib-list">${(lib.libraries || []).filter((s) => s.kind === "library" || s.kind === "smb" || s.kind === "folder" || s.kind === "usb" || s.library_id).map(muLibRow).join("") || `<div class="muted">No libraries yet. Add a folder, a USB drive, or an SMB share below.</div>`}</div>
-    <form class="mu-lib-form" id="mu-lib-form" autocomplete="off">
-      <h3 class="mu-h">Add a library</h3>
-      <label>Kind
-        <select id="mu-lib-kind">
-          <option value="smb">SMB share</option>
-          <option value="folder">Local folder</option>
-          <option value="usb">USB drive</option>
-        </select>
-      </label>
-      <div class="mu-lib-row" id="mu-lib-net">
-        <label>Host on the network
-          <select id="mu-lib-hostpick"><option value="">Choose a discovered host…</option></select>
-        </label>
-        <label>Or type a hostname
-          <input class="input" id="mu-lib-host" placeholder="fileserver.local" autocomplete="off">
-        </label>
-      </div>
-      <div class="mu-lib-row" id="mu-lib-smb-fields">
-        <label>Share <input class="input" id="mu-lib-share" placeholder="Media" autocomplete="off"></label>
-        <label>Path on the share <input class="input" id="mu-lib-sub" placeholder="Music (optional)" autocomplete="off"></label>
-      </div>
-      <div class="mu-lib-row" id="mu-lib-path-row">
-        <label>Folder or USB path
-          <select id="mu-lib-usbpick"><option value="">Choose a USB volume…</option></select>
-        </label>
-        <label>Or type a path
-          <input class="input" id="mu-lib-path" placeholder="/path/to/library" autocomplete="off">
-        </label>
-      </div>
-      <label>Display name (optional) <input class="input" id="mu-lib-name" placeholder="Living-room music" autocomplete="off"></label>
-      <div class="mu-lib-row" id="mu-lib-auth">
-        <label>Username <input class="input" id="mu-lib-user" autocomplete="username"></label>
-        <label>Password <input class="input" id="mu-lib-pass" type="password" autocomplete="off" spellcheck="false"></label>
-      </div>
-      <div class="mu-lib-row">
-        <button class="btn" type="button" id="mu-lib-test">Test connection</button>
-        <button class="btn primary" type="submit" id="mu-lib-add">Save</button>
-      </div>
-      <div id="mu-lib-msg" class="mu-lib-msg muted small"></div>
-    </form>
-    <div id="mu-discovered" class="muted small"></div>
+    <div class="mu-lib-list">${libRows.map(muLibRow).join("") || `<div class="muted">No libraries yet. Use + Add library to add a folder, a USB drive, or an SMB share.</div>`}</div>
+    ${otherSrc.length ? `<details class="mu-other-src"><summary>Other sources</summary>
+      <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Source</th><th>Kind</th><th>Path</th><th class="num">Files</th><th>State</th></tr></thead><tbody>
+      ${otherSrc.map((s) => `<tr><td>${esc(s.name || s.id)}</td><td class="small">${esc(s.kind === "urls" ? "Radio" : "Recordings")}</td><td class="mono small">${esc(s.path || "")}</td><td class="num">${s.files == null ? "" : Number(s.files).toLocaleString()}</td><td>${s.state === "ok" ? `<span class="badge ok">ok</span>` : `<span class="badge">${esc(s.state || (s.present ? "ok" : "offline"))}</span>`}</td></tr>`).join("")}
+      </tbody></table></div></details>` : ""}
     ${muJobsHtml(lib.jobs)}
     </div>
 
@@ -727,10 +701,15 @@ function muLibRow(s) {
     ${MU.st && MU.st.scan ? muScanBlock(MU.st.scan, s.id) : ""}
     <div class="mu-lib-actions">
       <button class="btn small" data-browse="${esc(s.id)}">Browse</button>
-      <button class="btn ghost small" data-rescan="${esc(s.id)}">Rescan</button>
-      ${s.kind === "smb" && s.enabled === false ? `<button class="btn ghost small" data-reconnect="${esc(s.id)}">Reconnect</button>` : `<button class="btn ghost small" data-disconnect="${esc(s.id)}">Disconnect</button>`}
-      <button class="btn ghost small" data-edit="${esc(s.id)}">Edit</button>
-      <button class="btn ghost small danger" data-remove="${esc(s.id)}">Remove</button>
+      <div class="mu-lib-more">
+        <button type="button" class="btn ghost small mu-more" data-lib-menu="${esc(s.id)}" aria-label="More actions" aria-haspopup="true">⋯</button>
+        <div class="mu-menu hidden" role="menu">
+          <button type="button" role="menuitem" data-rescan="${esc(s.id)}">Rescan</button>
+          ${s.kind === "smb" && s.enabled === false ? `<button type="button" role="menuitem" data-reconnect="${esc(s.id)}">Reconnect</button>` : `<button type="button" role="menuitem" data-disconnect="${esc(s.id)}">Disconnect</button>`}
+          <button type="button" role="menuitem" data-edit="${esc(s.id)}">Edit</button>
+          <button type="button" role="menuitem" class="danger" data-remove="${esc(s.id)}">Remove</button>
+        </div>
+      </div>
     </div>
   </div>`;
 }
@@ -771,12 +750,13 @@ function muFillDiscover(el, found, usb, cached) {
   }
 }
 function muLibKindToggle(el) {
-  const kind = $("#mu-lib-kind", el).value;
-  const smb = kind === "smb";
-  $("#mu-lib-net", el).style.display = smb ? "" : "none";
-  $("#mu-lib-smb-fields", el).style.display = smb ? "" : "none";
-  $("#mu-lib-auth", el).style.display = smb ? "" : "none";
-  $("#mu-lib-path-row", el).style.display = smb ? "none" : "";
+  const kindEl = $("#mu-lib-kind", el);
+  if (!kindEl) return;
+  const smb = kindEl.value === "smb";
+  const net = $("#mu-lib-net", el); if (net) net.style.display = smb ? "" : "none";
+  const fields = $("#mu-lib-smb-fields", el); if (fields) fields.style.display = smb ? "" : "none";
+  const auth = $("#mu-lib-auth", el); if (auth) auth.style.display = smb ? "" : "none";
+  const path = $("#mu-lib-path-row", el); if (path) path.style.display = smb ? "none" : "";
 }
 function muLibBody(el) {
   const kind = $("#mu-lib-kind", el).value;
@@ -806,17 +786,140 @@ function muLibMsg(el, text, ok) {
   box.classList.toggle("ok", !!ok);
   box.classList.toggle("err", !ok && !!text);
 }
-function muBindLibPanel(el, lib) {
-  muFillDiscover(el, lib.discovered, lib.usb, lib.discovered);
-  muLibKindToggle(el);
-  $("#mu-lib-kind", el).onchange = () => muLibKindToggle(el);
-  $("#mu-lib-hostpick", el).onchange = () => { if ($("#mu-lib-hostpick", el).value) $("#mu-lib-host", el).value = $("#mu-lib-hostpick", el).value; };
-  $("#mu-lib-usbpick", el).onchange = () => { if ($("#mu-lib-usbpick", el).value) $("#mu-lib-path", el).value = $("#mu-lib-usbpick", el).value; };
-  const help = $("#mu-lib-help", el);
-  if (help) help.onclick = () => { MU.detail = { type: "libhelp" }; muTabsSync(); muBody(); $("#main").scrollTop = 0; };
-  const cmp = $("#mu-lib-compare", el);
-  if (cmp) cmp.onclick = () => { MU.detail = { type: "compare" }; muTabsSync(); muBody(); $("#main").scrollTop = 0; };
-  $("#mu-discover", el).onclick = async () => {
+function muLibFormHtml() {
+  return `<form class="mu-lib-form" id="mu-lib-form" autocomplete="off">
+      <div class="mu-wiz-step" data-step="1">
+        <p class="muted small">What kind of library are you adding?</p>
+        <label>Kind
+          <select id="mu-lib-kind">
+            <option value="smb">SMB share</option>
+            <option value="folder">Local folder</option>
+            <option value="usb">USB drive</option>
+          </select>
+        </label>
+      </div>
+      <div class="mu-wiz-step" data-step="2">
+        <div class="mu-lib-row" id="mu-lib-net">
+          <label>Host on the network
+            <select id="mu-lib-hostpick"><option value="">Choose a discovered host…</option></select>
+          </label>
+          <label>Or type a hostname
+            <input class="input" id="mu-lib-host" placeholder="fileserver.local" autocomplete="off">
+          </label>
+        </div>
+        <div class="mu-lib-row" id="mu-lib-path-row">
+          <label>Folder or USB path
+            <select id="mu-lib-usbpick"><option value="">Choose a USB volume…</option></select>
+          </label>
+          <label>Or type a path
+            <input class="input" id="mu-lib-path" placeholder="/path/to/library" autocomplete="off">
+          </label>
+        </div>
+        <div id="mu-discovered" class="muted small"></div>
+        <button class="btn ghost small" type="button" id="mu-discover">Look on the network</button>
+      </div>
+      <div class="mu-wiz-step" data-step="3">
+        <div class="mu-lib-row" id="mu-lib-smb-fields">
+          <label>Share <input class="input" id="mu-lib-share" placeholder="Media" autocomplete="off"></label>
+          <label>Path on the share <input class="input" id="mu-lib-sub" placeholder="Music (optional)" autocomplete="off"></label>
+        </div>
+      </div>
+      <div class="mu-wiz-step" data-step="4">
+        <p class="muted small">Username and password are sent once over this signed-in session and stored root-only on the unit, never shown again.</p>
+        <div class="mu-lib-row" id="mu-lib-auth">
+          <label>Username <input class="input" id="mu-lib-user" autocomplete="username"></label>
+          <label>Password <input class="input" id="mu-lib-pass" type="password" autocomplete="off" spellcheck="false"></label>
+        </div>
+      </div>
+      <div class="mu-wiz-step" data-step="5">
+        <label>Display name (optional) <input class="input" id="mu-lib-name" placeholder="Living-room music" autocomplete="off"></label>
+        <div class="mu-lib-row">
+          <button class="btn" type="button" id="mu-lib-test">Test connection</button>
+          <button class="btn primary" type="submit" id="mu-lib-add">Add</button>
+        </div>
+        <div id="mu-lib-msg" class="mu-lib-msg muted small"></div>
+      </div>
+    </form>`;
+}
+function muLibWizardSteps(kind) {
+  return kind === "smb" ? [1, 2, 3, 4, 5] : [1, 2, 5];
+}
+function muLibWizardShow(d, step) {
+  const kind = ($("#mu-lib-kind", d) && $("#mu-lib-kind", d).value) || "smb";
+  const steps = muLibWizardSteps(kind);
+  if (!steps.includes(step)) step = steps[0];
+  d.dataset.step = String(step);
+  const i = steps.indexOf(step);
+  $$(".mu-wiz-step", d).forEach((s) => { s.style.display = +s.dataset.step === step ? "" : "none"; });
+  const back = $("#mu-wiz-back", d), next = $("#mu-wiz-next", d);
+  if (back) back.disabled = i <= 0;
+  if (next) next.style.display = i >= steps.length - 1 ? "none" : "";
+  const prog = $("#mu-wiz-prog", d);
+  if (prog) prog.textContent = `Step ${i + 1} of ${steps.length}`;
+  // Keep unused field groups hidden so muLibKindToggle does not un-hide them on the wrong step.
+  muLibKindToggle(d);
+  if (kind !== "smb") {
+    const net = $("#mu-lib-net", d); if (net) net.style.display = "none";
+    const smb = $("#mu-lib-smb-fields", d); if (smb) smb.style.display = "none";
+    const auth = $("#mu-lib-auth", d); if (auth) auth.style.display = "none";
+    const path = $("#mu-lib-path-row", d); if (path && step === 2) path.style.display = "";
+  } else {
+    const path = $("#mu-lib-path-row", d); if (path) path.style.display = "none";
+  }
+}
+function muOpenAddLibrary(lib) {
+  const d = document.createElement("dialog");
+  d.className = "dlg mu-lib-dlg";
+  d.innerHTML = `<h3>Add a library</h3>
+    <p class="muted small" id="mu-wiz-prog">Step 1 of 5</p>
+    <div class="dlg-body">${muLibFormHtml()}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">
+      <button class="btn ghost" type="button" data-x="cancel">Cancel</button>
+      <button class="btn ghost" type="button" id="mu-wiz-back">Back</button>
+      <button class="btn" type="button" id="mu-wiz-next">Next</button>
+    </div>`;
+  document.body.appendChild(d);
+  const close = () => { d.close(); d.remove(); };
+  $('[data-x="cancel"]', d).onclick = close;
+  d.addEventListener("cancel", close);
+  muBindLibForm(d, lib);
+  $("#mu-wiz-back", d).onclick = () => {
+    const kind = $("#mu-lib-kind", d).value;
+    const steps = muLibWizardSteps(kind);
+    const i = Math.max(0, steps.indexOf(+d.dataset.step || 1) - 1);
+    muLibWizardShow(d, steps[i]);
+  };
+  $("#mu-wiz-next", d).onclick = () => {
+    const kind = $("#mu-lib-kind", d).value;
+    const step = +d.dataset.step || 1;
+    const body = muLibBody(d);
+    if (kind === "smb" && step === 2 && !body.host) { toast("Choose a discovered host, or type a hostname"); return; }
+    if (kind === "smb" && step === 3 && !body.share) { toast("Enter the share name"); return; }
+    if (kind === "smb" && step === 4 && (!body.username || !body.password)) { toast("Username and password are required"); return; }
+    if (kind !== "smb" && step === 2 && !body.path) { toast("Choose a volume, or type a folder path"); return; }
+    const steps = muLibWizardSteps(kind);
+    const i = steps.indexOf(step);
+    muLibWizardShow(d, steps[Math.min(steps.length - 1, i + 1)]);
+  };
+  $("#mu-lib-kind", d).addEventListener("change", () => muLibWizardShow(d, 1));
+  muLibWizardShow(d, 1);
+  get("/music/discover").then((dnet) => muFillDiscover(d, dnet.found, dnet.usb, dnet.cached)).catch(() => {});
+  d._onAdded = close;
+  d.showModal();
+  $("#mu-lib-kind", d).focus();
+}
+function muBindLibForm(el, lib) {
+  muFillDiscover(el, lib && lib.discovered, lib && lib.usb, lib && lib.discovered);
+  const kind = $("#mu-lib-kind", el);
+  if (kind) kind.onchange = () => {
+    const dlg = el.closest ? (el.closest("dialog") || el) : el;
+    if (dlg && dlg.classList && dlg.classList.contains("mu-lib-dlg")) muLibWizardShow(dlg, 1);
+    else muLibKindToggle(el);
+  };
+  if ($("#mu-lib-hostpick", el)) $("#mu-lib-hostpick", el).onchange = () => { if ($("#mu-lib-hostpick", el).value) $("#mu-lib-host", el).value = $("#mu-lib-hostpick", el).value; };
+  if ($("#mu-lib-usbpick", el)) $("#mu-lib-usbpick", el).onchange = () => { if ($("#mu-lib-usbpick", el).value) $("#mu-lib-path", el).value = $("#mu-lib-usbpick", el).value; };
+  const disc = $("#mu-discover", el);
+  if (disc) disc.onclick = async () => {
     try {
       const d = await get("/music/discover");
       const n = (d.found || []).length;
@@ -824,7 +927,8 @@ function muBindLibPanel(el, lib) {
       muFillDiscover(el, d.found, d.usb, d.cached);
     } catch (e) { fail(e); }
   };
-  $("#mu-lib-test", el).onclick = async () => {
+  const test = $("#mu-lib-test", el);
+  if (test) test.onclick = async () => {
     const body = muLibBody(el);
     muLibMsg(el, "Testing…", true);
     try {
@@ -835,11 +939,11 @@ function muBindLibPanel(el, lib) {
       muLibMsg(el, muLibErr(e), false);
     } finally {
       const pass = $("#mu-lib-pass", el);
-      // Keep the password so Save can reuse it; never copy it into the message.
       if (pass) pass.setAttribute("autocomplete", "off");
     }
   };
-  $("#mu-lib-form", el).onsubmit = async (ev) => {
+  const form = $("#mu-lib-form", el);
+  if (form) form.onsubmit = async (ev) => {
     ev.preventDefault();
     const body = muLibBody(el);
     if (body.kind === "smb" && (!body.host || !body.share)) { muLibMsg(el, "SMB needs a host and a share name.", false); return; }
@@ -853,6 +957,8 @@ function muBindLibPanel(el, lib) {
       if (r.ok) {
         muLibMsg(el, "Library saved. Scanning…", true);
         toast("Library saved; scanning");
+        const dlg = el.closest ? el.closest("dialog") : null;
+        if (dlg && typeof dlg._onAdded === "function") dlg._onAdded();
         setTimeout(muSources, 500);
       } else {
         muLibMsg(el, r.error || "Saved, but the mount is not up yet.", false);
@@ -862,6 +968,28 @@ function muBindLibPanel(el, lib) {
       muLibMsg(el, muLibErr(e), false);
     }
   };
+}
+function muBindLibPanel(el, lib) {
+  const addBtn = $("#mu-lib-open-add", el);
+  if (addBtn) addBtn.onclick = () => muOpenAddLibrary(lib);
+  const help = $("#mu-lib-help", el);
+  if (help) help.onclick = () => { MU.detail = { type: "libhelp" }; muTabsSync(); muBody(); $("#main").scrollTop = 0; };
+  const cmp = $("#mu-lib-compare", el);
+  if (cmp) cmp.onclick = () => { MU.detail = { type: "compare" }; muTabsSync(); muBody(); $("#main").scrollTop = 0; };
+  $$("[data-lib-menu]", el).forEach((b) => {
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      const menu = b.parentElement && b.parentElement.querySelector(".mu-menu");
+      const open = menu && !menu.classList.contains("hidden");
+      $$(".mu-menu", el).forEach((m) => m.classList.add("hidden"));
+      if (menu && !open) menu.classList.remove("hidden");
+    };
+  });
+  $$(".mu-menu", el).forEach((m) => m.addEventListener("click", (ev) => ev.stopPropagation()));
+  if (!document._muLibMenuClose) {
+    document._muLibMenuClose = true;
+    document.addEventListener("click", () => $$(".mu-menu").forEach((m) => m.classList.add("hidden")));
+  }
   $$("[data-browse]", el).forEach((b) => b.onclick = () => {
     MU.sourcesOpen = false;
     const panel = $("#mu-sources"); if (panel) panel.classList.add("hidden");
@@ -895,6 +1023,7 @@ function muBindLibPanel(el, lib) {
     try { await post(`/music/jobs/${b.dataset.jobCancel}/cancel`, {}); muSources(); } catch (e) { fail(e); }
   });
 }
+
 function muPollScan() {
   let n = 0;
   const tick = async () => {
@@ -930,7 +1059,7 @@ async function muLibrary(el, id) {
     ${(r.albums || []).length ? `<div class="mu-list">${r.albums.map((a) => `<div class="mu-row" data-album="${a.id}" tabindex="0" role="button">
       ${muArt(a.art, a.title, "sm")}
       <div class="grow"><div class="mu-t1">${esc(a.title)}</div><div class="mu-t2">${esc(a.artist)}${a.tracks ? ` · ${a.tracks} tracks` : ""}</div></div>
-      ${muAvail(a.availability)}<span class="muted">›</span></div>`).join("")}</div>` : `<div class="empty-state">No albums in this library yet. Scan it from Library, or check that the share is mounted.</div>`}`;
+      ${muAvail(a.availability)}<span class="muted">›</span></div>`).join("")}</div>` : `<div class="empty-state">No albums in this library yet. Scan it from Libraries, or check that the share is mounted.</div>`}`;
   muBindBack(el);
   $$("[data-back]", el).forEach((b) => b.onclick = () => {
     MU.detail = null;
@@ -949,16 +1078,16 @@ async function muLibHelp(el) {
       <p>Trillium Base is a branch, not a second master. It can play and cache music from one or more libraries. It never writes into a master library; corrections go to the edits-back outbox.</p>
       <h3>Add an SMB share</h3>
       <ol>
-        <li>Open Music, then Library.</li>
-        <li>Choose <strong>SMB share</strong>.</li>
-        <li>Use <strong>Look on the network</strong> and pick the host from the list (addresses are hints only). Type the share name (for example Media) and, if the music lives in a subfolder, the path on the share.</li>
+        <li>Open Music, then Library, and click <strong>+ Add library</strong>.</li>
+        <li>Choose <strong>SMB share</strong>, then pick a host from the list (or type a hostname). Addresses are hints only.</li>
+        <li>Enter the share name (for example Media) and, if the music lives in a subfolder, the path on the share.</li>
         <li>Enter the read-only username and password. The password is sent once over this signed-in session and stored root-only on the unit. It is never shown again, never logged, and never kept in the library config file.</li>
-        <li>Click <strong>Test connection</strong>. You should see that the share listed successfully. Then click <strong>Save</strong>. The share is mounted read-only at <span class="mono">/mnt/net/&lt;id&gt;</span> and will remount after a reboot or a brief NAS outage.</li>
+        <li>Click <strong>Test connection</strong>, then <strong>Add</strong>. A scan starts automatically. The share is mounted read-only at <span class="mono">/mnt/net/&lt;id&gt;</span> and will remount after a reboot or a brief NAS outage.</li>
       </ol>
       <h3>Folders and USB</h3>
-      <p>A local folder or a plugged-in USB volume can be added the same way, without a password. If the folder contains a <span class="mono">library.yaml</span> it is treated as a Librarian library.</p>
+      <p>A local folder or a plugged-in USB volume can be added the same way, without a password, from the same <strong>+ Add library</strong> window. If the folder contains a <span class="mono">library.yaml</span> it is treated as a Librarian library.</p>
       <h3>Browse, copy, compare</h3>
-      <p>Browse opens the albums in that library. Copy to this unit keeps a verified local copy; Pin keeps it from being evicted; Verify checks sha256. Compare two libraries to see what is only in one, in both, or different, then extract copies to the local cache or write a merge proposal to the outbox — never directly to the master.</p>
+      <p>Browse opens the albums in that library. Edit, disconnect, or remove a library from the ⋯ menu on its card. Copy to this unit keeps a verified local copy; Pin keeps it from being evicted; Verify checks sha256. Compare two libraries to see what is only in one, in both, or different, then extract copies to the local cache or write a merge proposal to the outbox — never directly to the master.</p>
       <h3>Remove</h3>
       <p>Remove takes the library off this unit. Local cache copies are kept unless you confirm deleting them. The original files on the share or folder are never deleted.</p>
     </div>`;

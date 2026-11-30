@@ -964,7 +964,7 @@ fn v1_database_migrates_to_v2_without_losing_rows() {
         .db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 2);
+    assert_eq!(v, crate::schema::VERSION);
     let n: i64 = ix
         .db
         .query_row("SELECT COUNT(*) FROM holding", [], |r| r.get(0))
@@ -981,4 +981,105 @@ fn v1_database_migrates_to_v2_without_losing_rows() {
     // A v1 holding has no derived release until a scan; just confirm open succeeded.
     let _ = albums;
     assert!(ix.tables().unwrap().iter().any(|t| t == "kv"));
+}
+
+#[test]
+fn title_merge_folds_edition_and_respects_year_and_unmerge() {
+    let tmp = Tmp::new("title-merge");
+    let a = tmp.0.join("local/Brian Eno/Ambient 1");
+    let b = tmp.0.join("nas/Brian Eno/Ambient 1");
+    wav(&a.join("01.wav"), 44100, 0.2);
+    wav(&b.join("01.wav"), 48000, 0.2);
+    tag(
+        &a.join("01.wav"),
+        "1/1",
+        "Brian Eno",
+        "Ambient 1: Music for Airports",
+        1,
+        &[],
+        None,
+    );
+    tag(
+        &b.join("01.wav"),
+        "1/1",
+        "Brian Eno",
+        "Ambient 1: Music for Airports (Remastered)",
+        1,
+        &[],
+        None,
+    );
+    let srcs = vec![
+        folder_src("local", &tmp.0.join("local"), "music"),
+        folder_src("nas", &tmp.0.join("nas"), "music"),
+    ];
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open(&tmp.0.join("db/library.sqlite")).unwrap();
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.albums, 1, "should merge by title+artist: {rep:?}");
+    assert!(rep.title_merges >= 1, "{rep:?}");
+    let albums = ix.albums("title").unwrap();
+    assert_eq!(albums.len(), 1);
+    assert_eq!(albums[0].title, "Ambient 1: Music for Airports");
+    assert_eq!(albums[0].match_kind, "title");
+    let locs = ix.album_locations(albums[0].id).unwrap();
+    let ids: Vec<_> = locs.iter().filter_map(|v| v["id"].as_str()).collect();
+    assert!(ids.contains(&"local") && ids.contains(&"nas"), "{locs:?}");
+
+    // Unmerge persists and a reindex keeps them split.
+    let key = ix.title_key_for_release(albums[0].id).unwrap().unwrap();
+    ix.add_unmerge_key(&key).unwrap();
+    let rep = reindex(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.albums, 2, "unmerge should split them: {rep:?}");
+
+    // Years more than 1 apart stay separate (same artist + title, no unmerge key for the 2nd case).
+    let tmp2 = Tmp::new("title-year");
+    let p1 = tmp2.0.join("one/A/T");
+    let p2 = tmp2.0.join("two/A/T");
+    wav(&p1.join("01.wav"), 44100, 0.2);
+    wav(&p2.join("01.wav"), 44100, 0.2);
+    tag(
+        &p1.join("01.wav"),
+        "X",
+        "The Artist",
+        "Same Title",
+        1,
+        &[],
+        None,
+    );
+    tag(
+        &p2.join("01.wav"),
+        "X",
+        "The Artist",
+        "Same Title",
+        1,
+        &[(ItemKey::RecordingDate, "2020")],
+        None,
+    );
+    // tag() also sets year 2024; overwrite with a second pass that only changes the year field
+    {
+        use lofty::file::TaggedFileExt;
+        use lofty::prelude::{Accessor, TagExt};
+        use lofty::probe::Probe;
+        let path = p2.join("01.wav");
+        let mut tagged = Probe::open(&path).unwrap().read().unwrap();
+        let t = tagged.primary_tag_mut().expect("tag");
+        t.set_year(2020);
+        t.set_title("X".into());
+        t.set_artist("The Artist".into());
+        t.set_album("Same Title".into());
+        t.save_to_path(&path, WriteOptions::default()).unwrap();
+    }
+    let srcs = vec![
+        folder_src("one", &tmp2.0.join("one"), "music"),
+        folder_src("two", &tmp2.0.join("two"), "music"),
+    ];
+    let art = ArtCache::new(tmp2.0.join("art"));
+    let ix = Index::open(&tmp2.0.join("db/library.sqlite")).unwrap();
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.albums, 2, "years 2024 vs 2020 must not merge: {rep:?}");
+    assert!(
+        rep.title_skipped.iter().any(|s| s.contains("years")),
+        "{:?}",
+        rep.title_skipped
+    );
 }

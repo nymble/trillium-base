@@ -206,6 +206,8 @@ pub fn libraries_payload(m: &Music) -> Result<Value, String> {
             "id": c.id,
             "kind": c.kind,
             "kind_label": cfg.kind_label(),
+            "collection": c.collection,
+            "enabled": c.enabled,
             "name": c.name,
             "display_name": display,
             "description": description,

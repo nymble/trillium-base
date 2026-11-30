@@ -21,7 +21,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tbase_music::scan::ScanCtl;
-use tbase_music::{cache, discover, outbox, smb, ArtCache, Index, ScanReport, Sources};
+use tbase_music::{cache, discover, outbox, reindex, smb, ArtCache, Index, ScanReport, Sources};
 use zpod_mpd::Client;
 
 #[path = "muslib.rs"]
@@ -92,6 +92,7 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/music/cache", "Cache budget, used bytes, and the initial estimate from free space"),
     ("PUT", "/api/v1/music/cache", "{budget_bytes} set the cache budget (console setting)"),
     ("POST", "/api/v1/music/cache/evict", "LRU-evict unpinned cache copies until the budget is met"),
+    ("POST", "/api/v1/music/albums/{id}/unmerge", "Split an album that was matched by title; remembered on this unit"),
     ("POST", "/api/v1/music/albums/{id}/copy", "Copy this album to the local cache with sha256 verify; prefer the local copy afterwards"),
     ("POST", "/api/v1/music/albums/{id}/pin", "Pin cached copies of this album so LRU will not evict them"),
     ("DELETE", "/api/v1/music/albums/{id}/pin", "Unpin this album"),
@@ -428,6 +429,74 @@ pub fn start_scan(m: &Arc<Music>) -> bool {
     true
 }
 
+/// Rebuild releases from holdings already in the index (used after an Unmerge).
+fn start_reindex(m: &Arc<Music>) -> bool {
+    {
+        let mut s = m.scan.lock().unwrap();
+        if s.running {
+            m.pending_rescan.store(true, Ordering::SeqCst);
+            return false;
+        }
+        s.running = true;
+        s.started = tbase_music::now_unix();
+        s.error.clear();
+        m.pending_rescan.store(false, Ordering::SeqCst);
+    }
+    let m2 = m.clone();
+    let spawned = std::thread::Builder::new()
+        .name("music-reindex".into())
+        .spawn(move || {
+            unsafe {
+                let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+                libc::setpriority(libc::PRIO_PROCESS, tid, 15);
+            }
+            let app = m2.app.clone();
+            let ctl = Arc::new(ScanCtl {
+                pause: Some(Box::new(move || app.recorder.is_recording())),
+                ..Default::default()
+            });
+            ctl.started
+                .store(m2.scan.lock().unwrap().started as u64, Ordering::Relaxed);
+            m2.scan.lock().unwrap().ctl = Some(ctl.clone());
+            let res = (|| -> Result<ScanReport, String> {
+                let srcs = m2.sources()?;
+                let ix = Index::open(&m2.db_path)?;
+                reindex(&ix, &srcs.source, &m2.art, &ctl)
+            })();
+            let mut s = m2.scan.lock().unwrap();
+            s.running = false;
+            s.finished = tbase_music::now_unix();
+            s.ctl = None;
+            match res {
+                Ok(r) => {
+                    m2.app.event(
+                        "info",
+                        format!(
+                            "music reindex: {} albums, {} songs in {:.1} s",
+                            r.albums, r.tracks, r.seconds
+                        ),
+                    );
+                    s.last = Some(r);
+                    drop(s);
+                    let _ = muslib::sync_sources_from_index(&m2);
+                }
+                Err(e) => {
+                    m2.app.event("warn", format!("music reindex: {e}"));
+                    s.error = e;
+                    drop(s);
+                }
+            }
+            if m2.pending_rescan.swap(false, Ordering::SeqCst) {
+                start_scan(&m2);
+            }
+        });
+    if spawned.is_err() {
+        m.scan.lock().unwrap().running = false;
+        return false;
+    }
+    true
+}
+
 // ---- HTTP -------------------------------------------------------------------------------------
 
 type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
@@ -466,6 +535,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/scan/issues", get(scan_issues))
         .route("/music/albums", get(albums))
         .route("/music/albums/{id}", get(album))
+        .route("/music/albums/{id}/unmerge", post(album_unmerge))
         .route("/music/artists", get(artists))
         .route("/music/artists/{id}", get(artist))
         .route("/music/tracks", get(tracks))
@@ -672,18 +742,21 @@ async fn status() -> R {
         let elapsed = if sc.running && sc.started > 0 { (now - sc.started).max(1) } else { 0 };
         let rate = if elapsed > 0 { ((files as f64 / elapsed as f64) * 10.0).round() / 10.0 } else { 0.0 };
         let stalled_for = if sc.running && last_progress > 0 { now - last_progress } else { 0 };
+        let phase = sc.ctl.as_ref().and_then(|c| c.phase.lock().ok().map(|p| p.clone())).unwrap_or_default();
+        // Rebuild can take a minute or two with no file-count change; do not flash STALLED then.
+        let stall_after = if phase.contains("building") { 180 } else { 30 };
         let scan = json!({
             "running": sc.running, "started": sc.started, "finished": sc.finished, "error": sc.error,
             "files": files,
             "files_total": files_total,
             "albums_found": sc.ctl.as_ref().map(|c| c.albums_found.load(Ordering::Relaxed)).unwrap_or(0),
             "errors": sc.ctl.as_ref().map(|c| c.errors.load(Ordering::Relaxed)).unwrap_or(0),
-            "phase": sc.ctl.as_ref().and_then(|c| c.phase.lock().ok().map(|p| p.clone())).unwrap_or_default(),
+            "phase": phase,
             "folder": sc.ctl.as_ref().and_then(|c| c.folder.lock().ok().map(|p| p.clone())).unwrap_or_default(),
             "source_id": sc.ctl.as_ref().and_then(|c| c.source_id.lock().ok().map(|p| p.clone())).unwrap_or_default(),
             "last_progress": last_progress,
             "rate": rate,
-            "stalled": stalled_for >= 30,
+            "stalled": stalled_for >= stall_after,
             "stalled_for": stalled_for.max(0),
             "queued": m.pending_rescan.load(Ordering::Relaxed),
             "last": sc.last.as_ref().map(js),
@@ -839,6 +912,35 @@ async fn album(Path(id): Path<String>) -> R {
             }
             None => Err("not found: no such album".into()),
         }
+    })
+    .await
+}
+
+async fn album_unmerge(Path(id): Path<String>) -> R {
+    blk(move |m| {
+        let aid = pid(&id)?;
+        let key = {
+            let ix = m.ix.lock().unwrap();
+            let Some((a, _)) = ix.album(aid)? else {
+                return Err("not found: no such album".into());
+            };
+            if a.match_kind != "title" {
+                return Err("this album was not matched by title".into());
+            }
+            let key = ix
+                .title_key_for_release(aid)?
+                .ok_or_else(|| "not found: no such album".to_string())?;
+            ix.add_unmerge_key(&key)?;
+            key
+        };
+        let _ = key;
+        let running = m.scan.lock().unwrap().running;
+        if running {
+            m.pending_rescan.store(true, Ordering::SeqCst);
+            return Ok(json!({ "ok": true, "queued": true }));
+        }
+        let started = start_reindex(m);
+        Ok(json!({ "ok": true, "reindex": started }))
     })
     .await
 }

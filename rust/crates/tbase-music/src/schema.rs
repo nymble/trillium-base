@@ -4,7 +4,7 @@
 //! table are derived from them on every scan. Track ids are holding ids, so playlists keep
 //! pointing at the same file across rescans. Release, artist and stream ids are stable hashes.
 
-pub const VERSION: i32 = 2;
+pub const VERSION: i32 = 3;
 
 pub const SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS source (
@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS release (
   art_source TEXT NOT NULL DEFAULT '', dir TEXT NOT NULL DEFAULT '', source_id TEXT NOT NULL DEFAULT '',
   tracks INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0,
   format TEXT NOT NULL DEFAULT '',
-  album_id TEXT NOT NULL DEFAULT ''  -- catalog album_id (UUID) from album.yaml when known
+  album_id TEXT NOT NULL DEFAULT '',  -- catalog album_id (UUID) from album.yaml when known
+  match_kind TEXT NOT NULL DEFAULT '', -- catalog | mbid | title
+  edition TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS track (
   id INTEGER PRIMARY KEY,           -- = holding.id
@@ -100,6 +102,15 @@ CREATE TABLE IF NOT EXISTS scan_issue (
   kind TEXT NOT NULL, album_id TEXT NOT NULL DEFAULT '',
   sha256 TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '',
   detail TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS album_unmerge (
+  key TEXT PRIMARY KEY,
+  at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS release_holding (
+  release_id INTEGER NOT NULL,
+  holding_id INTEGER NOT NULL,
+  PRIMARY KEY (release_id, holding_id)
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
   kind UNINDEXED, ref UNINDEXED, title, artist, album, extra,

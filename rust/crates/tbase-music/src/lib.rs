@@ -24,11 +24,13 @@ pub mod schema;
 pub mod smb;
 pub mod sources;
 pub mod tags;
+pub mod title;
 
 pub use art::ArtCache;
 pub use index::Index;
-pub use scan::{scan, ScanReport};
+pub use scan::{reindex, scan, ScanReport};
 pub use sources::{SourceCfg, Sources};
+pub use title::{fold_key, split_edition, title_key, years_compatible};
 
 /// FNV-1a 64-bit, kept to 53 bits: stable ids for artists, releases and streams (exact as
 /// JSON numbers in a browser), and keys for the art cache.
