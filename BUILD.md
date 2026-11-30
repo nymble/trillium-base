@@ -272,6 +272,18 @@ TigerVNC Viewer is required. Copy `mac/tbase-desktop.command` to `~/bin/` and to
 
 `packages/uname.txt` and `packages/apt-mark-showmanual.txt` are a snapshot of the running machine. `packages/key-packages.txt` lists versions of the stack above. `apt-mark showmanual` includes the base Lite image plus everything installed in these steps; use it as a reference, not as a blind `apt-get install` list.
 
+The **network tools** toolset (packet capture and inspection, plus packet
+crafting only toward the owner's own devices) is listed in
+`packages/network-tools.txt`. Install it with `sudo sh scripts/install-network-tools.sh`.
+That script adds the console user to group `wireshark` so `dumpcap` / `tcpdump`
+can run without root, and installs the `tbase-net` helper. Description and the
+owner's-network-only rule: [docs/network-tools.md](docs/network-tools.md). A
+draft egress allowlist (not applied) is in
+[docs/proposals/egress-allowlist.md](docs/proposals/egress-allowlist.md).
+Add the same packages to `image/layer/trillium-base.yaml` when the SD image
+branch is next updated. Do not install Debian's `arping` package; it conflicts
+with `iputils-arping` and would remove `rpi-usb-gadget`.
+
 ## 10. What is intentionally not in this repo
 
 - Disk images and SD-card snapshots (later work, stored outside git)

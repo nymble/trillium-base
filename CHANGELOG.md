@@ -5,6 +5,11 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Network tools
+
+- A network tools toolset is in the release: `tcpdump`, `tshark`, `iftop`, `nethogs`, `iperf3`, `nmap`, `python3-scapy`, `hping3`, and `iputils-arping`, installed with `sudo sh scripts/install-network-tools.sh`. The console user is added to group `wireshark` for non-root capture. `tbase-net` (see `docs/network-tools.md`) lists the tools, shows status, and can take a short capture. These tools are for the owner's own network only.
+- A proposed egress allowlist and a draft nftables policy (not applied; IT owns network config) are in `docs/proposals/`. Automatic apt timers, public NTP, and similar unsolicited internet egress are listed there for the owner and IT to approve disabling or re-pointing.
+
 ### Music console deadlock
 
 - Opening an album page took the library index lock in a `match` scrutinee and then tried to take it again in the arm. That lock is not re-entrant, so the request never finished and every later Music API call (albums list, Library panel, status poll) queued behind it. The rest of the console still loaded because `/` does not use that lock.

@@ -70,6 +70,7 @@ The login user is `lab` (key-only SSH, passwordless sudo). Hostname is `pilab` (
 | `scripts/fetch-akwf.sh` | Fetches the CC0 AKWF waveform library onto the Pi (never into git) |
 | [docs/roadmap-base.md](./docs/roadmap-base.md), [kernel/](./kernel/README.md) | Trillium Base roadmap (hardware, kernel, release tooling); captured kernel config and RT tuning |
 | [docs/discovery.md](./docs/discovery.md) | mDNS records, audit, failure modes and fallbacks |
+| [docs/network-tools.md](./docs/network-tools.md), [docs/proposals/egress-allowlist.md](./docs/proposals/egress-allowlist.md) | Packet tools (owner's network only) and a proposed egress allowlist (not applied) |
 | [docs/console-test-plan.md](./docs/console-test-plan.md), [docs/mac-console-requirements.md](./docs/mac-console-requirements.md), [docs/zpod-convergence.md](./docs/zpod-convergence.md) | Test plan, native Mac console requirements, ZPOD reuse and proposed API changes |
 
 ## Trillium Console
