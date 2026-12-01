@@ -44,6 +44,8 @@ pub struct Sink {
     pub ports: Vec<(u32, String)>,
     pub state: String,
     pub card: Option<u32>,
+    /// The sink's own PipeWire volume, cubic 0..1 (what a speaker's slider means).
+    pub volume: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -273,8 +275,14 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
             let desc = s(p, "node.description");
             let label = if !card_name.is_empty() && api == "alsa" { card_name } else if desc.is_empty() { name.clone() } else { desc };
             let ins: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "input").map(|x| (x.0, x.2.clone())).collect();
+            let volume = o["info"]["params"]["Props"].as_array().and_then(|a| a.iter().find(|x| x.get("channelVolumes").is_some()).cloned()).map(|pr| {
+                let cv: Vec<f32> = pr["channelVolumes"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default();
+                let lin = if cv.is_empty() { pr["volume"].as_f64().unwrap_or(1.0) as f32 } else { cv.iter().cloned().fold(0.0, f32::max) };
+                lin.max(0.0).cbrt()
+            });
             g.sinks.push(Sink {
                 id,
+                volume,
                 kind: kind_of(&name, &api, dac).into(),
                 channels: ins.iter().map(|x| x.1.clone()).collect(),
                 ports: ins,
@@ -706,6 +714,23 @@ impl Out {
         g
     }
 
+    /// Set one output's own level (an AirPlay speaker's volume, or another sink's), cubic 0..1.
+    /// The DAC is refused: its PipeWire level is the hardware default and stays as set; its
+    /// control in the console is the player volume.
+    pub fn set_volume(&self, name: &str, volume: f32) -> Result<Value, String> {
+        if !volume.is_finite() {
+            return Err("bad volume".into());
+        }
+        let g = self.last.lock().unwrap().clone();
+        let s = g.sinks.iter().find(|s| s.name == name).ok_or("that output is not present")?;
+        if s.kind == "dac" || s.name == self.dac() {
+            return Err("the DAC level is not changed here; use the Music volume".into());
+        }
+        let v = volume.clamp(0.0, 1.0);
+        self.app.mixer.set(s.id, &s.name, Some(v), None)?;
+        Ok(json!({ "name": s.name, "volume": v }))
+    }
+
     pub fn json(&self) -> Value {
         let g = self.last.lock().unwrap().clone();
         let dac = self.dac();
@@ -722,6 +747,7 @@ impl Out {
                     "chosen": want.contains(&s.name) || (want.is_empty() && s.name == dac),
                     "used": eff.contains(&s.name), "active": act.contains(&s.name),
                     "caps": if s.kind == "usb" { caps(s.card) } else { Value::Null },
+                    "volume": if s.kind == "dac" { Value::Null } else { s.volume.map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "latency": if s.kind == "airplay" { "about 2 s" } else if s.kind == "bluetooth" { "about 0.2 s" } else { "" },
                 })
             })

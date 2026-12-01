@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use axum::extract::{Path, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -67,6 +67,7 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/music/control", "{action: toggle|play|pause|stop|next|prev|seek|volume|repeat|random, value?}"),
     ("GET", "/api/v1/music/outputs", "Where music plays: every audio output (DAC, USB, AirPlay, ...) with channels, chosen/used/active, and sound cards PipeWire has not set up"),
     ("PUT", "/api/v1/music/outputs", "{outputs:[sink node.name, ...]} route music to these outputs (empty = the DAC); never moves the synth"),
+    ("PUT", "/api/v1/music/outputs/volume", "{name, volume 0..1} one output's own level (an AirPlay speaker's volume; not the DAC, whose control is the player volume)"),
     ("DELETE", "/api/v1/music/takes/{id}", "Move a recording to the trash of its recordings folder (restorable; never published music)"),
     ("GET", "/api/v1/music/trash", "Recordings in the trash"),
     ("POST", "/api/v1/music/trash/{id}/restore", "Put a trashed recording back"),
@@ -590,6 +591,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/queue/{pos}/play", post(queue_play))
         .route("/music/control", post(control))
         .route("/music/outputs", get(outputs_get).put(outputs_put))
+        .route("/music/outputs/volume", put(outputs_volume))
         .route("/music/takes/{id}", delete(take_del))
         .route("/music/trash", get(trash_list))
         .route("/music/trash/empty", post(trash_empty))
@@ -1819,6 +1821,22 @@ struct OutBody {
 async fn outputs_put(Json(b): Json<OutBody>) -> R {
     let o = crate::music_out::get().ok_or_else(|| bad("outputs not started"))?;
     match tokio::task::spawn_blocking(move || o.set(b.outputs)).await {
+        Ok(Ok(v)) => Ok(Json(v)),
+        Ok(Err(e)) => Err(bad(e)),
+        Err(e) => Err(bad(e)),
+    }
+}
+
+#[derive(Deserialize)]
+struct OutVol {
+    name: String,
+    volume: f32,
+}
+
+/// One output's own level (AirPlay speakers and other sinks; not the DAC).
+async fn outputs_volume(Json(b): Json<OutVol>) -> R {
+    let o = crate::music_out::get().ok_or_else(|| bad("outputs not started"))?;
+    match tokio::task::spawn_blocking(move || o.set_volume(&b.name, b.volume)).await {
         Ok(Ok(v)) => Ok(Json(v)),
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),

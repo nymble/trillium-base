@@ -152,6 +152,12 @@
 .mu-outs .mu-out-row input[type="checkbox"] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); flex: none; }
 .mu-out-row .grow { min-width: 0; }
 .mu-out-row .mu-t1, .mu-out-row .mu-t2 { display: block; }
+.mu-out-vol { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px 44px; color: var(--text-3); }
+.mu-out-vol svg { width: 16px; height: 16px; flex: none; }
+.mu-out-vol input { flex: 1; min-width: 0; accent-color: var(--text-2); }
+.mu-out-vol input::-webkit-slider-runnable-track { background: color-mix(in srgb, var(--text) 24%, transparent); }
+.mu-out-vol input::-moz-range-track { background: color-mix(in srgb, var(--text) 24%, transparent); }
+.mu-out-vol .sv { width: 40px; text-align: right; }
 .mu-out-row:has(input:checked) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .mu-out-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; }
 .mu-out-warn { margin: 8px 0; padding: 8px 10px; border-radius: var(--r-ctl, 10px); background: var(--warn-tint); font-size: 12.5px; }

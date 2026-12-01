@@ -270,10 +270,15 @@ async function muOutputs() {
   o.outputs.forEach((x) => (groups[x.kind] = groups[x.kind] || []).push(x));
   const order = ["dac", "usb", "airplay", "bluetooth", "hdmi", "other"].filter((k) => groups[k]);
   const caps = (c) => c && c.playback ? `${c.playback.channels || "?"} out${c.capture ? ` / ${c.capture.channels} in` : ""} · ${Math.min(...(c.playback.rates || [0])) / 1000}–${Math.max(...(c.playback.rates || [0])) / 1000} kHz · ${c.playback.bits || "?"}-bit` : "";
-  const row = (x) => `<label class="mu-out-row">
+  // Each output has its own level, as in the Music app's AirPlay menu: a speaker's own volume,
+  // and for this unit the player volume (the DAC's PipeWire level stays at its default).
+  const level = (x) => x.kind === "dac" ? { key: "music", v: Math.max(0, (MU.st && MU.st.player && MU.st.player.volume) || 0), off: !(MU.st && MU.st.player && MU.st.player.volume >= 0), t: "Player volume; the DAC level and synth master are unchanged" }
+    : x.volume == null ? null : { key: "out:" + x.name, v: Math.round(x.volume * 100), off: false, t: "This speaker's own volume" };
+  const slider = (x) => { const l = level(x); return l ? `<div class="mu-out-vol" title="${esc(l.t)}">${muIcon("vol")}<input type="range" min="0" max="100" step="1" value="${l.v}" data-out-vol="${esc(x.name)}" data-pct="1" aria-label="${esc(x.label)} volume" ${l.off ? "disabled" : ""}><span class="sv mono small">${l.v}%</span></div>` : ""; };
+  const row = (x) => `<div class="mu-out-item"><label class="mu-out-row">
       <input type="checkbox" value="${esc(x.name)}" data-kind="${esc(x.kind)}" ${x.used ? "checked" : ""}>
       <span class="grow"><span class="mu-t1">${esc(x.label)}${x.kind === "dac" ? ' <span class="muted small">(default)</span>' : ""}</span>
-      <span class="mu-t2">${esc([(x.channels || []).join(" "), caps(x.caps), x.latency ? `delay ${x.latency}` : "", x.active ? "playing now" : ""].filter(Boolean).join(" · "))}</span></span></label>`;
+      <span class="mu-t2">${esc([(x.channels || []).join(" "), caps(x.caps), x.latency ? `delay ${x.latency}` : "", x.active ? "playing now" : ""].filter(Boolean).join(" · "))}</span></span></label>${slider(x)}</div>`;
   const airplay = groups.airplay ? "" : `<div class="mu-out-hint"><div class="muted small">AirPlay speakers appear here when the AirPlay sender is on (about 2 s delay; for listening, not playing live).</div><button class="btn ghost small" id="mu-ap-on">Find AirPlay speakers</button></div>`;
   const un = (o.unclaimed_cards || []).map((c) => `<div class="mu-out-warn">Sound card ${c.card} (${esc(c.name)}) is attached but PipeWire has not set it up yet. Replug it, or restart audio devices.</div>`).join("");
   const miss = (o.missing || []).length ? `<div class="mu-out-warn">Chosen but not connected: ${o.missing.map(esc).join(", ")}. Playing on ${esc(muOutLabel(o))} meanwhile.</div>` : "";
@@ -304,6 +309,13 @@ async function muOutputs() {
     if (!(await ask("Turn on the AirPlay sender?", "The unit looks for AirPlay speakers on this network and lists them here. Nothing plays on them until you pick one.", "Turn on"))) return;
     try { await post("/services/airplay-tx", { on: true }); toast("Looking for AirPlay speakers…"); close(); setTimeout(muOutputs, 5000); } catch (e) { fail(e); }
   };
+  // Level sliders use the shared slider behaviour (local while dragging, 50 ms sends, one in flight).
+  $$("input[data-out-vol]", d).forEach((el) => {
+    const x = o.outputs.find((y) => y.name === el.dataset.outVol);
+    if (!x) return;
+    if (x.kind === "dac") return bindMusicCtl(el);
+    bindCtl(el, "out:" + x.name, (v) => api("PUT", "/music/outputs/volume", { name: x.name, volume: v / 100 }), (v, e) => { const sv = e.parentElement.querySelector(".sv"); if (sv) sv.textContent = v + "%"; });
+  });
   d.addEventListener("cancel", close);
   d.showModal();
 }

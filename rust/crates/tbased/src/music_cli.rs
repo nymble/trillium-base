@@ -10,7 +10,7 @@ type Http<'a> = &'a dyn Fn(&str, &str, Option<String>) -> Result<String, String>
 pub const USAGE: &str = "music [status | scan [--wait] | sources | albums | artists | songs | takes | streams | search TEXT.. | playlists | \
 play album|artist|track|take|stream|playlist ID | play url URL | play TEXT.. | add KIND ID | next-up KIND ID | queue [clear] | \
 toggle | pause | resume | stop | next | prev | seek SECS | vol N | repeat on|off | shuffle on|off | stream add NAME URL | stream rm ID | \
-outputs | output dac|NAME.. | take rm ID | trash | trash restore ID | trash empty --yes | libraries | library add library|folder PATH | library add smb HOST SHARE | discover | cache | cache budget GIB | cache evict | copy ALBUM_ID | pin ALBUM_ID | unpin ALBUM_ID | outbox | outbox new [--notes TEXT] [--playlist ID]]";
+outputs | output dac|NAME.. | output-volume NAME PERCENT | take rm ID | trash | trash restore ID | trash empty --yes | libraries | library add library|folder PATH | library add smb HOST SHARE | discover | cache | cache budget GIB | cache evict | copy ALBUM_ID | pin ALBUM_ID | unpin ALBUM_ID | outbox | outbox new [--notes TEXT] [--playlist ID]]";
 
 fn die(e: impl std::fmt::Display) -> ! {
     eprintln!("{e}");
@@ -190,11 +190,13 @@ fn print_outputs(v: &Value) {
                     .join(" ")
             })
             .unwrap_or_default();
+        let vol = o["volume"].as_f64().map(|v| format!("{:>3.0}%", v * 100.0)).unwrap_or_else(|| "  - ".into());
         println!(
-            "{mark} {:<10} {:<28} {:<10} {}",
+            "{mark} {:<10} {:<28} {:<10} {} {}",
             s(&o, "kind"),
             s(&o, "label"),
             ch,
+            vol,
             s(&o, "name")
         );
     }
@@ -487,6 +489,19 @@ pub fn run(args: &[&str], http: Http) {
         ["repeat", v] => control(http, "repeat", Some((*v == "on") as u8 as f64)),
         ["shuffle", v] => control(http, "random", Some((*v == "on") as u8 as f64)),
         ["outputs"] => print_outputs(&get(http, "/music/outputs")),
+        ["output-volume", name, pct] => {
+            let all = get(http, "/music/outputs");
+            let l = name.to_lowercase();
+            let list = all["outputs"].as_array().cloned().unwrap_or_default();
+            let hit = list
+                .iter()
+                .find(|x| s(x, "name") == *name || s(x, "label").to_lowercase() == l)
+                .or_else(|| list.iter().find(|x| s(x, "label").to_lowercase().starts_with(&l)))
+                .unwrap_or_else(|| die(format!("no output matches {name:?} (see: trillium-base music outputs)")));
+            let v: f64 = pct.parse().unwrap_or_else(|_| die("output-volume NAME 0-100"));
+            put(http, "/music/outputs/volume", json!({ "name": s(hit, "name"), "volume": (v / 100.0).clamp(0.0, 1.0) }));
+            print_outputs(&get(http, "/music/outputs"));
+        }
         ["output", "dac"] => print_outputs(&put(http, "/music/outputs", json!({ "outputs": [] }))),
         ["output", names @ ..] if !names.is_empty() => {
             let all = get(http, "/music/outputs");

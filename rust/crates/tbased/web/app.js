@@ -370,7 +370,7 @@ function bindMusicCtl(el) {
   bindCtl(el, "music", (v) => post("/music/control", { action: "volume", value: v }).then((r) => {
     if (r && r.capped) toast(`Volume is capped at ${r.volume_max}% on this unit`);
     if (typeof MU !== "undefined" && MU.st && r && r.player) { MU.st.player = r.player; MU.stAt = performance.now(); }
-  }), (v, e) => { const o = e.id === "hdr-music" ? $("#hdr-music-v") : e.id === "mu-vol" ? $("#mu-vol-v") : e.id === "mu-now-vol" ? $("#mu-now-vol-v") : null; if (o) o.textContent = v + "%"; });
+  }), (v, e) => { const o = e.id === "hdr-music" ? $("#hdr-music-v") : e.id === "mu-vol" ? $("#mu-vol-v") : e.id === "mu-now-vol" ? $("#mu-now-vol-v") : e.dataset.pct ? e.parentElement.querySelector(".sv") : null; if (o) o.textContent = v + "%"; });
 }
 // A music frame (pushed by the server on player change) or a status read.
 function onMusicPlayer(p, vmax) {
@@ -1219,8 +1219,8 @@ function isLogicalPort(p) { return /^tbase-(src|bus):/.test(p); }
 function sigModel() {
   const all = SP.graph.ports.filter((p) => p.kind === "audio" || p.kind === "midi");
   const names = new Set(all.map((p) => p.name));
-  const links = all.filter((p) => p.dir === "out").flatMap((p) => p.connections.filter((c) => names.has(c)).map((c) => ({ a: p.name, b: c, kind: p.kind })));
-  const linked = new Set(links.flatMap((l) => [l.a, l.b]));
+  let links = all.filter((p) => p.dir === "out").flatMap((p) => p.connections.filter((c) => names.has(c)).map((c) => ({ a: p.name, b: c, kind: p.kind })));
+  let linked = new Set(links.flatMap((l) => [l.a, l.b]));
   const q = SP.q.trim().toLowerCase();
   const show = (p) => (SP.kind === "all" || p.kind === SP.kind)
     && (SP.monitors || !(p.dir === "out" && p.short.startsWith("monitor_")))

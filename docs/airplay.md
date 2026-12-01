@@ -90,6 +90,9 @@ Some AirPort Express units announce two addresses, a self-assigned `169.254.x.x`
 
 ### Volume
 
+In the console's output picker (Music, Output) every output has its own slider, like the Music app's AirPlay menu: an AirPlay speaker's slider is that speaker's own PipeWire volume (`PUT /api/v1/music/outputs/volume`, or `trillium-base music output-volume NAME PERCENT`), and the slider on this unit is the player volume, the same control as the Music fader. The DAC's PipeWire level (0.70) is never changed from here. The overall Music fader scales everything the player sends, so a speaker plays at Music fader x its own volume.
+
+
 `send` sets the speaker sink volume (default 0.25 on WirePlumber's cubic scale, about -36 dB) and re-applies it 1 s and 3 s after the stream starts, because HomePods can ignore a volume sent before audio starts. PipeWire forwards sink volume to the speaker as AirPlay volume.
 
 ## Ports and services (for network admins and the console security view)
