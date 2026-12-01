@@ -3,7 +3,7 @@
 // node axe-check.js <base-url>   (needs: npm i playwright-core axe-core; env CHROME=<browser path>)
 const { chromium } = require("playwright-core");const fs=require("fs");
 const SNAP=process.env.SNAP||"./api-snap";const sysj=JSON.parse(fs.readFileSync(SNAP+"/system.json"));sysj.t="sys";const statj=JSON.parse(fs.readFileSync(SNAP+"/status.json"));
-const fakeInit=()=>`window.WebSocket=class{constructor(){setTimeout(()=>this.onmessage&&this.onmessage({data:JSON.stringify(${JSON.stringify(sysj)})}),50);setInterval(()=>this.onmessage&&this.onmessage({data:JSON.stringify(${JSON.stringify(statj)})}),100)}send(){}close(){}};localStorage.setItem("pilab.token","mock");`;
+const fakeInit=()=>`window.WebSocket=class{constructor(){setTimeout(()=>this.onmessage&&this.onmessage({data:JSON.stringify(${JSON.stringify(sysj)})}),50);setInterval(()=>this.onmessage&&this.onmessage({data:JSON.stringify(${JSON.stringify(statj)})}),100)}send(){}close(){}};localStorage.setItem("tbase.token","mock");`;
 const axe=fs.readFileSync(require.resolve("axe-core/axe.min.js"),"utf8");
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:["--no-sandbox"]});
 const base=process.argv[2];

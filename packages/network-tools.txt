@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Copyright (C) 2026 Paul Lambert
+#
+# Network tools toolset for a Trillium Base unit. These are for the owner's
+# own network only: capture, inspect, and (when needed) craft packets to
+# devices the owner controls. They are not a general scanner and must not be
+# used against other people's gear.
+#
+# Install with: sudo sh scripts/install-network-tools.sh
+# Also add this list to image/layer/trillium-base.yaml (packages:) when the
+# SD image branch is next updated. This file is the install manifest on main.
+#
+# Capture and inspection
+tcpdump
+tshark
+wireshark-common
+libcap2-bin
+iftop
+nethogs
+# Throughput tests between the owner's own hosts
+iperf3
+# Recon on the owner's own network (default-off in the helper; no internet scans)
+nmap
+# Packet crafting, only toward the owner's own devices
+python3-scapy
+hping3
+# ARP ping: Debian's iputils-arping (the `arping` command). Do not install the
+# separate `arping` package (Thomas Habets): it Conflicts with iputils-arping,
+# and rpi-usb-gadget depends on iputils-arping, so apt would remove the gadget
+# package. Habets' arping is optional and must be an explicit choice.
+iputils-arping

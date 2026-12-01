@@ -12,7 +12,7 @@ kind = "audio"
 source = "base"
 
 [service]
-unit = "pilab-airplay-sender.service"
+unit = "tbase-airplay-sender.service"
 scope = "user"
 
 [resources]

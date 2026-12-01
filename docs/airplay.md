@@ -7,14 +7,14 @@ AirPlay is for listening, not for playing live. Both directions add about 1.5 to
 ## Quick use
 
 ```sh
-pilab-airplay status                  # services, listening ports, discovered speakers
-pilab-airplay receiver on|off         # "pilab" appears in Apple AirPlay menus
-pilab-airplay sender on|off           # AirPlay speakers appear as PipeWire sinks
-pilab-airplay speakers                # list them
-pilab-airplay send "Speaker A"             # 6 s, 440 Hz, -20 dBFS test tone at speaker volume 0.25
-pilab-airplay send "Speaker A" synth-gui   # link a running node's outputs to the speaker
-pilab-airplay send "Speaker A" JUCEJack --volume 0.4
-pilab-airplay unsend "Speaker A" [node]    # remove those links
+tbase-airplay status                  # services, listening ports, discovered speakers
+tbase-airplay receiver on|off         # "pilab" appears in Apple AirPlay menus
+tbase-airplay sender on|off           # AirPlay speakers appear as PipeWire sinks
+tbase-airplay speakers                # list them
+tbase-airplay send "Speaker A"             # 6 s, 440 Hz, -20 dBFS test tone at speaker volume 0.25
+tbase-airplay send "Speaker A" synth-gui   # link a running node's outputs to the speaker
+tbase-airplay send "Speaker A" JUCEJack --volume 0.4
+tbase-airplay unsend "Speaker A" [node]    # remove those links
 ```
 
 Every subcommand is idempotent. `on` also enables the unit so the choice survives a reboot, and `off` disables it. `send` leaves the node's existing links (for example to the DAC) in place, so the DAC plays live and the speaker plays the same audio about 2 s later. Speaker names match the AirPlay name, exactly or by prefix, without regard to case. Node names are the PipeWire port prefixes shown by `pw-link -o`.
@@ -44,7 +44,7 @@ Build: `scripts/build-airplay.sh` (see BUILD.md section 10).
 What can be checked without a sender (all done on 2026-11-19):
 
 ```sh
-pilab-airplay status                         # receiver active, TCP 7000 listening
+tbase-airplay status                         # receiver active, TCP 7000 listening
 avahi-browse -rt _airplay._tcp | grep -A3 pilab
 dns-sd -B _airplay._tcp                      # on the Mac: "pilab" is listed
 nc -z pilab.local 7000                       # on the Mac: port reachable
@@ -55,15 +55,15 @@ A headless playback test was not possible. PipeWire's RAOP client speaks classic
 
 ## Sender
 
-PipeWire ships `libpipewire-module-raop-discover` and `libpipewire-module-raop-sink`. These find AirPlay speakers over mDNS and create one PipeWire sink per speaker. On Trillium Base they run in a **separate PipeWire client process** (`pipewire -c pilab-airplay-sender.conf`, user unit `pilab-airplay-sender.service`), not as a drop-in in the main `pipewire.conf.d`. That way, turning the sender on or off never restarts the main realtime graph, so running synths keep playing.
+PipeWire ships `libpipewire-module-raop-discover` and `libpipewire-module-raop-sink`. These find AirPlay speakers over mDNS and create one PipeWire sink per speaker. On Trillium Base they run in a **separate PipeWire client process** (`pipewire -c tbase-airplay-sender.conf`, user unit `tbase-airplay-sender.service`), not as a drop-in in the main `pipewire.conf.d`. That way, turning the sender on or off never restarts the main realtime graph, so running synths keep playing.
 
 Speaker sinks get `priority.session = 100`, so WirePlumber never picks a network speaker as the default sink. The DAC stays the default. The Pi's own receiver is excluded (`raop.discover-local` defaults to false), so it cannot loop to itself.
 
 ### HomePod User-Agent fix
 
-PipeWire 1.4.2 hardcodes `User-Agent: PipeWire/1.4.2` in its RAOP client. Some HomePod software versions answer `403 Forbidden` without a `CSeq` header, and PipeWire then waits forever after `OPTIONS`. With an Apple-style User-Agent the same request gets `200 OK`. Newer PipeWire adds a `raop.user-agent` property for this. Until Trillium Base has one, `pilab-airplay sender on` builds a private module directory:
+PipeWire 1.4.2 hardcodes `User-Agent: PipeWire/1.4.2` in its RAOP client. Some HomePod software versions answer `403 Forbidden` without a `CSeq` header, and PipeWire then waits forever after `OPTIONS`. With an Apple-style User-Agent the same request gets `200 OK`. Newer PipeWire adds a `raop.user-agent` property for this. Until Trillium Base has one, `tbase-airplay sender on` builds a private module directory:
 
-- `~/.local/lib/pilab-pw-modules/` holds symlinks to every system PipeWire module.
+- `~/.local/lib/tbase-pw-modules/` holds symlinks to every system PipeWire module.
 - It also holds a copy of `libpipewire-module-raop-sink.so` with the User-Agent string changed to `AirPlay/366.0`, with the same byte length and NUL padding.
 - The sender unit sets `PIPEWIRE_MODULE_DIR` to that directory. The system module and the main PipeWire are untouched.
 - The copy is rebuilt automatically whenever the system module is newer, for example after a PipeWire upgrade. If a future PipeWire changes the string, the patch step fails loudly. In that case, switch to `raop.user-agent` in `create-stream` instead.
@@ -77,7 +77,21 @@ PipeWire 1.4.2 hardcodes `User-Agent: PipeWire/1.4.2` in its RAOP client. Some H
 - Audibility needs a person in the room. Some HomePod software builds accept unencrypted RAOP but stay silent. If a speaker stays silent while the session runs, the next step is AirPlay 2 with encryption (HAP pairing). PipeWire 1.4 cannot do that; it needs a newer PipeWire or a different client.
 - The realtime graph was unaffected. DAC xruns were +0 during sender discovery, sends and links, the quantum stayed 64 at 48 kHz, and the speaker sink joined as a resampled 44.1 kHz follower.
 
+### Speakers that advertise a link-local address first
+
+Some AirPort Express units announce two addresses, a self-assigned `169.254.x.x` and their LAN address, and the self-assigned one comes first. PipeWire's `raop-discover` resolves each speaker once, takes that first address, and skips the speaker when it starts with `169.254.`, so these speakers never appear as sinks even though an iPhone plays to them fine. `tbase-airplay-lladdr` (user unit `tbase-airplay-lladdr.service`, switched on and off with the sender) asks Avahi for every address record of those hosts, and runs a second PipeWire client process that loads one `raop-sink` per speaker with the LAN address. It re-checks every 20 s and restarts only that client, and only when the set changes; the main graph and the sender are not touched. Macs, iPhones and iPads are never added (they are not speakers).
+
+### What the console lists, and what it does when a speaker goes away
+
+- Computers and phones that advertise "AirPlay Receiver" (mDNS model `Mac*`, `iMac*`, `iPhone*`, `iPad*`) are hidden from the music output picker.
+- The music output loop makes links with `pw-link` and moves on as soon as the link shows up in the graph (it no longer waits for `pw-link` to exit, which took 2 s per link while the player was paused).
+- If a chosen AirPlay speaker disappears, music plays on the DAC (or on the chosen speakers that remain). After 20 s the missing speaker is dropped from the choice, with a console event, so music does not jump to it if it returns later.
+- A stereo pair (two HomePods grouped in Home) shows up as two speakers, each playing the whole stream on its own. PipeWire 1.4's client speaks classic AirPlay, not AirPlay 2 multi-room, so it cannot drive the pair as one stereo target.
+
 ### Volume
+
+In the console's output picker (Music, Output) every output has its own slider, like the Music app's AirPlay menu: an AirPlay speaker's slider is that speaker's own PipeWire volume (`PUT /api/v1/music/outputs/volume`, or `trillium-base music output-volume NAME PERCENT`), and the slider on this unit is the player volume, the same control as the Music fader. The DAC's PipeWire level (0.70) is never changed from here. The overall Music fader scales everything the player sends, so a speaker plays at Music fader x its own volume.
+
 
 `send` sets the speaker sink volume (default 0.25 on WirePlumber's cubic scale, about -36 dB) and re-applies it 1 s and 3 s after the stream starts, because HomePods can ignore a volume sent before audio starts. PipeWire forwards sink volume to the speaker as AirPlay volume.
 
@@ -92,10 +106,10 @@ A default build has no host firewall (no nftables rules, no ufw), so the LAN can
 | Receiver | `nqptp` (dynamic system user) | **UDP 319, 320**, all interfaces | PTP event and general messages |
 | Receiver | `nqptp` | UDP 9000 on 127.0.0.1 and ::1 only | control from shairport-sync |
 | Receiver | `avahi-daemon` (already running) | UDP 5353 | advertises `_airplay._tcp` and `_raop._tcp` as **pilab** |
-| Sender | `pipewire -c pilab-airplay-sender.conf` | nothing while idle | mDNS browse only, through avahi |
+| Sender | `pipewire -c tbase-airplay-sender.conf` | nothing while idle | mDNS browse only, through avahi |
 | Sender | same | **during a send:** UDP 6001 (control, connected to the speaker), UDP 6002 (timing, listens on 0.0.0.0), one ephemeral UDP port (audio) | outbound TCP to the speaker's port 7000 (RTSP) |
 
-When both are off, nothing extra listens (`pilab-airplay status` shows no rows), and the only remaining AirPlay-related service is avahi.
+When both are off, nothing extra listens (`tbase-airplay status` shows no rows), and the only remaining AirPlay-related service is avahi.
 
 Risks to show in a console:
 
@@ -112,7 +126,7 @@ Risks to show in a console:
 | PipeWire RAOP modules | MIT | System package. Trillium Base ships a one-string User-Agent patch of a copy, generated on the device rather than distributed. |
 | FFmpeg libraries (libavcodec etc.) | LGPL-2.1+ as packaged by Debian | dynamically linked |
 
-None of these are linked into Trillium Base's own code. They run as separate processes behind `pilab-airplay`. That wrapper is the pattern to keep for third-party services, especially GPL ones.
+None of these are linked into Trillium Base's own code. They run as separate processes behind `tbase-airplay`. That wrapper is the pattern to keep for third-party services, especially GPL ones.
 
 ## Recovering from an xrun storm (seen during this work)
 

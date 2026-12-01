@@ -13,7 +13,7 @@ source = "local-build"
 homepage = "https://cabbageaudio.com"
 
 # No [service]: Cabbage is launched by hand and its links to Trillium Synth are made in the
-# patch panel (or reconnected with `pilabctl` after a relaunch).
+# patch panel (or reconnected with `tbasectl` after a relaunch).
 
 [resources]
 rt_class = "soft"

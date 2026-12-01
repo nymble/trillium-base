@@ -23,13 +23,13 @@ and `trillium-base apps list|show|validate|enable|disable` for apps already on t
 
 | Piece | Where |
 | --- | --- |
-| Manifest schema 1 and validation (`pilab_core::apps`) | `rust/crates/pilab-core/src/apps.rs`, tests in `tests/apps.rs` |
+| Manifest schema 1 and validation (`tbase_core::apps`) | `rust/crates/tbase-core/src/apps.rs`, tests in `tests/apps.rs` |
 | Manifests for AirPlay receiver, AirPlay sender, Bluetooth MIDI, Cabbage | `etc/trillium/apps.d/*.toml`, installed to `/etc/trillium/apps.d` by `scripts/install-console.sh` |
 | CLI | `trillium-base apps list`, `show ID`, `validate FILE`, `enable ID [--dry-run] [--confirm-radio]`, `disable ID [--dry-run]` |
 
 Manifests are read from `/etc/trillium/apps.d`, `/usr/share/trillium/apps.d` and
-`~/.config/pilab/apps.d`; a later directory overrides an earlier one with the same id.
-`PILAB_APPS_DIR` replaces the search path for tests.
+`~/.config/trillium-base/apps.d`; a later directory overrides an earlier one with the same id.
+`TBASE_APPS_DIR` replaces the search path for tests.
 
 What the prototype does and does not do:
 

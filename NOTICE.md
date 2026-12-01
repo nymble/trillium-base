@@ -24,7 +24,7 @@ claimed here.
 | `patches/cabbage-linux-aarch64.patch` | GPL-3.0-only | Patch to Cabbage (GPL-3.0-only). A derivative of that code, distributed under the same licence. Not offered under the commercial licence. |
 | TimGM6mb sound bank (`timgm6mb-soundfont`) | GPL-2.0-only | Installed and selectable as separate sample data (not linked into any program). Must not be included in any proprietary or commercially licensed artifact. |
 | ZPOD crates (`zpod-voices`, `zpod-midi`, `zpod-music-core`) | `GPL-3.0-or-later OR LicenseRef-Commercial` from the ZPOD repository, pinned in `rust/Cargo.toml` | Same copyright holder; commercial terms come from the ZPOD repository's `LICENSE-COMMERCIAL.md`. Earlier ZPOD revisions were published under MIT and stay MIT as published. |
-| Self-hosted fonts in `rust/crates/pilabd/web/fonts/` (Outfit, Inter, IBM Plex Mono) | SIL OFL 1.1 | Licence texts beside the fonts. |
+| Self-hosted fonts in `rust/crates/tbased/web/fonts/` (Outfit, Inter, IBM Plex Mono) | SIL OFL 1.1 | Licence texts beside the fonts. |
 | Sound libraries listed in `library/sources.yaml` | CC0, CC BY 4.0 (MuldjordKit, credit required), others per `library/ATTRIBUTION.md` | Some sources are per-track Creative Commons including NonCommercial variants; see `library/sources.yaml`. |
 | FluidSynth, ZynAddSubFX, SuperCollider, Pd, Csound, Faust, PipeWire, Linux and other system packages | Their own licences (LGPL, GPL and others) | Separate programs installed in the image; see `sbom/`. Licences for shairport-sync and nqptp are not yet verified. |
 | AcoustID web service | Free service is for non-commercial use | Not part of the code licence. |

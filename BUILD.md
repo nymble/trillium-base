@@ -76,7 +76,7 @@ On 2026-11-18 this moved the stock kernels from 6.18.50 to 6.18.60, among other 
 sudo apt-get install -y -q rt-tests stress-ng
 ```
 
-`pilab-bench` (installed in step 6) writes cyclictest idle and loaded results under `/var/lib/pilab/bench/`. A pre-RT run under the same `cyclictest -m -S -p 95 -i 1000 -D 45` plus `stress-ng --cpu 4 --vm 2 --vm-bytes 512M --io 1` load saw a worst-case of **506 µs**. That earlier file was not kept; the saved RT result is in `bench/`.
+`tbase-bench` (installed in step 6) writes cyclictest idle and loaded results under `/var/lib/trillium-base/bench/`. A pre-RT run under the same `cyclictest -m -S -p 95 -i 1000 -D 45` plus `stress-ng --cpu 4 --vm 2 --vm-bytes 512M --io 1` load saw a worst-case of **506 µs**. That earlier file was not kept; the saved RT result is in `bench/`.
 
 ## 5. PREEMPT_RT kernel
 
@@ -97,13 +97,13 @@ uname -a
 # Linux pilab 6.18.60+rpt-rpi-v8-rt #1 SMP PREEMPT_RT Debian 1:6.18.60-1+rpt1 (2026-11-03) aarch64 GNU/Linux
 ```
 
-After this, a `pilab-bench` run on 2026-11-18 recorded a worst-case of **94 µs** under the same load (idle max 14 µs). See `bench/20261118-1835-6.18.60+rpt-rpi-v8-rt.txt`. Temperature was 58.2 °C, `throttled=0x0`.
+After this, a `tbase-bench` run on 2026-11-18 recorded a worst-case of **94 µs** under the same load (idle max 14 µs). See `bench/20261118-1835-6.18.60+rpt-rpi-v8-rt.txt`. Temperature was 58.2 °C, `throttled=0x0`.
 
 Create the bench directory before the first run (the script does not create it):
 
 ```sh
-sudo mkdir -p /var/lib/pilab/bench
-sudo chmod 755 /var/lib/pilab /var/lib/pilab/bench
+sudo mkdir -p /var/lib/trillium-base/bench
+sudo chmod 755 /var/lib/trillium-base /var/lib/trillium-base/bench
 ```
 
 The script writes as root if invoked with sudo, or needs the directory to be writable by `lab`. On the running machine the file is root-owned because the bench was run with sudo.
@@ -166,7 +166,7 @@ speaker-test -D default:Katana -c 2 -t sine -f 440 -l 1
 
 ```sh
 sudo apt-get install -y -q supercollider sc3-plugins puredata csound faust
-sudo install -m 755 bin/sc-play bin/pilab-bench /usr/local/bin/
+sudo install -m 755 bin/sc-play bin/tbase-bench /usr/local/bin/
 sudo -u lab mkdir -p /home/lab/patches
 sudo -u lab cp home/patches/*.scd /home/lab/patches/
 ```
@@ -262,7 +262,7 @@ ss -ltn | grep 5900                                          # 127.0.0.1:5900
 
 ### Mac viewer
 
-TigerVNC Viewer is required. Copy `mac/pilab-desktop.command` to `~/bin/` and to the Desktop (or any convenient place), then double-click it. The script:
+TigerVNC Viewer is required. Copy `mac/tbase-desktop.command` to `~/bin/` and to the Desktop (or any convenient place), then double-click it. The script:
 
 1. Opens `ssh -L 5901:127.0.0.1:5900 lab@pilab.local` if nothing is already listening on 5901
 2. Launches `/Applications/TigerVNC.app/Contents/MacOS/vncviewer localhost::5901`
@@ -271,6 +271,18 @@ TigerVNC Viewer is required. Copy `mac/pilab-desktop.command` to `~/bin/` and to
 ## 9. Package list
 
 `packages/uname.txt` and `packages/apt-mark-showmanual.txt` are a snapshot of the running machine. `packages/key-packages.txt` lists versions of the stack above. `apt-mark showmanual` includes the base Lite image plus everything installed in these steps; use it as a reference, not as a blind `apt-get install` list.
+
+The **network tools** toolset (packet capture and inspection, plus packet
+crafting only toward the owner's own devices) is listed in
+`packages/network-tools.txt`. Install it with `sudo sh scripts/install-network-tools.sh`.
+That script adds the console user to group `wireshark` so `dumpcap` / `tcpdump`
+can run without root, and installs the `tbase-net` helper. Description and the
+owner's-network-only rule: [docs/network-tools.md](docs/network-tools.md). A
+draft egress allowlist (not applied) is in
+[docs/proposals/egress-allowlist.md](docs/proposals/egress-allowlist.md).
+Add the same packages to `image/layer/trillium-base.yaml` when the SD image
+branch is next updated. Do not install Debian's `arping` package; it conflicts
+with `iputils-arping` and would remove `rpi-usb-gadget`.
 
 ## 10. What is intentionally not in this repo
 
@@ -385,18 +397,18 @@ Install the config, units and toggle:
 ```sh
 scp etc/shairport-sync.conf lab@pilab.local:/tmp/ && ssh lab@pilab.local 'sudo install -m 644 /tmp/shairport-sync.conf /etc/shairport-sync.conf'
 ssh lab@pilab.local 'mkdir -p ~/.config/systemd/user ~/.config/pipewire'
-scp home/.config/systemd/user/shairport-sync.service home/.config/systemd/user/pilab-airplay-sender.service lab@pilab.local:.config/systemd/user/
-scp home/.config/pipewire/pilab-airplay-sender.conf lab@pilab.local:.config/pipewire/
-ssh lab@pilab.local 'sudo tee /usr/local/bin/pilab-airplay >/dev/null && sudo chmod 755 /usr/local/bin/pilab-airplay' < bin/pilab-airplay
+scp home/.config/systemd/user/shairport-sync.service home/.config/systemd/user/tbase-airplay-sender.service lab@pilab.local:.config/systemd/user/
+scp home/.config/pipewire/tbase-airplay-sender.conf lab@pilab.local:.config/pipewire/
+ssh lab@pilab.local 'sudo tee /usr/local/bin/tbase-airplay >/dev/null && sudo chmod 755 /usr/local/bin/tbase-airplay' < bin/tbase-airplay
 ssh lab@pilab.local 'systemctl --user daemon-reload'
 ```
 
 Both stay off until switched on:
 
 ```sh
-pilab-airplay receiver on     # advertises "pilab"; plays into the default sink (the DAC)
-pilab-airplay sender on       # also builds ~/.local/lib/pilab-pw-modules (HomePod User-Agent fix)
-pilab-airplay status
+tbase-airplay receiver on     # advertises "pilab"; plays into the default sink (the DAC)
+tbase-airplay sender on       # also builds ~/.local/lib/tbase-pw-modules (HomePod User-Agent fix)
+tbase-airplay status
 ```
 
 Notes:
@@ -413,31 +425,31 @@ Needs PipeWire with `pipewire-jack` (step 6) and avahi. From the Mac, in this re
 sh scripts/deploy-console.sh ~/path/to/zpod     # a zpod clone, or a bundle of the pinned commit
 ```
 
-It copies the repo to `~/src/pilab` on the Pi (tar over ssh), sends the ZPOD crates as a
+It copies the repo to `~/src/trillium-base` on the Pi (tar over ssh), sends the ZPOD crates as a
 git bundle (the Pi has no GitHub credentials), and runs `scripts/install-console.sh`
 there, which:
 
 1. installs `pkg-config` and `libjack-jackd2-dev` if missing, and a minimal Rust
    toolchain with rustup in `~/.rustup` / `~/.cargo` if `cargo` is missing;
-2. builds `pilabd` and `pilabctl` in release mode with `--locked`, using
-   `~/.cache/pilab/zpod.git` as the ZPOD source and `~/.cache/pilab/target` as the build
+2. builds `tbased` and `tbasectl` in release mode with `--locked`, using
+   `~/.cache/trillium-base/zpod.git` as the ZPOD source and `~/.cache/trillium-base/target` as the build
    directory (about 2 minutes on a Pi 5 the first time);
 3. installs both binaries to `~/.local/bin`;
-4. installs `home/.config/systemd/user/pilabd.service`, enables and restarts it;
-5. writes `/etc/avahi/services/pilab-console.service` with sudo, from `pilabd mdns-service`;
-6. fetches AKWF into `~/.local/share/pilab/library/akwf` if it is not there
+4. installs `home/.config/systemd/user/tbased.service`, enables and restarts it;
+5. writes `/etc/avahi/services/tbase-console.service` with sudo, from `tbased mdns-service`;
+6. fetches AKWF into `~/.local/share/trillium-base/library/akwf` if it is not there
    (`scripts/fetch-akwf.sh`, about 6 MB of WAVs, CC0).
 
 Check:
 
 ```sh
-systemctl --user status pilabd
-pilabctl status
+systemctl --user status tbased
+tbasectl status
 pw-jack jack_lsp -c 'Trillium Synth'   # out_l/out_r linked to the DAC, MIDI sources on in_N
 avahi-browse -rt _pilab._tcp
 ```
 
-Then pair a browser with `trillium-base pair` (alias of `pilabctl pair`) and follow docs/console-test-plan.md.
-Logs go to the journal (`journalctl --user -u pilabd` or
-`journalctl _SYSTEMD_USER_UNIT=pilabd.service`).
+Then pair a browser with `trillium-base pair` (alias of `tbasectl pair`) and follow docs/console-test-plan.md.
+Logs go to the journal (`journalctl --user -u tbased` or
+`journalctl _SYSTEMD_USER_UNIT=tbased.service`).
 

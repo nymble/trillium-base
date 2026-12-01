@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "retired_album_ids": {
+    "f42d6c26-830e-5007-9a5d-3cb2dd5a5b66": "8e618925-7e57-59c0-8836-9b63708b86f3",
+    "1686df40-26de-50a8-a083-c1e01b403a2b": "ee1d8ff8-fafb-59e6-9980-cab18b3f532a"
+  },
+  "local_holdings": [
+    {
+      "path": "Brian Eno - Discography (mp3)/1997 - Lightness Music For The Marble Palace (320 kbps)",
+      "album_id": "0ad7c751-97b8-5771-9d81-6f3ba549d795"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1992 - Ali Click (320 kbps)",
+      "album_id": "b5685c80-f488-5392-ad01-392dc290925a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2005 - Another Day On Earth (320 kbps)",
+      "album_id": "cf9f1f9d-2c99-50f6-8617-fac269d77498"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2001 - Compact Forest Proposal (320 kbps)",
+      "album_id": "1a865380-7bcd-58af-8621-b9f80aa776e2"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2011 - Drums Between The Bells (2CD) (Brian Eno And The Words Of Rick Holland) (320 kbps)/CD1",
+      "album_id": "f17e1ee7-c6f1-53fa-843c-719ea5339dde"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2011 - Drums Between The Bells (2CD) (Brian Eno And The Words Of Rick Holland) (320 kbps)/CD2",
+      "album_id": "f17e1ee7-c6f1-53fa-843c-719ea5339dde"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2011 - Drums Between the Bells (Brian Eno And The Words Of Rick Holland) (320 kbps)",
+      "album_id": "a28c6121-285e-5387-9e69-f433257a386f"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1993 - Eno Box I Instrumental (Box Set) (320 kbps)/CD1",
+      "album_id": "3c9e56d2-f222-579b-b9da-5039a33b619a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1993 - Eno Box I Instrumental (Box Set) (320 kbps)/CD2",
+      "album_id": "3c9e56d2-f222-579b-b9da-5039a33b619a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1993 - Eno Box I Instrumental (Box Set) (320 kbps)/CD3",
+      "album_id": "3c9e56d2-f222-579b-b9da-5039a33b619a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1993 - Eno Box II Vocals (Box Set) (320 kbps)/CD1",
+      "album_id": "3842916a-ebda-5f62-bc33-6a0443ae1f72"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1993 - Eno Box II Vocals (Box Set) (320 kbps)/CD2",
+      "album_id": "3842916a-ebda-5f62-bc33-6a0443ae1f72"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1993 - Eno Box II Vocals (Box Set) (320 kbps)/CD3",
+      "album_id": "3842916a-ebda-5f62-bc33-6a0443ae1f72"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1992 - Fractal Zoom EP (320 kbps)",
+      "album_id": "13d45f18-598a-5841-bbda-2d986db21715"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1999 - I Dormienti (320 kbps)",
+      "album_id": "f2cd4edd-5589-54df-8186-44618c4a0ed8"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2003 - January 07003 - Bell Studies for The Clock of The Long Now (320 kbps)",
+      "album_id": "c8015381-bc1d-5f16-bf41-60084fba224b"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1999 - Kite Stories (320 kbps)",
+      "album_id": "246e1c0b-66a5-57ff-a3a7-53e1cbf5f5d7"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2012 - Lux (320 kbps)",
+      "album_id": "f696f6df-60f0-59aa-99af-98f2e9b4f8dc"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2010 - Making Space (320 kbps)",
+      "album_id": "d4740d40-7e7b-5250-912b-71f5234a4d6f"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1996 - More Generative Music (320 kbps)",
+      "album_id": "e61a1b97-d7b2-54e9-a5c5-b54e2f655f9a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2005 - More Music For Films (192 kbps)",
+      "album_id": "ee66527f-0801-53ba-81c8-7c597d68313b"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2000 - Music For Civic Recovery Centre (320 kbps)",
+      "album_id": "c5029afc-c983-56b9-b966-8cde0b0081c7"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1992 - Nerve Net (320 kbps)",
+      "album_id": "fb9f2c61-6c75-5cee-80e2-fde6ebb48522"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1989 - Textures (320 kbps)",
+      "album_id": "65ac967a-6115-5251-8b62-31e8ea4b42f8"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1997 - The Drop (320 kbps)",
+      "album_id": "fcbc03b5-e378-5af1-9d49-bf9734cfcd06"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1992 - The Shutov Assembly (320 kbps)",
+      "album_id": "d73bfe90-fb4e-51f3-9072-d25af0610370"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1985 - Thursday Afternoon (320 kbps)",
+      "album_id": "56c864e8-f626-5136-8387-f5211604d90b"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2001 - Drawn From Life (Brian Eno & J. Peter Schwalm) (320 kbps)",
+      "album_id": "bceac418-c3b5-59bb-90b8-46005224532a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1995 - Spinner (Brian Eno & Jah Wobble) (320 kbps)",
+      "album_id": "1fec67aa-8e51-54ac-b0ec-feba49e225ed"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2010 - Small Craft On A Milk Sea (Brian Eno With Jon Hopkins & Leo Abrahams) (320 kbps)",
+      "album_id": "217d6b08-cb82-5d2a-8ebc-901604d6f3be"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2007 - Beyond Even (1992-2006) (Brian Eno & Robert Fripp) (320 kbps)/CD1",
+      "album_id": "21d0f8f0-76dd-51e6-9c8d-4631b265047a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2007 - Beyond Even (1992-2006) (Brian Eno & Robert Fripp) (320 kbps)/CD2",
+      "album_id": "21d0f8f0-76dd-51e6-9c8d-4631b265047a"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1973 - No Pussyfooting - (Brian Eno & Robert Fripp) (Remastered 2008) (320 kbps)/CD1",
+      "album_id": "633b6b48-b84b-5d87-b86a-9822569f61d9"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1973 - No Pussyfooting - (Brian Eno & Robert Fripp) (Remastered 2008) (320 kbps)/CD2",
+      "album_id": "633b6b48-b84b-5d87-b86a-9822569f61d9"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2004 - The Equatorial Stars (Brian Eno & Robert Fripp) (320 kbps)",
+      "album_id": "74f9e4cc-aad9-58eb-8d58-831db48b9172"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1984 - Dune (Toto & Eno) (320 kbps)",
+      "album_id": "096c413d-b54d-5ec5-a533-cd41622182b6"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1978 - Ambient 1 Music for Airports (320 kbps)",
+      "album_id": "7874c81c-b14e-5d84-8235-60b755ade402"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1980 - Ambient 3 Day Of Radiance (Laraaji) (320 kbps)",
+      "album_id": "f26f887e-da5e-5e5e-83fa-6e3fc664986e"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1982 - Ambient 4 On Land (320 kbps)",
+      "album_id": "88bb005b-b022-5df1-81cc-38fcd29b30b7"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1975 - Another Green World (320 kbps)",
+      "album_id": "45296706-f064-563d-a0f9-02a3407b25a9"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1983 - Apollo (Atmospheres & Soundtracks) (320 kbps)",
+      "album_id": "b2849c37-b6ab-58c6-884e-2a3726d37d8c"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1977 - Before And After Science (320 kbps)",
+      "album_id": "09ac6eca-f28d-5162-a3ff-b30e778217f6"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1999 - Dali's Car (320 kbps)",
+      "album_id": "ebfe9f29-6ca9-57a7-bc03-32e348463af3"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1975 - Discreet Music (320 kbps)",
+      "album_id": "44e1484e-2a61-5f5d-b34f-3f56334410a5"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1975 - Evening Star (Brian Eno & Robert Fripp) (Remastered 2008) (320 kbps)",
+      "album_id": "7000da17-fade-55be-852c-418f8c29b88d"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1973 - Here Come The Warm Jets (320 kbps)",
+      "album_id": "5d5ebd59-d64f-585e-a37c-4db850faf272"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1985 - Hybrid (Michael Brook with Brian Eno & Daniel Lanois) (320 kbps)",
+      "album_id": "89df3b33-3194-5041-aaaa-cc2bb6f52375"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1978 - Music For Films (320 kbps)",
+      "album_id": "4072bdd7-b302-5fb3-ab81-68ab08ac0532"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1974 - Taking Tiger Mountain (By Strategy) (320 kbps)",
+      "album_id": "bfcc9a0a-cbde-57a0-ba2a-c9c736689bd7"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1978 - After The Heat (Eno & Moebius & Roedelius) (Remastered 2007) (320 kbps)",
+      "album_id": "8ef9f6a9-94bd-5069-81f9-3cc3c74b9e22"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1980 - Ambient 2 The Plateaux Of Mirror (Harold Budd & Brian Eno) (320 kbps)",
+      "album_id": "191f3691-27c9-5139-872a-b8e2f5cb79ca"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1984 - Begegnungen (Eno & Moebius & Roedelius & Plank) (320 kbps)",
+      "album_id": "f7d0616c-6ff4-5fc9-b592-a79213b58291"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1977 - Cluster & Eno (Cluster & Eno) (320 kbps)",
+      "album_id": "807eedb6-2bc2-57ca-adb1-6b5e31bccfa6"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2008 - Everything That Happens Will Happen Today (David Byrne & Brian Eno) (320 kbps)",
+      "album_id": "e6fd5718-95b9-5040-bc3e-3f7d0eeafa72"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1980 - Fourth World Vol. 1 - Possible Musics (Jon Hassell & Brian Eno) (320 kbps)",
+      "album_id": "40f53802-e63f-5689-81d3-516eb122451b"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1988 - Music for Films III (320 kbps)",
+      "album_id": "76a6474c-2b2c-5edb-b105-00c5ba5d9ee4"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2000 - Music for Onmyoji (Brian Eno & Peter Schwalm) (320 kbps)/CD1",
+      "album_id": "1b7f970f-e164-5ae0-8251-6a0a6dcd7115"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2000 - Music for Onmyoji (Brian Eno & Peter Schwalm) (320 kbps)/CD2",
+      "album_id": "1b7f970f-e164-5ae0-8251-6a0a6dcd7115"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1981 - My Life in the Bush of Ghosts  (Brian Eno & David Byrne) (Remastered 2006) (320 kbps)",
+      "album_id": "c9909c77-f483-5efb-aa30-c53822f358fe"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1994 - The Essential Fripp And Eno (Robert Fripp & Brian Eno) (320 kbps)",
+      "album_id": "885cba47-19eb-5894-b811-2af85ffe4cad"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1984 - The Pearl (Harold Budd & Brian Eno) (320 kbps)",
+      "album_id": "959f6a55-b590-5330-9f74-03404dc7afb1"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1985 - Voices (Roger Eno & Brian Eno) (Remastered 1990) (320 kbps)",
+      "album_id": "d4da10d2-4c27-5868-ba34-9913881d601d"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1990 - Wrong Way Up (Brian Eno & John Cale) (320 kbps)",
+      "album_id": "72bae975-fd6d-5426-94cd-5274ca32d667"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1985 - Begegnungen II (Eno & Moebius & Roedelius & Plank) (320 kbps)",
+      "album_id": "b53c2faf-aaeb-542d-9e77-326e0d30e542"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1993 - Neroli (Thinking Music Part IV) (320 kbps)",
+      "album_id": "fa25ec05-3d25-507d-a66d-68191a8e0250"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1994 - Wah Wah (James & Eno) (320 kbps)",
+      "album_id": "1bda7a82-fab6-5d50-ba45-e5fc4a6ad460"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/1997 - Music For White Cube (320 kbps)",
+      "album_id": "b33059f1-517e-52d2-afbe-16673f86dccb"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2002 - The Long Now - Pelissero (320 kbps)",
+      "album_id": "272f37b7-d771-5072-ba94-844ebde61467"
+    },
+    {
+      "path": "Brian Eno - Discography (mp3)/2011 - Panic of Looking (Brian Eno And The Words Of Rick Holland) (320 kbps)",
+      "album_id": "001a98dd-6811-564d-a962-506f3c936174"
+    }
+  ]
+}

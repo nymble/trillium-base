@@ -6,7 +6,7 @@
 # Debian has no nqptp package, so both are built from source.
 # Run on the Pi as user lab:  sh build-airplay.sh     (about 1 minute on a Pi 5)
 # Installs to /usr/local/bin; nqptp.service lands in /usr/lib/systemd/system, disabled.
-# Nothing is enabled or started; use "pilab-airplay receiver on" afterwards.
+# Nothing is enabled or started; use "tbase-airplay receiver on" afterwards.
 set -eu
 NQPTP_REF=1.2.9
 SPS_REF=5.6.3

@@ -13,12 +13,12 @@ kind = "audio"
 source = "apt"
 homepage = "https://zynaddsubfx.sourceforge.io"
 
-# Started and stopped by pilabd (Sounds & apps, or a scene that uses it as its engine).
+# Started and stopped by tbased (Sounds & apps, or a scene that uses it as its engine).
 # MIDI comes from the MIDI router; audio goes into Trillium Synth:engine_l/r, so the master
 # level and the limiter apply.
 
 [service]
-unit = "pilab-zynaddsubfx.service"
+unit = "tbase-zynaddsubfx.service"
 scope = "user"
 
 [resources]

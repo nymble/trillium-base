@@ -1,0 +1,15 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Trillium Base: USB bus 1 interrupts on CPU 2, network on CPU 1, never on the audio core
+# (CPU 3). Installed from kernel/irq-affinity.sh as /usr/local/sbin/trillium-irq-affinity.
+[Unit]
+Description=Trillium Base IRQ affinity (USB bus 1 -> CPU 2, network -> CPU 1)
+After=trillium-cpu-isolation.service systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/trillium-irq-affinity apply
+
+[Install]
+WantedBy=multi-user.target

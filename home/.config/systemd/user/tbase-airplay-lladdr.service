@@ -1,0 +1,15 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+[Unit]
+Description=AirPlay sender: speakers that advertise a link-local address first
+After=tbase-airplay-sender.service
+PartOf=tbase-airplay-sender.service
+
+[Service]
+Environment=PIPEWIRE_MODULE_DIR=%h/.local/lib/tbase-pw-modules
+ExecStart=/usr/local/bin/tbase-airplay-lladdr
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

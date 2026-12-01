@@ -36,7 +36,7 @@ class, cable 0 (instrument) is routed and cable 1 (configuration) is not.
 Check it on a device (read-only):
 
 ```sh
-pw-jack pilabd midi-sources
+pw-jack tbased midi-sources
 ```
 
 ## Serial ports: a hazard

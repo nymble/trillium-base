@@ -14,7 +14,7 @@ Releases are published on the Trillium repository as `xiao-sense-fw-X.Y.Z.uf2`.
 
 ## What Trillium Base checks
 
-`pilab-core/src/uf2.rs` reads every 512-byte UF2 block and refuses the file unless:
+`tbase-core/src/uf2.rs` reads every 512-byte UF2 block and refuses the file unless:
 
 - the magic numbers, block numbering and payload sizes are right;
 - the family id is nRF52840 (`0xADA52840`); a bootloader image (`0xD663823C`) is refused;
@@ -33,8 +33,8 @@ that to the running firmware (a downgrade needs `--allow-downgrade`).
 
 The update path: ACTION 6 → wait up to 20 s for the drive (mounting it with udisksctl if needed) →
 confirm `INFO_UF2.TXT` names an nRF52840 board → back up `CURRENT.UF2` to
-`~/.local/share/pilab/firmware/backups/` → write the image and fsync → wait up to 45 s for the Zero
-to come back. Checked files are kept in `~/.local/share/pilab/firmware/`.
+`~/.local/share/trillium-base/firmware/backups/` → write the image and fsync → wait up to 45 s for the Zero
+to come back. Checked files are kept in `~/.local/share/trillium-base/firmware/`.
 
 ## Status on the lab unit (2026-11-25)
 

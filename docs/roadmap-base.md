@@ -27,7 +27,7 @@ reference build; no boards or kits are sold with v0.
 | 5 | Image tooling | ZPOD's tooling is ahead on A/B boot; this image is ahead on real time. Separate report and recommendation; shared crates expected on both targets over time |
 | 6 | Secure boot | **Not yet**; listed as a feature for a later release |
 | 7 | Pairing | **QR code with a one-time code** (never the raw token). Implemented: `trillium-base pair --qr` |
-| 8 | Hostnames | New units are **`tbase-xxxx`** (last 4 hex of the board serial, MAC as fallback). The lab unit keeps `pilab` |
+| 8 | Hostnames | New units are **`tbase-xxxx`** (last 4 hex of the board serial, MAC as fallback). The lab unit keeps `tbase` |
 
 ## Features
 
@@ -38,11 +38,11 @@ reference build; no boards or kits are sold with v0.
 | PREEMPT_RT kernel | Stock Raspberry Pi RT kernel 6.18.60, 48 kHz / quantum 64 (1.33 ms) PipeWire graph | `kernel/README.md`, `etc/pipewire` |
 | RT kernel tuning | Performance governor, rtprio/memlock limits, systemd keeps services on CPUs 0-2 | `etc/systemd`, `etc/security` |
 | CPU isolation for audio | `isolcpus=managed_irq,domain,3 irqaffinity=0-2` plus a boot service that moves IRQs, unbound workqueues and kernel threads off CPU 3. Idempotent apply, backups, revert | `kernel/cpu-isolation.sh` |
-| Per-core latency bench | cyclictest on all four cores incl. the isolated one, CPU 3 interrupt rate, isolation state | `bin/pilab-bench`, `bench/` |
+| Per-core latency bench | cyclictest on all four cores incl. the isolated one, CPU 3 interrupt rate, isolation state | `bin/tbase-bench`, `bench/` |
 | QR pairing | One-time 8-character code (5 min, single use, burned after 5 wrong tries) shown as a terminal QR; the console exchanges it for the token | `trillium-base pair --qr`, `POST /api/v1/pair/redeem` |
 | Patch panel | Audio and MIDI routing with stereo pairs, meters, faders, undo | Trillium Console |
 | BLE MIDI in | BLE-MIDI GATT service (PipeWire bluez5) autoconnected to Trillium Synth; time-boxed advertising tool for pairing a Mac/iPhone | `tools/ble-midi-advertise.py`, `docs/bluetooth-midi.md` |
-| Boot-time output retry | pilabd waits up to 60 s for the DAC sink at boot instead of starting unpatched | `pilabd` |
+| Boot-time output retry | tbased waits up to 60 s for the DAC sink at boot instead of starting unpatched | `tbased` |
 | `tbase-xxxx` hostname tool | Computes and (on first boot of an image) sets the unit hostname | `tools/tbase-hostname.sh`, `etc/systemd/system/tbase-hostname.service` |
 
 **Planned:**
@@ -72,7 +72,7 @@ reference build; no boards or kits are sold with v0.
 | Latency | cyclictest, isolated CPU 3: max 9 µs idle, 38 µs under load (all cores: 22 / 77 µs) |
 | Network | Ethernet only, home LAN; mDNS `_trillium-base._tcp` + `_pilab._tcp`; console on 8410, plain HTTP with a pairing token |
 | MIDI | BLE MIDI (bluez) into Trillium Synth; USB MIDI by class driver; no DIN yet |
-| Software | `pilabd` (Trillium Console + Trillium Synth), Cabbage/Csound, SuperCollider, Faust, optional AirPlay |
+| Software | `tbased` (Trillium Console + Trillium Synth), Cabbage/Csound, SuperCollider, Faust, optional AirPlay |
 | Updates | `scripts/deploy-console.sh` from a Mac over SSH; no image, no signed releases, no A/B boot |
 
 ## Track 1: open hardware design
@@ -133,7 +133,7 @@ that adds a radio transmitter.
 **Captured and checked in** (this commit):
 
 - `kernel/configs/6.18.60+rpt-rpi-v8-rt.config`, the running config;
-- `kernel/snapshots/2026-11-20-pilab.txt`, with uname, `/proc/cmdline`, `config.txt`, IRQ
+- `kernel/snapshots/2026-11-20-tbase.txt`, with uname, `/proc/cmdline`, `config.txt`, IRQ
   affinity, governor, limits, PipeWire clock and RT threads;
 - `scripts/capture-tuning.sh` to repeat the snapshot read-only;
 - `kernel/trillium-rt.fragment`: `NO_HZ_FULL`, `RCU_NOCB_CPU`, performance governor
@@ -161,18 +161,18 @@ cyclictest P95 45 s per phase, stress-ng cpu 4 / vm 2 / io 1):
 | All cores max, load | 96 µs | 77 µs |
 | Temperature / throttling | 57 °C / 0x0 | 57 °C / 0x0 |
 
-Audio after the change (two reboots): pilabd up, PipeWire 48 kHz / quantum 64, Katana
+Audio after the change (two reboots): tbased up, PipeWire 48 kHz / quantum 64, Katana
 present, DAC volume 0.70, master −18 dB, audio thread pinned to CPU 3, synth → DAC and
 BLE MIDI → synth links restored at boot. **0 xruns** in 60 s of the same stress-ng load with
-notes playing. One boot showed a dropout burst about 80 s after power-up that the pilabd
+notes playing. One boot showed a dropout burst about 80 s after power-up that the tbased
 watchdog recovered (DAC sink suspend/resume); cause not identified yet (no persistent
 journal). To watch in the xrun soak.
 
 Note: the earlier "14 µs idle / 94 µs load" figures came from a bench that inherited
-systemd's CPUAffinity=0-2 and never measured CPU 3. `pilab-bench` now starts cyclictest
+systemd's CPUAffinity=0-2 and never measured CPU 3. `tbase-bench` now starts cyclictest
 through `taskset -c 0-3` so every core, including the isolated one, is measured.
 
-**Latency measurement.** Run `pilab-bench` (cyclictest idle and under load) before and
+**Latency measurement.** Run `tbase-bench` (cyclictest idle and under load) before and
 after each change, and save the results in `bench/`. Watch xruns in `/api/v1/status` and
 `pw-top`. Acceptance: no xruns in a 1-hour soak at quantum 64 with 32 voices, then repeat
 at 32. Record the temperature and `get_throttled` alongside.
@@ -181,12 +181,12 @@ at 32. Record the temperature and `get_throttled` alongside.
 
 - The Pi 5 bootloader supports `tryboot`. `autoboot.txt` with `[all] tryboot_a_b=1` picks
   boot partition 2 or 3. `reboot '0 tryboot'` boots the other slot once, and the update
-  client marks it good after health checks: pilabd up, DAC present, no xruns for N minutes.
+  client marks it good after health checks: tbased up, DAC present, no xruns for N minutes.
   This needs a new partition layout (two boot and two root partitions, or boot A/B plus a
   read-only root and a data partition), so it arrives with the first image, not on the
   running card.
 - Signing has two parts:
-  - Release artifacts (image, packs, `pilabd` bundles) are signed with an offline key
+  - Release artifacts (image, packs, `tbased` bundles) are signed with an offline key
     (minisign/ed25519) and checked by the update client before anything is written.
   - The Pi 5 secure boot (signed `boot.img` against a key hash in OTP) is possible later.
     Writing OTP is irreversible, so it is explicitly out of scope unless the owner decides
@@ -202,14 +202,14 @@ at 32. Record the temperature and `get_throttled` alongside.
 - the device-identity scheme (`id` = machine-id hash).
 
 The update client should live in its own repo or crate that both pin by commit, the way
-pilab pins `zpod` crates today. ZPOD's own crates stay unmodified.
+Trillium Base pins `zpod` crates today. ZPOD's own crates stay unmodified.
 
 **Next 3 steps**
 
 1. Pin the exact `raspberrypi/linux` commit for `1:6.18.60-1+rpt1`, by reading the package
    changelog read-only. Run `build-deb.sh` on the box to prove the recipe; the build output
    stays out of git.
-2. Add an xrun soak mode to `pilab-bench` (1 hour, quantum 64, 32 voices; then quantum 32).
+2. Add an xrun soak mode to `tbase-bench` (1 hour, quantum 64, 32 voices; then quantum 32).
 3. ~~Try `cmdline-proposed.txt` on the stock kernel and re-bench~~ (done 2026-11-20, see
    above). Next: the Trillium kernel with `NO_HZ_FULL`/`RCU_NOCB_CPU`, installed through
    tryboot, then re-bench.
@@ -227,7 +227,7 @@ fallback is pi-gen if a needed feature is missing. The layers are:
 - base trixie lite;
 - the Trillium common layer (shared with ZPOD);
 - the Trillium Base layer: RT kernel, Katana overlay, PipeWire config, limits,
-  CPU affinity, pilabd and the `trillium-base` CLI, avahi service;
+  CPU affinity, tbased and the `trillium-base` CLI, avahi service;
 - an optional "lab" layer: desktop, VNC, Cabbage, SuperCollider, AirPlay.
 
 The build runs on CI and produces an `.img.xz`, its SHA-256 and a signature. Building an
@@ -252,9 +252,9 @@ The console then shows a setup wizard:
 6. optionally set up a NAS for recordings;
 7. update channel.
 
-The wizard writes `~/.config/pilab/settings.toml` (path kept) through the existing API.
+The wizard writes `~/.config/trillium-base/settings.toml` (path kept) through the existing API.
 
-**`trillium-base` CLI** (today an alias of `pilabctl`; it grows into):
+**`trillium-base` CLI** (today an alias of `tbasectl`; it grows into):
 
 - `pair [--rotate] [--qr]`;
 - `status`;
@@ -267,7 +267,7 @@ It runs on the device; from a Mac, Trillium Console (web now, Mac app later) doe
 same over the API.
 
 **QR pairing (implemented).** `trillium-base pair --qr` writes a one-time code to
-`~/.config/pilab/pair-code` (0600) and prints a terminal QR (via `qrencode`) for
+`~/.config/trillium-base/pair-code` (0600) and prints a terminal QR (via `qrencode`) for
 `http://<host>.local:8410/#pair=XXXX-XXXX`. The code is 8 characters from a 31-symbol
 alphabet without look-alikes, valid 5 minutes, works once, and is destroyed after 5 wrong
 attempts (each failure also waits 0.7 s). Opening the URL makes the console call
@@ -280,7 +280,7 @@ pairing a second device from a paired one, and on the HDMI console at first boot
 console/service version (0.2.0 now) follows SemVer for the API (`/api/v1`). GitHub
 Actions builds:
 
-- the `pilabd` binaries (arm64);
+- the `tbased` binaries (arm64);
 - the packs;
 - the image.
 
@@ -294,7 +294,7 @@ SHA-256, signature, minimum version) is a small JSON file signed the same way.
 | --- | --- |
 | Kernel, firmware, overlays, `config.txt` | Sample banks (CC0 / licensed) |
 | OS, PipeWire, limits, systemd units | AKWF and other wavetable sets |
-| `pilabd`, `trillium-base`, update client | Scenes, patch presets, MIDI maps |
+| `tbased`, `trillium-base`, update client | Scenes, patch presets, MIDI maps |
 | Trillium Console web assets | Optional engines (Cabbage/Csound, SuperCollider patches, Faust) |
 | Default quiet settings | Lab extras (desktop/VNC, AirPlay) |
 
@@ -306,9 +306,9 @@ shairport-sync) stay separate processes with source offered, as today.
 1. Add `image/` with an rpi-image-gen config that reproduces the lab unit minus the
    desktop, built on the box and **not flashed**. Compare its package list with
    `packages/apt-mark-showmanual.txt`.
-2. Grow `pilabctl` / `trillium-base` with `backup` and `doctor` (`pair --qr` is done), plus
+2. Grow `tbasectl` / `trillium-base` with `backup` and `doctor` (`pair --qr` is done), plus
    a QR on the Settings page. These are software only and testable on the box.
-3. Write the release workflow (`.github/workflows/release.yml`): build arm64 `pilabd`
+3. Write the release workflow (`.github/workflows/release.yml`): build arm64 `tbased`
    bundles on a tag and leave signing as a documented manual step.
 
 **Needs the owner's OK:** flashing any card or device with a built image; creating the signing
@@ -324,6 +324,6 @@ recommendation (shared with ZPOD or not).
 
 Renamed on 2026-11-20 from `nymble/pilab` to `nymble/trillium-base` and made public after a
 history and HEAD audit. GitHub redirects the old URL for web, clone, fetch and push as long
-as no new repository named `pilab` is created. ZPOD is unaffected: the pinned `nymble/zpod`
-crates contain no reference to this repository. The internal ids (`pilabd`, `pilab-core`,
-`pilab-synth`, `_pilab._tcp`, `~/.config/pilab`) are independent of the repo name and stay.
+as no new repository named `tbase` is created. ZPOD is unaffected: the pinned `nymble/zpod`
+crates contain no reference to this repository. The `tbase` internal ids were renamed on
+2026-11-28 (see "Rename from Trillium Base" in the README).

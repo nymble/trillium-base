@@ -17,7 +17,7 @@ const fake = `(() => {
     setInterval(() => this.onmessage && this.onmessage({ data: JSON.stringify(sys) }), 2000); }
     send() {} close() { clearInterval(this.iv); } }
   window.WebSocket = FW;
-  localStorage.setItem("pilab.token", "mock");
+  localStorage.setItem("tbase.token", "mock");
 })();`;
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
@@ -27,7 +27,7 @@ const fake = `(() => {
     const [w, h] = sizes[sz];
     for (const scheme of (process.env.SCHEMES || "dark").split(",")) {
       const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: 1, hasTouch: sz !== "desktop" && sz !== "tall" });
-      await ctx.addInitScript(process.env.PAIR ? fake.replace('localStorage.setItem("pilab.token", "mock");', "") : fake);
+      await ctx.addInitScript(process.env.PAIR ? fake.replace('localStorage.setItem("tbase.token", "mock");', "") : fake);
       const pg = await ctx.newPage();
       pg.on("pageerror", (e) => console.log("PAGEERROR", sz, e.stack.split("\n").slice(0,3).join(" | ")));
       pg.on("console", (m) => { if (m.type() === "error") console.log("CONSOLE", sz, m.text()); });

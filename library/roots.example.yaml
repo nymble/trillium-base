@@ -1,10 +1,10 @@
 # Copyright (C) 2026 Paul Lambert
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 # Example library roots registry. The console owns the real file at
-# /etc/pilab/library/roots.yaml (root-owned, 0644). Credentials never go here:
-# credentials_ref names a root-only file under /etc/pilab/secrets/ (mode 0600).
+# /etc/trillium-base/library/roots.yaml (root-owned, 0644). Credentials never go here:
+# credentials_ref names a root-only file under /etc/trillium-base/secrets/ (mode 0600).
 #
-# kind:        base | drive | smb | nfs | ssh | http | pilab
+# kind:        base | drive | smb | nfs | ssh | http | Trillium Base
 # trust:       image   built and signed with the image
 #              owned   a disk physically attached to this unit
 #              home    a host on the owner's home LAN, verified by host key or server id
@@ -13,13 +13,13 @@
 # network_profiles: which network profiles may activate this root (see docs/library.md)
 # mount:       never | on-demand | at-boot
 
-schema: pilab.roots/v1
+schema: tbase.roots/v1
 
 roots:
 
   - id: base
     kind: base
-    path: /usr/share/pilab/library
+    path: /usr/share/trillium-base/library
     types: [waveforms, samples, presets, books]
     read_only: true
     trust: image
@@ -31,7 +31,7 @@ roots:
     kind: drive
     device: UUID=0000-EXAMPLE        # existing, non-empty disk; UUID pinned when added in the console
     mountpoint: /mnt/pilab-drive
-    path: /mnt/pilab-drive/pilab-library   # pilab works only inside this folder; bind-mounted at /srv/library
+    path: /mnt/pilab-drive/pilab-library   # Trillium Base works only inside this folder; bind-mounted at /srv/library
     write_scope: pilab-library/      # nothing outside it is read, listed, moved or deleted
     never_format: true               # no mkfs, repartition, relabel, fsck -y, chown of the disk root
     types: [waveforms, samples, soundfont, dataset, books, recordings, presets]
@@ -42,7 +42,7 @@ roots:
     network_profiles: [any]
     cache_budget_gib: 200            # capped by free space, not disk size
     free_space_floor: "min(10%, 20GiB)"  # stop writing below this so other data keeps room
-    risk: "Shared disk with other data. pilab stays inside pilab-library/. Anyone with physical access can unplug and read it."
+    risk: "Shared disk with other data. Trillium Base stays inside pilab-library/. Anyone with physical access can unplug and read it."
 
   - id: nas-media
     kind: smb
@@ -91,7 +91,7 @@ roots:
     risk: "Pulls files from a laptop on the home LAN. Pinned host key; refuses on a new key."
 
   - id: pilab-peer
-    kind: pilab                      # another pilab or a ZPOD serving its manifests over HTTPS
+    kind: tbase                      # another Trillium Base or a ZPOD serving its manifests over HTTPS
     host: pilab-2.local
     url: https://pilab-2.local:8443/library/
     types: [waveforms, samples, presets]

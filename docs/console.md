@@ -2,14 +2,16 @@
 
 Trillium Console is the control surface for a **Trillium Base** (this Pi 5) and its sound
 modules. v0 ships one module,
-**Trillium Synth** (crate and service id `pilab-synth`), and is built so that other MIDI, generative and audio
+**Trillium Synth** (crate and service id `tbase-synth`), and is built so that other MIDI, generative and audio
 apps run beside it and are patched together through PipeWire.
 
-Names are set once in `rust/crates/pilabd/src/brand.rs`: `PRODUCT_NAME` = Trillium
+Names are set once in `rust/crates/tbased/src/brand.rs`: `PRODUCT_NAME` = Trillium
 Console (page title, header, API `product`), `DEVICE_NAME` = Trillium Base (mDNS instance
-and TXT, Overview, API `device`), `SYNTH_NAME` = Trillium Synth. Internal ids keep the
-`pilab` prefix: `pilabd`, `pilabctl` (alias `trillium-base`, a symlink installed next to
-it), `pilab-core`, `pilab-synth`, `~/.config/pilab`, `_pilab._tcp`.
+and TXT, Overview, API `device`), `SYNTH_NAME` = Trillium Synth. Internal ids use the
+`tbase` prefix: `tbased`, `tbasectl` (alias `trillium-base`, a symlink installed next to
+it), `tbase-core`, `tbase-synth`, `~/.config/trillium-base`. Units are `tbased.service` and
+`tbase-mpd.service`. mDNS keeps `_pilab._tcp` next to `_trillium-base._tcp`. The old names
+still work for one release; see "Rename from pilab" in the README.
 
 ## Architecture
 
@@ -17,16 +19,16 @@ it), `pilab-core`, `pilab-synth`, `~/.config/pilab`, `_pilab._tcp`.
  USB / BLE MIDI (Trillium, keyboards) ─┐
  ALSA / JACK MIDI apps ────────────────┤   PipeWire graph (JACK API via pw-jack)
                                        ▼
- ┌──────────────────────── pilabd (user service) ─────────────────────────┐
+ ┌──────────────────────── tbased (user service) ─────────────────────────┐
  │  JACK client "Trillium Synth"                                          │
  │    midi_in  (port 0, for apps)   in_1..in_7 (auto-connected sources)   │
- │    audio thread on CPU 3 ── Engine (pilab-synth) ── out_l / out_r ─────┼──► DAC sink
+ │    audio thread on CPU 3 ── Engine (tbase-synth) ── out_l / out_r ─────┼──► DAC sink
  │         ▲ lock-free command ring          │ stats atomics, garbage ring│
  │  control side (tokio, CPUs 0-2)                                        │
  │    scenes, routing compiler, AKWF loader, recorder, watchdog, sys probes│
  │    HTTP + WebSocket on :8410  ── embedded web console (no Node build)  │
  └────────────────────────────────────────────────────────────────────────┘
-        ▲ browser on the Mac, iPad or phone (token pairing)       ▲ pilabctl (terminal)
+        ▲ browser on the Mac, iPad or phone (token pairing)       ▲ tbasectl (terminal)
 ```
 
 One process hosts both the synth and the console. That keeps v0 to one service and one
@@ -39,9 +41,9 @@ Crates (`rust/`):
 
 | Crate | What |
 | --- | --- |
-| `pilab-synth` | Engine, oscillators, mipmapped wavetables, routing table, tuning. No I/O. |
-| `pilab-core` | Scene format and store, routing compiler, settings, globbing. No audio. |
-| `pilabd` | The service (`pilabd`) and terminal client (`pilabctl`), audio backends, API, web assets. |
+| `tbase-synth` | Engine, oscillators, mipmapped wavetables, routing table, tuning. No I/O. |
+| `tbase-core` | Scene format and store, routing compiler, settings, globbing. No audio. |
+| `tbased` | The service (`tbased`) and terminal client (`tbasectl`), audio backends, API, web assets. |
 
 ZPOD crates are used unmodified from `nymble/zpod` at tag `licenses-dual-mofn`
 (`2dedb10`, dual licensed like this repository; see
@@ -55,12 +57,12 @@ patchbay (or the console's Signals view) can see and wire. Its ports are
 `Trillium Synth:out_l`/`out_r`, `midi_in` and `in_1`..`in_7`, plus eight hidden meter
 inputs (`meter_1`..`meter_8`) that are never listed.
 
-Rename (Nov 2026): the node was called `pilab-synth`. That stays the stable internal id
+Rename (Nov 2026): the node was called `tbase-synth`. That stays the stable internal id
 (crate, service id; `trillium-synth` is accepted as an alias), and port names that start
-with `pilab-synth:` (API calls, `settings.toml` patterns) are mapped to the new name. The
+with `tbase-synth:` (API calls, `settings.toml` patterns) are mapped to the new name. The
 outputs are linked to `audio.output_ports` (the DAC) at start, as before. `NullBackend` runs the engine
 on a timer with no audio device, for development and screenshots (`--null-audio`).
-If JACK is unavailable at start, pilabd logs it and falls back to the null backend so the
+If JACK is unavailable at start, tbased logs it and falls back to the null backend so the
 console stays reachable.
 
 MIDI input: port 0 `midi_in` is left for apps. Hardware and ALSA sources are assigned to
@@ -71,15 +73,15 @@ open in the editor, bypassing the map).
 ### Known devices (device classes)
 
 Routes can name a **device class** instead of a port name: `input = "device:trillium"`.
-Classes live in `~/.config/pilab/settings.toml` under `[[midi.devices]]`, are matched in
+Classes live in `~/.config/trillium-base/settings.toml` under `[[midi.devices]]`, are matched in
 order, and the first match wins. Within a class the USB rule is tried before the BLE rule.
-For each MIDI source pilabd works out an identity, read-only, from:
+For each MIDI source tbased works out an identity, read-only, from:
 
 - **USB/ALSA**: the ALSA sequencer client and port (`/proc/asound/seq/clients`), the
   sound card behind it and its `VID:PID` (`/proc/asound/cardN/usbid`). The ALSA port
   number is the USB MIDI cable (0-based).
 - **BLE**: PipeWire names BLE MIDI ports `BLE MIDI 1`, which is not the device's name. The
-  Pi's BLE MIDI node runs in server role and does not name its peer, so pilabd asks BlueZ
+  Pi's BLE MIDI node runs in server role and does not name its peer, so tbased asks BlueZ
   for the aliases of connected devices (`bluetoothctl devices Connected` and `info`, polled
   at most every 6 s while a BLE MIDI port exists) and matches those against the class globs.
 
@@ -152,7 +154,7 @@ warp transforms, unison, then the usual filter / envelope / FX chain. Trillium S
 ### Selecting sounds and slot names
 
 Every selection in Sounds (oscillator type, wavetable group, wave, sample bank, preset) is
-sent to pilabd, which makes the slot playable before replying: a wavetable slot without a
+sent to tbased, which makes the slot playable before replying: a wavetable slot without a
 group gets the previous or a default group and its first audible wave (silent or flat
 cycles are skipped), with `position` on that wave; a sampler slot without a bank gets one,
 and the bank is loaded before the reply (the editor shows a loading state meanwhile). The
@@ -187,7 +189,7 @@ MIDI Map route rows). It plays about 1.5 s: C3, C4, G4 for most sounds; a held C
 - **DAC** (default): played through the synth's audition port on the Pi's DAC (headphone /
   line out) at the current master level, through the same limiter and soft clip. It never
   raises the level. The toast names the output and the level.
-- **This browser**: pilabd renders the same phrase offline at the current master level
+- **This browser**: tbased renders the same phrase offline at the current master level
   (never above) into a small mono WAV (`/audition/render`), and the page plays it.
 - **Preview on select** (off by default, remembered per browser) plays the phrase whenever
   you pick a slot, preset, bank or wave.
@@ -204,11 +206,11 @@ The DAC has a headphone output, so the output stage is fixed in code:
 
 ## Scenes
 
-Scenes are versioned TOML files in `~/.config/pilab/scenes/<name>.toml`. Saving writes
+Scenes are versioned TOML files in `~/.config/trillium-base/scenes/<name>.toml`. Saving writes
 atomically and keeps the previous file as `<name>.toml.bak`.
 
 ```toml
-format = "pilab-scene"
+format = "tbase-scene"
 version = 1
 name = "live set"
 description = "Trillium split: pad below C4, lead above"
@@ -267,9 +269,9 @@ notes outside 0..127 are dropped. Up to 64 routes, 8 layers per note.
 Two scenes are created on first start: `default` (every input plays Warm Saw) and
 `trillium split` (Trillium: pad below C4, lead above, triangle layer; web keys on Warm Saw).
 
-Settings live in `~/.config/pilab/settings.toml` (audio ports, DAC sink name, MIDI
+Settings live in `~/.config/trillium-base/settings.toml` (audio ports, DAC sink name, MIDI
 autoconnect, ignore list and device classes, recording, archive, watchdog). The active scene name is kept
-in `~/.config/pilab/state.toml`.
+in `~/.config/trillium-base/state.toml`.
 
 ## Signals: patch panel, levels and meters
 
@@ -298,22 +300,30 @@ jack centre to jack centre.
   master (−60 to −6 dBFS) and its M fades the engine out. JACK apps (Cabbage/JUCE,
   SuperCollider, Faust under pw-jack) have no PipeWire volume; their meter shows and the
   level is set in the app.
-- **Meters**: the synth meters itself. Other nodes are metered by linking pilabd's
+- **Meters**: the synth meters itself. Other nodes are metered by linking tbased's
   hidden meter inputs to running non-AirPlay sinks' monitor ports and to app and capture
   outputs (up to four stereo pairs, peak per block, no allocation). The links are made
   only while a Signals page polls and removed 15 s after it stops, and never to a
   suspended or AirPlay sink, so metering cannot wake a device or a speaker. A sink with
   no meter of its own shows the peak of the sources patched into it.
+- **Input routing**: each present capture is a compact source row (name, live peak,
+  gain, record arm, monitor, enable, channel/rate). The `route` jack patches
+  logically to the Record bus and Monitor/master (same settings as the Devices
+  input picker and the header Rec state; a change in either view shows in the
+  other). More than one source can be armed. Effects, sidechain and control
+  destinations are shown disabled and marked coming. The current Music output
+  (Katana / AirPlay speakers, the same choice as the Music Output pulldown) is
+  tagged on the right. Monitor-to-DAC for a mic still asks for confirm.
 
 ### Next: a full mixer (plan, not built)
 
 1. **Channel strips** per source: input gain (pre), mute/solo, pan, 3-band EQ and a
    high-pass, a compressor, post-fader meter. For JACK apps the strip is a small
-   pilabd-hosted insert (a JACK in/out pair the app is patched through), so every source
+   tbased-hosted insert (a JACK in/out pair the app is patched through), so every source
    gets gain even without PipeWire volume.
 2. **Buses**: a main bus to the DAC with the existing limiter and soft clip, plus up to
    four aux buses (e.g. reverb, headphones cue, AirPlay feed, recording). Buses are
-   pilabd JACK ports, mixed in the realtime callback with the same no-allocation rule.
+   tbased JACK ports, mixed in the realtime callback with the same no-allocation rule.
 3. **Sends**: pre/post-fader send levels from each strip to each aux bus.
 4. **Scene recall of levels**: scenes store strip, bus and send levels and the patch
    (links) by device class rather than raw port names; loading a scene ramps levels over
@@ -328,10 +338,13 @@ jack centre to jack centre.
 ## Recording and archival
 
 - **Local recording** (on by default, nothing records until Rec is pressed): float32 WAV of
-  the synth output after the limiter, to `~/.local/share/pilab/recordings` or a chosen
-  location, with a `record.toml` card per take (role master, `filed = false`,
-  rights `LicenseRef-proprietary`). It stops at 3.5 GB per take or when free space falls
+  the master output after the limiter (`{id}.wav`), plus a stem WAV per armed input
+  (`stem-<source-id>.wav`) in the same take folder, to
+  `~/.local/share/trillium-base/recordings` or a chosen location, with a `record.toml`
+  card per take (role master, list of stems, `filed = false`, rights
+  `LicenseRef-proprietary`). It stops at 3.5 GB per take or when free space falls
   below the configured floor. The console warns when takes stay unfiled past a limit.
+  Arm inputs on Signals (or the Devices picker). The limiter and master cap are unchanged.
 - **Archive to NAS** (off by default): target share set in the console (e.g. `//<nas-host>/Recordings`, empty by default) as account
   `pilab-rec`, credentials in a root-only file the service never reads into the UI. v0
   reports **not configured** and mounts nothing. Local may be enough for many uses.
@@ -345,9 +358,9 @@ refreshed every 6 s and right after a switch.
 | Service | Switch | What it runs |
 | --- | --- | --- |
 | Trillium Synth | yes | fades the engine in or out |
-| AirPlay receiver / sender | yes | `pilab-airplay receiver|sender on|off` (the receiver also needs sudo for `nqptp`; if sudo asks for a password the switch reports it) |
-| Faust web controls | yes | `faust-gui --no-qt ~/faust/synth.dsp` in the user unit `pilab-faust-gui`; off runs `faust-gui --stop` |
-| SuperCollider server | yes | `scsynth -u 57110 -B 127.0.0.1` on CPU 3 in the user unit `pilab-scsynth` (localhost only) |
+| AirPlay receiver / sender | yes | `tbase-airplay receiver|sender on|off` (the receiver also needs sudo for `nqptp`; if sudo asks for a password the switch reports it) |
+| Faust web controls | yes | `faust-gui --no-qt ~/faust/synth.dsp` in the user unit `tbase-faust-gui`; off runs `faust-gui --stop` |
+| SuperCollider server | yes | `scsynth -u 57110 -B 127.0.0.1` on CPU 3 in the user unit `tbase-scsynth` (localhost only) |
 | SSH | yes, guarded | `sudo -n systemctl enable|disable --now ssh` |
 | Console | no | an access path; stop it on the Pi only |
 | VNC, mDNS | read-only | |
@@ -428,6 +441,9 @@ downloads are TOML.
 | POST | `/graph/disconnect` | {from,to} unlink two ports |
 | GET | `/settings` | Settings |
 | PUT | `/settings` | Replace settings (archive 'configured' is not settable here) |
+| GET | `/input` | Input picker, per-source rows, routing buses, and the current Music output |
+| POST | `/input` | {source?, gain_db?, record?, monitor?, autoconnect?, confirm?} Devices picker (keeps other armed sources) |
+| POST | `/input/sources/{id}` | {match?, enabled?, gain_db?, record?, monitor?, confirm?} one Signals source; monitor on for a mic needs confirm |
 | POST | `/record` | {on:bool} start/stop local recording |
 | GET | `/recordings` | Recording cards, newest first |
 | GET | `/endpoints` | This list |
@@ -474,26 +490,26 @@ available · Reload" banner appears.
 
 | Path | What |
 | --- | --- |
-| `~/.local/bin/pilabd`, `~/.local/bin/pilabctl` | Binaries |
-| `~/.config/systemd/user/pilabd.service` | User unit, enabled (linger is on) |
-| `~/.config/pilab/console-token` | Pairing token, mode 0600 |
-| `~/.config/pilab/{settings,state}.toml`, `scenes/` | Settings and scenes |
-| `~/.local/share/pilab/library/akwf/` | AKWF library (fetched, never in git) |
-| `~/.local/share/pilab/recordings/` | Local recordings and cards |
-| `/etc/avahi/services/pilab-console.service` | mDNS advertisement |
+| `~/.local/bin/tbased`, `~/.local/bin/tbasectl` | Binaries |
+| `~/.config/systemd/user/tbased.service` | User unit, enabled (linger is on) |
+| `~/.config/trillium-base/console-token` | Pairing token, mode 0600 |
+| `~/.config/trillium-base/{settings,state}.toml`, `scenes/` | Settings and scenes |
+| `~/.local/share/trillium-base/library/akwf/` | AKWF library (fetched, never in git) |
+| `~/.local/share/trillium-base/recordings/` | Local recordings and cards |
+| `/etc/avahi/services/tbase-console.service` | mDNS advertisement |
 
 ## Commands
 
 ```sh
-# `trillium-base` is the same binary as `pilabctl` (symlink); either name works.
-pilabctl pair            # print the pairing token and console URLs (terminal only)
-pilabctl pair --rotate   # new token; browsers must pair again
-pilabctl status          # voices, level, xruns
-pilabctl gain -24        # master dBFS (capped at -6)
-pilabctl note 60 90 0.5  # play middle C for half a second through the map
-pilabctl panic
-pilabctl scenes | load NAME | save NAME
-pilabctl record on|off
-pilabd bench             # offline cost per voice on this CPU
-journalctl --user -u pilabd -f
+# `trillium-base` is the same binary as `tbasectl` (symlink); either name works.
+tbasectl pair            # print the pairing token and console URLs (terminal only)
+tbasectl pair --rotate   # new token; browsers must pair again
+tbasectl status          # voices, level, xruns
+tbasectl gain -24        # master dBFS (capped at -6)
+tbasectl note 60 90 0.5  # play middle C for half a second through the map
+tbasectl panic
+tbasectl scenes | load NAME | save NAME
+tbasectl record on|off
+tbased bench             # offline cost per voice on this CPU
+journalctl --user -u tbased -f
 ```

@@ -9,12 +9,125 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 - Copyright is now "Copyright (C) 2026 Paul Lambert" in every first-party file and in the console About text (was "M-of-N"); licence stays `GPL-3.0-or-later OR LicenseRef-Commercial`. One `LICENSE-COMMERCIAL.md` text shared with the other repositories; added `LICENSES/`, `REUSE.toml`, `CONTRIBUTING.md` (interim contribution terms) and `NOTICE.md` (names and marks, third-party exceptions). The Cabbage patch is labelled GPL-3.0-only, the sounds manifest names the TimGM6mb exception, `/Users/...` build paths are removed from the Rust SBOM and the owner's name from `docs/security.md`. No functional change.
 
+### NAS library scanner
+
+- The scanner skips `_Staging` wherever it appears (share root or under Music) and does not follow directory symlinks, so the retired `Music_in` intake pointer and other staging compatibility links cannot be indexed. `Music/_inbox`, `Music/_meta` and recycle folders are still skipped.
+
+### Sliders, header faders, Signals and audio CPU
+
+- Header: separate **Music** (player volume) and **Synth** (synth master gain) faders replace the single Master slider.
+- Every level slider (header, player and Now Playing volume, Play/Listen/Signals synth master, input gains, Signals faders) shares one behaviour: the value stays yours while you drag (until about 0.3 s after release), changes are sent at most every 50 ms with one request in flight (stale values dropped) plus a final send on release, and server updates are taken only when the slider is idle. Every copy of a control follows the live status.
+- Signals faders set the node's volume with one `wpctl` call (no ramp of six calls and two `pw-dump` reads per change). Meters come over the WebSocket instead of 8 HTTP reads a second; the player state is pushed when it changes.
+- tbased keeps a live copy of the PipeWire graph from one `pw-dump --monitor` instead of a full `pw-dump` every 2 s; the music-output loop wakes on graph changes.
+- Inputs that are only armed (such as the Yeti Nano) are linked into the DAC's graph only while monitored or while a take records; a take connects them first and waits about 0.35 s for the device to start.
+- Bit-perfect mode never switches the graph rate while a USB input is connected and keeps the 64-frame cycle at every rate.
+- `irq-affinity.service` (`kernel/irq-affinity.sh`, installed as `/usr/local/sbin/trillium-irq-affinity`): USB bus 1 interrupts on CPU 2, network on CPU 1, CPU 0 for the rest, and never CPU 3. Does not change the isolation service or cmdline.txt.
+- `scripts/install-dac-pin.sh` also gives USB inputs 512 frames of ALSA headroom and pins PipeWire's data loop (the DAC driver) to the audio core (CPU 3) through a pipewire.service drop-in (PipeWire's own `thread.affinity` setting was not applied on 1.4.2), and masks the PulseAudio user units so PulseAudio can never displace pipewire-pulse.
+
+### Album view
+
+- One edition shows as plain grey text; the picker (labelled "Edition:") appears only with two or more. "MusicBrainz ↗" opens the release on musicbrainz.org in a new tab. Unpin works (it used a route that did not exist). Verify reports files without a checksum and missing files separately from verified ones, and no longer holds the catalog lock while it reads files.
+
+### Bit-perfect music (Settings › Audio, off by default)
+
+- New switch "Bit-perfect music". Off keeps the fixed 48 kHz path (MPD resamples with soxr). On: when the synth is idle, player volume is 100% and music plays on the DAC only, the DAC graph follows the file's rate and the player sends the file's own format; synth use, input monitoring, recording or a lower volume put everything back at 48 kHz. The player restart this needs happens only while it is stopped or paused. Now Playing shows `· bit-perfect` (or `· native rate` when the DAC level includes a software trim). DAC 0.70 and master −18 dB are unchanged.
+
+### Now Playing
+
+- Format line: codec and the numbers only (`FLAC · 44.1 kHz 16-bit → 48 kHz`; lossy files show their bitrate). The album year follows artist and album when known. The output picker is smaller and sits right of the transport controls.
+
+### Signals input patch panel
+
+- The Signals patch panel is the full view of audio inputs and routing. Every present capture (Yeti, Scarlett when plugged in, Zero Mic, AirPlay receiver, Nordic 8 kHz USB capture, engine taps) is a compact source row: name, live peak meter, gain (−60 to +24 dB), record arm, monitor, enable, and channel/rate. More than one source can be armed. Route jacks patch to the Record bus and Monitor/master; Effects, Sidechain and Control are shown disabled and marked coming. The current Music output (the same Katana / AirPlay choice as the Music Output pulldown) is tagged on the destination side.
+- The Devices input strip stays a simple picker and is not removed. It, the header Rec state, and Signals all read and write the same settings. A change in one place shows in the others over the status stream.
+- A take writes a 32-bit float master WAV plus a stem WAV for each armed input in the take folder (documented on the record card). Monitor still needs confirm for microphones. The limiter, the −6 dBFS master cap, and the DAC 0.70 / master −18 dB defaults are unchanged.
+
+### Music page layout in Safari
+
+- The album grid no longer overflows the Music page in Safari, so the right edge of the last column of covers stays in view and the page does not rubber-band sideways. The grid and the Music column can shrink with the window (`min-width: 0`, and `minmax(min(168px, 100%), 1fr)` so Safari does not invent a column that does not fit). The same `min()` treatment is on other auto-fill grids (Sounds parameters, wavetable, Play, engines). The shell clips only horizontal overflow; vertical scrolling is unchanged.
+
+### Song row icons
+
+- Cover thumbnails and the now-playing mark on song rows no longer flash on each status poll. The poll still updates the seek bar and volume, but it no longer rebuilds a list whose data has not changed, and it only adds or removes the now-playing class on the rows that actually changed (the previous code cleared `now` from every row and set it again). Cover images fade in once, then the fade is disabled so a later layout pass cannot restart it. The Songs list is cached like Albums; the Now Playing queue is not rewritten unless its contents change.
+
+### Catalog album groups
+
+- Local-holding map: the Pi-local Panic of Looking rip is linked to catalog edition `001a98dd-6811-564d-a962-506f3c936174` (Librarian filing, `mb:release-group:57296b07-5eec-41fa-a6a6-31d116731d21`).
+- Local-holding map addendum: five unbundled Pi-local Eno folders (Begegnungen II, Neroli, Wah Wah, Music For White Cube, The Long Now - Pelissero) are linked to their catalog editions. An Ending (Leama & Moor Mix) and Panic of Looking stay local-only.
+- Same-edition holdings (a local rip and a catalog copy) collapse to one track list even when only the catalog copy has a MusicBrainz recording id. A missing disc tag is treated as disc 1; unnumbered tracks still stay distinct by title.
+- The index reads the Librarian `album_group` field from `album.yaml` and `_meta/albums.tsv`, and groups editions of the same work on that field. Each `album_id` stays an edition, shown with year, edition and format badges. 68 local rips with no catalog id are linked as local-only holdings of their matched edition (a mapping file under the unit state directory). Two retired Marley pressing `album_id`s alias to the kept catalog ids. Title-and-artist matching is only a fallback for holdings that have no `album_group` and no mapping; Unmerge stays on those fallback merges only. Known collisions (The Wall, Live!, Soul Revolution Part II vs 1 & 2, Santana 1969 vs 1971) are never title-merged. The Albums list is still a cached, no-stat query.
+
+
+### Music page navigation and library filter
+
+- Music is the first item in the left nav and the default console landing. The old Music subtitle ("Your library, played on this unit through the DAC") is gone. In its place: a Library pulldown (All libraries, plus each library by its friendly name) and an Output control that shows the current target (This unit / the Katana DAC, or an AirPlay speaker). The library choice applies to Albums, Artists, Songs and search, and is remembered on this browser. Manage (previously the Library button) still opens the libraries panel. The chip row that sat under the Artist sort control is removed.
+
+### Faster Albums grid
+
+- The album list is a lean, cached endpoint: holdings and availability come from a few SQL queries instead of one query and a filesystem `stat` per album (which was walking the NAS share and holding the index lock for about six seconds). Responses send ETag / 304 and gzip. The grid paints the first rows immediately and loads the rest incrementally; tab switches reuse the last list; cover art keeps long cache headers and lazy loading. DAC level (0.70) and synth master (−18 dB) are unchanged.
+
+### Now playing
+
+- Tapping the cover or title in the Music bottom bar opens a Now Playing overlay: large art, title and artist, format and output, seek, transport, volume, the output picker, album link, Up next and Played. Existing Music views are unchanged. Close with Close or Escape.
+
+### Player volume 0–100%
+
+- The Music player slider, API and CLI now go to 100%. The previous 80% cap was software headroom so music into the shared PipeWire graph stayed below digital full scale, leaving the DAC (0.70) and synth master (−18 dB) alone. The cap is lifted; those hardware levels are still unchanged. A new player still starts at 40%. Newly linked AirPlay sinks are still started at 40% PipeWire volume.
+
+### AirPlay speaker select
+
+- Choosing an AirPlay speaker on Music > output now moves the player stream to that speaker (This unit is unchecked; tick both to play in two places). Links are matched by channel (FL to FL, not by port order), and `pw-link` is given a 2 s timeout so a stuck AirPlay sink cannot freeze the console. The API waits until the stream is actually linked, shows an error if it cannot, and logs a console event on success or failure. Newly linked AirPlay sinks are capped at 40% PipeWire volume; the DAC level and synth master are unchanged. The player bar shows the output that is linked now, not only the one that was chosen.
+
+### Network tools
+
+- A network tools toolset is in the release: `tcpdump`, `tshark`, `iftop`, `nethogs`, `iperf3`, `nmap`, `python3-scapy`, `hping3`, and `iputils-arping`, installed with `sudo sh scripts/install-network-tools.sh`. The console user is added to group `wireshark` for non-root capture. `tbase-net` (see `docs/network-tools.md`) lists the tools, shows status, and can take a short capture. These tools are for the owner's own network only.
+- A proposed egress allowlist and a draft nftables policy (not applied; IT owns network config) are in `docs/proposals/`. Automatic apt timers, public NTP, and similar unsolicited internet egress are listed there for the owner and IT to approve disabling or re-pointing.
+
+### Music console deadlock
+
+- Opening an album page took the library index lock in a `match` scrutinee and then tried to take it again in the arm. That lock is not re-entrant, so the request never finished and every later Music API call (albums list, Library panel, status poll) queued behind it. The rest of the console still loaded because `/` does not use that lock.
+
+### Console library management
+
+- Music > Library can add an SMB share, a local folder, or a USB drive from the console. Discovered hosts come from an mDNS/SMB browse (no hard-wired addresses). The password is posted once over the signed-in session and written root-only (0600) by `/usr/local/sbin/tbase-library-helper` to `/etc/trillium-base/credentials/<source-id>-ro`; it is never logged or returned. **Test connection** does a temporary read-only SMB 3 mount, lists the share, and unmounts, with clear errors (authentication failed, share not found, host unreachable, SMB version). **Save** mounts at `/mnt/net/<source-id>` with a systemd automount.
+- Each library row shows a friendly name and description, kind, role, online/offline, last scan, album and track counts, and free space, with Browse, Rescan, Disconnect, Edit and Remove (Remove keeps local cache copies unless you confirm deleting them). The main album grid has an All libraries filter. Auto-reconnect retries a down SMB mount.
+- Per-album copy, remove local copy, pin/unpin and sha256 verify, plus a job queue with progress and cancel. Compare two libraries (only in A / only in B / both / differ by sha256 or album id); selected items can be copied to the local cache or written as a merge proposal in the outbox. The unit never writes a master library directly. A short Using libraries help page is in the console.
+
+### Branch library (PL-11)
+
+- Sources can be a Librarian library root (`library.yaml` + per-album `album.yaml` / `files.tsv`, schema v1.1), a folder, or a read-only SMB share (CIFS vers=3.0). Credentials are only ever read from `/etc/trillium-base/credentials/<source-id>-ro`, never from `sources.toml`. A library is identified by `library.yaml` `id`, never by a host or address.
+- Incremental reindex is keyed on sha256 from `files.tsv`. `_meta/` and `_inbox/` are skipped. A format filter (`all` / `flac` / `lossy`) can limit which files are indexed. Multi-disc albums use flat `D-NN` filenames. `album_id` comes from `album.yaml` (UUID5 of `{library}:{slug}` if missing).
+- Discovery: `_tbase-library._tcp` is advertised next to the existing console types. The console and `trillium-base music discover` browse that type and `_smb._tcp`. Found addresses are cached as hints only; nothing is mounted or added automatically. SMB is not probed until a credentials file exists.
+- Each album can show Local / On shelf / Offline. Playback prefers a local copy; a mounted remote can be played in place; **Copy to this unit** verifies sha256.
+- Cache budget is settable in Music > Library, with an initial estimate from free space (10% of the library drive, or 10% of this unit capped at 2 GiB). LRU evicts unpinned copies; pinned copies stay.
+- Edits-back proposal bundles are written under `/var/lib/trillium-base/outbox/<date>-<n>/` (or `~/.local/share/trillium-base/outbox` if that path is not writable), matching `proposal.schema.json`: `proposal.yaml`, `annotations/`, `corrections.tsv`, `reports.tsv`, optional `stats.tsv`, and `playlists/<id>.yaml` keyed on sha256 with an `.m3u8` export.
+- Opening a v1 `library.sqlite` migrates in place (new columns are added before their indexes). A first deploy that hit this ran on a temporary empty index; the on-disk library was not modified.
+- Console: new panels only (Libraries, cache settings, availability badges, outbox). Existing Music views are unchanged. ZPOD sync and a fully distributed compare/merge are not in this release.
+
+### Music player (MPD) errors
+
+- The console no longer shows "player (MPD) not reachable: mpd i/o: Resource temporarily unavailable (os error 11)" for a brief stall. Cause: the music watchdog sent `disableoutput` when playback looked stuck; that command deadlocked MPD's main thread against its PipeWire output, `accept()` stopped, the UNIX socket backlog filled, and new connections failed with EAGAIN. The watchdog no longer uses `disableoutput`; it restarts the player process if playback is stuck or MPD stops answering. Connects are probed with a timeout so a full backlog cannot hang the console, and transient errors reuse the last good status.
+
+### Rename from pilab
+
+- Binaries `tbased` / `tbasectl`, units `tbased.service` / `tbase-mpd.service`, crates `tbase-core` / `tbase-synth` / `tbase-music` / `tbased`, directories under `trillium-base` (config, data, state, cache, /etc, /var/lib), `TBASE_*` variables, `tbase.manifest/v1`-style ids and `tbase://`. New takes are `tbase-rec-…`.
+- Existing units are migrated in place by `scripts/migrate-legacy-names.sh` (data moved, old names left as links, library index and config paths rewritten, originals kept as `*.pre-rename`). The old names keep working for one release. The hostname `pilab`, `_pilab._tcp` and the AirPlay name "pilab" are unchanged. Details: README, "Rename from pilab".
+
+
 ### Six-view console
 
 - Navigation is **Play, Listen, Record, Devices, Sounds & apps, Settings** (six tabs on the phone bar too). System, Patch panel (was Signals), Scenes, Scene MIDI map and Set up sit under Settings > Advanced or Sounds & apps, with a back link.
 - **Listen**: DAC state, master level, AirPlay on/off, recordings with in-browser playback (`GET /api/v1/recordings/{id}/audio`).
 - **Record**: one big start/stop with the take time, where takes go, and the recordings list.
 - **Settings > Pair another device**: one-time pairing code with QR and countdown (`POST /api/v1/pair/code`).
+
+### Music
+
+- New **Music** page (one nav entry, between Listen and Record): albums grid with cover art, artists, songs, playlists, a Recordings tab (takes on this unit, kept apart from published music) and a Radio tab; search; album, artist and playlist pages; now-playing bar with transport, seek and volume; queue drawer; library sources with Scan now. iPad-sized touch targets. See `docs/music.md`.
+- Library index in a new crate, `pilab-music`: folder and M3U sources, SQLite + FTS5 index, incremental scan (tags read only for new or changed files), MusicBrainz ids, folder and file-name fallbacks, folder or embedded cover art with cached thumbnails. Schema already holds the empty tables for later editing, merging and duplicate handling.
+- Playback in MPD as a separate process (`pilab-mpd.service`, private socket, PipeWire output to the DAC), driven by pilabd with the `zpod-mpd` client. Player volume starts at 40% and is capped at 80%; the DAC level and synth master are unchanged. Formats other than 48 kHz are resampled by PipeWire (shown in the bar).
+- API: `/api/v1/music/...` (status, sources, scan, albums, artists, tracks, search, takes, streams, art, playlists, play, queue, control). CLI: `trillium-base music ...`.
+- Demo content fetched on install: three CC0 albums from the Internet Archive (credits in `library/ATTRIBUTION.md`, id `music-demo`) and four radio links. Tests: `cargo test -p pilab-music`, `scripts/music-smoke.py`.
 
 ### MIDI router
 

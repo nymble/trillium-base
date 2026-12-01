@@ -15,7 +15,7 @@ listed at the end rather than repeated here.
 
 | Asset | Why it matters |
 | --- | --- |
-| The pairing token (`~/.config/pilab/console-token`) | Whoever holds it controls the console: sound, routing, settings, recording, the SSH switch |
+| The pairing token (`~/.config/trillium-base/console-token`) | Whoever holds it controls the console: sound, routing, settings, recording, the SSH switch |
 | Shell as `lab` | `lab` has passwordless sudo, so shell access is root |
 | The DAC and headphone output | A loud signal is a safety issue as well as a nuisance |
 | Recordings, scenes, device profiles | The owner's work |
@@ -37,7 +37,7 @@ Listening sockets on the lab unit (`ss -tulpn`) and in the SD image:
 | Port | Process | Lab unit | Image | Notes |
 | --- | --- | --- | --- | --- |
 | TCP 22 | sshd | all interfaces | all interfaces | Key-only; one authorized key on the lab unit |
-| TCP 8410 | pilabd | all interfaces, plain HTTP | same | Token required except `/api/v1/info`, `/endpoints`, `/pair/redeem` and the static files |
+| TCP 8410 | tbased | all interfaces, plain HTTP | same | Token required except `/api/v1/info`, `/endpoints`, `/pair/redeem` and the static files |
 | TCP 7000, UDP 319/320 | shairport-sync, nqptp | all interfaces, **enabled at boot** | not installed | AirPlay 2; no password, so any LAN device can play through the DAC |
 | UDP 5353 | avahi | all interfaces | same | mDNS publishes host name, device id and version |
 | TCP 5900 | wayvnc | 127.0.0.1 only | not installed | Reached through an SSH tunnel |
@@ -59,7 +59,7 @@ There is no host firewall on either.
 | LAN attacker guesses the token | 48 hex characters (192 bits), compared in constant time | Strong |
 | LAN attacker sniffs the token | Plain HTTP; the token is sent on every request and, for the WebSocket, in the URL (`?token=`), which proxies and logs can record | **Open (S1)**: TLS is planned |
 | Malicious web page makes the browser call the console (CSRF) | The token is an `Authorization` header, not a cookie, so a page cannot attach it; with no CORS headers the browser blocks cross-origin reads. **New:** a state-changing request or WebSocket upgrade whose `Origin` differs from `Host` is refused with 403 | Closed; defence in depth added |
-| DNS rebinding (a hostile name re-pointed at the unit) | **New:** requests whose `Host` is not an IP, a single-label name, the unit's own name or a private suffix (`.local`, `.lan`, `.home.arpa`, `.internal`, `.ts.net`, `.localdomain`) get 403. `PILAB_ALLOWED_HOSTS` adds names | Closed for the API and the static files |
+| DNS rebinding (a hostile name re-pointed at the unit) | **New:** requests whose `Host` is not an IP, a single-label name, the unit's own name or a private suffix (`.local`, `.lan`, `.home.arpa`, `.internal`, `.ts.net`, `.localdomain`) get 403. `TBASE_ALLOWED_HOSTS` adds names | Closed for the API and the static files |
 | Clickjacking, MIME sniffing, referrer leaks | **New:** `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses | Closed |
 | Script injection into the console page steals the token from `localStorage` | The page has one external script and no inline script, but there is no Content-Security-Policy and 17 `innerHTML` assignments | **Open (S6)**: add a CSP and review the `innerHTML` uses |
 | Pairing-code brute force | 8 characters from 36 (2.8e12), 5 minutes, single use, destroyed after 5 wrong tries, 0.7 s delay per miss | Strong. A LAN attacker can burn a code during the window (nuisance, not a break-in) |
@@ -70,7 +70,7 @@ Verified on the deployed build (commit `45880d0`): `Host: evil.example.com` retu
 authentication; a POST with `Origin: http://evil.example` returns 403 even with a valid token;
 the same request with the page's own origin returns 200; a WebSocket upgrade with a foreign
 `Origin` returns 403 and with the page's origin returns 101; the CLI (no `Origin`) and an IP-literal
-`Host` are unaffected. The tests are in `rust/crates/pilabd/src/security.rs`.
+`Host` are unaffected. The tests are in `rust/crates/tbased/src/security.rs`.
 
 ### Pairing, Bluetooth, AirPlay, mDNS, SSH
 
@@ -117,9 +117,9 @@ decision from the owner; **IT** goes to IT Department.
 | --- | --- | --- | --- |
 | S1 | Plain HTTP carries the bearer token; WebSocket puts it in the URL | High on a shared LAN | **next**: TLS with a device certificate pinned by device id (in the QR); move the WebSocket token to a first message or subprotocol (touches `app.js`: coordinate with the console work) |
 | S2 | AirPlay receiver enabled with no password on the lab unit; Bluetooth powered and pairable on the lab unit | High for headphones | **next**: `shairport-sync` password setting in the console; both off by default on every unit. The image is already off |
-| S3 | `lab` has `NOPASSWD: ALL` and `pilabd` runs unsandboxed as `lab`, so a bug in `pilabd` is root. `NoNewPrivileges` cannot be set while `pilabd` shells out to `sudo systemctl` for the SSH switch | High | **next**: replace the blanket rule with one sudoers file that allows exactly `systemctl enable|disable --now ssh.service`, or a small root helper behind a socket; then add `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only` with `ReadWritePaths=~/.config/pilab ~/.local/share/pilab`, `PrivateTmp`, `RestrictAddressFamilies` to the unit. **owner**: keep passwordless sudo on the lab unit? |
+| S3 | `lab` has `NOPASSWD: ALL` and `tbased` runs unsandboxed as `lab`, so a bug in `tbased` is root. `NoNewPrivileges` cannot be set while `tbased` shells out to `sudo systemctl` for the SSH switch | High | **next**: replace the blanket rule with one sudoers file that allows exactly `systemctl enable|disable --now ssh.service`, or a small root helper behind a socket; then add `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only` with `ReadWritePaths=~/.config/trillium-base ~/.local/share/trillium-base`, `PrivateTmp`, `RestrictAddressFamilies` to the unit. **owner**: keep passwordless sudo on the lab unit? |
 | S3b | No unattended security updates; 21 pending on the lab unit | High | **IT**: `unattended-upgrades` for the security origin on the lab unit; for the image, rebuild monthly and on any Critical |
-| S4 | Token holder can set `recording.location` anywhere `lab` can write | Medium | **next**: accept only paths under `~/.local/share/pilab`, `/srv`, `/media`, `/mnt` |
+| S4 | Token holder can set `recording.location` anywhere `lab` can write | Medium | **next**: accept only paths under `~/.local/share/trillium-base`, `/srv`, `/media`, `/mnt` |
 | S5 | BLE MIDI "just works" pairing; bonds persist and cannot be listed or removed | Medium | **next**: numeric-comparison agent, bond list and remove in the console; 5-minute default window |
 | S6 | No Content-Security-Policy; `innerHTML` used 17 times; token in `localStorage` | Medium | **next**: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'` after an escape review of the `innerHTML` call sites. Held back now because the console files are being reworked |
 | S7 | One token, never expires, no per-device revoke | Medium | **next**: per-device tokens issued by QR pairing, listed and revocable in Settings; expiry on idle |
@@ -133,7 +133,7 @@ decision from the owner; **IT** goes to IT Department.
 
 ## Fixed in this change
 
-- Host and Origin guard, security headers, and tests (`rust/crates/pilabd/src/security.rs`), deployed to the lab unit.
+- Host and Origin guard, security headers, and tests (`rust/crates/tbased/src/security.rs`), deployed to the lab unit.
 - SBOMs, vulnerability scans and a licence summary (`sbom/`, `tools/sbom.sh`).
 - Settings and state files are written atomically (a power cut cannot leave half a file) and a
   settings file that fails to parse is kept as `settings.toml.bad-<time>` instead of being
@@ -144,11 +144,11 @@ decision from the owner; **IT** goes to IT Department.
 
 | Variable | Meaning |
 | --- | --- |
-| `PILAB_ALLOWED_HOSTS` | Extra `Host` names, comma-separated, exact or `*.example.com` |
-| `PILAB_ALLOWED_ORIGINS` | Extra full origins, for example `https://studio.example` |
+| `TBASE_ALLOWED_HOSTS` | Extra `Host` names, comma-separated, exact or `*.example.com` |
+| `TBASE_ALLOWED_ORIGINS` | Extra full origins, for example `https://studio.example` |
 
-Set them in a drop-in for the user unit (`systemctl --user edit pilabd` and add
-`Environment=PILAB_ALLOWED_HOSTS=studio.example.com`). A request refused by the guard returns a
+Set them in a drop-in for the user unit (`systemctl --user edit tbased` and add
+`Environment=TBASE_ALLOWED_HOSTS=studio.example.com`). A request refused by the guard returns a
 JSON message that names the variable.
 
 ## Access model guidance (unchanged)
@@ -172,6 +172,6 @@ JSON message that names the variable.
 3. Remove or disable `cups`, `ModemManager`, `nfs-blkmap`, `lightdm`, `udisks2` auto-mount and wide-area
    mDNS on the lab unit (S12); `X11Forwarding no`, `AllowTcpForwarding no`, a second authorized key.
 4. Replace `NOPASSWD: ALL` for `lab` with the narrow sudoers rule, once the owner agrees (S3).
-5. Backups of `~/.config/pilab` (token, settings, scenes, device profiles) and `~/.local/share/pilab`
+5. Backups of `~/.config/trillium-base` (token, settings, scenes, device profiles) and `~/.local/share/trillium-base`
    (recordings, library): see `docs/robustness.md`.
 6. Ownership of the monthly Debian package scan: `tools/sbom.sh --unit lab@host`.

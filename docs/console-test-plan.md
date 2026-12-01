@@ -9,8 +9,8 @@ layers, channels, transpose, globs, audition bypass), scene round trip, settings
 
 ## 1. Boot and quiet start
 
-- Reboot the Pi. Without logging in, `pilabd.service` starts (linger is on).
-- `ssh lab@pilab.local pilabctl status` shows `running: true`, `master_db: -18` or lower,
+- Reboot the Pi. Without logging in, `tbased.service` starts (linger is on).
+- `ssh lab@pilab.local tbasectl status` shows `running: true`, `master_db: -18` or lower,
   `voices: 0`, `xruns: 0`.
 - Pass: no sound and no click on the DAC output at start; the journal shows
   `synth started (fade-in)`.
@@ -24,10 +24,10 @@ layers, channels, transpose, globs, audition bypass), scene round trip, settings
 
 ## 3. Pairing and first sound
 
-- On the Pi run `pilabctl pair`, type the token into the browser.
+- On the Pi run `tbasectl pair`, type the token into the browser.
 - Open the keyboard drawer, press C4 at velocity 90.
 - Pass: a soft saw note at about −18 dBFS. Meters move amber. Panic silences instantly.
-- Wrong token is rejected; `pilabctl pair --rotate` logs the browser out within 2 s.
+- Wrong token is rejected; `tbasectl pair --rotate` logs the browser out within 2 s.
 
 ## 4. Trillium as MIDI input
 
@@ -61,7 +61,7 @@ layers, channels, transpose, globs, audition bypass), scene round trip, settings
 ## 7. Scenes
 
 - Save as `trillium split`. Load `default`, then load `trillium split` again.
-- Restart the service (`systemctl --user restart pilabd`).
+- Restart the service (`systemctl --user restart tbased`).
 - Pass: the scene round-trips exactly, it is active after restart, and the level after
   restart is −18 dBFS or lower even if the scene was saved louder.
 
@@ -75,7 +75,7 @@ layers, channels, transpose, globs, audition bypass), scene round trip, settings
 ## 9. Recording, archive switch and resilience
 
 - Press Rec, play 20 s, stop. Settings lists the take as "only on this device"; the WAV
-  and `record.toml` are in `~/.local/share/pilab/recordings/<id>/`.
+  and `record.toml` are in `~/.local/share/trillium-base/recordings/<id>/`.
 - Turn NAS archive on: it reports **not configured**, nothing mounts.
 - Load the CPU (`stress-ng --cpu 3 -t 30` on CPUs 0-2) while playing: no dropouts.
   Force xruns (raise synth voices plus a small quantum) to see the watchdog fire once,

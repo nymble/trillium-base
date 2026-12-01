@@ -2,7 +2,7 @@
 # Trillium Zero mapping
 
 The console and CLI edit all 41 Zero settings with names, ranges and groups like the Trillium app.
-The table of settings lives in `rust/crates/pilab-core/src/zero_map.rs` (written for Trillium Base;
+The table of settings lives in `rust/crates/tbase-core/src/zero_map.rs` (written for Trillium Base;
 the key names match the Trillium app's `trill-preset` files so presets move both ways).
 
 ## Where

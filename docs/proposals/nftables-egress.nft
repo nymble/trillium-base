@@ -1,0 +1,93 @@
+#!/usr/sbin/nft -f
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Copyright (C) 2026 Paul Lambert
+#
+# DRAFT for the owner and IT. Do not load this on a running unit until both
+# have agreed. IT owns hardening baselines. No install script in this repo
+# applies this file.
+#
+# Placeholder addresses below are EXAMPLES from one lab unit and must be
+# replaced with the on-link prefix, router, and DNS from that unit's DHCP
+# lease (and IPv6 from its RA). Do not bake lab addresses into a product image.
+#
+#   lan_if      data interface (usually eth0)
+#   lan_v4      on-link IPv4 prefix
+#   router_v4   default gateway / typical DHCP+DNS+ (proposed) NTP
+#   lan_v6      on-link IPv6 ULA prefix, if any
+#
+# Usage once approved (not now):
+#   sudo nft -f docs/proposals/nftables-egress.nft
+# To open a temporary apt window: sudo nft add element inet tbase-egress update_hosts { ... }
+# and enable the update-window chain; close it when the update is done.
+
+flush table inet tbase-egress
+
+table inet tbase-egress {
+  # --- example values from one lab unit; substitute per lease ---
+  define lan_if    = "eth0"
+  define lan_v4    = 10.10.1.0/24
+  define router_v4 = 10.10.1.1
+  define lan_v6    = fd72:803e:ea64:4a23::/64
+
+  # Apt mirrors allowed only when the update-window set is populated.
+  # Resolve the then-current A/AAAA records in the approved window and add
+  # them here; do not leave a standing allow for the whole internet just
+  # because a CDN name might move.
+  set update_hosts4 {
+    type ipv4_addr
+    flags interval
+    # empty until an update window is opened
+  }
+  set update_hosts6 {
+    type ipv6_addr
+    flags interval
+  }
+
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    ct state established,related accept
+    iif "lo" accept
+    iifname $lan_if ip saddr $lan_v4 accept
+    iifname $lan_if ip6 saddr $lan_v6 accept
+    iifname $lan_if ip6 saddr fe80::/10 accept
+
+    # DHCP replies, mDNS, IPv6 NA/RA/NS on the LAN
+    iifname $lan_if udp dport { 67, 68, 5353 } accept
+    iifname $lan_if ip protocol icmp accept
+    iifname $lan_if ip6 nexthdr ipv6-icmp accept
+    iifname $lan_if ip daddr 224.0.0.0/4 accept
+    iifname $lan_if ip6 daddr ff00::/8 accept
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+  }
+
+  chain output {
+    type filter hook output priority filter; policy drop;
+
+    ct state established,related accept
+    oif "lo" accept
+
+    # LAN unicast and link-local discovery
+    oifname $lan_if ip daddr $lan_v4 accept
+    oifname $lan_if ip6 daddr $lan_v6 accept
+    oifname $lan_if ip6 daddr fe80::/10 accept
+    oifname $lan_if ip daddr 224.0.0.0/4 accept
+    oifname $lan_if ip6 daddr ff00::/8 accept
+    oifname $lan_if ether multicast accept
+
+    # DHCP, DNS, and (once IT serves time there) NTP to the router
+    oifname $lan_if ip daddr $router_v4 udp dport { 53, 67, 68, 123 } accept
+    oifname $lan_if ip daddr $router_v4 tcp dport 53 accept
+    oifname $lan_if ip protocol icmp ip daddr $router_v4 accept
+
+    # Apt / Raspberry Pi / Debian mirrors: only when update_hosts* is filled
+    oifname $lan_if ip daddr @update_hosts4 tcp dport { 80, 443 } accept
+    oifname $lan_if ip6 daddr @update_hosts6 tcp dport { 80, 443 } accept
+
+    # Log drops at a low rate so a missed service is visible without flooding
+    limit rate 10/minute log prefix "tbase-egress-drop " drop
+  }
+}
