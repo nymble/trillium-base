@@ -958,28 +958,33 @@ async fn albums(
     headers: axum::http::HeaderMap,
 ) -> axum::response::Response {
     let headers = headers.clone();
-    let work = tokio::task::spawn_blocking(move || -> Result<(String, Value), String> {
+    let inm = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(|s| s.to_string());
+    let work = tokio::task::spawn_blocking(move || -> Result<(String, Option<Value>), String> {
         let m = svc()?;
         let ix = m.ix.lock().map_err(|e| e.to_string())?;
         let sort = q.sort.as_deref().unwrap_or("artist");
         let src = q.source.as_deref();
-        let page = ix.albums_list(sort, src, q.limit, q.offset.unwrap_or(0))?;
         let rev = ix.revision()?;
-        drop(ix);
         let etag = format!(
             "\"albums-{rev}-{sort}-{src}-{lim}-{off}\"",
             src = src.unwrap_or("all"),
             lim = q.limit.map(|n| n.to_string()).unwrap_or_else(|| "all".into()),
             off = q.offset.unwrap_or(0)
         );
+        if inm.as_deref().is_some_and(|s| s.split(',').any(|t| t.trim().trim_start_matches("W/") == etag)) {
+            return Ok((etag, None));
+        }
+        let page = ix.albums_list(sort, src, q.limit, q.offset.unwrap_or(0))?;
+        drop(ix);
         let mut body = json!({ "albums": page.albums, "total": page.total, "offset": page.offset });
         if let Some(lim) = page.limit {
             body["limit"] = json!(lim);
         }
-        Ok((etag, body))
+        Ok((etag, Some(body)))
     });
     match work.await {
-        Ok(Ok((etag, body))) => json_cached(&headers, etag, body),
+        Ok(Ok((etag, None))) => json_cached(&headers, etag, Value::Null), // 304 via etag_match
+        Ok(Ok((etag, Some(body)))) => json_cached(&headers, etag, body),
         Ok(Err(e)) => {
             let status = if e.starts_with("not found") {
                 StatusCode::NOT_FOUND
