@@ -4,7 +4,7 @@
 //! table are derived from them on every scan. Track ids are holding ids, so playlists keep
 //! pointing at the same file across rescans. Release, artist and stream ids are stable hashes.
 
-pub const VERSION: i32 = 3;
+pub const VERSION: i32 = 4;
 
 pub const SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS source (
@@ -42,8 +42,10 @@ CREATE TABLE IF NOT EXISTS release (
   tracks INTEGER NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0,
   format TEXT NOT NULL DEFAULT '',
   album_id TEXT NOT NULL DEFAULT '',  -- catalog album_id (UUID) from album.yaml when known
-  match_kind TEXT NOT NULL DEFAULT '', -- catalog | mbid | title
-  edition TEXT NOT NULL DEFAULT ''
+  match_kind TEXT NOT NULL DEFAULT '', -- catalog | mbid | title | album_group
+  edition TEXT NOT NULL DEFAULT '',
+  album_group TEXT NOT NULL DEFAULT '', -- Librarian grouping CURIE
+  group_id INTEGER NOT NULL DEFAULT 0  -- stable id of album_group, or this release id
 );
 CREATE TABLE IF NOT EXISTS track (
   id INTEGER PRIMARY KEY,           -- = holding.id

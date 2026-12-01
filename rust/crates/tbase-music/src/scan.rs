@@ -267,6 +267,10 @@ pub fn scan(
             }
         } else {
             let lib = librarian::detect_library_root(&root);
+            let catalog = librarian::find_albums_tsv(&root)
+                .and_then(|p| librarian::load_albums_tsv(&p).ok())
+                .map(librarian::AlbumCatalog::from_rows)
+                .unwrap_or_default();
             if src.kind == "library" && lib.is_none() {
                 sr.state = if src.optional {
                     "offline".into()
@@ -365,10 +369,23 @@ pub fn scan(
                             .filter(|s| !s.is_empty())
                             .or_else(|| lib.as_ref().map(|l| l.id.clone()))
                             .unwrap_or_default();
-                        let album_id = album
+                        let mut album_id = album
                             .as_ref()
                             .map(|a| librarian::resolve_album_id(a, &library_id))
                             .unwrap_or_default();
+                        if !album_id.is_empty() {
+                            album_id = ix.identity.resolve_album_id(&album_id).to_string();
+                        }
+                        if album_id.is_empty() {
+                            if let Some(id) =
+                                ix.identity.lookup_path(&ps, Some(&root)).or_else(|| {
+                                    ix.identity
+                                        .lookup_path(&adir.to_string_lossy(), Some(&root))
+                                })
+                            {
+                                album_id = id;
+                            }
+                        }
                         if let (Some(want), true) = (tsv_bytes, tsv_bytes != Some(size)) {
                             record_issue(
                                 db,
@@ -464,6 +481,12 @@ pub fn scan(
                             if meta.mb_release_group.is_empty() {
                                 meta.mb_release_group = a.music.ids.mb_release_group.clone();
                             }
+                            if meta.album_group.is_empty() {
+                                meta.album_group = a.music.ids.album_group.clone();
+                            }
+                            if meta.catalog_edition.is_empty() {
+                                meta.catalog_edition = a.music.edition.clone();
+                            }
                             if let Some(tr) = a.music.tracks.iter().find(|tr| tr.path == fname) {
                                 if meta.disc == 0 {
                                     meta.disc = tr.disc;
@@ -506,6 +529,15 @@ pub fn scan(
                                 )?;
                             }
                         }
+                        fill_album_group(
+                            &mut meta,
+                            &mut album_id,
+                            &ps,
+                            &adir,
+                            &root,
+                            &ix.identity,
+                            &catalog,
+                        );
                         work.push((ps, size, mtime, meta, err, tsv_sha, album_id));
                     }
                     if !work.is_empty() {
@@ -629,6 +661,8 @@ struct Rel {
     catalog_album_id: String,
     match_kind: String,
     edition: String,
+    album_group: String,
+    group_id: i64,
 }
 
 fn art_key(parts: &[&str]) -> String {
@@ -716,20 +750,41 @@ fn rebuild(
     let db = &ix.db;
     let es = |x: rusqlite::Error| x.to_string();
     let hs: Vec<H> = {
+        let catalog = load_source_catalogs(sources);
         let mut st = db.prepare("SELECT id, source_id, collection, path, size, mtime, meta, COALESCE(sha256,''), COALESCE(album_id,''), COALESCE(cached,0) FROM holding ORDER BY path").map_err(es)?;
         let v = st
             .query_map([], |r| {
                 let js: String = r.get(6)?;
                 let mut meta: Meta = serde_json::from_str(&js).unwrap_or_default();
-                let album_id: String = r.get(8)?;
+                let source_id: String = r.get(1)?;
+                let path: String = r.get(3)?;
+                let mut album_id: String = r.get(8)?;
                 if meta.catalog_album_id.is_empty() {
                     meta.catalog_album_id = album_id.clone();
                 }
+                let src_root = sources
+                    .iter()
+                    .find(|s| s.id == source_id)
+                    .map(|s| s.library_root());
+                let root_ref = src_root.as_deref();
+                let adir = Path::new(&path)
+                    .parent()
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(|| Path::new(&path).to_path_buf());
+                fill_album_group(
+                    &mut meta,
+                    &mut album_id,
+                    &path,
+                    &adir,
+                    root_ref.unwrap_or(Path::new("")),
+                    &ix.identity,
+                    &catalog,
+                );
                 Ok(H {
                     id: r.get(0)?,
-                    source_id: r.get(1)?,
+                    source_id,
                     collection: r.get(2)?,
-                    path: r.get(3)?,
+                    path,
                     size: r.get(4)?,
                     mtime: r.get(5)?,
                     meta,
@@ -798,10 +853,22 @@ fn rebuild(
             collection: h.collection.clone(),
             catalog_album_id: catalog.clone(),
             match_kind: kind0.into(),
+            album_group: m.album_group.clone(),
+            edition: if !m.catalog_edition.is_empty() {
+                m.catalog_edition.clone()
+            } else {
+                split_edition(&m.album).1
+            },
             ..Default::default()
         });
         if r.catalog_album_id.is_empty() && !catalog.is_empty() {
             r.catalog_album_id = catalog;
+        }
+        if r.album_group.is_empty() && !m.album_group.is_empty() {
+            r.album_group = m.album_group.clone();
+        }
+        if r.edition.is_empty() && !m.catalog_edition.is_empty() {
+            r.edition = m.catalog_edition.clone();
         }
         if r.album_artist.is_empty() && !m.album_artist.is_empty() {
             r.album_artist = m.album_artist.clone();
@@ -898,6 +965,7 @@ fn rebuild(
     let mut title_skipped = Vec::new();
     let (merged, title_merges) =
         merge_by_title(merged, &hs, &unmerged, &mut title_skipped, &rel_artist_of);
+    let merged = assign_group_ids(merged);
     ctl.touch();
 
     let mut rows = vec![];
@@ -1028,10 +1096,10 @@ fn rebuild(
     for row in &rows {
         let artist_name = &artists[&row.artist_id].0;
         tx.execute(
-            "INSERT INTO release(id, collection, title, sort_title, artist_id, year, genre, mbid, rg_mbid, art, art_source, dir, source_id, tracks, duration, added, format, album_id, match_kind, edition)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+            "INSERT INTO release(id, collection, title, sort_title, artist_id, year, genre, mbid, rg_mbid, art, art_source, dir, source_id, tracks, duration, added, format, album_id, match_kind, edition, album_group, group_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
             params![row.id, row.r.collection, row.r.title, sort_key(&row.r.title), row.artist_id, row.year, row.genre, row.r.mbid, row.r.rg_mbid,
-                row.art, row.art_source, row.r.dir, row.r.source_id, row.r.tracks.len() as i64, row.duration, added.get(&row.id).copied().unwrap_or(now), row.format, row.r.catalog_album_id, row.r.match_kind, row.r.edition],
+                row.art, row.art_source, row.r.dir, row.r.source_id, row.r.tracks.len() as i64, row.duration, added.get(&row.id).copied().unwrap_or(now), row.format, row.r.catalog_album_id, row.r.match_kind, row.r.edition, row.r.album_group, row.r.group_id],
         )
         .map_err(es)?;
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('album', ?1, ?2, ?3, '', ?4)", params![row.id.to_string(), row.r.title, artist_name, row.genre]).map_err(es)?;
@@ -1166,6 +1234,9 @@ fn merge_by_title(
 ) -> (BTreeMap<i64, Rel>, usize) {
     let mut artists_for_title: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
     for r in merged.values() {
+        if !r.album_group.is_empty() || !r.catalog_album_id.is_empty() {
+            continue;
+        }
         let (base, _) = split_edition(&r.title);
         let nt = title::fold_key(&base);
         let na = title::fold_key(&rel_artist_of(r));
@@ -1190,6 +1261,11 @@ fn merge_by_title(
 
     let mut buckets: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for (id, r) in &merged {
+        // Catalog identity (album_group or a mapped/catalog album_id) is the Librarian's
+        // call; title+artist is only a fallback for holdings with neither.
+        if !r.album_group.is_empty() || !r.catalog_album_id.is_empty() {
+            continue;
+        }
         let key = title_key(&rel_artist_of(r), &r.title);
         if key.ends_with('\x1f') {
             continue;
@@ -1373,4 +1449,86 @@ fn release_format<'a>(ms: impl Iterator<Item = &'a Meta>) -> String {
         c if sr > 48000 => format!("{c} {} kHz", khz(sr)),
         c => c.to_string(),
     }
+}
+
+fn load_source_catalogs(sources: &[SourceCfg]) -> librarian::AlbumCatalog {
+    let mut acc = librarian::AlbumCatalog::default();
+    for src in sources {
+        let root = src.library_root();
+        if let Some(p) = librarian::find_albums_tsv(&root) {
+            if let Ok(rows) = librarian::load_albums_tsv(&p) {
+                let c = librarian::AlbumCatalog::from_rows(rows);
+                acc.by_album_id.extend(c.by_album_id);
+                acc.by_path.extend(c.by_path);
+            }
+        }
+    }
+    acc
+}
+
+fn fill_album_group(
+    meta: &mut Meta,
+    album_id: &mut String,
+    path: &str,
+    album_dir: &Path,
+    root: &Path,
+    identity: &crate::identity::IdentityMap,
+    catalog: &librarian::AlbumCatalog,
+) {
+    if !album_id.is_empty() {
+        *album_id = identity.resolve_album_id(album_id).to_string();
+    }
+    if !meta.catalog_album_id.is_empty() {
+        meta.catalog_album_id = identity
+            .resolve_album_id(&meta.catalog_album_id)
+            .to_string();
+        if album_id.is_empty() {
+            *album_id = meta.catalog_album_id.clone();
+        }
+    }
+    if album_id.is_empty() {
+        if let Some(id) = identity
+            .lookup_path(path, Some(root))
+            .or_else(|| identity.lookup_path(&album_dir.to_string_lossy(), Some(root)))
+        {
+            *album_id = id;
+        }
+    }
+    if !album_id.is_empty() {
+        *album_id = identity.resolve_album_id(album_id).to_string();
+        meta.catalog_album_id = album_id.clone();
+    }
+    if meta.album_group.is_empty() {
+        let row = if !album_id.is_empty() {
+            catalog.get_by_album_id(album_id)
+        } else {
+            None
+        }
+        .or_else(|| catalog.get_by_path(path))
+        .or_else(|| catalog.get_by_path(&album_dir.to_string_lossy()));
+        if let Some(row) = row {
+            meta.album_group = row.album_group.clone();
+            if meta.catalog_edition.is_empty() {
+                meta.catalog_edition = row.edition.clone();
+            }
+            if album_id.is_empty() && !row.album_id.is_empty() {
+                *album_id = identity.resolve_album_id(&row.album_id).to_string();
+                meta.catalog_album_id = album_id.clone();
+            }
+        }
+    }
+}
+
+fn assign_group_ids(mut merged: BTreeMap<i64, Rel>) -> BTreeMap<i64, Rel> {
+    let ids: Vec<i64> = merged.keys().copied().collect();
+    for id in ids {
+        if let Some(r) = merged.get_mut(&id) {
+            if !r.album_group.is_empty() {
+                r.group_id = stable_id(&["album-group", &r.album_group]);
+            } else {
+                r.group_id = id;
+            }
+        }
+    }
+    merged
 }

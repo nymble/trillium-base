@@ -145,6 +145,9 @@ pub struct AlbumIds {
     pub mb_release: String,
     #[serde(default)]
     pub mb_release_group: String,
+    /// Librarian grouping key (CURIE): mb:release-group:, discogs:master:, discogs:release:, or identity:group:.
+    #[serde(default)]
+    pub album_group: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -259,7 +262,7 @@ pub fn load_files_tsv(path: &Path) -> Result<Vec<FileRow>, String> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let cols: Vec<&str> = line.split('\t').collect();
+        let cols: Vec<&str> = line.split('\u{09}').collect();
         if i == 0
             && cols
                 .first()
@@ -289,6 +292,141 @@ pub fn load_files_tsv(path: &Path) -> Result<Vec<FileRow>, String> {
 
 pub fn files_tsv_map(rows: &[FileRow]) -> BTreeMap<String, FileRow> {
     rows.iter().map(|r| (r.name.clone(), r.clone())).collect()
+}
+
+/// One row of `_meta/albums.tsv`. Column order may grow; we key by header names.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AlbumTsvRow {
+    pub mb_release: String,
+    pub album_group: String,
+    pub album_id: String,
+    pub id: String,
+    pub path: String,
+    pub edition: String,
+    pub format: String,
+    pub album_artist: String,
+    pub title: String,
+    pub original_year: String,
+}
+
+pub fn load_albums_tsv(path: &Path) -> Result<Vec<AlbumTsvRow>, String> {
+    let t = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    parse_albums_tsv(&t).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn parse_albums_tsv(t: &str) -> Result<Vec<AlbumTsvRow>, String> {
+    let mut lines = t.lines();
+    let header = lines
+        .next()
+        .ok_or_else(|| "albums.tsv is empty".to_string())?;
+    let cols: Vec<&str> = header.split('\u{09}').collect();
+    let idx = |name: &str| cols.iter().position(|c| *c == name);
+    let i_mb = idx("mb_release");
+    let i_group = idx("album_group");
+    let i_album = idx("album_id");
+    let i_id = idx("id");
+    let i_path = idx("path");
+    let i_ed = idx("edition");
+    let i_fmt = idx("format");
+    let i_aa = idx("album_artist");
+    let i_title = idx("title");
+    let i_year = idx("original_year");
+    if i_album.is_none() && i_group.is_none() {
+        return Err("albums.tsv is missing album_id and album_group columns".into());
+    }
+    let cell = |cols: &[&str], i: Option<usize>| -> String {
+        i.and_then(|i| cols.get(i).copied())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
+    let mut rows = Vec::new();
+    for line in lines {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let c: Vec<&str> = line.split('\u{09}').collect();
+        rows.push(AlbumTsvRow {
+            mb_release: cell(&c, i_mb),
+            album_group: cell(&c, i_group),
+            album_id: cell(&c, i_album),
+            id: cell(&c, i_id),
+            path: cell(&c, i_path),
+            edition: cell(&c, i_ed),
+            format: cell(&c, i_fmt),
+            album_artist: cell(&c, i_aa),
+            title: cell(&c, i_title),
+            original_year: cell(&c, i_year),
+        });
+    }
+    Ok(rows)
+}
+
+/// Locate `_meta/albums.tsv` under a library walk root (the Music folder) or its parent share.
+pub fn find_albums_tsv(root: &Path) -> Option<std::path::PathBuf> {
+    let cands = [
+        root.join("_meta/albums.tsv"),
+        root.join("Music/_meta/albums.tsv"),
+        root.parent()
+            .map(|p| p.join("_meta/albums.tsv"))
+            .unwrap_or_default(),
+        root.parent()
+            .map(|p| p.join("Music/_meta/albums.tsv"))
+            .unwrap_or_default(),
+    ];
+    cands
+        .into_iter()
+        .find(|p| !p.as_os_str().is_empty() && p.is_file())
+}
+
+/// Index catalog rows by album_id and by a few path shapes so a holding can find its group.
+#[derive(Clone, Debug, Default)]
+pub struct AlbumCatalog {
+    pub by_album_id: BTreeMap<String, AlbumTsvRow>,
+    pub by_path: BTreeMap<String, AlbumTsvRow>,
+}
+
+impl AlbumCatalog {
+    pub fn from_rows(rows: Vec<AlbumTsvRow>) -> AlbumCatalog {
+        let mut c = AlbumCatalog::default();
+        for r in rows {
+            if !r.path.is_empty() {
+                let n = normalize_tsv_path(&r.path);
+                c.by_path.insert(n.clone(), r.clone());
+                if let Some(rest) = n.strip_prefix("music/") {
+                    c.by_path
+                        .entry(rest.to_string())
+                        .or_insert_with(|| r.clone());
+                }
+            }
+            if !r.album_id.is_empty() {
+                c.by_album_id.insert(r.album_id.clone(), r);
+            }
+        }
+        c
+    }
+
+    pub fn get_by_album_id(&self, id: &str) -> Option<&AlbumTsvRow> {
+        self.by_album_id.get(id)
+    }
+
+    pub fn get_by_path(&self, path: &str) -> Option<&AlbumTsvRow> {
+        let n = normalize_tsv_path(path);
+        self.by_path.get(&n).or_else(|| {
+            n.strip_prefix("music/")
+                .and_then(|rest| self.by_path.get(rest))
+        })
+    }
+}
+
+fn normalize_tsv_path(path: &str) -> String {
+    path.replace('\\', "/")
+        .trim()
+        .trim_start_matches("./")
+        .trim_start_matches('/')
+        .trim_end_matches('/')
+        .to_string()
+        .to_lowercase()
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {

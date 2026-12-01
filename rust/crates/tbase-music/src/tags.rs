@@ -75,6 +75,12 @@ pub struct Meta {
     /// Catalog album_id (UUID) from album.yaml, when the file is in a Librarian tree.
     #[serde(default)]
     pub catalog_album_id: String,
+    /// Librarian album_group CURIE, when known.
+    #[serde(default)]
+    pub album_group: String,
+    /// Catalog edition label (from album.yaml / albums.tsv).
+    #[serde(default)]
+    pub catalog_edition: String,
 }
 
 fn codec_name(ft: &FileType) -> &'static str {

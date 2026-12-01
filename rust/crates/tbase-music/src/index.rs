@@ -9,6 +9,7 @@ use std::path::Path;
 
 pub struct Index {
     pub db: Connection,
+    pub identity: crate::identity::IdentityMap,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -32,6 +33,30 @@ pub struct Album {
     pub match_kind: String,
     #[serde(default)]
     pub edition: String,
+    #[serde(default)]
+    pub album_group: String,
+    #[serde(default)]
+    pub group_id: i64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub editions: Vec<AlbumEdition>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Default)]
+pub struct AlbumEdition {
+    pub id: i64,
+    #[serde(default)]
+    pub catalog_id: String,
+    pub year: i64,
+    #[serde(default)]
+    pub edition: String,
+    #[serde(default)]
+    pub format: String,
+    pub tracks: i64,
+    pub duration: f64,
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locations: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -173,10 +198,10 @@ const SOURCE_PRED: &str = "r.source_id = ?1
                OR EXISTS (SELECT 1 FROM release_holding rh JOIN holding h ON h.id = rh.holding_id WHERE rh.release_id = r.id AND h.source_id = ?1)
                OR (r.album_id != '' AND EXISTS (SELECT 1 FROM holding h WHERE h.album_id = r.album_id AND h.source_id = ?1))";
 
-const ALBUM_SQL: &str = "SELECT r.id, r.title, a.name, r.artist_id, r.year, r.genre, r.tracks, r.duration, r.art, r.format, r.collection, r.source_id, r.mbid, COALESCE(r.album_id,''), COALESCE(r.match_kind,''), COALESCE(r.edition,'') FROM release r JOIN artist a ON a.id = r.artist_id";
+const ALBUM_SQL: &str = "SELECT r.id, r.title, a.name, r.artist_id, r.year, r.genre, r.tracks, r.duration, r.art, r.format, r.collection, r.source_id, r.mbid, COALESCE(r.album_id,''), COALESCE(r.match_kind,''), COALESCE(r.edition,''), COALESCE(r.album_group,''), COALESCE(r.group_id,0) FROM release r JOIN artist a ON a.id = r.artist_id";
 const TRACK_SQL: &str = "SELECT t.id, t.title, a.name, t.artist_id, r.title, t.release_id, t.disc, t.no, t.duration, r.art, h.codec, h.sample_rate, h.bit_depth, t.mb_recording FROM track t JOIN artist a ON a.id = t.artist_id JOIN release r ON r.id = t.release_id JOIN holding h ON h.id = t.id";
 const TAKE_SQL: &str = "SELECT k.id, k.title, k.session, k.created, k.created_unix, k.duration, k.scene, k.source, k.role, k.filed, k.rights, h.sample_rate, h.channels, h.codec, h.source_id FROM take k JOIN holding h ON h.id = k.holding_id";
-const ARTIST_SQL: &str = "SELECT a.id, a.name, (SELECT COUNT(*) FROM release r WHERE r.artist_id = a.id), (SELECT COUNT(*) FROM track t WHERE t.artist_id = a.id), COALESCE((SELECT r.art FROM release r WHERE r.artist_id = a.id AND r.art != '' ORDER BY r.year, r.sort_title LIMIT 1), ''), a.mbid FROM artist a";
+const ARTIST_SQL: &str = "SELECT a.id, a.name, (SELECT COUNT(DISTINCT CASE WHEN r.group_id != 0 THEN r.group_id ELSE r.id END) FROM release r WHERE r.artist_id = a.id), (SELECT COUNT(*) FROM track t WHERE t.artist_id = a.id), COALESCE((SELECT r.art FROM release r WHERE r.artist_id = a.id AND r.art != '' ORDER BY r.year, r.sort_title LIMIT 1), ''), a.mbid FROM artist a";
 
 fn album_row(r: &Row) -> rusqlite::Result<Album> {
     Ok(Album {
@@ -196,8 +221,133 @@ fn album_row(r: &Row) -> rusqlite::Result<Album> {
         catalog_id: r.get(13).unwrap_or_default(),
         match_kind: r.get(14).unwrap_or_default(),
         edition: r.get(15).unwrap_or_default(),
+        album_group: r.get(16).unwrap_or_default(),
+        group_id: r.get(17).unwrap_or_default(),
+        editions: vec![],
     })
 }
+
+fn location_json(l: &LocationRow) -> serde_json::Value {
+    serde_json::json!({
+        "id": l.id,
+        "name": l.name,
+        "kind": l.kind,
+        "state": l.state,
+        "format": l.format,
+    })
+}
+
+fn edition_of(a: &Album) -> AlbumEdition {
+    AlbumEdition {
+        id: a.id,
+        catalog_id: a.catalog_id.clone(),
+        year: a.year,
+        edition: a.edition.clone(),
+        format: a.format.clone(),
+        tracks: a.tracks,
+        duration: a.duration,
+        source_id: a.source_id.clone(),
+        locations: vec![],
+    }
+}
+
+fn pick_primary(editions: &[Album]) -> &Album {
+    editions
+        .iter()
+        .min_by_key(|a| {
+            let lossless = if format_is_lossless(&a.format) { 0 } else { 1 };
+            let tracks = -a.tracks;
+            let year = if a.year > 0 { a.year } else { i64::MAX };
+            (lossless, tracks, year, a.id)
+        })
+        .unwrap_or(&editions[0])
+}
+
+fn format_is_lossless(fmt: &str) -> bool {
+    let u = fmt.to_ascii_uppercase();
+    u.contains("FLAC") || u.contains("ALAC") || u.contains("WAV") || u.contains("AIFF")
+}
+
+/// Collapse Librarian `album_group` editions into one album, keeping each album_id
+/// as an edition. Title-matched albums (no album_group) are left as they are.
+fn present_albums(albums: Vec<Album>) -> Vec<Album> {
+    use std::collections::BTreeMap;
+    let mut groups: BTreeMap<i64, Vec<Album>> = BTreeMap::new();
+    let mut order: Vec<i64> = Vec::new();
+    for a in albums {
+        let gid = if a.group_id != 0 { a.group_id } else { a.id };
+        if !groups.contains_key(&gid) {
+            order.push(gid);
+        }
+        groups.entry(gid).or_default().push(a);
+    }
+    let mut out = Vec::with_capacity(order.len());
+    for gid in order {
+        let mut eds = groups.remove(&gid).unwrap_or_default();
+        if eds.len() == 1 && eds[0].album_group.is_empty() {
+            out.push(eds.pop().unwrap());
+            continue;
+        }
+        eds.sort_by_key(|a| {
+            (
+                if a.year > 0 { a.year } else { i64::MAX },
+                a.edition.clone(),
+                a.id,
+            )
+        });
+        let primary = pick_primary(&eds).clone();
+        let mut album = primary.clone();
+        album.id = if primary.group_id != 0 {
+            primary.group_id
+        } else {
+            gid
+        };
+        album.group_id = album.id;
+        if let Some(y) = eds.iter().map(|a| a.year).filter(|y| *y > 0).min() {
+            album.year = y;
+        }
+        if let Some(base) = eds
+            .iter()
+            .map(|a| crate::title::split_edition(&a.title).0)
+            .min_by_key(|s| s.len())
+        {
+            if !base.is_empty() {
+                album.title = base;
+            }
+        }
+        if eds.iter().any(|a| !a.album_group.is_empty()) {
+            album.match_kind = "album_group".into();
+            if album.album_group.is_empty() {
+                if let Some(g) = eds
+                    .iter()
+                    .map(|a| a.album_group.clone())
+                    .find(|g| !g.is_empty())
+                {
+                    album.album_group = g;
+                }
+            }
+        }
+        album.edition = String::new();
+        album.editions = eds.iter().map(edition_of).collect();
+        // Prefer a compact format summary when editions differ.
+        let fmts: Vec<String> = {
+            let mut v: Vec<String> = eds
+                .iter()
+                .map(|a| a.format.clone())
+                .filter(|s| !s.is_empty())
+                .collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        if fmts.len() > 1 {
+            album.format = fmts.join(" / ");
+        }
+        out.push(album);
+    }
+    out
+}
+
 fn track_row(r: &Row) -> rusqlite::Result<Track> {
     Ok(Track {
         id: r.get(0)?,
@@ -336,6 +486,21 @@ fn migrate_v3(db: &Connection) -> R<()> {
     Ok(())
 }
 
+fn migrate_v4(db: &Connection) -> R<()> {
+    for sql in [
+        "ALTER TABLE release ADD COLUMN album_group TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE release ADD COLUMN group_id INTEGER NOT NULL DEFAULT 0",
+    ] {
+        if let Err(err) = db.execute(sql, []) {
+            let m = err.to_string();
+            if !m.contains("duplicate column") {
+                return Err(m);
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Index {
     pub fn open(path: &Path) -> R<Index> {
         if let Some(d) = path.parent() {
@@ -366,18 +531,26 @@ impl Index {
         if from < 3 {
             migrate_v3(&db)?;
         }
+        if from < 4 {
+            migrate_v4(&db)?;
+        }
         // Indexes on columns added in v2. Must run after migrate_v2 on an existing
         // v1 file: CREATE TABLE IF NOT EXISTS leaves the old tables in place, so
         // putting these indexes in schema::SQL would fail before ALTER ran.
         db.execute_batch(
             "CREATE INDEX IF NOT EXISTS holding_sha256 ON holding(sha256);
              CREATE INDEX IF NOT EXISTS holding_album ON holding(album_id);
-             CREATE INDEX IF NOT EXISTS release_album ON release(album_id);",
+             CREATE INDEX IF NOT EXISTS release_album ON release(album_id);
+             CREATE INDEX IF NOT EXISTS release_group ON release(group_id);
+             CREATE INDEX IF NOT EXISTS release_album_group ON release(album_group);",
         )
         .map_err(e)?;
         db.pragma_update(None, "user_version", crate::schema::VERSION)
             .map_err(e)?;
-        Ok(Index { db })
+        Ok(Index {
+            db,
+            identity: crate::identity::load_default(),
+        })
     }
 
     pub fn tables(&self) -> R<Vec<String>> {
@@ -396,7 +569,7 @@ impl Index {
     pub fn stats(&self) -> R<Stats> {
         let c = |sql: &str| -> R<i64> { self.db.query_row(sql, [], |r| r.get(0)).map_err(e) };
         Ok(Stats {
-            albums: c("SELECT COUNT(*) FROM release")?,
+            albums: c("SELECT COUNT(DISTINCT CASE WHEN group_id != 0 THEN group_id ELSE id END) FROM release")?,
             artists: c("SELECT COUNT(DISTINCT artist_id) FROM release")?,
             tracks: c("SELECT COUNT(*) FROM track")?,
             takes: c("SELECT COUNT(*) FROM take")?,
@@ -414,6 +587,10 @@ impl Index {
     }
 
     pub fn albums(&self, sort: &str) -> R<Vec<Album>> {
+        Ok(present_albums(self.albums_releases(sort)?))
+    }
+
+    fn albums_releases(&self, sort: &str) -> R<Vec<Album>> {
         let order = match sort {
             "title" => "r.sort_title, r.year",
             "year" => "r.year DESC, r.sort_title",
@@ -439,7 +616,7 @@ impl Index {
             .map(str::trim)
             .filter(|s| !s.is_empty() && *s != "all")
         else {
-            return self.albums(sort);
+            return self.albums_releases(sort);
         };
         let order = match sort {
             "title" => "r.sort_title, r.year",
@@ -460,8 +637,8 @@ impl Index {
     /// One-shot album grid: holdings and availability in a handful of queries, no
     /// per-file `stat`. Availability is taken from source kind, `cached`, and source
     /// state (`ok` means a remote share is mounted). Paging is optional; `limit = None`
-    /// returns the whole list. A later Librarian `album_group` field will replace
-    /// title-match grouping; this list does not change merge rules.
+    /// returns the whole list. Editions of the same Librarian `album_group` appear as
+    /// one album with year / edition / format badges.
     pub fn albums_list(
         &self,
         sort: &str,
@@ -469,7 +646,7 @@ impl Index {
         limit: Option<i64>,
         offset: i64,
     ) -> R<AlbumList> {
-        let all = self.albums_for_source(sort, source_id)?;
+        let all = present_albums(self.albums_for_source(sort, source_id)?);
         let total = all.len() as i64;
         let start = offset.max(0) as usize;
         let albums = if let Some(lim) = limit {
@@ -486,33 +663,44 @@ impl Index {
         } else {
             all[start..].to_vec()
         };
-        let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
+        let mut ids: Vec<i64> = Vec::new();
+        for a in &albums {
+            if a.editions.is_empty() {
+                ids.push(a.id);
+            } else {
+                ids.extend(a.editions.iter().map(|e| e.id));
+            }
+        }
         let locmap = self.locations_for_releases(&ids)?;
         let mut list = Vec::with_capacity(albums.len());
-        for a in albums {
-            let locs = locmap.get(&a.id).cloned().unwrap_or_default();
-            let av = availability_from_locs(&locs);
+        for mut a in albums {
+            let mut all_locs: Vec<LocationRow> = Vec::new();
+            if !a.editions.is_empty() {
+                for ed in &mut a.editions {
+                    let locs = locmap.get(&ed.id).cloned().unwrap_or_default();
+                    ed.locations = locs.iter().map(location_json).collect();
+                    for l in locs {
+                        if !all_locs
+                            .iter()
+                            .any(|x| x.id == l.id && x.format == l.format)
+                        {
+                            all_locs.push(l);
+                        }
+                    }
+                }
+            } else if let Some(locs) = locmap.get(&a.id) {
+                all_locs = locs.clone();
+            }
+            let av = availability_from_locs(&all_locs);
             let mut v = serde_json::to_value(&a).unwrap_or(serde_json::Value::Null);
             if let serde_json::Value::Object(ref mut m) = v {
                 if !av.is_empty() {
                     m.insert("availability".into(), serde_json::Value::String(av));
                 }
-                if !locs.is_empty() {
+                if !all_locs.is_empty() {
                     m.insert(
                         "locations".into(),
-                        serde_json::Value::Array(
-                            locs.into_iter()
-                                .map(|l| {
-                                    serde_json::json!({
-                                        "id": l.id,
-                                        "name": l.name,
-                                        "kind": l.kind,
-                                        "state": l.state,
-                                        "format": l.format,
-                                    })
-                                })
-                                .collect(),
-                        ),
+                        serde_json::Value::Array(all_locs.iter().map(location_json).collect()),
                     );
                 }
             }
@@ -544,7 +732,7 @@ impl Index {
     pub fn album_count_for_source(&self, source_id: &str) -> R<i64> {
         self.db
             .query_row(
-                &format!("SELECT COUNT(*) FROM release r WHERE {SOURCE_PRED}"),
+                &format!("SELECT COUNT(DISTINCT CASE WHEN r.group_id != 0 THEN r.group_id ELSE r.id END) FROM release r WHERE {SOURCE_PRED}"),
                 rusqlite::params![source_id],
                 |r| r.get(0),
             )
@@ -563,12 +751,28 @@ impl Index {
     }
 
     pub fn album(&self, id: i64) -> R<Option<(Album, Vec<Track>)>> {
-        let a = self
-            .db
-            .query_row(&format!("{ALBUM_SQL} WHERE r.id = ?1"), [id], album_row)
-            .optional()
-            .map_err(e)?;
-        let Some(a) = a else { return Ok(None) };
+        let editions = self.editions_for_id(id)?;
+        if editions.is_empty() {
+            return Ok(None);
+        }
+        let selected = editions
+            .iter()
+            .find(|a| a.id == id)
+            .cloned()
+            .unwrap_or_else(|| pick_primary(&editions).clone());
+        let mut presented = present_albums(editions)
+            .into_iter()
+            .next()
+            .ok_or_else(|| "internal: empty album group".to_string())?;
+        presented.tracks = selected.tracks;
+        presented.duration = selected.duration;
+        presented.format = selected.format.clone();
+        presented.year = selected.year;
+        presented.edition = selected.edition.clone();
+        presented.catalog_id = selected.catalog_id.clone();
+        if !selected.art.is_empty() {
+            presented.art = selected.art.clone();
+        }
         let mut st = self
             .db
             .prepare(&format!(
@@ -576,11 +780,46 @@ impl Index {
             ))
             .map_err(e)?;
         let t = st
-            .query_map([id], track_row)
+            .query_map([selected.id], track_row)
             .map_err(e)?
             .collect::<Result<_, _>>()
             .map_err(e)?;
-        Ok(Some((a, t)))
+        Ok(Some((presented, t)))
+    }
+
+    pub fn release_ids_for(&self, id: i64) -> R<Vec<i64>> {
+        Ok(self
+            .editions_for_id(id)?
+            .into_iter()
+            .map(|a| a.id)
+            .collect())
+    }
+
+    fn editions_for_id(&self, id: i64) -> R<Vec<Album>> {
+        let seed = self
+            .db
+            .query_row(&format!("{ALBUM_SQL} WHERE r.id = ?1"), [id], album_row)
+            .optional()
+            .map_err(e)?;
+        let gid = seed
+            .as_ref()
+            .map(|a| if a.group_id != 0 { a.group_id } else { a.id })
+            .unwrap_or(id);
+        let mut st = self
+            .db
+            .prepare(&format!(
+                "{ALBUM_SQL} WHERE r.id = ?1 OR r.group_id = ?2 ORDER BY r.year, r.sort_title"
+            ))
+            .map_err(e)?;
+        let v: Vec<Album> = st
+            .query_map(params![id, gid], album_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
+        if !v.is_empty() {
+            return Ok(v);
+        }
+        Ok(seed.into_iter().collect())
     }
 
     /// Album artists (Apple Music style: an artist appears once they have an album).
@@ -646,7 +885,7 @@ impl Index {
             .map_err(e)?
             .collect::<Result<_, _>>()
             .map_err(e)?;
-        Ok(Some((a, albums, tracks)))
+        Ok(Some((a, present_albums(albums), tracks)))
     }
 
     pub fn tracks(&self, limit: i64, offset: i64) -> R<Vec<Track>> {

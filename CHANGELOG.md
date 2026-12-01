@@ -5,6 +5,11 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Catalog album groups
+
+- The index reads the Librarian `album_group` field from `album.yaml` and `_meta/albums.tsv`, and groups editions of the same work on that field. Each `album_id` stays an edition, shown with year, edition and format badges. 68 local rips with no catalog id are linked as local-only holdings of their matched edition (a mapping file under the unit state directory). Two retired Marley pressing `album_id`s alias to the kept catalog ids. Title-and-artist matching is only a fallback for holdings that have no `album_group` and no mapping; Unmerge stays on those fallback merges only. Known collisions (The Wall, Live!, Soul Revolution Part II vs 1 & 2, Santana 1969 vs 1971) are never title-merged. The Albums list is still a cached, no-stat query.
+
+
 ### Music page navigation and library filter
 
 - Music is the first item in the left nav and the default console landing. The old Music subtitle ("Your library, played on this unit through the DAC") is gone. In its place: a Library pulldown (All libraries, plus each library by its friendly name) and an Output control that shows the current target (This unit / the Katana DAC, or an AirPlay speaker). The library choice applies to Albums, Artists, Songs and search, and is remembered on this browser. Manage (previously the Library button) still opens the libraries panel. The chip row that sat under the Artist sort control is removed.

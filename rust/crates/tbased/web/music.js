@@ -372,10 +372,29 @@ function muMatchBadge(a) {
   if (!a || a.match_kind !== "title") return "";
   return ` <span class="badge" title="These copies were matched by album artist and title">Matched by title</span>`;
 }
+function muEditionLabel(e) {
+  if (!e) return "";
+  return [e.year || "", e.edition || "", e.format || ""].filter(Boolean).join(" · ");
+}
+function muEditionBadges(a) {
+  const eds = (a && a.editions) || [];
+  if (eds.length > 1) {
+    return eds.map((e) => {
+      const lab = muEditionLabel(e) || "Edition";
+      return ` <span class="badge" title="${esc(lab)}">${esc(lab)}</span>`;
+    }).join("");
+  }
+  if (a && a.edition) return ` <span class="muted small">${esc(a.edition)}</span>`;
+  if (eds.length === 1) {
+    const lab = muEditionLabel(eds[0]);
+    return lab ? ` <span class="muted small">${esc(lab)}</span>` : "";
+  }
+  return "";
+}
 function muAlbumTile(a) {
   return `<div class="mu-tile" data-album="${a.id}" tabindex="0" role="button" aria-label="${esc(a.title)} by ${esc(a.artist)}">
     <div class="mu-cover">${muArt(a.art, a.title)}<button class="mu-tile-play" data-play-album="${a.id}" aria-label="Play ${esc(a.title)}" title="Play">${muIcon("play")}</button></div>
-    <div class="mu-t1">${esc(a.title)}${a.edition ? ` <span class="muted small">${esc(a.edition)}</span>` : ""}</div><div class="mu-t2">${esc(a.artist)}${a.year ? ` · ${a.year}` : ""}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div></div>`;
+    <div class="mu-t1">${esc(a.title)}${muEditionBadges(a)}</div><div class="mu-t2">${esc(a.artist)}${a.year ? ` · ${a.year}` : ""}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div></div>`;
 }
 function muBindTiles(el) {
   $$("[data-album]", el).forEach((t) => {
@@ -448,17 +467,25 @@ async function muAlbum(el, id) {
       <div class="mu-hero-txt"><h2>${esc(a.title)}</h2>
         <button class="mu-link" data-artist="${a.artist_id}">${esc(a.artist)}</button>
         <div class="muted small">${[a.genre, a.year || "", `${a.tracks} songs, ${muTotal(a.duration)}`].filter(Boolean).map(esc).join(" · ")}</div>
-        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${a.edition ? ` <span class="badge">${esc(a.edition)}</span>` : ""}${a.mbid ? ` <span class="badge" title="MusicBrainz release ${esc(a.mbid)}">MusicBrainz</span>` : ""}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div>
+        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${a.edition && !(a.editions && a.editions.length) ? ` <span class="badge">${esc(a.edition)}</span>` : ""}${a.mbid ? ` <span class="badge" title="MusicBrainz release ${esc(a.mbid)}">MusicBrainz</span>` : ""}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div>
+        ${(a.editions && a.editions.length) ? `<div class="mu-editions">${a.editions.map((e) => {
+          const lab = muEditionLabel(e) || "Edition";
+          const selected = (r.tracks && r.tracks[0] && r.tracks[0].album_id) || id;
+          const on = String(e.id) === String(selected);
+          return `<button class="btn ghost${on ? " on" : ""}" data-edition="${e.id}" title="${esc(lab)}">${esc(lab)}</button>`;
+        }).join("")}</div>` : ""}
         <div class="mu-actions"><button class="btn primary" id="mu-a-play">${muIcon("play")}<span>Play</span></button><button class="btn ghost" id="mu-a-shuf">Shuffle</button><button class="btn ghost" id="mu-a-next">Play next</button><button class="btn ghost" id="mu-a-q">Add to queue</button><button class="btn ghost" id="mu-a-pl">Add to playlist</button>${a.availability && a.availability !== "local" ? `<button class="btn ghost" id="mu-a-copy">Copy to this unit</button>` : ""}${a.match_kind === "title" ? `<button class="btn ghost" id="mu-a-unmerge">Unmerge</button>` : ""}<button class="btn ghost" id="mu-a-pin">Pin</button><button class="btn ghost" id="mu-a-unpin">Unpin</button><button class="btn ghost" id="mu-a-verify">Verify</button>${a.availability === "local" || a.availability === "cached" ? `<button class="btn ghost" id="mu-a-uncache">Remove local copy</button>` : ""}</div>
       </div></div>
     <div class="mu-list">${muTrackRows(r.tracks, { albumArtist: a.artist })}</div>`;
   muBindBack(el);
   $("[data-artist]", el).onclick = () => muOpen("artist", a.artist_id);
-  $("#mu-a-play").onclick = () => muPlay({ kind: "album", id: a.id }, false);
-  $("#mu-a-shuf").onclick = () => muPlay({ kind: "album", id: a.id, shuffle: true }, "Shuffling");
-  $("#mu-a-next").onclick = () => muPlay({ kind: "album", id: a.id, mode: "next" });
-  $("#mu-a-q").onclick = () => muPlay({ kind: "album", id: a.id, mode: "append" });
-  $("#mu-a-pl").onclick = () => muAddToPlaylist([{ kind: "album", id: a.id }]);
+  $$("[data-edition]", el).forEach((b) => b.onclick = () => muOpen("album", b.dataset.edition));
+  const playId = (r.tracks && r.tracks[0] && r.tracks[0].album_id) || a.id;
+  $("#mu-a-play").onclick = () => muPlay({ kind: "album", id: playId }, false);
+  $("#mu-a-shuf").onclick = () => muPlay({ kind: "album", id: playId, shuffle: true }, "Shuffling");
+  $("#mu-a-next").onclick = () => muPlay({ kind: "album", id: playId, mode: "next" });
+  $("#mu-a-q").onclick = () => muPlay({ kind: "album", id: playId, mode: "append" });
+  $("#mu-a-pl").onclick = () => muAddToPlaylist([{ kind: "album", id: playId }]);
   const copyBtn = $("#mu-a-copy", el);
   if (copyBtn) copyBtn.onclick = async () => { try { const c = await post(`/music/albums/${a.id}/copy`, {}); toast(c.copied ? `Copied ${c.copied} ${c.copied === 1 ? "file" : "files"}` : (c.errors && c.errors[0]) || "Already local"); } catch (e) { fail(e); } };
   $("#mu-a-pin", el).onclick = async () => { try { await post(`/music/albums/${a.id}/pin`, {}); toast("Pinned (won’t be evicted)"); } catch (e) { fail(e); } };

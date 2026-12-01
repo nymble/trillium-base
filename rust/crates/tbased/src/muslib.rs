@@ -1087,8 +1087,25 @@ pub async fn job_cancel(AxPath(id): AxPath<String>) -> R {
 pub async fn album_verify(AxPath(id): AxPath<String>) -> R {
     blk(move |m| {
         let id = super::pid(&id)?;
-        let r = cache::verify_release(&m.ix.lock().unwrap(), id)?;
-        Ok(json!(r))
+        let ix = m.ix.lock().unwrap();
+        let ids = ix.release_ids_for(id)?;
+        if ids.is_empty() {
+            return Err("not found: no such album".into());
+        }
+        let mut ok = 0u64;
+        let mut mismatch = 0u64;
+        let mut last = serde_json::json!({});
+        for rid in ids {
+            let r = cache::verify_release(&ix, rid)?;
+            last = serde_json::to_value(&r).unwrap_or(last);
+            if let Some(n) = last.get("ok").and_then(|v| v.as_u64()) {
+                ok += n;
+            }
+            if let Some(n) = last.get("mismatch").and_then(|v| v.as_u64()) {
+                mismatch += n;
+            }
+        }
+        Ok(json!({ "ok": ok, "mismatch": mismatch }))
     })
     .await
 }
@@ -1096,7 +1113,14 @@ pub async fn album_verify(AxPath(id): AxPath<String>) -> R {
 pub async fn album_uncache(AxPath(id): AxPath<String>) -> R {
     blk(move |m| {
         let id = super::pid(&id)?;
-        let (n, bytes) = cache::uncache_release(&m.ix.lock().unwrap(), id)?;
+        let ix = m.ix.lock().unwrap();
+        let mut n = 0usize;
+        let mut bytes = 0u64;
+        for rid in ix.release_ids_for(id)? {
+            let (a, b) = cache::uncache_release(&ix, rid)?;
+            n += a;
+            bytes += b;
+        }
         Ok(json!({ "ok": true, "removed": n, "bytes": bytes }))
     })
     .await

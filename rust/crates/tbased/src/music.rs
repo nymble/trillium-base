@@ -958,7 +958,10 @@ async fn albums(
     headers: axum::http::HeaderMap,
 ) -> axum::response::Response {
     let headers = headers.clone();
-    let inm = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(|s| s.to_string());
+    let inm = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
     let work = tokio::task::spawn_blocking(move || -> Result<(String, Option<Value>), String> {
         let m = svc()?;
         let ix = m.ix.lock().map_err(|e| e.to_string())?;
@@ -968,10 +971,16 @@ async fn albums(
         let etag = format!(
             "\"albums-{rev}-{sort}-{src}-{lim}-{off}\"",
             src = src.unwrap_or("all"),
-            lim = q.limit.map(|n| n.to_string()).unwrap_or_else(|| "all".into()),
+            lim = q
+                .limit
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "all".into()),
             off = q.offset.unwrap_or(0)
         );
-        if inm.as_deref().is_some_and(|s| s.split(',').any(|t| t.trim().trim_start_matches("W/") == etag)) {
+        if inm.as_deref().is_some_and(|s| {
+            s.split(',')
+                .any(|t| t.trim().trim_start_matches("W/") == etag)
+        }) {
             return Ok((etag, None));
         }
         let page = ix.albums_list(sort, src, q.limit, q.offset.unwrap_or(0))?;
@@ -1906,7 +1915,14 @@ async fn album_copy(Path(id): Path<String>) -> R {
 
 async fn album_pin(Path(id): Path<String>) -> R {
     blk(move |m| {
-        let n = cache::pin_release(&m.ix.lock().unwrap(), pid(&id)?, true)?;
+        let ix = m.ix.lock().unwrap();
+        let mut n = 0usize;
+        for rid in ix.release_ids_for(pid(&id)?)? {
+            n += cache::pin_release(&ix, rid, true)?;
+        }
+        if n == 0 {
+            return Err("not found: no such album".into());
+        }
         Ok(json!({ "ok": true, "pinned": n }))
     })
     .await
@@ -1914,7 +1930,11 @@ async fn album_pin(Path(id): Path<String>) -> R {
 
 async fn album_unpin(Path(id): Path<String>) -> R {
     blk(move |m| {
-        let n = cache::pin_release(&m.ix.lock().unwrap(), pid(&id)?, false)?;
+        let ix = m.ix.lock().unwrap();
+        let mut n = 0usize;
+        for rid in ix.release_ids_for(pid(&id)?)? {
+            n += cache::pin_release(&ix, rid, false)?;
+        }
         Ok(json!({ "ok": true, "pinned": n }))
     })
     .await

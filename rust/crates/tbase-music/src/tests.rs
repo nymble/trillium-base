@@ -1180,3 +1180,308 @@ fn albums_list_is_batched_and_pageable() {
     let rev = ix.revision().unwrap();
     assert!(!rev.is_empty());
 }
+
+fn write_album_yaml(
+    dir: &Path,
+    album_id: &str,
+    title: &str,
+    artist: &str,
+    year: u32,
+    group: &str,
+    edition: &str,
+) {
+    std::fs::create_dir_all(dir).unwrap();
+    let ed = if edition.is_empty() {
+        String::new()
+    } else {
+        format!("  edition: {edition}\n")
+    };
+    std::fs::write(
+        dir.join("album.yaml"),
+        format!(
+            "schema: music-archive.album/v1\nalbum_id: {album_id}\ntitle: {title}\nmusic:\n  album_artist: {artist}\n  year: {year}\n  original_year: {year}\n{ed}  ids:\n    album_group: \"{group}\"\n"
+        ),
+    )
+    .unwrap();
+}
+
+fn tag_year(path: &Path, title: &str, artist: &str, album: &str, year: u32) {
+    wav(path, 44100, 0.2);
+    tag(path, title, artist, album, 1, &[], None);
+    use lofty::file::TaggedFileExt;
+    use lofty::prelude::{Accessor, TagExt};
+    use lofty::probe::Probe;
+    let mut tagged = Probe::open(path).unwrap().read().unwrap();
+    let t = tagged.primary_tag_mut().expect("tag");
+    t.set_year(year);
+    t.set_title(title.into());
+    t.set_artist(artist.into());
+    t.set_album(album.into());
+    t.save_to_path(path, WriteOptions::default()).unwrap();
+}
+
+#[test]
+fn albums_tsv_parses_album_group_column() {
+    let t = "mb_release\talbum_group\talbum_id\tid\tpath\tedition\tformat\talbum_artist\ttitle\toriginal_year\n\
+2cdd6179-ddc1-461d-9d5e-457ee0f5aab2\tmb:release-group:5fdd6ba8-83c1-3a87-b378-d5f61dec5ddd\t7874c81c-b14e-5d84-8235-60b755ade402\tbrian-eno-ambient-1-music-for-airports-1978\tMusic/Brian Eno/Ambient 1 - Music for Airports (1978)\t\tMP3 320 kbps\tBrian Eno\tAmbient 1: Music for Airports\t1978\n";
+    let rows = crate::librarian::parse_albums_tsv(t).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].album_group,
+        "mb:release-group:5fdd6ba8-83c1-3a87-b378-d5f61dec5ddd"
+    );
+    assert_eq!(rows[0].album_id, "7874c81c-b14e-5d84-8235-60b755ade402");
+}
+
+#[test]
+fn album_group_keeps_editions_and_skips_title_merge() {
+    let tmp = Tmp::new("album-group");
+    let std = tmp.0.join("nas/Artist/Album (1977)");
+    let jap = tmp.0.join("nas/Artist/Album (1977) [Japan Remaster]");
+    let group = "mb:release-group:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    let id_a = "11111111-1111-1111-1111-111111111111";
+    let id_b = "22222222-2222-2222-2222-222222222222";
+    write_album_yaml(&std, id_a, "Album", "The Artist", 1977, group, "");
+    write_album_yaml(
+        &jap,
+        id_b,
+        "Album",
+        "The Artist",
+        2007,
+        group,
+        "Japan Remaster",
+    );
+    tag_year(&std.join("01.wav"), "One", "The Artist", "Album", 1977);
+    tag_year(&jap.join("01.wav"), "One", "The Artist", "Album", 2007);
+    tag_year(&jap.join("02.wav"), "Two", "The Artist", "Album", 2007);
+    let srcs = vec![folder_src("nas", &tmp.0.join("nas"), "music")];
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open(&tmp.0.join("db/library.sqlite")).unwrap();
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.albums, 1, "two editions, one album_group: {rep:?}");
+    assert_eq!(rep.title_merges, 0, "{rep:?}");
+    let albums = ix.albums("title").unwrap();
+    assert_eq!(albums.len(), 1);
+    assert_eq!(albums[0].match_kind, "album_group");
+    assert_eq!(albums[0].album_group, group);
+    assert_eq!(albums[0].editions.len(), 2, "{albums:?}");
+    let eds: Vec<_> = albums[0]
+        .editions
+        .iter()
+        .map(|e| (e.catalog_id.as_str(), e.year, e.edition.as_str(), e.tracks))
+        .collect();
+    assert!(
+        eds.iter().any(|e| e.0 == id_a && e.1 == 1977 && e.3 == 1),
+        "{eds:?}"
+    );
+    assert!(
+        eds.iter()
+            .any(|e| e.0 == id_b && e.2.contains("Japan") && e.3 == 2),
+        "{eds:?}"
+    );
+    // Unmerge is only for title fallback, not catalog groups.
+    assert!(ix.title_key_for_release(albums[0].id).unwrap().is_some() || albums[0].group_id != 0);
+    let (detail, tracks) = ix.album(albums[0].id).unwrap().unwrap();
+    assert_eq!(detail.editions.len(), 2);
+    assert!(!tracks.is_empty());
+}
+
+#[test]
+fn local_holding_map_and_retired_alias_join_the_catalog_edition() {
+    let tmp = Tmp::new("identity-map");
+    let kept = "8e618925-7e57-59c0-8836-9b63708b86f3";
+    let retired = "f42d6c26-830e-5007-9a5d-3cb2dd5a5b66";
+    let group = "mb:release-group:c5650313-60f3-34d3-92e4-300545133792";
+    let nas = tmp.0.join("nas/Bob Marley & The Wailers/Exodus (1977)");
+    let local = tmp.0.join("local/Bob Marley & The Wailers/Exodus");
+    write_album_yaml(
+        &nas,
+        kept,
+        "Exodus",
+        "Bob Marley & The Wailers",
+        1977,
+        group,
+        "",
+    );
+    // Retired id on a second NAS folder (the collapsed pressing).
+    let press = tmp
+        .0
+        .join("nas/Bob Marley & The Wailers/Exodus (1977) [Island 258 128]");
+    write_album_yaml(
+        &press,
+        retired,
+        "Exodus",
+        "Bob Marley & The Wailers",
+        1977,
+        group,
+        "Island 258 128",
+    );
+    tag_year(
+        &nas.join("01.wav"),
+        "Natural Mystic",
+        "Bob Marley & The Wailers",
+        "Exodus",
+        1977,
+    );
+    tag_year(
+        &press.join("01.wav"),
+        "Natural Mystic",
+        "Bob Marley & The Wailers",
+        "Exodus",
+        1977,
+    );
+    tag_year(
+        &local.join("01.wav"),
+        "Natural Mystic",
+        "Bob Marley & The Wailers",
+        "Exodus",
+        1977,
+    );
+    let mut ix = Index::open(&tmp.0.join("db/library.sqlite")).unwrap();
+    ix.identity = crate::identity::IdentityMap::from_json(&format!(
+        r#"{{"version":1,"local_holdings":[{{"path":"Bob Marley & The Wailers/Exodus","album_id":"{kept}"}}]}}"#
+    ))
+    .unwrap();
+    let srcs = vec![
+        folder_src("local", &tmp.0.join("local"), "music"),
+        folder_src("nas", &tmp.0.join("nas"), "music"),
+    ];
+    let art = ArtCache::new(tmp.0.join("art"));
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.title_merges, 0, "{rep:?}");
+    // Retired id aliases to kept, local maps to kept: one edition, two or more locations.
+    let albums = ix.albums("title").unwrap();
+    assert_eq!(albums.len(), 1, "{albums:?}");
+    assert_eq!(albums[0].match_kind, "album_group");
+    assert_eq!(albums[0].catalog_id, kept);
+    let locs = ix
+        .locations_for_releases(&[albums[0]
+            .editions
+            .get(0)
+            .map(|e| e.id)
+            .unwrap_or(albums[0].id)])
+        .unwrap();
+    let all: Vec<_> = locs.values().flatten().map(|l| l.id.as_str()).collect();
+    assert!(all.contains(&"local") && all.contains(&"nas"), "{locs:?}");
+}
+
+#[test]
+fn title_fallback_never_merges_known_collisions() {
+    let tmp = Tmp::new("collisions");
+    // The Wall: different artists.
+    tag_year(
+        &tmp.0.join("a/Pink Floyd/The Wall/01.wav"),
+        "In the Flesh?",
+        "Pink Floyd",
+        "The Wall",
+        1979,
+    );
+    tag_year(
+        &tmp.0.join("b/Roger Waters/The Wall/01.wav"),
+        "In the Flesh?",
+        "Roger Waters",
+        "The Wall",
+        2015,
+    );
+    // Live! three artists
+    tag_year(
+        &tmp.0.join("c/Bob Marley & The Wailers/Live!/01.wav"),
+        "Trenchtown Rock",
+        "Bob Marley & The Wailers",
+        "Live!",
+        1975,
+    );
+    tag_year(
+        &tmp.0.join("d/J.J. Cale/Live!/01.wav"),
+        "After Midnight",
+        "J.J. Cale",
+        "Live!",
+        2001,
+    );
+    tag_year(
+        &tmp.0.join("e/Santana/Live!/01.wav"),
+        "Black Magic Woman",
+        "Santana",
+        "Live!",
+        2005,
+    );
+    // Soul Revolution Part II vs 1 & 2
+    tag_year(
+        &tmp.0
+            .join("f/Bob Marley & The Wailers/Soul Revolution, Part II/01.wav"),
+        "Keep On Moving",
+        "Bob Marley & The Wailers",
+        "Soul Revolution, Part II",
+        1971,
+    );
+    tag_year(
+        &tmp.0
+            .join("g/Bob Marley & The Wailers/Soul Revolution 1 & 2/01.wav"),
+        "Keep On Moving",
+        "Bob Marley & The Wailers",
+        "Soul Revolution 1 & 2",
+        1988,
+    );
+    // Santana 1969 vs 1971 (same title, year gap)
+    tag_year(
+        &tmp.0.join("h/Santana/Santana (1969)/01.wav"),
+        "Evil Ways",
+        "Santana",
+        "Santana",
+        1969,
+    );
+    tag_year(
+        &tmp.0.join("i/Santana/Santana (1971)/01.wav"),
+        "Everybody's Everything",
+        "Santana",
+        "Santana",
+        1971,
+    );
+    let mut srcs = vec![];
+    for (id, folder) in [
+        ("a", "a"),
+        ("b", "b"),
+        ("c", "c"),
+        ("d", "d"),
+        ("e", "e"),
+        ("f", "f"),
+        ("g", "g"),
+        ("h", "h"),
+        ("i", "i"),
+    ] {
+        srcs.push(folder_src(id, &tmp.0.join(folder), "music"));
+    }
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open(&tmp.0.join("db/library.sqlite")).unwrap();
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.title_merges, 0, "{rep:?}");
+    let albums = ix.albums("title").unwrap();
+    assert_eq!(albums.len(), 9, "collisions must stay separate: {albums:?}");
+}
+
+#[test]
+fn title_fallback_still_merges_when_no_catalog_identity() {
+    let tmp = Tmp::new("title-fallback");
+    let a = tmp.0.join("local/The Artist/Same Title");
+    let b = tmp.0.join("nas/The Artist/Same Title");
+    tag_year(&a.join("01.wav"), "X", "The Artist", "Same Title", 2024);
+    tag_year(
+        &b.join("01.wav"),
+        "X",
+        "The Artist",
+        "Same Title (Remastered)",
+        2024,
+    );
+    let srcs = vec![
+        folder_src("local", &tmp.0.join("local"), "music"),
+        folder_src("nas", &tmp.0.join("nas"), "music"),
+    ];
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open(&tmp.0.join("db/library.sqlite")).unwrap();
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.albums, 1, "{rep:?}");
+    assert!(rep.title_merges >= 1, "{rep:?}");
+    let albums = ix.albums("title").unwrap();
+    assert_eq!(albums[0].match_kind, "title");
+    assert!(albums[0].editions.is_empty());
+}
