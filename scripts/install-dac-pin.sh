@@ -12,11 +12,11 @@
 # node comes back. USB outputs and USB inputs (microphones such as a Yeti Nano) also get
 # extra ALSA headroom (see the rule).
 #
-# Also writes a PipeWire drop-in that runs PipeWire's one data loop (the thread that drives
-# the DAC and every device that follows it) on the audio core, AUDIO_CPU (default 3), next
-# to the synth's audio thread, instead of on the housekeeping cores with the interrupts.
+# Also pins PipeWire's one data loop (the thread that drives the DAC and every device that
+# follows it) to the audio core, AUDIO_CPU (default 3), next to the synth's audio thread,
+# instead of the housekeeping cores with the interrupts, via a pipewire.service drop-in.
 # It applies the next time PipeWire starts. Roll back: delete
-# ~/.config/pipewire/pipewire.conf.d/52-tbase-dac-cpu.conf and restart PipeWire.
+# ~/.config/systemd/user/pipewire.service.d/52-tbase-dac-cpu.conf, daemon-reload, restart PipeWire.
 #
 # Tried and removed (2026-11-28): a separate PipeWire data loop for USB devices. It did not
 # stop the synth xruns when music starts on a Scarlett alone (about 400 per 4-cycle test
@@ -74,29 +74,30 @@ rm -f "$DIR/51-pilab-dac.conf"
 # The earlier data-loop try (read by PipeWire at its next start).
 rm -f "$CONF/pipewire/pipewire.conf.d/51-usb-data-loop.conf"
 
-# PipeWire's data loop on the audio core.
+# PipeWire's data loop on the audio core: a pipewire.service drop-in pins the "data-loop.0"
+# thread after start (PipeWire's own thread.affinity in context.data-loops was not applied
+# on PipeWire 1.4.2). Remove the earlier config-file attempt.
 AUDIO_CPU=${AUDIO_CPU:-3}
-case "$AUDIO_CPU" in *[!0-9]*|"") echo "install-dac-pin: bad AUDIO_CPU, data-loop drop-in skipped" >&2; exit 0;; esac
-PDIR="$CONF/pipewire/pipewire.conf.d"
-mkdir -p "$PDIR"
+case "$AUDIO_CPU" in *[!0-9]*|"") echo "install-dac-pin: bad AUDIO_CPU, data-loop pin skipped" >&2; exit 0;; esac
+rm -f "$CONF/pipewire/pipewire.conf.d/52-tbase-dac-cpu.conf"
+HERE=$(cd "$(dirname "$0")" && pwd)
+install -D -m 755 "$HERE/pin-pipewire-loop.sh" "$HOME/.local/bin/tbase-pin-pipewire-loop"
+UDIR="$CONF/systemd/user/pipewire.service.d"
+mkdir -p "$UDIR"
 TMP=$(mktemp)
 cat > "$TMP" <<EOT
-# Written by scripts/install-dac-pin.sh (Trillium Base). PipeWire's one data loop (the DAC
-# driver and its followers) runs on the audio core, beside the synth's audio thread, away
-# from the interrupts on the housekeeping cores. Same loop and priority as the default.
-context.data-loops = [
-  {   loop.rt-prio = -1
-      loop.class = [ data.rt audio.rt ]
-      thread.name = data-loop.0
-      thread.affinity = [ $AUDIO_CPU ]
-  }
-]
+# Written by scripts/install-dac-pin.sh (Trillium Base): PipeWire's data loop (DAC driver)
+# on the audio core, beside the synth's audio thread. Roll back: delete this file,
+# systemctl --user daemon-reload, restart PipeWire.
+[Service]
+ExecStartPost=$HOME/.local/bin/tbase-pin-pipewire-loop \$MAINPID $AUDIO_CPU
 EOT
-if cmp -s "$TMP" "$PDIR/52-tbase-dac-cpu.conf" 2>/dev/null; then
+if cmp -s "$TMP" "$UDIR/52-tbase-dac-cpu.conf" 2>/dev/null; then
   rm -f "$TMP"
   echo "DAC data loop: unchanged (CPU $AUDIO_CPU)"
 else
-  install -m 644 "$TMP" "$PDIR/52-tbase-dac-cpu.conf"
+  install -m 644 "$TMP" "$UDIR/52-tbase-dac-cpu.conf"
   rm -f "$TMP"
+  systemctl --user daemon-reload 2>/dev/null || true
   echo "DAC data loop: CPU $AUDIO_CPU (applies the next time PipeWire starts)"
 fi
