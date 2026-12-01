@@ -262,7 +262,43 @@ fn probe_tsv(text: &str) -> HashMap<String, (u64, String, u32, u32)> {
         .collect()
 }
 
-/// Codecs the alpha player cannot decode (symphonia has no Opus or HE-AAC decoder).
+
+/// Part N is the part numbered N ("8 · …", "Disc 8", or a title such as "Lecture 8: …").
+/// Parts can be missing, so fall back to the N-th distinct part, or the N-th chapter
+/// when parts are blank.
+pub fn start_part_ms(chapters: &[Chapter], n: u32) -> Option<u64> {
+    if n == 0 {
+        return None;
+    }
+    let number = |s: &str| -> Option<u32> {
+        let t = s.trim();
+        let rest = t
+            .strip_prefix("Disc ")
+            .or_else(|| t.strip_prefix("Lecture "))
+            .or_else(|| t.strip_prefix("Part "))
+            .or_else(|| t.strip_prefix("Pt. "))
+            .or_else(|| t.strip_prefix("Pt "))
+            .unwrap_or(t);
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        digits.parse::<u32>().ok().filter(|v| *v > 0)
+    };
+    if let Some(ch) = chapters.iter().find(|ch| number(&ch.part).or_else(|| number(&ch.title)) == Some(n)) {
+        return Some(ch.start_ms);
+    }
+    let mut seen: Vec<&str> = vec![];
+    let all_parts_blank = chapters.iter().all(|ch| ch.part.is_empty());
+    if all_parts_blank {
+        return chapters.get((n as usize).saturating_sub(1)).map(|ch| ch.start_ms);
+    }
+    chapters.iter().find(|ch| {
+        if !seen.contains(&ch.part.as_str()) {
+            seen.push(&ch.part);
+        }
+        seen.len() == n as usize
+    }).map(|ch| ch.start_ms)
+}
+
+/// Codecs the alpha player cannot decode (symphonia has no HE-AAC decoder).
 pub fn unsupported_codec(codec: &str) -> Option<&'static str> {
     let c = codec.to_ascii_lowercase();
     if c.contains("he-aac") || c.contains("aac/he") || c.contains("sbr") {
@@ -696,20 +732,7 @@ pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> I
                             mem.title = it.title.clone();
                         }
                         if let Some(n) = m.start_part {
-                            // Part N is the part numbered N ("8 · ..." or "Disc 8"); parts can be
-                            // missing, so fall back to the N-th part only when none is numbered N.
-                            let num = |p: &str| p.trim_start_matches("Disc ").chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().ok();
-                            let numbered = it.chapters.iter().find(|ch| num(&ch.part) == Some(n));
-                            let nth = {
-                                let mut seen: Vec<&str> = vec![];
-                                it.chapters.iter().find(|ch| {
-                                    if !seen.contains(&ch.part.as_str()) {
-                                        seen.push(&ch.part);
-                                    }
-                                    seen.len() == n as usize
-                                })
-                            };
-                            mem.start_ms = numbered.or(nth).map(|ch| ch.start_ms);
+                            mem.start_ms = start_part_ms(&it.chapters, n);
                         }
                         if !it.collections.contains(&c.id) {
                             it.collections.push(c.id.clone());
@@ -770,5 +793,24 @@ mod tests {
         assert_eq!(unsupported_codec("opus"), None);
         assert_eq!(unsupported_codec("aac/LC"), None);
         assert_eq!(unsupported_codec("he-aac"), Some("HE-AAC"));
+    }
+
+    #[test]
+    fn start_part_reads_lecture_titles_when_parts_are_blank() {
+        let ch: Vec<Chapter> = (1..=14).map(|n| Chapter {
+            title: format!("Lecture {n}: Topic"),
+            part: String::new(),
+            start_ms: (n as u64 - 1) * 1000,
+            duration_ms: 1000,
+        }).collect();
+        assert_eq!(start_part_ms(&ch, 8), Some(7000));
+        assert_eq!(start_part_ms(&ch, 1), Some(0));
+        assert_eq!(start_part_ms(&ch, 14), Some(13000));
+        assert_eq!(start_part_ms(&ch, 15), None);
+        let numbered = vec![
+            Chapter { title: "Open".into(), part: "1 · Intro".into(), start_ms: 0, duration_ms: 10 },
+            Chapter { title: "Herbert".into(), part: "8 · Dune".into(), start_ms: 800, duration_ms: 10 },
+        ];
+        assert_eq!(start_part_ms(&numbered, 8), Some(800));
     }
 }
