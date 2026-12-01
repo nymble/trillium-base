@@ -390,8 +390,35 @@ impl Spoken {
         }
     }
 
+    fn series_entry(&self, name: &str) -> Option<tbase_music::spoken::model::Series> {
+        let slug = tbase_music::spoken::scan::slug(name);
+        self.index().series.iter().find(|s| s.title.eq_ignore_ascii_case(name) || s.slug == slug).cloned()
+    }
+
     fn series_cover(&self, name: &str) -> bool {
-        art_file(&self.art_dir(), &series_art_key(name)).is_some()
+        self.series_entry(name).is_some_and(|s| !s.cover.is_empty())
+            || art_file(&self.art_dir(), &series_art_key(name)).is_some()
+    }
+
+    fn series_cover_source(&self, name: &str) -> String {
+        if let Some(s) = self.series_entry(name) {
+            if !s.cover.is_empty() {
+                return s.cover_source;
+            }
+        }
+        if art_file(&self.art_dir(), &series_art_key(name)).is_some() {
+            "cache".into()
+        } else {
+            String::new()
+        }
+    }
+
+    fn archive_art(&self, library: &str, rel: &str) -> Option<PathBuf> {
+        if rel.is_empty() {
+            return None;
+        }
+        let p = self.root_of(library)?.join(rel);
+        p.is_file().then_some(p)
     }
 
     fn read_art_bytes(&self, path: PathBuf) -> Result<(String, Arc<Vec<u8>>), (StatusCode, Json<Value>)> {
@@ -459,7 +486,9 @@ async fn library() -> R {
             v
         }).collect();
         Ok(Json(json!({
-            "built": ix.built, "items": items, "collections": collections, "libraries": libs, "problems": ix.problems,
+            "built": ix.built, "items": items, "collections": collections,
+            "series": ix.series.iter().map(|g| json!({ "id": g.id, "slug": g.slug, "title": g.title, "cover": !g.cover.is_empty() || art_file(&s.art_dir(), &format!("series-{}", g.slug)).is_some(), "cover_source": if !g.cover.is_empty() { g.cover_source.clone() } else if art_file(&s.art_dir(), &format!("series-{}", g.slug)).is_some() { "cache".into() } else { String::new() }, "count": g.members.len() })).collect::<Vec<_>>(),
+            "libraries": libs, "problems": ix.problems,
             "scanning": s.scanning.lock().unwrap().clone(), "config": s.cfg_path.display().to_string(), "settings": st.settings,
         })))
     })
@@ -495,7 +524,7 @@ async fn browse(Query(q): Query<ByQ>) -> R {
             .into_values()
             .map(|(name, mut its)| {
                 its.sort_by(|a, b| a.series_index.partial_cmp(&b.series_index).unwrap_or(std::cmp::Ordering::Equal).then(tbase_music::sort_key(&a.title).cmp(&tbase_music::sort_key(&b.title))));
-                json!({ "name": name, "count": its.len(), "duration_ms": its.iter().map(|i| i.duration_ms).sum::<u64>(), "items": its.iter().map(|i| &i.id).collect::<Vec<_>>(), "cover": q.by == "series" && s.series_cover(&name) })
+                json!({ "name": name, "count": its.len(), "duration_ms": its.iter().map(|i| i.duration_ms).sum::<u64>(), "items": its.iter().map(|i| &i.id).collect::<Vec<_>>(), "cover": q.by == "series" && s.series_cover(&name), "cover_source": if q.by == "series" { s.series_cover_source(&name) } else { String::new() } })
             })
             .collect();
         Ok(Json(json!({ "by": q.by, "groups": groups })))
@@ -574,7 +603,11 @@ async fn collection_cover(Path(id): Path<String>) -> Response {
         if let Some(c) = s.covers.lock().unwrap().get(&key).cloned() {
             return Ok(c);
         }
-        let p = art_file(&s.art_dir(), &key).ok_or_else(nf)?;
+        let ix = s.index();
+        let col = ix.collections.iter().find(|c| c.id == id);
+        let p = col.and_then(|c| s.archive_art(&c.library, &c.cover))
+            .or_else(|| art_file(&s.art_dir(), &key))
+            .ok_or_else(nf)?;
         let c = s.read_art_bytes(p)?;
         s.covers.lock().unwrap().insert(key, c.clone());
         Ok(c)
@@ -587,7 +620,9 @@ async fn series_cover(Path(name): Path<String>) -> Response {
         if let Some(c) = s.covers.lock().unwrap().get(&key).cloned() {
             return Ok(c);
         }
-        let p = art_file(&s.art_dir(), &key).ok_or_else(nf)?;
+        let p = s.series_entry(&name).and_then(|g| s.archive_art(&g.library, &g.cover))
+            .or_else(|| art_file(&s.art_dir(), &key))
+            .ok_or_else(nf)?;
         let c = s.read_art_bytes(p)?;
         s.covers.lock().unwrap().insert(key, c.clone());
         Ok(c)

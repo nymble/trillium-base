@@ -47,8 +47,8 @@ accidental scrubbing; Pocket Casts and Overcast feature pages.
    (BookPlayer, Prologue.)
 7. **Speed is per item** and remembered with the resume point; pitch is kept (WSOLA time
    stretch). Any speed other than 1× is labelled as time-stretched and never bit-perfect.
-8. **Covers from the archive first.** The player looks for `cover.jpg`, `folder.jpg` or a
-   `front*.jpg` in the item folder, then art embedded in an audio file, then a generated cover
+8. **Covers from the archive first.** The player looks for the filed `cover.jpg` in the item folder (Details reports the source
+   as Archive), then `folder.jpg` or a `front*.jpg`, then art embedded in an audio file, then a generated cover
    (kind, title and author on a muted theme-palette panel with a “Spoken” mark, so a shelf of
    untagged files still reads well). The Details tab names the image source. Published art is
    staged for the Librarian to file with the item; the player never writes to the NAS.

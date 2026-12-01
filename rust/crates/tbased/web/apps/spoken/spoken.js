@@ -61,9 +61,10 @@ const pct = (it) => it.state && it.state.finished ? 100 : it.duration_ms ? Math.
 const started = (it) => it.state && it.state.started && !it.state.finished && it.state.pos_ms > 0;
 function imageSource(it) {
   const src = it.cover_source || (it.summary && it.summary.cover_source) || "";
+  if (src === "archive" || src.startsWith("archive:")) return "Archive" + (src.includes(":") ? " (" + src.split(":").slice(1).join(":") + ")" : " (cover.jpg)");
   if (src.startsWith("folder:")) return "In the item folder (" + src.slice(7) + ")";
   if (src.startsWith("embedded:")) return "Embedded in the audio (" + src.slice(9) + ")";
-  if (src === "cache") return "Cached published cover (to be filed in the item folder as cover.jpg)";
+  if (src === "cache") return "Cached published cover (a Pi-local fallback until the archive picture is filed)";
   if (src) return src;
   return "Generated in the console (no picture in the folder yet)";
 }

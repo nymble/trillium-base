@@ -7,6 +7,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### Spoken (console app, alpha)
 
+- Covers are read from the archive: filed `cover.jpg` in the item folder, collection art at `Books/_collections/<id>/cover.jpg`, and series art at `Spoken/<creator>/_series/<slug>/cover.jpg`. Details reports the source as Archive. The Pi-local art cache is a fallback only. Folders whose names start with `_` are skipped by both the spoken and music scanners.
+- Collection and series sidecars (`collections/*.yaml`) are read when a `catalog` path in the unit config is reachable; they are not copied onto the NAS. If they are not reachable, unit-local collection entries are kept.
+
+
 - Covers: every item, series and collection can show a real picture. The player looks for `cover.jpg` / `folder.jpg` / `front*.jpg` in the item folder, then embedded art, then a Pi-local cache, then a generated cover. Image source is listed on the book Details tab. Published covers are staged for the Librarian to file with the archive (never written to the NAS by the player).
 - Ogg Opus playback (pure Rust, `ogg` + `opus-rs`, BSD-3-Clause), so a title such as a podcast in Opus is playable.
 

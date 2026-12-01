@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::tags::{self, Meta};
 
 use super::config::{skip_dir, Config, ItemHint, Library};
-use super::model::{Chapter, Collection, FileEntry, Index, Item, Member, MemberFile};
+use super::model::{Chapter, Collection, FileEntry, Index, Item, Member, MemberFile, Series};
 
 const IMAGE_EXT: &[&str] = &["jpg", "jpeg", "png"];
 
@@ -481,9 +481,11 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
 
     // Series
     let (mut series, mut series_index) = (String::new(), None);
+    let mut series_id = String::new();
     if let Some(s) = y.and_then(|y| yaml_str(y, &["part_of", "name"])) {
         series = s;
         series_index = y.and_then(|y| yaml_str(y, &["part_of", "volume"])).and_then(|v| v.parse().ok());
+        series_id = y.and_then(|y| yaml_str(y, &["part_of", "series_id"])).unwrap_or_default();
         prov.push(("series".into(), "item.yaml".into()));
     } else if !h.series.is_empty() {
         series = h.series.clone();
@@ -595,20 +597,36 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
         }
     }
 
-    // Cover: cover.jpg / folder.jpg / front*.jpg in the folder, else art embedded in a file.
+    // Cover: the sidecar's cover.file or cover.jpg in the folder is archive art;
+    // then folder.jpg / front*.jpg; then art embedded in a file.
     let mut cover = String::new();
     let mut cover_source = String::new();
     if abs.is_dir() {
-        if let Ok(rd) = std::fs::read_dir(&abs) {
-            let mut imgs: Vec<(u8, PathBuf)> = rd.flatten().map(|e| e.path()).filter(|p| !is_symlink(p)).filter_map(|p| {
-                let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                is_cover_file(&n).map(|rank| (rank, p))
-            }).collect();
-            imgs.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
-            if let Some((_, p)) = imgs.first() {
-                cover = rel_of(root, p);
-                cover_source = format!("folder:{}", p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
-                prov.push(("cover".into(), cover_source.clone()));
+        if let Some(file) = y.and_then(|y| yaml_str(y, &["cover", "file"])) {
+            let p = abs.join(&file);
+            if p.is_file() && !is_symlink(&p) {
+                cover = rel_of(root, &p);
+                cover_source = "archive".into();
+                prov.push(("cover".into(), "archive".into()));
+            }
+        }
+        if cover.is_empty() {
+            if let Ok(rd) = std::fs::read_dir(&abs) {
+                let mut imgs: Vec<(u8, PathBuf)> = rd.flatten().map(|e| e.path()).filter(|p| !is_symlink(p)).filter_map(|p| {
+                    let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    is_cover_file(&n).map(|rank| (rank, p))
+                }).collect();
+                imgs.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+                if let Some((_, p)) = imgs.first() {
+                    cover = rel_of(root, p);
+                    let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    cover_source = if name.eq_ignore_ascii_case("cover.jpg") || name.eq_ignore_ascii_case("cover.jpeg") || name.eq_ignore_ascii_case("cover.png") {
+                        "archive".into()
+                    } else {
+                        format!("folder:{name}")
+                    };
+                    prov.push(("cover".into(), cover_source.clone()));
+                }
             }
         }
     }
@@ -644,7 +662,7 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     let resume = y.and_then(|y| yaml_str(y, &["player", "resume"])).map(|v| v != "off").unwrap_or(kind != "music");
     let default_speed = y.and_then(|y| yaml_str(y, &["player", "default_speed"])).and_then(|v| v.parse().ok());
     Ok(Item {
-        id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, series, series_index, categories, year, description,
+        id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, series, series_id, series_index, categories, year, description,
         duration_ms: t, files, chapters, chapter_source, cover, cover_source, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported,
     })
 }
@@ -749,8 +767,97 @@ pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> I
             }
             ix.collections.push(col);
         }
+        attach_archive_art(&mut ix, lib, &root, catalog_dir(cfg).as_deref());
     }
     ix
+}
+
+/// The git catalog, if `catalog` in the unit config points at a readable folder.
+pub fn catalog_dir(cfg: &Config) -> Option<PathBuf> {
+    let p = cfg.catalog.trim();
+    if p.is_empty() {
+        return None;
+    }
+    let p = expand(p);
+    (p.is_dir() && p.join("collections").is_dir()).then_some(p)
+}
+
+fn yaml_file(path: &Path) -> Option<serde_yaml::Value> {
+    std::fs::read_to_string(path).ok().and_then(|s| serde_yaml::from_str(&s).ok())
+}
+
+/// Collection art: the path in `collections/<id>.yaml` when the catalog is readable,
+/// otherwise the filed convention `Books/_collections/<id>/cover.jpg`.
+fn collection_art_path(root: &Path, catalog: Option<&Path>, id: &str) -> Option<(String, String)> {
+    if let Some(cat) = catalog {
+        if let Some(v) = yaml_file(&cat.join("collections").join(format!("{id}.yaml"))) {
+            if let Some(rel) = yaml_str(&v, &["cover", "path"]) {
+                if root.join(&rel).is_file() {
+                    return Some((rel, "archive".into()));
+                }
+            }
+        }
+    }
+    let rel = format!("Books/_collections/{id}/cover.jpg");
+    root.join(&rel).is_file().then(|| (rel, "archive".into()))
+}
+
+/// Series art: sidecar `cover.path` when the catalog is readable, otherwise
+/// `<creator folder>/_series/<slug>/cover.jpg` next to the member items.
+fn series_art_path(root: &Path, catalog: Option<&Path>, slug: &str, member_path: &str) -> Option<(String, String)> {
+    if let Some(cat) = catalog {
+        if let Some(v) = yaml_file(&cat.join("collections").join("series").join(format!("{slug}.yaml"))) {
+            if let Some(rel) = yaml_str(&v, &["cover", "path"]) {
+                if root.join(&rel).is_file() {
+                    return Some((rel, "archive".into()));
+                }
+            }
+        }
+    }
+    // Spoken/<Creator>/<Title> → Spoken/<Creator>/_series/<slug>/cover.jpg
+    let mut parts: Vec<&str> = member_path.split('/').collect();
+    if parts.len() >= 2 {
+        parts.pop();
+        let rel = format!("{}/_series/{slug}/cover.jpg", parts.join("/"));
+        if root.join(&rel).is_file() {
+            return Some((rel, "archive".into()));
+        }
+    }
+    None
+}
+
+fn attach_archive_art(ix: &mut Index, lib: &Library, root: &Path, catalog: Option<&Path>) {
+    for c in ix.collections.iter_mut().filter(|c| c.library == lib.id) {
+        if let Some((rel, src)) = collection_art_path(root, catalog, &c.id) {
+            c.cover = rel;
+            c.cover_source = src;
+        }
+    }
+    // Group items that name a series, and point at filed series art.
+    let mut g: BTreeMap<String, Series> = BTreeMap::new();
+    for it in ix.items.iter().filter(|i| i.library == lib.id && !i.series.is_empty()) {
+        let slug = slug(&it.series);
+        let e = g.entry(slug.clone()).or_insert_with(|| Series {
+            id: it.series_id.clone(),
+            slug: slug.clone(),
+            title: it.series.clone(),
+            library: lib.id.clone(),
+            cover: String::new(),
+            cover_source: String::new(),
+            members: vec![],
+        });
+        if e.id.is_empty() && !it.series_id.is_empty() {
+            e.id = it.series_id.clone();
+        }
+        e.members.push(it.id.clone());
+        if e.cover.is_empty() {
+            if let Some((rel, src)) = series_art_path(root, catalog, &slug, &it.path) {
+                e.cover = rel;
+                e.cover_source = src;
+            }
+        }
+    }
+    ix.series.extend(g.into_values());
 }
 
 #[cfg(test)]
@@ -812,5 +919,39 @@ mod tests {
             Chapter { title: "Herbert".into(), part: "8 · Dune".into(), start_ms: 800, duration_ms: 10 },
         ];
         assert_eq!(start_part_ms(&numbered, 8), Some(800));
+    }
+
+    #[test]
+    fn underscore_folders_are_never_items() {
+        assert!(skip_dir("_series"));
+        assert!(skip_dir("_collections"));
+        assert!(skip_dir("_Staging"));
+        assert!(!skip_dir("Isaac Asimov"));
+    }
+
+    #[test]
+    fn series_art_follows_the_filed_convention() {
+        let tmp = std::env::temp_dir().join(format!("tbase-spoken-art-{}", std::process::id()));
+        let rel = "Spoken/Isaac Asimov/_series/foundation/cover.jpg";
+        let p = tmp.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"x").unwrap();
+        let (got, src) = series_art_path(&tmp, None, "foundation", "Spoken/Isaac Asimov/Foundation and Empire (1952)").unwrap();
+        assert_eq!(got, rel);
+        assert_eq!(src, "archive");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn collection_art_follows_the_filed_convention() {
+        let tmp = std::env::temp_dir().join(format!("tbase-spoken-col-{}", std::process::id()));
+        let rel = "Books/_collections/dune-herbert/cover.jpg";
+        let p = tmp.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"x").unwrap();
+        let (got, src) = collection_art_path(&tmp, None, "dune-herbert").unwrap();
+        assert_eq!(got, rel);
+        assert_eq!(src, "archive");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

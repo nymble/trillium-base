@@ -88,9 +88,21 @@ path = "Books/..."             # any folder: its files are listed, not played
 (`file  start_ms  title  [end_ms]`; the file order there is the play order). Without those it
 falls back to tags, then folder and file names, and records each guess as a gap.
 
-Cover pictures: `cover.jpg`, `folder.jpg` or a `front*.jpg` in the item folder, then art
-embedded in an audio file, then (as a cache only) `~/.local/share/trillium-base/spoken/art/<id>.jpg`,
-then a generated cover in the console style. The Details tab shows the image source.
+Cover pictures come from the archive first: `cover.jpg` in the item folder (the canonical
+filed picture), then `folder.jpg` or a `front*.jpg`, then art embedded in an audio file,
+then (as a cache only) `~/.local/share/trillium-base/spoken/art/<id>.jpg`, then a generated
+cover in the console style. The Details tab reports the image source as "Archive" when the
+filed `cover.jpg` is used.
+
+Collection art is `Books/_collections/<id>/cover.jpg` (and a `cover:` path in
+`collections/<id>.yaml` when that sidecar is readable). Series art is
+`Spoken/<creator>/_series/<slug>/cover.jpg` (and `collections/series/<slug>.yaml` when
+readable). Folders whose names start with `_` are never items; both the spoken and music
+scanners skip them. The collection/series YAML lives in the git catalog
+(`~/music-catalog` on the catalog machine). The player reads it only if `catalog` in
+`libraries.toml` points at that tree and it is reachable; it is never copied onto the NAS
+by the player. When the YAML is not reachable, unit-local collection entries are kept and
+series/collection pictures are still loaded from the filed folder convention above.
 
 ## API (under `/api/v1`, token required)
 

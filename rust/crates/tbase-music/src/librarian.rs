@@ -16,13 +16,12 @@ pub fn skip_dir(name: &str) -> bool {
         return false;
     }
     let lower = n.to_ascii_lowercase();
-    matches!(n, "_meta" | "_inbox" | "_work")
-        || lower == "_staging"
-        || lower == "_derived"
+    // Folders whose name starts with '_' (_series, _collections, _Staging, …) are never items.
+    // Their art is read through collection/series sidecars, not by walking them as albums.
+    n.starts_with('_')
         || lower == "@recently-snapshot"
         || lower == "music_in"
         || n.starts_with('.')
-        || n.starts_with("._")
         || matches!(
             lower.as_str(),
             "@recycle" | "#recycle" | "recycle.bin" | "$recycle.bin" | "recycled" | "recycler"
@@ -476,6 +475,9 @@ mod tests {
     #[test]
     fn skip_meta_and_inbox() {
         assert!(skip_dir("_meta"));
+        assert!(skip_dir("_series"));
+        assert!(skip_dir("_collections"));
+        assert!(skip_dir("_Derived"));
         assert!(skip_dir("_inbox"));
         assert!(skip_dir("_work"));
         assert!(skip_dir("_Staging"));

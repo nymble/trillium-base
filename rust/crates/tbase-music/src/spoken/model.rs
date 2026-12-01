@@ -38,6 +38,9 @@ pub struct Item {
     pub authors: Vec<String>,
     pub narrators: Vec<String>,
     pub series: String,
+    /// Catalog `part_of.series_id` when the sidecar has one.
+    #[serde(default)]
+    pub series_id: String,
     pub series_index: Option<f64>,
     pub categories: Vec<String>,
     pub year: Option<u32>,
@@ -100,10 +103,26 @@ pub struct Collection {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Series {
+    pub id: String,
+    pub slug: String,
+    pub title: String,
+    pub library: String,
+    /// Relative path to `cover.jpg` in the archive, or empty.
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub cover_source: String,
+    pub members: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Index {
     pub built: u64,
     pub items: Vec<Item>,
     pub collections: Vec<Collection>,
+    #[serde(default)]
+    pub series: Vec<Series>,
     pub problems: Vec<String>,
 }
 

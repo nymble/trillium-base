@@ -12,6 +12,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Config {
+    /// Optional git catalog (the folder that holds `collections/*.yaml` and
+    /// `collections/series/*.yaml`). Used when that tree is readable on this unit;
+    /// it is not copied onto the NAS by the player.
+    #[serde(default)]
+    pub catalog: String,
     #[serde(default)]
     pub library: Vec<Library>,
 }
@@ -76,9 +81,9 @@ pub fn parse(text: &str) -> Result<Config, String> {
 }
 
 /// Folder names never entered when scanning: the music library's rules
-/// (`librarian::skip_dir`: `_Staging`, `Music_in`, `_inbox`, `_meta`, `_Derived`, recycle and
+/// (`librarian::skip_dir`: any folder whose name starts with `_`, plus `Music_in`, recycle and
 /// snapshot folders, dot-folders) plus an item's `Extras/`, which is read only for
-/// `chapters.tsv`.
+/// `chapters.tsv`. `_series` and `_collections` hold art, not items.
 pub fn skip_dir(name: &str) -> bool {
     crate::librarian::skip_dir(name) || name.starts_with('@') || name == "Extras"
 }
