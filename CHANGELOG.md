@@ -5,6 +5,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### NAS library scanner
+
+- The scanner skips `_Staging` wherever it appears (share root or under Music) and does not follow directory symlinks, so the retired `Music_in` intake pointer and other staging compatibility links cannot be indexed. `Music/_inbox`, `Music/_meta` and recycle folders are still skipped.
+
 ### Sliders, header faders, Signals and audio CPU
 
 - Header: separate **Music** (player volume) and **Synth** (synth master gain) faders replace the single Master slider.

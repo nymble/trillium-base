@@ -114,6 +114,11 @@ fn walk(
     if depth > MAX_DEPTH || ctl.cancel.load(Ordering::Relaxed) {
         return;
     }
+    // Intake lives at share-root `_Staging` (and under Music if it appears there).
+    // Never walk it, even when the configured root already sits inside it.
+    if librarian::path_has_staging(dir) {
+        return;
+    }
     ctl.set_folder(dir, root);
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
@@ -128,12 +133,16 @@ fn walk(
         }
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
+        // Do not follow symlinks (Music_in and other staging compat links, and
+        // symlink loops). file_type() already reports the link itself, not the
+        // target; this still matters when a filesystem presents a directory link
+        // as both a symlink and a directory.
+        if ft.is_symlink() {
+            continue;
+        }
         if ft.is_dir() {
             walk(&p, depth + 1, out, ctl, filter, root);
-        } else if (ft.is_file() || ft.is_symlink())
-            && tags::is_audio(&p)
-            && librarian::format_matches(&p, filter)
-        {
+        } else if ft.is_file() && tags::is_audio(&p) && librarian::format_matches(&p, filter) {
             out.push(p);
             ctl.files_total.fetch_add(1, Ordering::Relaxed);
             ctl.touch();

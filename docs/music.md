@@ -44,7 +44,7 @@ in each album folder). Identity is `library.yaml` `id`, never a host or mount pa
 `/etc/trillium-base/credentials/<source-id>-ro` and is never stored in `sources.toml`.
 A missing credentials file leaves the source offline.
 
-Scan skips `_meta/` and `_inbox/`. Reindex is incremental on the sha256 in `files.tsv`.
+Scan skips `_meta/`, `_inbox/`, and `_Staging/` (intake next to the filed library; also not followed when `Music_in` or another directory symlink points at it). Reindex is incremental on the sha256 in `files.tsv`.
 `format = "flac"` or `"lossy"` filters files. Multi-disc albums use flat `D-NN` names.
 `album_id` is taken from `album.yaml`.
 

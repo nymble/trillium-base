@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-/// Directories the scanner must not walk: snapshot, inbox, recycle bins, and common junk.
+/// Directories the scanner must not walk: snapshot, inbox, staging, recycle bins, and common junk.
 pub fn skip_dir(name: &str) -> bool {
     let n = name.trim();
     if n.is_empty() {
@@ -17,12 +17,23 @@ pub fn skip_dir(name: &str) -> bool {
     }
     let lower = n.to_ascii_lowercase();
     matches!(n, "_meta" | "_inbox" | "_work")
+        || lower == "_staging"
+        || lower == "music_in"
         || n.starts_with('.')
         || n.starts_with("._")
         || matches!(
             lower.as_str(),
             "@recycle" | "#recycle" | "recycle.bin" | "$recycle.bin" | "recycled" | "recycler"
         )
+}
+
+/// True when a path has a `_Staging` component (intake next to the filed Music folder).
+pub fn path_has_staging(path: &Path) -> bool {
+    path.components().any(|c| {
+        c.as_os_str()
+            .to_str()
+            .is_some_and(|s| s.eq_ignore_ascii_case("_staging"))
+    })
 }
 
 /// `all` (default), `flac` (lossless), or `lossy`.
@@ -465,6 +476,9 @@ mod tests {
         assert!(skip_dir("_meta"));
         assert!(skip_dir("_inbox"));
         assert!(skip_dir("_work"));
+        assert!(skip_dir("_Staging"));
+        assert!(skip_dir("_staging"));
+        assert!(skip_dir("Music_in"));
         assert!(skip_dir(".git"));
         assert!(skip_dir("@Recycle"));
         assert!(skip_dir("#recycle"));
@@ -472,6 +486,13 @@ mod tests {
         assert!(skip_dir("Recycled"));
         assert!(!skip_dir("Brian Eno"));
         assert!(!skip_dir("Music"));
+        assert!(path_has_staging(Path::new(
+            "/mnt/net/nas-music/_Staging/Music"
+        )));
+        assert!(path_has_staging(Path::new("Music/_Staging/intake")));
+        assert!(!path_has_staging(Path::new(
+            "/mnt/net/nas-music/Music/Brian Eno"
+        )));
     }
 
     #[test]

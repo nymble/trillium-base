@@ -850,6 +850,75 @@ fn librarian_library_root_scan_and_cache() {
     assert!(dir.join("proposal.yaml").is_file());
 }
 
+/// `_Staging` is skipped wherever it appears, and directory symlinks (Music_in and
+/// a symlink loop) are not followed.
+#[test]
+fn scan_skips_staging_and_does_not_follow_dir_symlinks() {
+    let tmp = Tmp::new("staging-skip");
+    let share = tmp.0.join("share");
+    let filed = share.join("Music/Filed Artist/Filed Album");
+    std::fs::create_dir_all(&filed).unwrap();
+    wav(&filed.join("01 - Keep.wav"), 44100, 0.2);
+
+    let staging = share.join("_Staging/Music/Intake Artist/Intake Album");
+    std::fs::create_dir_all(&staging).unwrap();
+    wav(&staging.join("01 - Drop.wav"), 44100, 0.2);
+
+    let under_music = share.join("Music/_Staging/Should Skip/Album");
+    std::fs::create_dir_all(&under_music).unwrap();
+    wav(&under_music.join("01 - No.wav"), 44100, 0.2);
+
+    // Retired intake pointer at the share root, the same shape as the NAS symlink.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("_Staging/Music", share.join("Music_in")).unwrap();
+
+    // A symlink loop must not hang or inflate the file count.
+    #[cfg(unix)]
+    {
+        let music = share.join("Music");
+        std::os::unix::fs::symlink("loop-b", music.join("loop-a")).unwrap();
+        std::os::unix::fs::symlink("loop-a", music.join("loop-b")).unwrap();
+    }
+
+    let src = folder_src("share", &share, "music");
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open_memory().unwrap();
+    let r = scan(&ix, &[src], &art, &ScanCtl::default()).unwrap();
+    assert_eq!(
+        r.sources[0].files, 1,
+        "filed track only; staging and dir symlinks skipped: {r:?}"
+    );
+    assert_eq!(r.albums, 1, "{r:?}");
+    let paths: Vec<String> = ix
+        .db
+        .prepare("SELECT path FROM holding")
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .map(|p| p.unwrap())
+        .collect();
+    assert_eq!(paths.len(), 1, "{paths:?}");
+    assert!(
+        paths[0].contains("Filed Artist"),
+        "expected filed holding, got {paths:?}"
+    );
+    assert!(
+        paths
+            .iter()
+            .all(|p| !p.contains("_Staging") && !p.contains("Music_in")),
+        "{paths:?}"
+    );
+
+    // A source whose root is already inside `_Staging` must also yield nothing.
+    let staging_root = folder_src("staging", &share.join("_Staging/Music"), "music");
+    let ix2 = Index::open_memory().unwrap();
+    let r2 = scan(&ix2, &[staging_root], &art, &ScanCtl::default()).unwrap();
+    assert_eq!(
+        r2.sources[0].files, 0,
+        "must not walk a _Staging root: {r2:?}"
+    );
+}
+
 #[test]
 fn real_librarian_sample_sidecars_parse() {
     use crate::librarian;
