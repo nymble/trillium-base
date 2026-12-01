@@ -714,15 +714,20 @@ fn preferred_track_indexes(hs: &[H], idxs: &[usize], sources: &[SourceCfg]) -> V
     let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for &i in idxs {
         let h = &hs[i];
-        // Track identity is the work (recording / disc+no+title), not the file hash.
-        // Local and NAS copies of the same edition must collapse even when hashes
-        // and a missing disc tag (0 vs 1) differ.
+        // Track identity is the position on this edition (disc+no+title), not the
+        // file hash and not a MusicBrainz recording id on its own. Catalog copies
+        // often carry a recording id; local rips of the same edition often do not.
+        // Keying on the id first left those copies as duplicate tracks.
+        // A missing disc tag (0) is treated as disc 1. Track 0 (untagged) falls
+        // through to title so unnumbered files are not collapsed together.
         let disc = if h.meta.disc == 0 { 1 } else { h.meta.disc };
         let title = crate::title::fold_key(&h.meta.title);
-        let key = if !h.meta.mb_recording.is_empty() {
-            format!("mb:{}", h.meta.mb_recording)
-        } else if h.meta.track != 0 || !title.is_empty() {
+        let key = if h.meta.track != 0 {
             format!("tn:{}:{}:{}", disc, h.meta.track, title)
+        } else if !h.meta.mb_recording.is_empty() {
+            format!("mb:{}", h.meta.mb_recording)
+        } else if !title.is_empty() {
+            format!("title:{}:{}", disc, title)
         } else if !h.sha256.is_empty() {
             format!("sha:{}", h.sha256)
         } else {

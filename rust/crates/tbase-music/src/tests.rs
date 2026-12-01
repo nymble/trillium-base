@@ -1539,6 +1539,12 @@ fn same_edition_holdings_collapse_to_one_tracklist() {
         t.set_artist("Brian Eno".into());
         t.set_album("Ambient 1: Music for Airports".into());
         t.set_track(1);
+        // Catalog copy has a recording id; the local rip does not. Collapse
+        // must still treat them as one track.
+        t.insert_text(
+            lofty::tag::ItemKey::MusicBrainzRecordingId,
+            "b3735d1c-86b3-4f51-bc78-c624b549080b".to_string(),
+        );
         t.save_to_path(&path, WriteOptions::default()).unwrap();
     }
     let srcs = vec![

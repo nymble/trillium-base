@@ -7,6 +7,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### Catalog album groups
 
+- Same-edition holdings (a local rip and a catalog copy) collapse to one track list even when only the catalog copy has a MusicBrainz recording id. A missing disc tag is treated as disc 1; unnumbered tracks still stay distinct by title.
 - The index reads the Librarian `album_group` field from `album.yaml` and `_meta/albums.tsv`, and groups editions of the same work on that field. Each `album_id` stays an edition, shown with year, edition and format badges. 68 local rips with no catalog id are linked as local-only holdings of their matched edition (a mapping file under the unit state directory). Two retired Marley pressing `album_id`s alias to the kept catalog ids. Title-and-artist matching is only a fallback for holdings that have no `album_group` and no mapping; Unmerge stays on those fallback merges only. Known collisions (The Wall, Live!, Soul Revolution Part II vs 1 & 2, Santana 1969 vs 1971) are never title-merged. The Albums list is still a cached, no-stat query.
 
 
