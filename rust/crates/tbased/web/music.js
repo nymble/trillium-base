@@ -1354,6 +1354,17 @@ function muFmt(audio, graph) {
   const b = bits === "f" ? "float" : bits ? `${bits}-bit` : "";
   return `${k} kHz ${b}${+sr !== graph ? ` → ${graph / 1000} kHz` : ""}`;
 }
+// Now Playing format line: codec, then the numbers, e.g. "FLAC · 44.1 kHz 16-bit → 48 kHz"
+// or "MP3 320 kbps · 44.1 kHz → 48 kHz" (bit depth means nothing for lossy files).
+const MU_LOSSY = new Set(["MP3", "AAC", "Vorbis", "Opus"]);
+function muNowFmt(p, cur, graph) {
+  if (!p.audio) return "";
+  const codec = (cur && cur.codec) || "";
+  const lossy = MU_LOSSY.has(codec);
+  const num = lossy ? muFmt(p.audio.split(":")[0] + "::", graph).replace(/ +→/, " →").trim() : muFmt(p.audio, graph);
+  const kbps = lossy && cur && cur.bitrate > 0 ? ` ${cur.bitrate} kbps` : "";
+  return [codec + kbps, num].filter(Boolean).join(" · ");
+}
 function muMarkPlaying() {
   const cur = MU.st && MU.st.player && MU.st.player.current;
   const sel = [];
@@ -1410,17 +1421,20 @@ function muNowPaint() {
           <p class="muted small" id="mu-now-live"></p>
           <p class="mono small" id="mu-now-fmt"></p>
           <div id="mu-now-links" class="mu-now-links"></div>
-          <button class="mu-out" id="mu-now-out" type="button">${muIcon("speaker")}<span class="mu-out-l" id="mu-now-out-l"></span></button>
         </div>
       </div>
       <div class="mu-now-ctrl">
         <div class="mu-seek"><span class="mono" id="mu-now-el">0:00</span><input type="range" id="mu-now-seek" min="0" max="1" step="1" value="0" aria-label="Position"><span class="mono" id="mu-now-du">0:00</span></div>
+        <div class="mu-now-row">
+        <span></span>
         <div class="mu-btns">
           <button class="mu-ib" data-nc="random" aria-label="Shuffle" aria-pressed="false">${muIcon("shuffle")}</button>
           <button class="mu-ib" data-nc="prev" aria-label="Previous">${muIcon("prev")}</button>
           <button class="mu-ib mu-main" data-nc="toggle" aria-label="Play">${muIcon("play")}</button>
           <button class="mu-ib" data-nc="next" aria-label="Next">${muIcon("next")}</button>
           <button class="mu-ib" data-nc="repeat" aria-label="Repeat" aria-pressed="false">${muIcon("repeat")}</button>
+        </div>
+        <button class="mu-out" id="mu-now-out" type="button">${muIcon("speaker")}<span class="mu-out-l" id="mu-now-out-l"></span></button>
         </div>
         <label class="mu-vol" title="Player volume (the DAC level and synth master are unchanged)">${muIcon("vol")}<input type="range" id="mu-now-vol" min="0" max="${vmax}" step="1" value="0" aria-label="Player volume"><output class="mono small" id="mu-now-vol-v"></output></label>
       </div>
@@ -1443,12 +1457,11 @@ function muNowPaint() {
     muHydrateArt(artWrap);
   }
   $("#mu-now-t").textContent = !p.connected ? "Player not running" : cur ? cur.title : "Nothing playing";
-  $("#mu-now-s").textContent = !p.connected ? (p.error || "") : cur ? (cur.subtitle || "") : "Choose an album, song, recording or station";
+  $("#mu-now-s").textContent = !p.connected ? (p.error || "") : cur ? [cur.subtitle || "", cur.year > 0 ? String(cur.year) : ""].filter(Boolean).join(" · ") : "Choose an album, song, recording or station";
   const live = $("#mu-now-live");
   if (cur && cur.live) { live.textContent = `On air: ${cur.live}`; live.hidden = false; } else { live.textContent = ""; live.hidden = true; }
   const fmt = $("#mu-now-fmt");
-  // Just the numbers: source format, and the rate it is converted to when that differs.
-  fmt.textContent = p.audio ? muFmt(p.audio, st.graph_rate) : "";
+  fmt.textContent = muNowFmt(p, cur, st.graph_rate);
   const links = $("#mu-now-links");
   const albumId = cur && cur.album_id && cur.album_id !== "0" ? cur.album_id : "";
   if (links.dataset.album !== albumId) {

@@ -641,10 +641,19 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
     } else {
         String::new()
     };
+    // Year from the catalog, else the file's own date tag; 0 when neither has one.
+    let tag_year = field(r, "OriginalDate")
+        .or(field(r, "Date"))
+        .and_then(|d| d.get(..4))
+        .and_then(|y| y.parse::<i64>().ok())
+        .filter(|y| *y > 0)
+        .unwrap_or(0);
     match known {
         Some(k) => json!({
             "pos": pos, "songid": id, "kind": k.kind, "ref": k.id, "title": k.title, "subtitle": k.subtitle,
-            "album_id": k.album_id.to_string(), "art": k.art, "duration": if dur > 0.0 { dur } else { k.duration }, "live": live, "stream": is_stream
+            "album_id": k.album_id.to_string(), "art": k.art, "duration": if dur > 0.0 { dur } else { k.duration }, "live": live, "stream": is_stream,
+            "codec": codec_label(&k.codec, k.bitrate, file), "bitrate": k.bitrate,
+            "year": if k.year > 0 { k.year } else { tag_year }
         }),
         None => {
             let title = field(r, "Name")
@@ -654,10 +663,39 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
             json!({
                 "pos": pos, "songid": id, "kind": if is_stream { "stream" } else { "file" }, "ref": "", "title": title,
                 "subtitle": if is_stream { "Internet radio".to_string() } else { field(r, "Artist").unwrap_or("").to_string() },
-                "album_id": "0", "art": "", "duration": dur, "live": live, "stream": is_stream
+                "album_id": "0", "art": "", "duration": dur, "live": live, "stream": is_stream,
+                "codec": if is_stream { String::new() } else { codec_label("", 0, file) }, "bitrate": 0,
+                "year": if is_stream { 0 } else { tag_year }
             })
         }
     }
+}
+
+/// Short codec name for the Now Playing line. The index stores "AAC/ALAC" for .m4a; at
+/// 500 kbit/s and above it is taken as ALAC (lossless), below as AAC. Without an indexed
+/// codec the file extension is used.
+fn codec_label(codec: &str, bitrate: i64, file: &str) -> String {
+    let c = codec.trim();
+    if c.eq_ignore_ascii_case("AAC/ALAC") {
+        return if bitrate >= 500 { "ALAC" } else { "AAC" }.to_string();
+    }
+    if !c.is_empty() {
+        return c.to_string();
+    }
+    let ext = file.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "flac" => "FLAC",
+        "mp3" => "MP3",
+        "m4a" | "mp4" | "aac" => "AAC",
+        "alac" => "ALAC",
+        "ogg" | "oga" => "Vorbis",
+        "opus" => "Opus",
+        "wav" => "WAV",
+        "aif" | "aiff" => "AIFF",
+        "dsf" | "dff" => "DSD",
+        _ => "",
+    }
+    .to_string()
 }
 
 fn player_json(m: &Music) -> Value {
@@ -1554,6 +1592,14 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn codec_labels() {
+        assert_eq!(codec_label("FLAC", 900, "/a.flac"), "FLAC");
+        assert_eq!(codec_label("AAC/ALAC", 256, "/a.m4a"), "AAC");
+        assert_eq!(codec_label("AAC/ALAC", 1000, "/a.m4a"), "ALAC");
+        assert_eq!(codec_label("", 0, "/x/Song.MP3"), "MP3");
+        assert_eq!(codec_label("", 0, "/x/noext"), "");
+    }
     #[test]
     fn mpd_records_and_ack_text() {
         let p: Vec<(String, String)> = [

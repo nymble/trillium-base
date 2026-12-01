@@ -149,6 +149,12 @@ pub struct Playable {
     pub art: String,
     pub duration: f64,
     pub uri: String,
+    /// Codec as indexed (FLAC, MP3, AAC/ALAC, ...); empty when unknown. Set by lookup_uri.
+    pub codec: String,
+    /// Average bitrate in kbit/s as indexed; 0 when unknown. Set by lookup_uri.
+    pub bitrate: i64,
+    /// Release year from the catalog or tags; 0 when unknown. Set by lookup_uri.
+    pub year: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Default)]
@@ -1164,7 +1170,27 @@ impl Index {
             art: t.art,
             duration: t.duration,
             uri: file_uri(&p),
+            ..Default::default()
         }))
+    }
+
+    /// Fills codec, bitrate and release year for the holding behind `p` (Now Playing).
+    fn with_format(&self, mut p: Playable, hid: i64) -> R<Playable> {
+        let row: Option<(String, i64, i64)> = self
+            .db
+            .query_row(
+                "SELECT h.codec, h.bitrate, COALESCE((SELECT r.year FROM track t JOIN release r ON r.id = t.release_id WHERE t.id = h.id), 0) FROM holding h WHERE h.id = ?1",
+                [hid],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(e)?;
+        if let Some((codec, bitrate, year)) = row {
+            p.codec = codec;
+            p.bitrate = bitrate;
+            p.year = year;
+        }
+        Ok(p)
     }
 
     pub fn take_playable(&self, id: &str) -> R<Option<Playable>> {
@@ -1193,6 +1219,7 @@ impl Index {
             art: String::new(),
             duration: t.duration,
             uri: file_uri(&p),
+            ..Default::default()
         }))
     }
 
@@ -1270,7 +1297,7 @@ impl Index {
                 .optional()
                 .map_err(e)?;
             if let Some((hid, coll)) = row {
-                if coll == "recordings" {
+                let p = if coll == "recordings" {
                     let tid: Option<String> = self
                         .db
                         .query_row("SELECT id FROM take WHERE holding_id = ?1", [hid], |r| {
@@ -1278,12 +1305,14 @@ impl Index {
                         })
                         .optional()
                         .map_err(e)?;
-                    if let Some(t) = tid {
-                        return self.take_playable(&t);
+                    match tid {
+                        Some(t) => self.take_playable(&t)?,
+                        None => None,
                     }
                 } else {
-                    return self.track_playable(hid);
-                }
+                    self.track_playable(hid)?
+                };
+                return p.map(|p| self.with_format(p, hid)).transpose();
             }
             return Ok(None);
         }
