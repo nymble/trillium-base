@@ -101,3 +101,15 @@ else
   systemctl --user daemon-reload 2>/dev/null || true
   echo "DAC data loop: CPU $AUDIO_CPU (applies the next time PipeWire starts)"
 fi
+
+# PulseAudio must never answer the Pulse socket: when both it and pipewire-pulse are enabled,
+# a Pulse client connecting while pipewire-pulse restarts socket-starts PulseAudio, which
+# stops pipewire-pulse and takes USB audio devices away from WirePlumber (seen 2026-12-01).
+for u in pulseaudio.socket pulseaudio.service; do
+  [ "$(systemctl --user is-enabled "$u" 2>/dev/null || true)" = masked ] || systemctl --user mask "$u" >/dev/null 2>&1 || true
+done
+if systemctl --user is-active --quiet pulseaudio.service 2>/dev/null; then
+  systemctl --user stop pulseaudio.service >/dev/null 2>&1 || true
+  systemctl --user start pipewire-pulse.socket pipewire-pulse.service >/dev/null 2>&1 || true
+fi
+echo "PulseAudio: masked (pipewire-pulse $(systemctl --user is-active pipewire-pulse.service 2>/dev/null || echo unknown))"

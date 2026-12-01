@@ -14,7 +14,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 - Inputs that are only armed (such as the Yeti Nano) are linked into the DAC's graph only while monitored or while a take records; a take connects them first and waits about 0.35 s for the device to start.
 - Bit-perfect mode never switches the graph rate while a USB input is connected and keeps the 64-frame cycle at every rate.
 - `irq-affinity.service` (`kernel/irq-affinity.sh`, installed as `/usr/local/sbin/trillium-irq-affinity`): USB bus 1 interrupts on CPU 2, network on CPU 1, CPU 0 for the rest, and never CPU 3. Does not change the isolation service or cmdline.txt.
-- `scripts/install-dac-pin.sh` also gives USB inputs 512 frames of ALSA headroom and pins PipeWire's data loop (the DAC driver) to the audio core (CPU 3) through a pipewire.service drop-in (PipeWire's own `thread.affinity` setting was not applied on 1.4.2).
+- `scripts/install-dac-pin.sh` also gives USB inputs 512 frames of ALSA headroom and pins PipeWire's data loop (the DAC driver) to the audio core (CPU 3) through a pipewire.service drop-in (PipeWire's own `thread.affinity` setting was not applied on 1.4.2), and masks the PulseAudio user units so PulseAudio can never displace pipewire-pulse.
 
 ### Album view
 
