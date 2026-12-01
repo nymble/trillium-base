@@ -967,10 +967,10 @@ async fn albums(
         let rev = ix.revision()?;
         drop(ix);
         let etag = format!(
-            ""albums-{rev}-{sort}-{}-{}-{}"",
-            src.unwrap_or("all"),
-            q.limit.map(|n| n.to_string()).unwrap_or_else(|| "all".into()),
-            q.offset.unwrap_or(0)
+            "\"albums-{rev}-{sort}-{src}-{lim}-{off}\"",
+            src = src.unwrap_or("all"),
+            lim = q.limit.map(|n| n.to_string()).unwrap_or_else(|| "all".into()),
+            off = q.offset.unwrap_or(0)
         );
         let mut body = json!({ "albums": page.albums, "total": page.total, "offset": page.offset });
         if let Some(lim) = page.limit {
