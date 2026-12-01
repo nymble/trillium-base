@@ -9,18 +9,21 @@ bases converge. Nothing in the ZPOD crates is modified here.
 `rust/Cargo.toml`:
 
 ```toml
-zpod-voices     = { git = "https://github.com/nymble/zpod", rev = "2dedb10863d3d9dbc6d312504faaafaf637c71e0" }
-zpod-midi       = { git = "https://github.com/nymble/zpod", rev = "2dedb10..." }
-zpod-music-core = { git = "https://github.com/nymble/zpod", rev = "2dedb10..." }
+zpod-voices     = { git = "https://github.com/nymble/zpod", rev = "5ab222ac7ce76fe27553dc1d362c8b3e9a23877c" }
+zpod-midi       = { git = "https://github.com/nymble/zpod", rev = "5ab222a..." }
+zpod-music-core = { git = "https://github.com/nymble/zpod", rev = "5ab222a..." }
+zpod-mpd        = { git = "https://github.com/nymble/zpod", rev = "5ab222a..." }
 ```
 
-Tag `licenses-dual-mofn` (commit `2dedb10`, branch `test8`). At this revision the crates
-are dual licensed, `GPL-3.0-or-later OR LicenseRef-Commercial`, copyright Paul Lambert, the same
-terms as this repository; each crate has a LICENSE file pointing at ZPOD's root LICENSE
+Pin is the merge of zpod PR #35 on `test8` (`5ab222a`). The crates live on `test8`, not
+`main` (zpod PR #34). At this revision they are dual licensed,
+`GPL-3.0-or-later OR LicenseRef-Commercial`, copyright Paul Lambert, the same terms as
+this repository; each crate has a LICENSE file pointing at ZPOD's root LICENSE
 (GPL-3.0) and LICENSE-COMMERCIAL.md. Earlier revisions, including the previous pin
-`525bc84` (branch `pipit-seq`) and older tags, are MIT, so the pin must not move back to
-them. The move from `525bc84` needed no code change here; zpod-midi gained an `input`
-module that this repository does not use yet.
+`2dedb10` (tag `licenses-dual-mofn`, also on `test8`), `525bc84` (branch `pipit-seq`)
+and older tags, must not be pinned if they predate the dual-license header; MIT
+revisions in particular must not be used. The move from `2dedb10` is a licence-header
+update only.
 
 The Pi has no GitHub credentials, so `scripts/deploy-console.sh` sends a git bundle of the
 pinned commit and `install-console.sh` resolves the URL to a local mirror through

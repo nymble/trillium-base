@@ -14,15 +14,16 @@ repository = "https://github.com/nymble/trillium-base"
 rust-version = "1.80"
 
 [workspace.dependencies]
-# ZPOD shared crates (GPL-3.0-or-later OR LicenseRef-Commercial), pinned read-only to tag
-# licenses-dual-mofn (2dedb10, branch test8). Not forked. Older revisions are MIT; do not pin them.
-zpod-voices = { git = "https://github.com/nymble/zpod", rev = "2dedb10863d3d9dbc6d312504faaafaf637c71e0" }
-zpod-midi = { git = "https://github.com/nymble/zpod", rev = "2dedb10863d3d9dbc6d312504faaafaf637c71e0" }
-zpod-music-core = { git = "https://github.com/nymble/zpod", rev = "2dedb10863d3d9dbc6d312504faaafaf637c71e0" }
+# ZPOD shared crates (GPL-3.0-or-later OR LicenseRef-Commercial), pinned read-only to the
+# test8 merge of zpod PR #35 (5ab222a). The crates live on test8, not main. Not forked.
+# Older revisions are MIT; do not pin them.
+zpod-voices = { git = "https://github.com/nymble/zpod", rev = "5ab222ac7ce76fe27553dc1d362c8b3e9a23877c" }
+zpod-midi = { git = "https://github.com/nymble/zpod", rev = "5ab222ac7ce76fe27553dc1d362c8b3e9a23877c" }
+zpod-music-core = { git = "https://github.com/nymble/zpod", rev = "5ab222ac7ce76fe27553dc1d362c8b3e9a23877c" }
 tbase-synth = { path = "crates/tbase-synth" }
 tbase-core = { path = "crates/tbase-core" }
 tbase-music = { path = "crates/tbase-music" }
-zpod-mpd = { git = "https://github.com/nymble/zpod", rev = "2dedb10863d3d9dbc6d312504faaafaf637c71e0" }
+zpod-mpd = { git = "https://github.com/nymble/zpod", rev = "5ab222ac7ce76fe27553dc1d362c8b3e9a23877c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"

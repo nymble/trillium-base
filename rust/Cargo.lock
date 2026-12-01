@@ -1455,7 +1455,7 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 [[package]]
 name = "zpod-midi"
 version = "0.13.0"
-source = "git+https://github.com/nymble/zpod?rev=2dedb10863d3d9dbc6d312504faaafaf637c71e0#2dedb10863d3d9dbc6d312504faaafaf637c71e0"
+source = "git+https://github.com/nymble/zpod?rev=5ab222ac7ce76fe27553dc1d362c8b3e9a23877c#5ab222ac7ce76fe27553dc1d362c8b3e9a23877c"
 dependencies = [
  "libc",
  "serde",
@@ -1465,12 +1465,12 @@ dependencies = [
 [[package]]
 name = "zpod-mpd"
 version = "0.13.0"
-source = "git+https://github.com/nymble/zpod?rev=2dedb10863d3d9dbc6d312504faaafaf637c71e0#2dedb10863d3d9dbc6d312504faaafaf637c71e0"
+source = "git+https://github.com/nymble/zpod?rev=5ab222ac7ce76fe27553dc1d362c8b3e9a23877c#5ab222ac7ce76fe27553dc1d362c8b3e9a23877c"
 
 [[package]]
 name = "zpod-music-core"
 version = "0.13.0"
-source = "git+https://github.com/nymble/zpod?rev=2dedb10863d3d9dbc6d312504faaafaf637c71e0#2dedb10863d3d9dbc6d312504faaafaf637c71e0"
+source = "git+https://github.com/nymble/zpod?rev=5ab222ac7ce76fe27553dc1d362c8b3e9a23877c#5ab222ac7ce76fe27553dc1d362c8b3e9a23877c"
 dependencies = [
  "libc",
  "zpod-mpd",
@@ -1479,7 +1479,7 @@ dependencies = [
 [[package]]
 name = "zpod-seq"
 version = "0.13.0"
-source = "git+https://github.com/nymble/zpod?rev=2dedb10863d3d9dbc6d312504faaafaf637c71e0#2dedb10863d3d9dbc6d312504faaafaf637c71e0"
+source = "git+https://github.com/nymble/zpod?rev=5ab222ac7ce76fe27553dc1d362c8b3e9a23877c#5ab222ac7ce76fe27553dc1d362c8b3e9a23877c"
 dependencies = [
  "serde",
  "toml",
@@ -1488,7 +1488,7 @@ dependencies = [
 [[package]]
 name = "zpod-voices"
 version = "0.13.0"
-source = "git+https://github.com/nymble/zpod?rev=2dedb10863d3d9dbc6d312504faaafaf637c71e0#2dedb10863d3d9dbc6d312504faaafaf637c71e0"
+source = "git+https://github.com/nymble/zpod?rev=5ab222ac7ce76fe27553dc1d362c8b3e9a23877c#5ab222ac7ce76fe27553dc1d362c8b3e9a23877c"
 dependencies = [
  "serde",
  "toml",
