@@ -306,6 +306,14 @@ jack centre to jack centre.
   only while a Signals page polls and removed 15 s after it stops, and never to a
   suspended or AirPlay sink, so metering cannot wake a device or a speaker. A sink with
   no meter of its own shows the peak of the sources patched into it.
+- **Input routing**: each present capture is a compact source row (name, live peak,
+  gain, record arm, monitor, enable, channel/rate). The `route` jack patches
+  logically to the Record bus and Monitor/master (same settings as the Devices
+  input picker and the header Rec state; a change in either view shows in the
+  other). More than one source can be armed. Effects, sidechain and control
+  destinations are shown disabled and marked coming. The current Music output
+  (Katana / AirPlay speakers, the same choice as the Music Output pulldown) is
+  tagged on the right. Monitor-to-DAC for a mic still asks for confirm.
 
 ### Next: a full mixer (plan, not built)
 
@@ -330,10 +338,13 @@ jack centre to jack centre.
 ## Recording and archival
 
 - **Local recording** (on by default, nothing records until Rec is pressed): float32 WAV of
-  the synth output after the limiter, to `~/.local/share/trillium-base/recordings` or a chosen
-  location, with a `record.toml` card per take (role master, `filed = false`,
-  rights `LicenseRef-proprietary`). It stops at 3.5 GB per take or when free space falls
+  the master output after the limiter (`{id}.wav`), plus a stem WAV per armed input
+  (`stem-<source-id>.wav`) in the same take folder, to
+  `~/.local/share/trillium-base/recordings` or a chosen location, with a `record.toml`
+  card per take (role master, list of stems, `filed = false`, rights
+  `LicenseRef-proprietary`). It stops at 3.5 GB per take or when free space falls
   below the configured floor. The console warns when takes stay unfiled past a limit.
+  Arm inputs on Signals (or the Devices picker). The limiter and master cap are unchanged.
 - **Archive to NAS** (off by default): target share set in the console (e.g. `//<nas-host>/Recordings`, empty by default) as account
   `pilab-rec`, credentials in a root-only file the service never reads into the UI. v0
   reports **not configured** and mounts nothing. Local may be enough for many uses.
@@ -430,6 +441,9 @@ downloads are TOML.
 | POST | `/graph/disconnect` | {from,to} unlink two ports |
 | GET | `/settings` | Settings |
 | PUT | `/settings` | Replace settings (archive 'configured' is not settable here) |
+| GET | `/input` | Input picker, per-source rows, routing buses, and the current Music output |
+| POST | `/input` | {source?, gain_db?, record?, monitor?, autoconnect?, confirm?} Devices picker (keeps other armed sources) |
+| POST | `/input/sources/{id}` | {match?, enabled?, gain_db?, record?, monitor?, confirm?} one Signals source; monitor on for a mic needs confirm |
 | POST | `/record` | {on:bool} start/stop local recording |
 | GET | `/recordings` | Recording cards, newest first |
 | GET | `/endpoints` | This list |

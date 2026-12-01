@@ -230,6 +230,7 @@ function onStatus(d) {
     $("#in-l").style.width = pct(d.input.peak_db[0]) + "%";
     $("#in-r").style.width = pct(d.input.peak_db[1]) + "%";
   }
+  if (d.input) paintInputLive(d.input);
   const m = $("#master");
   if (document.activeElement !== m) { m.value = d.master_db; $("#master-v").textContent = fmtDb(d.master_db); }
   const rec = $("#btn-rec");
@@ -246,6 +247,42 @@ function onStatus(d) {
   $$(".act[data-port]").forEach((el) => el.classList.toggle("hot", performance.now() - (S.activity[el.dataset.port] || -1e9) < 400));
 }
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+function paintInputLive(inp) {
+  if (!inp) return;
+  const pct = (db) => Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+  if (SP.input && inp.sources) {
+    for (const s of inp.sources) {
+      const row = (SP.input.sources || []).find((x) => x.id === s.id || x.match === s.match);
+      if (!row) continue;
+      if (s.peak_db) row.peak_db = s.peak_db;
+      if (s.record != null) row.record = s.record;
+      if (s.monitor != null) row.monitor = s.monitor;
+      if (s.enabled != null) row.enabled = s.enabled;
+      if (s.gain_db != null) row.gain_db = s.gain_db;
+    }
+  }
+  $$("[data-in-mtr]").forEach((el) => {
+    const s = (inp.sources || []).find((x) => x.id === el.dataset.inMtr) || (SP.input && (SP.input.sources || []).find((x) => x.id === el.dataset.inMtr));
+    const v = (s && s.peak_db) || [-120, -120];
+    el.querySelectorAll("b").forEach((b, i) => { b.style.width = pct(v[i] ?? v[0] ?? -120) + "%"; });
+  });
+  const gain = $("#in-gain"), src = $("#in-src"), rec = $("#in-rec"), mon = $("#in-mon");
+  const focus = document.activeElement;
+  if (gain && focus !== gain && inp.gain_db != null) gain.value = inp.gain_db;
+  if (src && focus !== src && inp.source != null) src.value = inp.source;
+  if (rec && focus !== rec && inp.record != null) rec.checked = !!inp.record;
+  if (mon && focus !== mon && inp.monitor != null) mon.checked = !!inp.monitor;
+  const note = $("#in-armed-note");
+  if (note) {
+    const n = ((inp.sources && inp.sources.length ? inp.sources : (SP.input && SP.input.sources)) || []).filter((s) => s.enabled && s.record).length;
+    note.textContent = n > 1 ? n + " sources armed for record — details on Signals." : n === 1 ? "One source armed — full routing on Signals." : "Arm sources on Signals, or use this picker.";
+  }
+  if (S.view === "signals" && SP.input && !SP.drag && !document.querySelector(".inctl input:focus, .inctl input:active, .inctl input.mini:active")) {
+    const k = inputKey(SP.input);
+    if (SP.inKey !== k) { SP.inKey = k; renderSignalsNoFetch(); }
+  }
+}
+
 
 function onSys() {
   const s = S.sys; if (!s) return;
@@ -1022,7 +1059,7 @@ async function saveScene(name) {
 // jack centre. Jacks: filled = connected, ring = free, dimmed = cannot take the cable
 // being dragged. Audio jacks are warm white, MIDI jacks ash. Orange only marks the cable
 // or jack under the pointer or selected.
-const SP = { kind: "all", hideFree: false, monitors: false, q: "", sel: null, pick: null, undo: [], drag: null, graph: null, gkey: "", mixer: null, meters: {}, lvl: {}, timer: null, tick: 0 };
+const SP = { kind: "all", hideFree: false, monitors: false, q: "", sel: null, pick: null, undo: [], drag: null, graph: null, gkey: "", mixer: null, meters: {}, lvl: {}, timer: null, tick: 0, input: null, inKey: "" };
 const SYN = () => (S.info && S.info.synth) || "Trillium Synth";
 
 function pairKey(short) {
@@ -1043,6 +1080,66 @@ function rowsOf(ps) {
   return rows;
 }
 const mixNode = (client) => SP.mixer && SP.mixer.nodes.find((n) => n.label === client);
+
+
+function inputKey(inp) {
+  return JSON.stringify((inp && inp.sources || []).map((s) => [s.id, s.enabled, s.record, s.monitor, +s.gain_db, !!s.absent, s.client || ""]));
+}
+function isMusicOutput(c) {
+  const out = SP.input && SP.input.output;
+  if (!out) return false;
+  const n = mixNode(c);
+  if (!n) return false;
+  const used = out.used || [], chosen = out.chosen || [];
+  if (used.includes(n.name) || chosen.includes(n.name) || (chosen.length === 0 && n.name === out.dac)) return true;
+  return (out.outputs || []).some((o) => (o.used || o.chosen) && o.name === n.name);
+}
+function attachInputRouting(L, R, links, linked) {
+  const inp = SP.input;
+  if (!inp || (SP.kind !== "all" && SP.kind !== "audio")) return { L, R, links, linked };
+  const busPorts = (inp.buses || []).map((b) => ({
+    name: "tbase-bus:" + b.id, client: "Buses", short: b.label + (b.coming ? " (coming)" : ""),
+    kind: "audio", dir: "in", logical: true, coming: !!b.coming, connections: []
+  }));
+  R = [{ c: "Buses", ps: busPorts, r: -1, logical: true }, ...R];
+  const used = new Set();
+  for (const g of L) {
+    const src = (inp.sources || []).find((s) =>
+      !used.has(s.id) && (s.client === g.c || (s.ports || []).some((p) => g.ps.some((x) => x.name === p)))
+    );
+    if (!src) continue;
+    used.add(src.id);
+    g.input = src;
+    g.ps = g.ps.concat([{ name: "tbase-src:" + src.id, client: g.c, short: "route", kind: "audio", dir: "out", logical: true, connections: [] }]);
+  }
+  for (const s of inp.sources || []) {
+    if (used.has(s.id)) continue;
+    const c = s.label || s.client || s.id;
+    L.push({
+      c, ps: [{ name: "tbase-src:" + s.id, client: c, short: "route", kind: "audio", dir: "out", logical: true, connections: [] }],
+      r: 3, input: s, virtualSrc: true
+    });
+    used.add(s.id);
+  }
+  const logical = [];
+  for (const s of inp.sources || []) {
+    if (!s.enabled) continue;
+    const a = "tbase-src:" + s.id;
+    if (s.record) logical.push({ a, b: "tbase-bus:record", kind: "audio", logical: true });
+    if (s.monitor) logical.push({ a, b: "tbase-bus:monitor", kind: "audio", logical: true });
+  }
+  for (const l of logical) { linked.add(l.a); linked.add(l.b); }
+  return { L, R, links: links.concat(logical), linked };
+}
+function inCtlHtml(src) {
+  if (!src) return "";
+  const id = esc(src.id);
+  const peak = `<span class="mtr" data-in-mtr="${id}" title="Live peak after gain"><i><b></b></i><i><b></b></i></span>`;
+  const fmt = src.detail ? `<span class="fmt">${esc(src.detail)}${src.absent ? " · not present" : ""}</span>` : "";
+  const db = src.gain_db == null ? 0 : src.gain_db;
+  return `<div class="inctl" data-in="${id}">${peak}<label title="Enable this source"><input type="checkbox" data-in-en="${id}" ${src.enabled ? "checked" : ""}> On</label><input type="range" class="mini" data-in-gain="${id}" min="-60" max="24" step="0.5" value="${db}" title="Gain (−60 to +24 dB)"><span class="sv mono" data-in-gv="${id}">${fmtDb(db).replace(" dB", "")}</span><label title="Arm for the next take"><input type="checkbox" data-in-rec="${id}" ${src.record ? "checked" : ""}> Rec</label><label title="Monitor to the DAC"><input type="checkbox" data-in-mon="${id}" ${src.monitor ? "checked" : ""}> Mon</label>${fmt}</div>`;
+}
+function isLogicalPort(p) { return /^tbase-(src|bus):/.test(p); }
 
 function sigModel() {
   const all = SP.graph.ports.filter((p) => p.kind === "audio" || p.kind === "midi");
@@ -1068,15 +1165,18 @@ function sigModel() {
     };
     return Array.from(m.entries()).map(([c, ps]) => ({ c, ps, r: rank(c, ps) })).sort((x, y) => x.r - y.r || x.c.localeCompare(y.c));
   };
-  const L = side("out"), R = side("in");
+  let L = side("out"), R = side("in");
+  ({ L, R, links, linked } = attachInputRouting(L, R, links, linked));
   const vis = new Set([...L, ...R].flatMap((g) => g.ps.map((p) => p.name)));
   return { links: links.filter((l) => vis.has(l.a) && vis.has(l.b)), allLinks: links, linked, L, R };
 }
 
-function devTags(c, ps, dir) {
+function devTags(c, ps, dir, g) {
+  if ((g && g.logical) || c === "Buses") return ["routing"];
   const n = mixNode(c), t = [];
   if (c === SYN()) { t.push("this synth"); if (ps.every((p) => p.kind === "midi")) t.push("MIDI in"); return t; }
   if (n && SP.mixer && n.name === SP.mixer.dac_sink) t.push("DAC");
+  if (isMusicOutput(c)) t.push("Music output");
   if (n && n.airplay) t.push("AirPlay · output only");
   else if (n && n.role === "sink") t.push("output");
   else if (n && n.role === "source") t.push("capture");
@@ -1104,13 +1204,16 @@ function stripHtml(c, ps) {
 
 function groupHtml(g, dir, model) {
   const rows = rowsOf(g.ps), n = rows.length, src = dir === "out";
-  const strip = stripHtml(g.c, g.ps);
-  const tags = devTags(g.c, g.ps, dir).map((t) => `<span class="dtag">${esc(t)}</span>`).join("");
-  const dev = `<div class="dev" style="grid-row:1 / span ${Math.max(n, strip && n < 2 ? 2 : n)}"><div class="dhead"><span class="dn" title="${esc(g.c)}">${esc(g.c)}</span><span class="dtags">${tags}</span></div>${strip}</div>`;
+  const strip = g.logical ? "" : stripHtml(g.c, g.ps);
+  const inctl = g.input ? inCtlHtml(g.input) : "";
+  const title = (g.input && g.input.label) ? g.input.label : g.c;
+  const tags = devTags(g.c, g.ps, dir, g).map((t) => `<span class="dtag${t === "Music output" ? " music" : ""}">${esc(t)}</span>`).join("");
+  const dev = `<div class="dev" style="grid-row:1 / span ${Math.max(n, (strip || inctl) && n < 2 ? 2 : n)}"><div class="dhead"><span class="dn" title="${esc(g.c)}">${esc(title)}</span><span class="dtags">${tags}</span></div>${strip}${inctl}</div>`;
   const cells = rows.map((r, i) => {
     const p = r.p, on = model.linked.has(p.name), row = i + 1;
-    const jk = `<span class="jkc" style="grid-row:${row}"><span class="jk ${p.kind} ${on ? "on" : ""} ${SP.pick === p.name ? "hot" : ""}" data-port="${esc(p.name)}" data-dir="${dir}" data-kind="${p.kind}" title="${esc(p.name)} · ${on ? "connected" : "free"}"></span></span>`;
-    const pn = `<span class="pn ${i % 2 ? "odd" : ""}" style="grid-row:${row}" data-port="${esc(p.name)}" data-dir="${dir}" data-kind="${p.kind}">${esc(p.short)}</span>`;
+    const coming = p.coming ? "coming" : "";
+    const jk = `<span class="jkc" style="grid-row:${row}"><span class="jk ${p.kind} ${on ? "on" : ""} ${coming} ${SP.pick === p.name ? "hot" : ""}" data-port="${esc(p.name)}" data-dir="${dir}" data-kind="${p.kind}" data-coming="${p.coming ? "1" : "0"}" title="${esc(p.name)} · ${p.coming ? "coming" : on ? "connected" : "free"}"></span></span>`;
+    const pn = `<span class="pn ${i % 2 ? "odd" : ""} ${coming}" style="grid-row:${row}" data-port="${esc(p.name)}" data-dir="${dir}" data-kind="${p.kind}" data-coming="${p.coming ? "1" : "0"}">${esc(p.short)}</span>`;
     const br = r.pair === "a" ? `<span class="brk" style="grid-row:${row} / span 2" data-pair="${esc(p.name)}|${esc(rows[i + 1].p.name)}" data-dir="${dir}" title="Drag to patch the stereo pair"></span>` : r.pair === "b" ? "" : `<span class="brc" style="grid-row:${row}"></span>`;
     return src ? pn + br + jk : jk + br + pn;
   }).join("");
@@ -1120,8 +1223,9 @@ function groupHtml(g, dir, model) {
 
 async function renderSignals() {
   try {
-    const [g, m] = await Promise.all([get("/graph"), get("/mixer").catch(() => SP.mixer || { nodes: [], cap: 1 })]);
-    SP.graph = g; SP.mixer = m; SP.gkey = JSON.stringify(g.ports) + JSON.stringify(m.nodes);
+    const [g, m, inp] = await Promise.all([get("/graph"), get("/mixer").catch(() => SP.mixer || { nodes: [], cap: 1 }), get("/input").catch(() => SP.input)]);
+    SP.graph = g; SP.mixer = m; SP.input = inp; SP.inKey = inputKey(inp);
+    SP.gkey = JSON.stringify(g.ports) + JSON.stringify(m && m.nodes) + SP.inKey;
   } catch (e) { fail(e); return; }
   renderSignalsNoFetch();
   if (!SP.timer) SP.timer = setInterval(sigTick, 125);
@@ -1143,7 +1247,7 @@ function renderSignalsNoFetch() {
     <button class="btn ghost small" id="sp-undo" ${SP.undo.length ? "" : "disabled"} title="Undo (⌘Z / Ctrl+Z)">Undo</button>
   </div>`;
   const empty = (t) => `<div class="pp-empty muted small">${t}</div>`;
-  $("#main").innerHTML = head("Patch panel", `Sources on the left, destinations on the right (PipeWire via JACK, ${esc(SP.graph.backend)}). Drag from a jack to a jack to connect; drag a stereo bracket to patch both sides; click a cable to select it, Delete removes it.`, `<button class="btn ghost" id="sig-refresh">Refresh</button>`) + `
+  $("#main").innerHTML = head("Patch panel", `Sources on the left, destinations on the right (PipeWire via JACK, ${esc(SP.graph.backend)}). Input routing uses the route jack on each capture to the Record and Monitor buses — the same state as the Devices picker and Rec. Drag a jack to connect; click a cable to select it, Delete removes it.`, `<button class="btn ghost" id="sig-refresh">Refresh</button>`) + `
   <div class="card pp-card">${tool}
     <div class="pp" id="pp">
       <div class="pp-side src"><div class="pp-h"><span>Source</span><span class="r">Output</span><span></span><span></span></div>${model.L.map((g) => groupHtml(g, "out", model)).join("") || empty("No sources match.")}</div>
@@ -1151,7 +1255,7 @@ function renderSignalsNoFetch() {
       <div class="pp-side dst"><div class="pp-h"><span></span><span></span><span>Input</span><span class="r">Destination</span></div>${model.R.map((g) => groupHtml(g, "in", model)).join("") || empty("No destinations match.")}</div>
       <svg id="pp-svg"></svg>
     </div>
-    <div class="muted small pp-foot">Solid jack: has at least one cable. Ring: free. Dimmed while dragging: wrong type or direction. Hardware MIDI sources are connected to <span class="mono">${esc(SYN())}:in_N</span> automatically; other apps can use <span class="mono">${esc(SYN())}:midi_in</span>. AirPlay speakers are outputs only and appear while the AirPlay sender is on. Volumes never go above 100% (no boost), so the synth's −6 dBFS cap and limiter still bound the DAC.</div>
+    <div class="muted small pp-foot">Solid jack: has at least one cable. Ring: free. Dimmed while dragging: wrong type or direction. Route jacks on captures go to the Record bus and Monitor/master (logical; kept in sync with Devices). Effects, sidechain and control destinations are coming. A take writes a master WAV plus a stem per armed input. Hardware MIDI sources are connected to <span class="mono">${esc(SYN())}:in_N</span> automatically; other apps can use <span class="mono">${esc(SYN())}:midi_in</span>. The current Music output is tagged on the right. Volumes never go above 100% (no boost), so the synth's −6 dBFS cap and limiter still bound the DAC.</div>
   </div>`;
   SP.model = model;
   main.scrollTop = sc;
@@ -1169,8 +1273,9 @@ async function sigTick() {
   if (SP.tick % 24 === 0 && !SP.drag && !document.querySelector(".pp input.mini:active") && document.activeElement !== $("#sp-q")) {
     try {
       const g = await get("/graph"), m = SP.tick % 48 === 0 ? await get("/mixer") : SP.mixer;
-      const k = JSON.stringify(g.ports) + JSON.stringify(m.nodes);
-      if (k !== SP.gkey) { SP.graph = g; SP.mixer = m; SP.gkey = k; renderSignalsNoFetch(); }
+      const inp = SP.tick % 24 === 0 ? await get("/input").catch(() => SP.input) : SP.input;
+      const k = JSON.stringify(g.ports) + JSON.stringify((m && m.nodes) || []) + inputKey(inp);
+      if (k !== SP.gkey) { SP.graph = g; SP.mixer = m; SP.input = inp; SP.gkey = k; SP.inKey = inputKey(inp); renderSignalsNoFetch(); }
     } catch (e) { /* offline */ }
   }
 }
@@ -1215,7 +1320,7 @@ function drawCables() {
   for (const l of SP.model.links) {
     const a = jackPos(l.a, "out"), b = jackPos(l.b, "in"); if (!a || !b) continue;
     const key = l.a + "|" + l.b, d = bez(a, b), sel = SP.sel === key;
-    out.push(`<g class="cg" data-key="${esc(key)}"><path class="cb ${l.kind} ${sel ? "sel" : ""}" d="${d}"/><path class="hit" d="${d}"/>${sel ? `<g class="del" data-del="${esc(key)}" transform="translate(${(a.x + b.x) / 2},${(a.y + b.y) / 2})"><circle r="8"/><path d="M-3,-3 L3,3 M3,-3 L-3,3"/></g>` : ""}</g>`);
+    out.push(`<g class="cg" data-key="${esc(key)}"><path class="cb ${l.kind}${l.logical ? " logical" : ""} ${sel ? "sel" : ""}" d="${d}"/><path class="hit" d="${d}"/>${sel ? `<g class="del" data-del="${esc(key)}" transform="translate(${(a.x + b.x) / 2},${(a.y + b.y) / 2})"><circle r="8"/><path d="M-3,-3 L3,3 M3,-3 L-3,3"/></g>` : ""}</g>`);
   }
   svg.innerHTML = out.join("") + `<path id="pp-temp" class="cb temp" d=""/><path id="pp-temp2" class="cb temp" d=""/>`;
   $$("#pp-svg .cg").forEach((g) => {
@@ -1229,9 +1334,39 @@ function drawCables() {
 function hotJacks(names, on) { names.forEach((n) => $$(`#pp .jk[data-port="${CSS.escape(n)}"]`).forEach((j) => j.classList.toggle("hot", on))); }
 
 // Connect or disconnect a set of links; recorded for undo unless it is the undo itself.
-async function patch(op, pairs, record = true) {
+async function patchLogical(op, pairs, record = true) {
   const done = [];
   for (const [from, to] of pairs) {
+    const a = isLogicalPort(from) ? from : to, b = isLogicalPort(from) ? to : from;
+    const src = (a.startsWith("tbase-src:") ? a : b).slice("tbase-src:".length);
+    const bus = (b.startsWith("tbase-bus:") ? b : a).slice("tbase-bus:".length);
+    if (["fx", "sidechain", "control"].includes(bus)) { toast("Effects, sidechain and control routing is coming."); continue; }
+    if (!src || (bus !== "record" && bus !== "monitor")) continue;
+    const on = op === "connect";
+    const body = bus === "record" ? { record: on } : { monitor: on };
+    if (body.monitor && on) {
+      const row = (SP.input && SP.input.sources || []).find((s) => s.id === src);
+      if (row && row.needs_monitor_confirm) {
+        if (!(await ask("Send this input to the DAC?", "A microphone near the speakers can feed back. Keep the master level low the first time.", "Monitor to DAC"))) continue;
+        body.confirm = true;
+      }
+    }
+    if (on) body.enabled = true;
+    try { SP.input = await post(`/input/sources/${encodeURIComponent(src)}`, body); done.push([from, to]); }
+    catch (e) { fail(e); }
+  }
+  if (done.length && record) { SP.undo.push({ op, pairs: done, logical: true }); if (SP.undo.length > 50) SP.undo.shift(); }
+  if (done.length) toast(`${op === "connect" ? "Routed" : "Cleared"} ${done.map(([a, b]) => `${a.split(":").pop()} → ${b.split(":").pop()}`).join(", ")}${record ? " · ⌘Z to undo" : ""}`);
+  SP.sel = null; SP.inKey = inputKey(SP.input);
+  renderSignalsNoFetch();
+}
+async function patch(op, pairs, record = true) {
+  const logical = pairs.filter(([a, b]) => isLogicalPort(a) || isLogicalPort(b));
+  const jack = pairs.filter(([a, b]) => !isLogicalPort(a) && !isLogicalPort(b));
+  if (logical.length) await patchLogical(op, logical, record);
+  if (!jack.length) return;
+  const done = [];
+  for (const [from, to] of jack) {
     try { await post(op === "connect" ? "/graph/connect" : "/graph/disconnect", { from, to }); done.push([from, to]); }
     catch (e) { if (!/Exist/i.test(e.message)) fail(e); }
   }
@@ -1274,12 +1409,40 @@ function bindSignals() {
   if (sm) sm.addEventListener("click", async () => { const run = sm.classList.contains("on"); try { await post("/engine", { run }); sm.classList.toggle("on", !run); } catch (e) { fail(e); } });
   // drag to connect (jack, port name or stereo bracket); click-click also works
   $$("#pp .jk, #pp .pn[data-port], #pp .brk").forEach((el) => el.addEventListener("pointerdown", startDrag));
+  bindInputCtl();
 }
+function bindInputCtl() {
+  $$("[data-in-en],[data-in-rec],[data-in-mon]").forEach((el) => {
+    el.addEventListener("change", async () => {
+      const id = el.dataset.inEn || el.dataset.inRec || el.dataset.inMon;
+      const key = el.dataset.inEn != null ? "enabled" : el.dataset.inRec != null ? "record" : "monitor";
+      const body = { [key]: el.checked };
+      if (key === "monitor" && el.checked) {
+        const src = (SP.input && SP.input.sources || []).find((s) => s.id === id);
+        if (src && src.needs_monitor_confirm) {
+          if (!(await ask("Send this input to the DAC?", "A microphone near the speakers can feed back. Keep the master level low the first time.", "Monitor to DAC"))) { el.checked = false; return; }
+          body.confirm = true;
+        }
+      }
+      try { SP.input = await post(`/input/sources/${encodeURIComponent(id)}`, body); SP.inKey = inputKey(SP.input); renderSignalsNoFetch(); }
+      catch (e) { fail(e); el.checked = !el.checked; }
+    });
+  });
+  $$("[data-in-gain]").forEach((el) => {
+    el.addEventListener("input", () => {
+      const id = el.dataset.inGain;
+      const gv = document.querySelector(`[data-in-gv="${CSS.escape(id)}"]`);
+      if (gv) gv.textContent = fmtDb(+el.value).replace(" dB", "");
+      debounce("ingain" + id, () => post(`/input/sources/${encodeURIComponent(id)}`, { gain_db: +el.value }).then((v) => { SP.input = v; }).catch(fail), 90);
+    });
+  });
+}
+
 
 function targetsFor(d) {
   const want = d.dir === "out" ? "in" : "out";
   $$("#pp .jk").forEach((j) => {
-    const ok = j.dataset.dir === want && j.dataset.kind === d.kind;
+    const ok = j.dataset.dir === want && j.dataset.kind === d.kind && j.dataset.coming !== "1";
     j.classList.toggle("tgt", ok); j.classList.toggle("dim", !ok && j.dataset.port !== d.ports[0]);
   });
 }
@@ -1288,6 +1451,7 @@ function startDrag(e) {
   const el = e.currentTarget, br = el.classList.contains("brk");
   const ports = br ? el.dataset.pair.split("|") : [el.dataset.port];
   const dir = el.dataset.dir, j = $(`#pp .jk[data-dir="${dir}"][data-port="${CSS.escape(ports[0])}"]`); if (!j) return;
+  if (j.dataset.coming === "1") { toast("Effects, sidechain and control routing is coming."); return; }
   let pair = br ? ports : null;
   if (!pair && e.shiftKey) { const b = el.closest(".pg").querySelector(`.brk[data-pair*="${CSS.escape(ports[0])}"]`); if (b) pair = b.dataset.pair.split("|"); }
   const d = { ports: pair || ports, dir, kind: j.dataset.kind, x0: e.clientX, y0: e.clientY, moved: false, pair: !!pair };
@@ -1319,7 +1483,7 @@ function dropTarget(ev, d) {
   const hit = el.closest(`.jk, .pn[data-port], .brk`); if (!hit || hit.dataset.dir !== want) return null;
   const port = hit.classList.contains("brk") ? hit.dataset.pair.split("|")[0] : hit.dataset.port;
   const j = $(`#pp .jk[data-dir="${want}"][data-port="${CSS.escape(port)}"]`);
-  return j && j.dataset.kind === d.kind ? j : null;
+  return j && j.dataset.kind === d.kind && j.dataset.coming !== "1" ? j : null;
 }
 function connectFrom(d, target, group) {
   let tgts = [target];
@@ -1358,6 +1522,7 @@ window.addEventListener("resize", () => { if (S.view === "signals" && SP.model) 
 async function renderDevicesBase() {
   let d, inp, fw = null;
   try { [d, inp] = await Promise.all([get("/devices"), get("/input"), zeroSchema()]); } catch (e) { fail(e); return; }
+  SP.input = inp;
   try { fw = await get("/firmware"); } catch (e) {}
   if (S.view !== "devices") return;
   const usb = (d.usb || []).map((u) => {
@@ -1381,6 +1546,7 @@ async function renderDevicesBase() {
         <div class="meters" style="align-self:center"><div class="meter"><div class="fill" id="in-l"></div></div><div class="meter"><div class="fill" id="in-r"></div></div></div>
       </div>
       <div class="muted" style="margin-top:6px">Linked: <span class="mono">${src}</span> → <span class="mono">${esc((inp.ports || []).join(", "))}</span></div>
+      <div class="muted small" id="in-armed-note" style="margin-top:6px">${((inp.sources || []).filter((s) => s.enabled && s.record).length) > 1 ? (inp.sources.filter((s) => s.enabled && s.record).length + " sources armed for record — details on Signals.") : "This is the simple picker. Full meters, multi-source arming and routing are on the Signals patch panel."} <a href="#signals">Open Signals</a></div>
       <div class="risk ${inp.monitor ? "caution" : ""}" style="margin-top:8px">${inp.monitor ? "<b>!</b> Monitoring is on: the input plays through the DAC. A microphone near the speakers can feed back." : "Monitoring is off: the input goes to recordings only, never to the DAC."} There is no synth effect input yet; effects come later.</div>
       <div style="margin-top:10px"><button class="btn small" id="in-save">Save input</button></div>
     </div>
@@ -2048,11 +2214,11 @@ async function renderRecord() {
   const rec = (S.status && S.status.rec) || {};
   const inp = (S.status && S.status.input) || {};
   const rows = recs.recordings.slice(0, 30).map((c) => `<tr><td><button class="btn ghost small" data-rplay="${esc(c.id)}" aria-label="Play ${esc(c.id)}">▶</button></td><td class="small">${esc(c.created.replace("T", " ").slice(0, 19))}</td><td class="small">${esc(c.scene || "")}</td><td class="num">${c.duration_s.toFixed(1)} s</td><td>${c.filed ? `<span class="badge ok">filed</span>` : `<span class="badge caution">on this unit</span>`}</td></tr>`).join("") || `<tr><td class="empty" colspan="5">No recordings yet.</td></tr>`;
-  $("#main").innerHTML = head("Record", "Takes of the synth output, and the input strip when it is armed") + `
+  $("#main").innerHTML = head("Record", "Takes of the master, plus a stem for each armed input") + `
     <div class="play">
       <section class="pcard"><h2>Take</h2>
         <button class="btn big ${rec.recording ? "panic" : "primary"}" id="r-toggle" style="width:100%">${rec.recording ? `Stop · ${fmtTime(rec.seconds || 0)}` : "● Start recording"}</button>
-        <div class="muted small" style="margin-top:10px">Records the master output (after the limiter) as 32-bit float WAV with a record card. ${inp.connected ? "The audio input strip is connected; arm it on Devices to include it." : ""}</div>
+        <div class="muted small" style="margin-top:10px">Records the master output (after the limiter) as 32-bit float WAV, and a stem WAV for each armed input, in the take folder. Arm inputs on <a href="#signals">Signals</a> (or the Devices picker). ${inp.connected ? "An input is connected now." : ""}</div>
       </section>
       <section class="pcard"><h2>Where takes go</h2><div class="mono small">${esc(recs.location)}</div><div class="muted small" style="margin-top:6px">Takes stay on this unit until filed to the NAS archive (Settings).</div><a class="btn ghost" href="#settings" style="margin-top:10px">Recording settings</a></section>
       <section class="pcard pads-card"><h2>Recordings</h2><div id="r-player"></div><div class="tbl-scroll"><table class="tbl"><thead><tr><th><span class="sr">Play</span></th><th>When</th><th>Scene</th><th class="num">Length</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div></section>

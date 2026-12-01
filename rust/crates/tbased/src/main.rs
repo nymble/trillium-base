@@ -17,6 +17,7 @@ mod engines;
 mod router;
 mod zeromic;
 mod identity;
+mod input_graph;
 mod library;
 mod mixer;
 mod mpd_io;

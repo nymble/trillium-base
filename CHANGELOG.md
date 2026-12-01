@@ -5,6 +5,12 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Signals input patch panel
+
+- The Signals patch panel is the full view of audio inputs and routing. Every present capture (Yeti, Scarlett when plugged in, Zero Mic, AirPlay receiver, Nordic 8 kHz USB capture, engine taps) is a compact source row: name, live peak meter, gain (−60 to +24 dB), record arm, monitor, enable, and channel/rate. More than one source can be armed. Route jacks patch to the Record bus and Monitor/master; Effects, Sidechain and Control are shown disabled and marked coming. The current Music output (the same Katana / AirPlay choice as the Music Output pulldown) is tagged on the destination side.
+- The Devices input strip stays a simple picker and is not removed. It, the header Rec state, and Signals all read and write the same settings. A change in one place shows in the others over the status stream.
+- A take writes a 32-bit float master WAV plus a stem WAV for each armed input in the take folder (documented on the record card). Monitor still needs confirm for microphones. The limiter, the −6 dBFS master cap, and the DAC 0.70 / master −18 dB defaults are unchanged.
+
 ### Music page layout in Safari
 
 - The album grid no longer overflows the Music page in Safari, so the right edge of the last column of covers stays in view and the page does not rubber-band sideways. The grid and the Music column can shrink with the window (`min-width: 0`, and `minmax(min(168px, 100%), 1fr)` so Safari does not invent a column that does not fit). The same `min()` treatment is on other auto-fill grids (Sounds parameters, wavetable, Play, engines). The shell clips only horizontal overflow; vertical scrolling is unchanged.

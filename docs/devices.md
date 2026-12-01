@@ -6,28 +6,60 @@ input strip, and a stored profile for each Trillium Zero.
 
 ## Audio input strip
 
-tbased registers two audio inputs on its JACK client, `Trillium Synth:input_l`
-and `input_r`. Every 2 s the system loop links the ports that match
-`[input] source` in `settings.toml` (a glob over JACK port names, for example
-`Yeti Nano*:capture_*`). A mono source feeds both sides. Only links the strip
-made itself are ever removed by it.
+The **Signals** patch panel is the full view of audio inputs and routing.
+**Devices** keeps a simple picker for one primary source (same backend state).
+The Music page's Output pulldown is the simple picker for destinations; Signals
+tags the current Music output (Katana / AirPlay speakers) on the patch panel.
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `source` | empty | Port-name glob; empty means no input |
-| `autoconnect` | true | Link the source whenever it appears |
-| `gain_db` | 0 | −60…+24 dB, applied on the realtime thread |
-| `record` | true | Mix the input into console recordings |
-| `monitor` | **false** | Also play it through the DAC. Off by default to avoid microphone feedback; turning it on through the API needs `confirm: true` |
+tbased registers up to eight stereo input slots on its JACK client. Slot 0 keeps
+the historical names `Trillium Synth:input_l` and `input_r`; slots 2–8 are
+`input_2_l` / `input_2_r` and so on. Every 2 s the system loop links each
+enabled source's matching ports onto its slot. A mono source feeds both sides.
+Only links the strip made itself are ever removed by it.
 
-The input never reaches the DAC unless `monitor` is on. With monitoring off it
-goes only to the recorder. There is no synth effect input yet; that arrives with
-the effects work.
+`[input]` in `settings.toml` still has the legacy single-source fields used by
+the Devices picker (`source`, `gain_db`, `record`, `monitor`, `autoconnect`).
+The full model is `sources`, a list of rows:
 
-API: `GET /api/v1/input`, `POST /api/v1/input {source?, gain_db?, record?, monitor?, autoconnect?, confirm?}`.
-CLI: `trillium-base input`, `trillium-base input source 'Yeti Nano*:capture_*'`,
-`trillium-base input gain -6`, `trillium-base input record on|off`, `trillium-base input monitor off`.
-Live input peaks are in the status WebSocket frame under `input.peak_db`.
+| Field | Meaning |
+|---|---|
+| `id` | Stable slug (for example `yeti-nano`) |
+| `match` | Port-name glob, for example `Yeti Nano*:capture_*` |
+| `enabled` | Link this source onto a slot |
+| `gain_db` | −60…+24 dB, applied on the realtime thread |
+| `record` | Arm this source for the next take (more than one may be armed) |
+| `monitor` | Also play it through the DAC. Off by default |
+
+Present captures are listed automatically: USB mics (Yeti), interfaces
+(Scarlett, when plugged in), Trillium Zero Mic, the AirPlay receiver, the
+Nordic 8 kHz mono USB capture (labelled clearly), and engine taps (FluidSynth,
+Zyn, the music player). Changing the Devices picker updates the matching
+primary row and does not disarm other sources armed on Signals.
+
+The input never reaches the DAC unless `monitor` is on. Turning monitoring on
+for a microphone, interface, Zero Mic or unknown capture needs `confirm: true`
+(the console asks). Engine taps and the AirPlay receiver do not. With
+monitoring off a source still goes to the recorder if it is armed. There is no
+synth effect input yet; Effects, Sidechain and Control buses on Signals are
+shown disabled as coming.
+
+A take writes a 32-bit float master WAV (`{id}.wav`, post limiter) plus one
+stem WAV (`stem-<source-id>.wav`) per armed input, in the take folder, with the
+list of sources on the record card. Record-only (not monitored) sources still
+mix into the master. The limiter and master cap are unchanged.
+
+API: `GET /api/v1/input` (includes `sources`, `buses`, and the current Music
+`output`), `POST /api/v1/input {source?, gain_db?, record?, monitor?,
+autoconnect?, confirm?}` for the Devices picker, `POST
+/api/v1/input/sources/{id} {match?, enabled?, gain_db?, record?, monitor?,
+confirm?}` for one Signals source. CLI: `trillium-base input`, `trillium-base
+input source 'Yeti Nano*:capture_*'`, `trillium-base input gain -6`,
+`trillium-base input record on|off`, `trillium-base input monitor off`,
+`trillium-base input sources`, `trillium-base input source-set ID record|enabled
+on|off`, `trillium-base input source-set ID gain DB`, `trillium-base input
+source-set ID monitor on|off`. Live per-source peaks and flags are in the
+status WebSocket frame under `input.sources`; `input.peak_db` remains the
+primary (Devices) slot.
 
 ## Trillium Zero profiles
 

@@ -144,6 +144,7 @@ pub struct App {
     gc_rx: Mutex<rtrb::Consumer<Garbage>>,
     mon_rx: Mutex<rtrb::Consumer<MidiEv>>,
     rec_rx: Mutex<rtrb::Consumer<f32>>,
+    rec_stem_rx: Mutex<[rtrb::Consumer<f32>; tbase_core::INPUT_SLOTS]>,
     pub router: crate::router::Router,
     inner: Mutex<Inner>,
 }
@@ -305,6 +306,7 @@ impl App {
             gc_rx: Mutex::new(links.gc_rx),
             mon_rx: Mutex::new(links.mon_rx),
             rec_rx: Mutex::new(links.rec_rx),
+            rec_stem_rx: Mutex::new(links.rec_stem_rx),
             inner: Mutex::new(Inner {
                 meter_map: Vec::new(),
                 meter_poll: None,
@@ -343,37 +345,58 @@ impl App {
         Ok(app)
     }
 
-    /// Pushes the input strip settings to the realtime side.
+    /// Pushes per-slot input settings to the realtime side.
     fn apply_input_rt(&self, i: &tbase_core::settings::Input) {
-        let g = if i.gain_db <= -60.0 { 0.0 } else { 10f32.powf(i.gain_db.clamp(-60.0, 24.0) / 20.0) };
-        self.shared.in_gain.store(g.to_bits(), Ordering::Relaxed);
-        self.shared.in_monitor.store(i.monitor, Ordering::Relaxed);
-        self.shared.in_record.store(i.record, Ordering::Relaxed);
+        let mut i = i.clone();
+        i.normalize();
+        for s in 0..tbase_core::INPUT_SLOTS {
+            self.shared.in_gain[s].store(0, Ordering::Relaxed);
+            self.shared.in_monitor[s].store(false, Ordering::Relaxed);
+            self.shared.in_record[s].store(false, Ordering::Relaxed);
+        }
+        for (slot, src) in tbase_core::input::slot_map(&i.sources) {
+            let g = if src.gain_db <= -60.0 { 0.0 } else { 10f32.powf(src.gain_db.clamp(-60.0, 24.0) / 20.0) };
+            self.shared.in_gain[slot].store(g.to_bits(), Ordering::Relaxed);
+            self.shared.in_monitor[slot].store(src.monitor, Ordering::Relaxed);
+            self.shared.in_record[slot].store(src.record, Ordering::Relaxed);
+        }
     }
 
-    /// Connects the input strip to its configured source when it is in the graph.
-    /// Mono sources feed both sides. Only links made here are ever removed here.
+    /// Connects each enabled input source to its slot when it is in the graph.
+    /// Mono sources feed both sides of a slot. Only links made here are ever removed here.
     pub fn connect_input(&self) {
-        let s = self.settings().input;
-        let Some(ours) = self.backend.input_strip_ports() else { return };
+        let mut s = self.settings().input;
+        s.normalize();
         let graph = self.backend.graph();
-        let want: Vec<(String, String)> = if s.autoconnect && !s.source.trim().is_empty() {
-            let mut src: Vec<String> = graph
-                .iter()
-                .filter(|p| p.kind == "audio" && p.dir == "out" && p.client != crate::brand::SYNTH_NAME && !p.short.starts_with("monitor_"))
-                .filter(|p| glob::matches(s.source.trim(), &p.name))
-                .map(|p| p.name.clone())
-                .collect();
-            src.sort();
-            match src.len() {
-                0 => vec![],
-                1 => vec![(src[0].clone(), ours[0].clone()), (src[0].clone(), ours[1].clone())],
-                _ => vec![(src[0].clone(), ours[0].clone()), (src[1].clone(), ours[1].clone())],
+        let mut ours_all: Vec<String> = Vec::new();
+        let mut want: Vec<(String, String)> = vec![];
+        if s.autoconnect {
+            for (slot, src) in tbase_core::input::slot_map(&s.sources) {
+                let Some(ours) = self.backend.input_slot_ports(slot) else { continue };
+                ours_all.extend(ours.iter().cloned());
+                let mut matched: Vec<String> = graph
+                    .iter()
+                    .filter(|p| p.kind == "audio" && p.dir == "out" && p.client != crate::brand::SYNTH_NAME && !p.short.starts_with("monitor_"))
+                    .filter(|p| glob::matches(src.match_glob.trim(), &p.name))
+                    .map(|p| p.name.clone())
+                    .collect();
+                matched.sort();
+                match matched.len() {
+                    0 => {}
+                    1 => {
+                        want.push((matched[0].clone(), ours[0].clone()));
+                        want.push((matched[0].clone(), ours[1].clone()));
+                    }
+                    _ => {
+                        want.push((matched[0].clone(), ours[0].clone()));
+                        want.push((matched[1].clone(), ours[1].clone()));
+                    }
+                }
             }
-        } else {
-            vec![]
-        };
-        let have: Vec<(String, String)> = graph.iter().filter(|p| p.dir == "out").flat_map(|p| p.connections.iter().filter(|c| ours.contains(c)).map(move |c| (p.name.clone(), c.clone()))).collect();
+        } else if let Some(ports) = self.backend.input_strip_ports() {
+            ours_all.extend(ports);
+        }
+        let have: Vec<(String, String)> = graph.iter().filter(|p| p.dir == "out").flat_map(|p| p.connections.iter().filter(|c| ours_all.contains(c)).map(move |c| (p.name.clone(), c.clone()))).collect();
         let made = self.inner.lock().unwrap().input_links.clone();
         let mut now = vec![];
         for l in &made {
@@ -394,33 +417,127 @@ impl App {
         self.inner.lock().unwrap().input_links = now;
         if !connected.is_empty() {
             connected.dedup();
-            self.event("info", format!("audio input connected: {} -> input strip (monitor {})", connected.join(", "), if s.monitor { "on" } else { "off" }));
+            let mon = s.sources.iter().any(|x| x.enabled && x.monitor);
+            self.event("info", format!("audio input connected: {} (monitor {})", connected.join(", "), if mon { "on" } else { "off" }));
         } else if lost {
             self.event("info", "audio input source gone");
         }
     }
 
+    fn live_inputs(&self) -> Vec<crate::input_graph::LiveSource> {
+        let ports = self.backend.graph();
+        crate::input_graph::with_formats(crate::input_graph::group_sources(&ports), &sys::source_formats())
+    }
+
+    fn input_needs_confirm(&self, glob: &str) -> bool {
+        if glob.trim().is_empty() {
+            return true;
+        }
+        self.live_inputs()
+            .into_iter()
+            .find(|s| s.ports.iter().any(|p| glob::matches(glob, p)) || glob::matches(glob, &s.info.match_glob) || s.info.id == glob)
+            .map(|s| s.info.needs_monitor_confirm)
+            .unwrap_or(true)
+    }
+
     pub fn input_json(&self) -> Value {
-        let s = self.settings().input;
+        let mut s = self.settings().input;
+        s.normalize();
         let links = self.inner.lock().unwrap().input_links.clone();
-        let mut sources: Vec<String> = links.iter().map(|l| l.0.clone()).collect();
-        sources.dedup();
+        let mut linked: Vec<String> = links.iter().map(|l| l.0.clone()).collect();
+        linked.dedup();
+        let live = self.live_inputs();
+        let slots = tbase_core::input::slot_map(&s.sources);
+        let peaks = {
+            // Don't consume status peaks here; report last-held values by reading without
+            // a full reset... take_input_peaks resets. Callers of GET /input can live with
+            // a zero momentarily; status is the live path. Use zeros here.
+            [[-120.0f32; 2]; tbase_core::INPUT_SLOTS]
+        };
+        let mut sources_json = Vec::new();
+        // Present sources (live) merged with configured rows.
+        let mut seen = std::collections::HashSet::new();
+        for live_s in &live {
+            let cfg = s.sources.iter().find(|c| {
+                c.id == live_s.info.id
+                    || c.match_glob == live_s.info.match_glob
+                    || live_s.ports.iter().any(|p| glob::matches(&c.match_glob, p))
+            });
+            let enabled = cfg.map(|c| c.enabled).unwrap_or(false);
+            let gain_db = cfg.map(|c| c.gain_db).unwrap_or(0.0);
+            let record = cfg.map(|c| c.record).unwrap_or(false);
+            let monitor = cfg.map(|c| c.monitor).unwrap_or(false);
+            let slot = slots.iter().find(|(_, c)| c.id == live_s.info.id || c.match_glob == live_s.info.match_glob).map(|(i, _)| *i);
+            let connected: Vec<String> = if let Some(k) = slot {
+                if let Some(ours) = self.backend.input_slot_ports(k) {
+                    links.iter().filter(|l| ours.contains(&l.1)).map(|l| l.0.clone()).collect()
+                } else {
+                    vec![]
+                }
+            } else {
+                vec![]
+            };
+            seen.insert(live_s.info.id.clone());
+            sources_json.push(json!({
+                "id": live_s.info.id,
+                "label": live_s.info.label,
+                "kind": live_s.info.kind.as_str(),
+                "detail": live_s.info.detail,
+                "match": live_s.info.match_glob,
+                "client": live_s.client,
+                "ports": live_s.ports,
+                "enabled": enabled,
+                "gain_db": gain_db,
+                "record": record,
+                "monitor": monitor,
+                "connected": connected,
+                "slot": slot,
+                "needs_monitor_confirm": live_s.info.needs_monitor_confirm,
+                "peak_db": slot.map(|k| [gain_to_db(peaks[k][0]), gain_to_db(peaks[k][1])]).unwrap_or([-120.0, -120.0]),
+            }));
+        }
+        // Configured sources that are not currently present still appear, so arms persist.
+        for c in &s.sources {
+            if c.match_glob.trim().is_empty() || seen.contains(&c.id) {
+                continue;
+            }
+            if live.iter().any(|l| l.ports.iter().any(|p| glob::matches(&c.match_glob, p))) {
+                continue;
+            }
+            sources_json.push(json!({
+                "id": c.id, "label": c.id, "kind": "capture", "detail": "not present",
+                "match": c.match_glob, "client": "", "ports": [],
+                "enabled": c.enabled, "gain_db": c.gain_db, "record": c.record, "monitor": c.monitor,
+                "connected": [], "slot": Value::Null, "needs_monitor_confirm": true,
+                "peak_db": [-120.0, -120.0], "absent": true,
+            }));
+        }
+        let candidates: Vec<String> = self.backend.graph().iter()
+            .filter(|p| p.kind == "audio" && p.dir == "out" && p.client != crate::brand::SYNTH_NAME && !p.short.starts_with("monitor_"))
+            .map(|p| p.name.clone()).collect();
+        let out = crate::music_out::get().map(|o| o.json());
         json!({
             "source": s.source, "autoconnect": s.autoconnect, "gain_db": s.gain_db,
-            "monitor": s.monitor, "record": s.record, "connected": sources,
+            "monitor": s.monitor, "record": s.record, "connected": linked,
             "ports": self.backend.input_strip_ports(),
-            "candidates": self.backend.graph().iter()
-                .filter(|p| p.kind == "audio" && p.dir == "out" && p.client != crate::brand::SYNTH_NAME && !p.short.starts_with("monitor_"))
-                .map(|p| p.name.clone()).collect::<Vec<_>>(),
+            "candidates": candidates,
+            "sources": sources_json,
+            "buses": [
+                {"id": "record", "label": "Record bus", "ready": true},
+                {"id": "monitor", "label": "Monitor / master", "ready": true},
+                {"id": "fx", "label": "Effects", "ready": false, "coming": true},
+                {"id": "sidechain", "label": "Sidechain", "ready": false, "coming": true},
+                {"id": "control", "label": "Control", "ready": false, "coming": true}
+            ],
+            "output": out,
         })
     }
 
-    /// Changes the input strip. Turning monitoring on needs `confirm` (feedback risk).
+    /// Changes the simple (Devices) picker. Turning monitoring on for a mic
+    /// or interface needs `confirm`. Other armed sources on Signals are kept.
     pub fn set_input(&self, source: Option<String>, gain_db: Option<f32>, monitor: Option<bool>, record: Option<bool>, autoconnect: Option<bool>, confirm: bool) -> Result<Value, String> {
         let mut st = self.settings();
-        if monitor == Some(true) && !st.input.monitor && !confirm {
-            return Err("monitoring sends the input to the DAC; with a microphone near the speakers this can feed back. Send confirm: true to turn it on".into());
-        }
+        st.input.normalize();
         if let Some(v) = source {
             st.input.source = v.trim().to_string();
         }
@@ -430,14 +547,84 @@ impl App {
             }
             st.input.gain_db = v.clamp(-60.0, 24.0);
         }
-        if let Some(v) = monitor {
-            st.input.monitor = v;
-        }
         if let Some(v) = record {
             st.input.record = v;
         }
         if let Some(v) = autoconnect {
             st.input.autoconnect = v;
+        }
+        if let Some(v) = monitor {
+            if v && !st.input.monitor && !confirm && self.input_needs_confirm(&st.input.source) {
+                return Err("monitoring sends the input to the DAC; with a microphone near the speakers this can feed back. Send confirm: true to turn it on".into());
+            }
+            st.input.monitor = v;
+        }
+        tbase_core::input::apply_primary(&st.input.source, st.input.gain_db, st.input.record, st.input.monitor, true, &mut st.input.sources);
+        let input = st.input.clone();
+        self.put_settings(st)?;
+        self.apply_input_rt(&input);
+        self.connect_input();
+        Ok(self.input_json())
+    }
+
+    /// Changes one source from the Signals patch panel. `id` may be a source id or a match glob.
+    pub fn set_input_source(
+        &self,
+        id: &str,
+        match_glob: Option<String>,
+        enabled: Option<bool>,
+        gain_db: Option<f32>,
+        record: Option<bool>,
+        monitor: Option<bool>,
+        confirm: bool,
+    ) -> Result<Value, String> {
+        let mut st = self.settings();
+        st.input.normalize();
+        let live = self.live_inputs();
+        let live_info = live.iter().find(|s| s.info.id == id || s.info.match_glob == id || s.ports.iter().any(|p| glob::matches(id, p)));
+        let glob_for = match_glob.clone().or_else(|| {
+            st.input.sources.iter().find(|c| c.id == id || c.match_glob == id).map(|c| c.match_glob.clone())
+        }).or_else(|| live_info.map(|s| s.info.match_glob.clone())).unwrap_or_else(|| id.to_string());
+        let idx = st.input.sources.iter().position(|c| c.id == id || c.match_glob == id || c.match_glob == glob_for);
+        if idx.is_none() {
+            let info = live_info.map(|s| s.info.clone()).unwrap_or_else(|| tbase_core::input::classify(id, &[], None));
+            st.input.sources.push(tbase_core::input::InputSource {
+                id: info.id,
+                match_glob: if glob_for.trim().is_empty() { info.match_glob } else { glob_for.clone() },
+                enabled: enabled.unwrap_or(true),
+                gain_db: gain_db.unwrap_or(0.0).clamp(-60.0, 24.0),
+                record: record.unwrap_or(false),
+                monitor: false,
+            });
+        }
+        let idx = st.input.sources.iter().position(|c| c.id == id || c.match_glob == id || c.match_glob == glob_for).ok_or("source not found")?;
+        if let Some(v) = match_glob {
+            st.input.sources[idx].match_glob = v.trim().to_string();
+        }
+        if let Some(v) = enabled {
+            st.input.sources[idx].enabled = v;
+        }
+        if let Some(v) = gain_db {
+            if !v.is_finite() {
+                return Err("gain must be a number".into());
+            }
+            st.input.sources[idx].gain_db = v.clamp(-60.0, 24.0);
+        }
+        if let Some(v) = record {
+            st.input.sources[idx].record = v;
+        }
+        if let Some(v) = monitor {
+            let needs = live_info.map(|s| s.info.needs_monitor_confirm).unwrap_or_else(|| self.input_needs_confirm(&st.input.sources[idx].match_glob));
+            if v && !st.input.sources[idx].monitor && !confirm && needs {
+                return Err("monitoring sends the input to the DAC; with a microphone near the speakers this can feed back. Send confirm: true to turn it on".into());
+            }
+            st.input.sources[idx].monitor = v;
+        }
+        if tbase_core::input::primary_index(&st.input.source, &st.input.sources) == Some(idx)
+            || st.input.source.trim().is_empty()
+        {
+            let row = st.input.sources[idx].clone();
+            tbase_core::input::sync_legacy(&row, &mut st.input.source, &mut st.input.gain_db, &mut st.input.record, &mut st.input.monitor);
         }
         let input = st.input.clone();
         self.put_settings(st)?;
@@ -1150,17 +1337,20 @@ impl App {
             if free < s.recording.min_free_mb {
                 return Err(format!("only {free} MB free at {} (minimum {} MB)", dir.display(), s.recording.min_free_mb));
             }
-            let rec_in = self.settings().input.record && self.shared.in_record.load(Ordering::Relaxed);
-            let source = if rec_in {
-                "Trillium Synth output (post master, limiter) and the audio input strip"
-            } else {
-                "Trillium Synth output (post master, limiter)"
-            };
-            let id = self.recorder.start(&dir, &self.scene().0.name, source)?;
+            let mut inp = self.settings().input;
+            inp.normalize();
+            let stems: Vec<record::StemSpec> = tbase_core::input::slot_map(&inp.sources)
+                .into_iter()
+                .filter(|(_, s)| s.record)
+                .map(|(slot, s)| record::StemSpec { slot, id: s.id.clone(), label: s.id.clone() })
+                .collect();
+            let names: Vec<String> = stems.iter().map(|s| s.id.clone()).collect();
+            let source = tbase_core::input::record_source_line(true, &names);
+            let id = self.recorder.start(&dir, &self.scene().0.name, &source, stems)?;
             self.event("info", format!("recording {id} started in {}", dir.display()));
             Ok(json!({ "recording": true, "id": id }))
         } else {
-            let card = self.recorder.stop(&mut self.rec_rx.lock().unwrap())?;
+            let card = self.recorder.stop(&mut self.rec_rx.lock().unwrap(), &mut *self.rec_stem_rx.lock().unwrap())?;
             self.event("info", format!("recording {} saved ({:.1} s); not filed to the NAS yet", card.id, card.duration_s));
             self.scan_unfiled();
             Ok(json!({ "recording": false, "card": card }))
@@ -1398,12 +1588,33 @@ impl App {
         let (pl, pr) = self.stats.take_peaks();
         let rec = self.recorder.state();
         let ip = self.shared.take_input_peaks();
+        let mut inp = self.settings().input;
+        inp.normalize();
+        let slots = tbase_core::input::slot_map(&inp.sources);
+        let pri = tbase_core::input::primary_index(&inp.source, &inp.sources)
+            .and_then(|i| slots.iter().find(|(_, s)| s.match_glob == inp.sources[i].match_glob).map(|(k, _)| *k))
+            .unwrap_or(0);
+        let peak_db = [gain_to_db(ip[pri][0]), gain_to_db(ip[pri][1])];
         let mut g = self.inner.lock().unwrap();
         let midi = std::mem::take(&mut g.midi_pending);
         let input_on = !g.input_links.is_empty();
+        let src_status: Vec<Value> = slots.iter().map(|(slot, s)| {
+            json!({
+                "id": s.id,
+                "match": s.match_glob,
+                "enabled": s.enabled,
+                "gain_db": s.gain_db,
+                "record": s.record,
+                "monitor": s.monitor,
+                "slot": slot,
+                "peak_db": [gain_to_db(ip[*slot][0]), gain_to_db(ip[*slot][1])],
+                "connected": self.shared.in_gain[*slot].load(Ordering::Relaxed) != 0 || s.enabled,
+            })
+        }).collect();
+        let any_mon = inp.sources.iter().any(|s| s.enabled && s.monitor);
         json!({
             "t": "status",
-            "input": { "connected": input_on, "peak_db": [gain_to_db(ip[0]), gain_to_db(ip[1])], "monitor": self.shared.in_monitor.load(Ordering::Relaxed) },
+            "input": { "connected": input_on, "peak_db": peak_db, "monitor": any_mon, "source": inp.source, "gain_db": inp.gain_db, "record": inp.record, "sources": src_status },
             "voices": self.stats.voices.load(Ordering::Relaxed),
             "peak_db": [gain_to_db(pl), gain_to_db(pr)],
             "limiter_db": Stats::f32(&self.stats.limiter_db),
@@ -1550,8 +1761,10 @@ impl App {
         self.measure_notes.lock().unwrap().clear();
         self.measuring.store(true, Ordering::SeqCst);
         // Keep the input strip out of this take's WAV so it is synth-only; restored below.
-        let rec_in_was = self.shared.in_record.load(Ordering::Relaxed);
-        self.shared.in_record.store(false, Ordering::Relaxed);
+        let rec_in_was: [bool; tbase_core::INPUT_SLOTS] = std::array::from_fn(|i| self.shared.in_record[i].load(Ordering::Relaxed));
+        for i in 0..tbase_core::INPUT_SLOTS {
+            self.shared.in_record[i].store(false, Ordering::Relaxed);
+        }
         let rec = self.record(true);
         let recording = match &rec {
             Ok(v) => v.get("id").and_then(|x| x.as_str()).map(|s| s.to_string()),
@@ -1573,7 +1786,7 @@ impl App {
         while go.elapsed() < timeout {
             let zm = if has_zm { self.zeromic.lock().unwrap().as_ref().map(|b| b.take_peak()).unwrap_or(0.0) } else { 0.0 };
             let ip = self.shared.take_input_peaks();
-            let ipk = ip[0].max(ip[1]);
+            let ipk = ip.iter().map(|s| s[0].max(s[1])).fold(0.0f32, f32::max);
             let (sl, sr) = self.stats.take_sticky_peaks();
             let sy = sl.max(sr);
             let ms = go.elapsed().as_secs_f32() * 1000.0;
@@ -1627,12 +1840,15 @@ impl App {
             }
         }
         let ip = self.shared.take_input_peaks();
-        if ac_in.is_none() && ip[0].max(ip[1]) >= measure::threshold(base_in, 12.0, -40.0) {
-            ac_in = Some((go.elapsed().as_secs_f32() * 1000.0, ip[0].max(ip[1])));
+        let ipk = ip.iter().map(|s| s[0].max(s[1])).fold(0.0f32, f32::max);
+        if ac_in.is_none() && ipk >= measure::threshold(base_in, 12.0, -40.0) {
+            ac_in = Some((go.elapsed().as_secs_f32() * 1000.0, ipk));
         }
         let timed_out = midi.is_none() || synth.is_none();
         let rec_stop = if recording.is_some() { self.record(false).ok() } else { None };
-        self.shared.in_record.store(rec_in_was, Ordering::Relaxed);
+        for i in 0..tbase_core::INPUT_SLOTS {
+            self.shared.in_record[i].store(rec_in_was[i], Ordering::Relaxed);
+        }
         self.measuring.store(false, Ordering::SeqCst);
         let rec_dir = rec_stop.as_ref().and_then(|v| v.get("card").and_then(|c| c.get("id")).and_then(|x| x.as_str()).map(|s| s.to_string()));
         let r1 = |x: f32| ((x * 10.0).round()) / 10.0;
@@ -1784,14 +2000,24 @@ pub fn spawn_loops(app: Arc<App>) {
                     a.log_midi(e);
                 }
                 if a.recorder.is_recording() {
-                    a.recorder.drain(&mut a.rec_rx.lock().unwrap());
+                    a.recorder.drain(&mut a.rec_rx.lock().unwrap(), &mut *a.rec_stem_rx.lock().unwrap());
                 } else {
-                    // Not recording: discard anything left in the ring.
+                    // Not recording: discard anything left in the rings.
                     let mut rx = a.rec_rx.lock().unwrap();
                     let n = rx.slots();
                     if n > 0 {
                         if let Ok(c) = rx.read_chunk(n) {
                             c.commit_all();
+                        }
+                    }
+                    drop(rx);
+                    let mut stems = a.rec_stem_rx.lock().unwrap();
+                    for rx in stems.iter_mut() {
+                        let n = rx.slots();
+                        if n > 0 {
+                            if let Ok(c) = rx.read_chunk(n) {
+                                c.commit_all();
+                            }
                         }
                     }
                 }

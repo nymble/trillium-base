@@ -236,8 +236,15 @@ fn main() {
         ["input", "gain", db] => out(http("POST", "/input", Some(format!("{{\"gain_db\":{}}}", db.parse::<f32>().unwrap_or(0.0))))),
         ["input", "record", v] => out(http("POST", "/input", Some(format!("{{\"record\":{}}}", *v == "on")))),
         ["input", "monitor", "off"] => out(http("POST", "/input", Some("{\"monitor\":false}".into()))),
+        ["input", "sources"] => out(http("GET", "/input", None)),
+        ["input", "source-set", id, "record", v] => out(http("POST", &format!("/input/sources/{id}"), Some(format!("{{\"record\":{}}}", *v == "on")))),
+        ["input", "source-set", id, "enabled", v] => out(http("POST", &format!("/input/sources/{id}"), Some(format!("{{\"enabled\":{}}}", *v == "on")))),
+        ["input", "source-set", id, "gain", db] => out(http("POST", &format!("/input/sources/{id}"), Some(format!("{{\"gain_db\":{}}}", db.parse::<f32>().unwrap_or(0.0))))),
+        ["input", "source-set", id, "monitor", "off"] => out(http("POST", &format!("/input/sources/{id}"), Some("{\"monitor\":false}".into()))),
+        ["input", "source-set", id, "monitor", "on"] => out(http("POST", &format!("/input/sources/{id}"), Some("{\"monitor\":true,\"confirm\":true}".into()))),
+
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [status|latest|check FILE|update FILE --confirm] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off] | {}", prog(), music_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [status|latest|check FILE|update FILE --confirm] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {}", prog(), music_cli::USAGE);
             std::process::exit(2);
         }
     }

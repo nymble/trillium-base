@@ -102,7 +102,8 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/recordings", "Recording cards, newest first"),
     ("GET", "/api/v1/recordings/{id}/audio", "A recording's WAV (for playback in the browser)"),
     ("GET", "/api/v1/input", "Audio input strip: source glob, connected ports, gain, monitor (off by default), record"),
-    ("POST", "/api/v1/input", "{source?, gain_db?, monitor?, record?, autoconnect?, confirm?} change the input strip; monitor on needs confirm"),
+    ("POST", "/api/v1/input", "{source?, gain_db?, monitor?, record?, autoconnect?, confirm?} change the simple (Devices) picker; other armed sources are kept; monitor on for a mic needs confirm"),
+    ("POST", "/api/v1/input/sources/{id}", "{match?, enabled?, gain_db?, record?, monitor?, confirm?} change one Signals input source; monitor on for a mic needs confirm"),
     ("GET", "/api/v1/devices", "USB and Bluetooth devices, and Trillium Zero controllers with identity, status, settings and stored profile"),
     ("POST", "/api/v1/devices/{key}/snapshot", "Re-read a Trillium Zero and store its settings as its profile (read-only towards the device)"),
     ("POST", "/api/v1/devices/{key}/reapply", "{confirm:true} send the stored profile's differing settings to the device, then read it back"),
@@ -189,6 +190,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/recordings", get(recordings))
         .route("/recordings/{id}/audio", get(recording_audio))
         .route("/input", get(input_get).post(input_set))
+        .route("/input/sources/{id}", post(input_source_set))
         .route("/devices", get(devices_list))
         .route("/devices/{key}/snapshot", post(device_snapshot))
         .route("/devices/{key}/reapply", post(device_reapply))
@@ -690,6 +692,23 @@ struct InputSet {
 
 async fn input_set(State(app): S, Json(b): Json<InputSet>) -> R {
     let v = tokio::task::spawn_blocking(move || app.set_input(b.source, b.gain_db, b.monitor, b.record, b.autoconnect, b.confirm)).await.map_err(|e| bad(e.to_string()))?;
+    ok(v.map_err(bad)?)
+}
+
+#[derive(Deserialize)]
+struct InputSourceSet {
+    #[serde(rename = "match", alias = "source")]
+    match_glob: Option<String>,
+    enabled: Option<bool>,
+    gain_db: Option<f32>,
+    record: Option<bool>,
+    monitor: Option<bool>,
+    #[serde(default)]
+    confirm: bool,
+}
+
+async fn input_source_set(State(app): S, axum::extract::Path(id): axum::extract::Path<String>, Json(b): Json<InputSourceSet>) -> R {
+    let v = tokio::task::spawn_blocking(move || app.set_input_source(&id, b.match_glob, b.enabled, b.gain_db, b.record, b.monitor, b.confirm)).await.map_err(|e| bad(e.to_string()))?;
     ok(v.map_err(bad)?)
 }
 

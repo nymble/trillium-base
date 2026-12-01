@@ -5,6 +5,7 @@
 pub mod apps;
 pub mod devices;
 pub mod glob;
+pub mod input;
 pub mod legacy;
 pub mod presets;
 pub mod routing;
@@ -21,4 +22,5 @@ pub use devices::{classify, DeviceClass, SourceIdentity, Transport};
 pub use routing::{compile_routes, compile_routes_with, PortDevices, PortNames};
 pub use scene::{Route, Scene, Slot, SCENE_FORMAT, SCENE_VERSION};
 pub use settings::Settings;
+pub use input::{InputSource, INPUT_SLOTS};
 pub use store::SceneStore;

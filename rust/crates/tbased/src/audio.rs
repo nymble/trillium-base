@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use tbase_synth::{Cmd, Engine, Garbage, Stats};
 use serde::Serialize;
+use tbase_core::input::{slot_port_names, INPUT_SLOTS};
 
 pub const CLIENT_NAME: &str = crate::brand::SYNTH_NAME;
 /// Hidden meter inputs (4 stereo pairs). Never shown in the graph.
@@ -60,6 +61,8 @@ pub struct RtLinks {
     pub gc_rx: rtrb::Consumer<Garbage>,
     pub mon_rx: rtrb::Consumer<MidiEv>,
     pub rec_rx: rtrb::Consumer<f32>,
+    /// One stereo ring per input slot (armed stems). Same layout as `rec_rx`.
+    pub rec_stem_rx: [rtrb::Consumer<f32>; INPUT_SLOTS],
     pub router_tx: rtrb::Producer<Box<RouterTable>>,
     pub router_gc: rtrb::Consumer<Box<RouterTable>>,
     /// Direct sends to a router output: [dst, len, b0, b1, b2] (engine program changes).
@@ -79,22 +82,28 @@ pub struct RtShared {
     pub rt_prio: AtomicI32,
     /// Peak (f32 bits, max-hold until read) of each meter input.
     pub meters: [AtomicU32; METER_PORTS],
-    /// Input strip: gain (linear, f32 bits), monitor to the output, include in recordings.
-    pub in_gain: AtomicU32,
-    pub in_monitor: AtomicBool,
-    pub in_record: AtomicBool,
-    /// Input peak per side (f32 bits, max-hold until read), after gain.
-    pub in_peak: [AtomicU32; 2],
+    /// Per input slot (up to INPUT_SLOTS): gain (linear, f32 bits), monitor, record arm.
+    pub in_gain: [AtomicU32; INPUT_SLOTS],
+    pub in_monitor: [AtomicBool; INPUT_SLOTS],
+    pub in_record: [AtomicBool; INPUT_SLOTS],
+    /// Input peak per slot, L then R (f32 bits, max-hold until read), after gain.
+    pub in_peak: [AtomicU32; INPUT_SLOTS * 2],
     /// Packed Trillium Zero motion CCs for the `zero_motion` MIDI port: pitch, roll, touch, flags.
     pub zero_cc: AtomicU32,
     pub zero_cc_gen: AtomicU32,
 }
 
 impl RtShared {
-    /// Reads and resets the meter peaks (linear).
-    /// Reads and resets the input strip peaks (linear, after gain).
-    pub fn take_input_peaks(&self) -> [f32; 2] {
-        [f32::from_bits(self.in_peak[0].swap(0, Ordering::Relaxed)), f32::from_bits(self.in_peak[1].swap(0, Ordering::Relaxed))]
+    /// Reads and resets every input slot's peaks (linear, after gain).
+    pub fn take_input_peaks(&self) -> [[f32; 2]; INPUT_SLOTS] {
+        let mut out = [[0.0f32; 2]; INPUT_SLOTS];
+        for s in 0..INPUT_SLOTS {
+            out[s] = [
+                f32::from_bits(self.in_peak[s * 2].swap(0, Ordering::Relaxed)),
+                f32::from_bits(self.in_peak[s * 2 + 1].swap(0, Ordering::Relaxed)),
+            ];
+        }
+        out
     }
 
     /// pitch/roll in degrees, touch 0..1. Written from the devices thread; read in the process callback.
@@ -124,6 +133,7 @@ pub struct RtHost {
     gc_tx: rtrb::Producer<Garbage>,
     mon_tx: rtrb::Producer<MidiEv>,
     rec_tx: rtrb::Producer<f32>,
+    rec_stem_tx: [rtrb::Producer<f32>; INPUT_SLOTS],
     shared: Arc<RtShared>,
     audio_cpu: usize,
     pinned: bool,
@@ -137,13 +147,23 @@ pub fn rt_pair(engine: Engine, shared: Arc<RtShared>, audio_cpu: usize, sr: f32)
     let (cmd_tx, cmd_rx) = rtrb::RingBuffer::new(2048);
     let (gc_tx, gc_rx) = rtrb::RingBuffer::new(256);
     let (mon_tx, mon_rx) = rtrb::RingBuffer::new(1024);
-    let (rec_tx, rec_rx) = rtrb::RingBuffer::new((sr as usize) * 2 * 4); // 4 s stereo
+    let rec_cap = (sr as usize) * 2 * 4; // 4 s stereo
+    let (rec_tx, rec_rx) = rtrb::RingBuffer::new(rec_cap);
+    let mut stem_tx = Vec::with_capacity(INPUT_SLOTS);
+    let mut stem_rx = Vec::with_capacity(INPUT_SLOTS);
+    for _ in 0..INPUT_SLOTS {
+        let (tx, rx) = rtrb::RingBuffer::new(rec_cap);
+        stem_tx.push(tx);
+        stem_rx.push(rx);
+    }
+    let rec_stem_tx: [rtrb::Producer<f32>; INPUT_SLOTS] = stem_tx.try_into().ok().unwrap();
+    let rec_stem_rx: [rtrb::Consumer<f32>; INPUT_SLOTS] = stem_rx.try_into().ok().unwrap();
     let (router_tx, router_rx) = rtrb::RingBuffer::new(8);
     let (router_gc_tx, router_gc) = rtrb::RingBuffer::new(16);
     let (direct_tx, direct_rx) = rtrb::RingBuffer::new(256);
     (
-        RtHost { engine, cmd_rx, gc_tx, mon_tx, rec_tx, shared, audio_cpu, pinned: false, router: Box::default(), router_rx, router_gc: router_gc_tx, direct_rx },
-        RtLinks { cmd_tx, gc_rx, mon_rx, rec_rx, router_tx, router_gc, direct_tx },
+        RtHost { engine, cmd_rx, gc_tx, mon_tx, rec_tx, rec_stem_tx, shared, audio_cpu, pinned: false, router: Box::default(), router_rx, router_gc: router_gc_tx, direct_rx },
+        RtLinks { cmd_tx, gc_rx, mon_rx, rec_rx, rec_stem_rx, router_tx, router_gc, direct_tx },
     )
 }
 
@@ -234,49 +254,83 @@ impl RtHost {
         });
     }
 
-    /// Renders one block. `input` is the input strip's source (left, right), if any:
-    /// it is metered, mixed into the output only when monitoring is on, and into the
-    /// recording when recording of the input is on. Sums are clamped to ±1.
+    /// Renders one block. `input` is a single stereo source (the first slot), used
+    /// by the null backend. Prefer [`Self::render_ext`].
     #[inline]
     fn render(&mut self, l: &mut [f32], r: &mut [f32], input: Option<(&[f32], &[f32])>) {
-        self.render_ext(l, r, input, None);
+        match input {
+            Some(p) => self.render_ext(l, r, &[p], None),
+            None => self.render_ext(l, r, &[], None),
+        }
     }
 
+    /// Mixes each input slot: meter after gain, add to the DAC path when that
+    /// slot's monitor flag is on, write a stem when recording is armed and the
+    /// slot is record-armed, and always write a master mix (synth + monitored
+    /// slots + record-only slots). Sums are clamped to ±1.
     #[inline]
-    fn render_ext(&mut self, l: &mut [f32], r: &mut [f32], input: Option<(&[f32], &[f32])>, ext: Option<(&[f32], &[f32])>) {
+    fn render_ext(&mut self, l: &mut [f32], r: &mut [f32], inputs: &[(&[f32], &[f32])], ext: Option<(&[f32], &[f32])>) {
         self.engine.process_ext(l, r, ext);
-        let g = f32::from_bits(self.shared.in_gain.load(Ordering::Relaxed));
-        let monitor = self.shared.in_monitor.load(Ordering::Relaxed);
-        let rec_in = self.shared.in_record.load(Ordering::Relaxed);
-        let input = input.filter(|(a, b)| a.len() >= l.len() && b.len() >= l.len() && g.is_finite() && g > 0.0);
-        if let Some((il, ir)) = input {
+        let n = l.len();
+        let rec = self.shared.rec_armed.load(Ordering::Relaxed);
+        let slots = inputs.len().min(INPUT_SLOTS);
+        for slot in 0..slots {
+            let (il, ir) = inputs[slot];
+            if il.len() < n || ir.len() < n {
+                continue;
+            }
+            let g = f32::from_bits(self.shared.in_gain[slot].load(Ordering::Relaxed));
+            let g = if g.is_finite() && g > 0.0 { g } else { 0.0 };
             let (mut pl, mut pr) = (0.0f32, 0.0f32);
-            for i in 0..l.len() {
+            for i in 0..n {
                 pl = pl.max((il[i] * g).abs());
                 pr = pr.max((ir[i] * g).abs());
             }
-            self.shared.in_peak[0].fetch_max(pl.to_bits(), Ordering::Relaxed);
-            self.shared.in_peak[1].fetch_max(pr.to_bits(), Ordering::Relaxed);
-            if monitor {
-                for i in 0..l.len() {
+            self.shared.in_peak[slot * 2].fetch_max(pl.to_bits(), Ordering::Relaxed);
+            self.shared.in_peak[slot * 2 + 1].fetch_max(pr.to_bits(), Ordering::Relaxed);
+            if self.shared.in_monitor[slot].load(Ordering::Relaxed) && g > 0.0 {
+                for i in 0..n {
                     l[i] = (l[i] + il[i] * g).clamp(-1.0, 1.0);
                     r[i] = (r[i] + ir[i] * g).clamp(-1.0, 1.0);
                 }
             }
+            if rec && self.shared.in_record[slot].load(Ordering::Relaxed) {
+                let tx = &mut self.rec_stem_tx[slot];
+                if tx.slots() >= n * 2 {
+                    for i in 0..n {
+                        let _ = tx.push((il[i] * g).clamp(-1.0, 1.0));
+                        let _ = tx.push((ir[i] * g).clamp(-1.0, 1.0));
+                    }
+                } else {
+                    self.shared.rec_dropped.fetch_add(n as u64, Ordering::Relaxed);
+                }
+            }
         }
-        if self.shared.rec_armed.load(Ordering::Relaxed) {
-            if self.rec_tx.slots() >= l.len() * 2 {
-                let extra = if !monitor && rec_in { input } else { None };
-                for i in 0..l.len() {
-                    let (a, b) = match extra {
-                        Some((il, ir)) => ((l[i] + il[i] * g).clamp(-1.0, 1.0), (r[i] + ir[i] * g).clamp(-1.0, 1.0)),
-                        None => (l[i], r[i]),
-                    };
+        if rec {
+            if self.rec_tx.slots() >= n * 2 {
+                for i in 0..n {
+                    let mut a = l[i];
+                    let mut b = r[i];
+                    for slot in 0..slots {
+                        let (il, ir) = inputs[slot];
+                        if il.len() < n || ir.len() < n {
+                            continue;
+                        }
+                        if self.shared.in_record[slot].load(Ordering::Relaxed)
+                            && !self.shared.in_monitor[slot].load(Ordering::Relaxed)
+                        {
+                            let g = f32::from_bits(self.shared.in_gain[slot].load(Ordering::Relaxed));
+                            if g.is_finite() && g > 0.0 {
+                                a = (a + il[i] * g).clamp(-1.0, 1.0);
+                                b = (b + ir[i] * g).clamp(-1.0, 1.0);
+                            }
+                        }
+                    }
                     let _ = self.rec_tx.push(a);
                     let _ = self.rec_tx.push(b);
                 }
             } else {
-                self.shared.rec_dropped.fetch_add(l.len() as u64, Ordering::Relaxed);
+                self.shared.rec_dropped.fetch_add(n as u64, Ordering::Relaxed);
             }
         }
     }
@@ -322,6 +376,10 @@ pub trait AudioBackend: Send + Sync {
     }
     /// Full names of the input strip's ports (left, right), if the backend has them.
     fn input_strip_ports(&self) -> Option<[String; 2]> {
+        self.input_slot_ports(0)
+    }
+    /// Full names of input slot `k` (left, right). Slot 0 is `input_l` / `input_r`.
+    fn input_slot_ports(&self, _k: usize) -> Option<[String; 2]> {
         None
     }
 }
@@ -334,8 +392,8 @@ struct Proc {
     out_l: jack::Port<jack::AudioOut>,
     out_r: jack::Port<jack::AudioOut>,
     meters: Vec<jack::Port<jack::AudioIn>>,
-    in_l: jack::Port<jack::AudioIn>,
-    in_r: jack::Port<jack::AudioIn>,
+    ins_l: [jack::Port<jack::AudioIn>; INPUT_SLOTS],
+    ins_r: [jack::Port<jack::AudioIn>; INPUT_SLOTS],
     zero_motion: jack::Port<jack::MidiOut>,
     zero_cc_seen: u32,
     outs: Vec<jack::Port<jack::MidiOut>>,
@@ -376,9 +434,18 @@ impl jack::ProcessHandler for Proc {
         }
         let l = self.out_l.as_mut_slice(ps);
         let r = self.out_r.as_mut_slice(ps);
-        let (il, ir) = (self.in_l.as_slice(ps), self.in_r.as_slice(ps));
+        let inputs = [
+            (self.ins_l[0].as_slice(ps), self.ins_r[0].as_slice(ps)),
+            (self.ins_l[1].as_slice(ps), self.ins_r[1].as_slice(ps)),
+            (self.ins_l[2].as_slice(ps), self.ins_r[2].as_slice(ps)),
+            (self.ins_l[3].as_slice(ps), self.ins_r[3].as_slice(ps)),
+            (self.ins_l[4].as_slice(ps), self.ins_r[4].as_slice(ps)),
+            (self.ins_l[5].as_slice(ps), self.ins_r[5].as_slice(ps)),
+            (self.ins_l[6].as_slice(ps), self.ins_r[6].as_slice(ps)),
+            (self.ins_l[7].as_slice(ps), self.ins_r[7].as_slice(ps)),
+        ];
         let (el, er) = (self.eng_l.as_slice(ps), self.eng_r.as_slice(ps));
-        self.host.render_ext(l, r, Some((il, ir)), Some((el, er)));
+        self.host.render_ext(l, r, &inputs, Some((el, er)));
         // Meters: peak per block, max-held until tbased reads it. No allocation, no locks.
         for (k, p) in self.meters.iter().enumerate() {
             let pk = p.as_slice(ps).iter().fold(0.0f32, |a, &x| a.max(x.abs()));
@@ -424,8 +491,15 @@ impl JackBackend {
         for k in 0..METER_PORTS {
             meters.push(client.register_port(&format!("{METER_PREFIX}{}", k + 1), jack::AudioIn::default()).map_err(|e| format!("meter: {e:?}"))?);
         }
-        let in_l = client.register_port(INPUT_PORTS[0], jack::AudioIn::default()).map_err(|e| format!("{e:?}"))?;
-        let in_r = client.register_port(INPUT_PORTS[1], jack::AudioIn::default()).map_err(|e| format!("{e:?}"))?;
+        let mut ins_l_v = Vec::with_capacity(INPUT_SLOTS);
+        let mut ins_r_v = Vec::with_capacity(INPUT_SLOTS);
+        for k in 0..INPUT_SLOTS {
+            let [ln, rn] = slot_port_names(k).expect("slot");
+            ins_l_v.push(client.register_port(ln, jack::AudioIn::default()).map_err(|e| format!("{ln}: {e:?}"))?);
+            ins_r_v.push(client.register_port(rn, jack::AudioIn::default()).map_err(|e| format!("{rn}: {e:?}"))?);
+        }
+        let ins_l: [jack::Port<jack::AudioIn>; INPUT_SLOTS] = ins_l_v.try_into().ok().unwrap();
+        let ins_r: [jack::Port<jack::AudioIn>; INPUT_SLOTS] = ins_r_v.try_into().ok().unwrap();
         let zero_motion = client.register_port(ZERO_MOTION_PORT, jack::MidiOut::default()).map_err(|e| format!("{e:?}"))?;
         let mut outs = Vec::new();
         for k in 0..ROUTER_OUTS {
@@ -437,7 +511,7 @@ impl JackBackend {
         let (host, links) = rt_pair(engine, shared.clone(), audio_cpu, sr);
         let stats = host.stats();
         let active = client
-            .activate_async(Notes { shared }, Proc { host, midi, out_l, out_r, meters, in_l, in_r, zero_motion, zero_cc_seen: 0, outs, eng_l, eng_r })
+            .activate_async(Notes { shared }, Proc { host, midi, out_l, out_r, meters, ins_l, ins_r, zero_motion, zero_cc_seen: 0, outs, eng_l, eng_r })
             .map_err(|e| format!("activate: {e:?}"))?;
         Ok((JackBackend { client: Mutex::new(Some(active)), sr, bufsize }, links, stats))
     }
@@ -506,8 +580,8 @@ impl AudioBackend for JackBackend {
     fn meter_port(&self, k: usize) -> Option<String> {
         (k < METER_PORTS).then(|| format!("{CLIENT_NAME}:{METER_PREFIX}{}", k + 1))
     }
-    fn input_strip_ports(&self) -> Option<[String; 2]> {
-        Some(INPUT_PORTS.map(|n| format!("{CLIENT_NAME}:{n}")))
+    fn input_slot_ports(&self, k: usize) -> Option<[String; 2]> {
+        slot_port_names(k).map(|[a, b]| [format!("{CLIENT_NAME}:{a}"), format!("{CLIENT_NAME}:{b}")])
     }
     fn connect(&self, from: &str, to: &str) -> Result<(), String> {
         self.with(|c| c.connect_ports_by_name(from, to).map_err(|e| format!("{e:?}"))).unwrap_or(Err("client closed".into()))
@@ -677,6 +751,9 @@ impl AudioBackend for NullBackend {
     }
     fn input_port(&self, k: usize) -> Option<String> {
         MIDI_PORTS.get(k).map(|n| format!("{CLIENT_NAME}:{n}"))
+    }
+    fn input_slot_ports(&self, k: usize) -> Option<[String; 2]> {
+        slot_port_names(k).map(|[a, b]| [format!("{CLIENT_NAME}:{a}"), format!("{CLIENT_NAME}:{b}")])
     }
     fn output_ports(&self) -> [String; 2] {
         [format!("{CLIENT_NAME}:out_l"), format!("{CLIENT_NAME}:out_r")]

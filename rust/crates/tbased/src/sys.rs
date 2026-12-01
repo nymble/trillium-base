@@ -434,6 +434,37 @@ fn disk_temp(name: &str) -> Option<f64> {
 
 /// PipeWire/Pulse sinks (outputs) and sources (inputs), labelled: AirPlay speakers are
 /// sinks only and never inputs; monitors are not capture devices.
+/// Sample format of Pulse/PipeWire sources (captures), keyed by name and description.
+pub fn source_formats() -> Vec<(String, String, tbase_core::input::FormatHint)> {
+    let raw = run("pactl", &["-f", "json", "list", "sources"]).unwrap_or_default();
+    let list: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap_or_default();
+    let mut out = Vec::new();
+    for s in list {
+        let name = s["name"].as_str().unwrap_or("").to_string();
+        if name.ends_with(".monitor") || name.starts_with("raop_sink") {
+            continue;
+        }
+        let desc = s["description"].as_str().or(s.get("description").and_then(|d| d.as_str())).unwrap_or("").to_string();
+        let samp = &s["sample"];
+        let rate = samp["rate"].as_u64().unwrap_or(0) as u32;
+        let channels = samp["channels"].as_u64().unwrap_or(0) as u32;
+        let fmt = samp["format"].as_str().unwrap_or("");
+        let bits = format_bits(fmt);
+        out.push((name, desc, tbase_core::input::FormatHint { rate, channels, bits }));
+    }
+    out
+}
+
+fn format_bits(fmt: &str) -> u32 {
+    let f = fmt.to_ascii_lowercase();
+    for w in [32, 24, 16, 8] {
+        if f.contains(&format!("s{w}")) || f.contains(&format!("f{w}")) || f.contains(&format!("u{w}")) {
+            return w;
+        }
+    }
+    0
+}
+
 pub fn audio_devices() -> serde_json::Value {
     let list = |what: &str| -> Vec<serde_json::Value> {
         let raw = run("pactl", &["-f", "json", "list", what]).unwrap_or_default();

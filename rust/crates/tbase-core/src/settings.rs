@@ -54,11 +54,25 @@ pub struct Input {
     pub monitor: bool,
     /// Include the input in local recordings even when it is not monitored.
     pub record: bool,
+    /// Per-source settings for the Signals patch panel. The simple Devices
+    /// picker uses `source` / `gain_db` / `record` / `monitor` as the primary
+    /// row; those fields stay in sync with the matching entry here. An empty
+    /// list is treated as the legacy single source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<crate::input::InputSource>,
 }
 
 impl Default for Input {
     fn default() -> Self {
-        Input { source: String::new(), autoconnect: true, gain_db: 0.0, monitor: false, record: true }
+        Input { source: String::new(), autoconnect: true, gain_db: 0.0, monitor: false, record: true, sources: vec![] }
+    }
+}
+
+impl Input {
+    /// Fill `sources` from the legacy fields when the list is empty, then
+    /// keep the primary row aligned with `source`.
+    pub fn normalize(&mut self) {
+        crate::input::ensure_sources(&self.source, self.gain_db, self.record, self.monitor, &mut self.sources);
     }
 }
 
