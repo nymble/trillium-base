@@ -7,6 +7,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### Spoken (console app, alpha)
 
+- Covers: every item, series and collection can show a real picture. The player looks for `cover.jpg` / `folder.jpg` / `front*.jpg` in the item folder, then embedded art, then a Pi-local cache, then a generated cover. Image source is listed on the book Details tab. Published covers are staged for the Librarian to file with the archive (never written to the NAS by the player).
+- Ogg Opus playback (pure Rust, `ogg` + `opus-rs`, BSD-3-Clause), so a title such as a podcast in Opus is playable.
+
+
 - New **Spoken** page for audiobooks, lectures, oral history, radio, audio drama, comedy albums and language courses: Continue listening, collections, browse by author, series, category and narrator, a book page with chapters grouped by part, bookmarks with notes, and details with what the Librarian still needs.
 - Player: back 15 s / forward 30 s, chapter scrubber, speed 0.5–3× with pitch kept, sleep timer (minutes or end of chapter), smart rewind after a pause, undo a long jump, resume per item (chapter + offset), mark finished. Plays as a PipeWire client through the Music output picker; pauses the music player while it plays; never changes the DAC level or synth master. See `docs/spoken-player.md`.
 - Console apps are now pluggable: a manifest `[console]` section adds a page, nav entry, script, style and API prefix; Settings has a Console apps card to switch each off or on.

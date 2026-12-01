@@ -265,10 +265,26 @@ fn probe_tsv(text: &str) -> HashMap<String, (u64, String, u32, u32)> {
 /// Codecs the alpha player cannot decode (symphonia has no Opus or HE-AAC decoder).
 pub fn unsupported_codec(codec: &str) -> Option<&'static str> {
     let c = codec.to_ascii_lowercase();
-    if c.contains("opus") {
-        Some("Opus")
-    } else if c.contains("he-aac") || c.contains("aac/he") || c.contains("sbr") {
+    if c.contains("he-aac") || c.contains("aac/he") || c.contains("sbr") {
         Some("HE-AAC")
+    } else {
+        None
+    }
+}
+
+/// `cover.jpg`, `folder.jpg`, or a name starting with / containing "front" (not "back").
+fn is_cover_file(name: &str) -> Option<u8> {
+    let n = name.to_ascii_lowercase();
+    let (stem, ext) = n.rsplit_once('.').unwrap_or((&n, ""));
+    if !IMAGE_EXT.contains(&ext) {
+        return None;
+    }
+    if stem == "cover" || stem == "cover-front" {
+        Some(0)
+    } else if stem == "folder" {
+        Some(1)
+    } else if stem.starts_with("front") || stem.contains("-front") || stem.contains("_front") || stem.contains(" front") {
+        Some(2)
     } else {
         None
     }
@@ -543,25 +559,30 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
         }
     }
 
-    // Cover: a picture in the folder, else one embedded in the first file that has one.
+    // Cover: cover.jpg / folder.jpg / front*.jpg in the folder, else art embedded in a file.
     let mut cover = String::new();
+    let mut cover_source = String::new();
     if abs.is_dir() {
         if let Ok(rd) = std::fs::read_dir(&abs) {
-            let mut imgs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| !is_symlink(p) && p.extension().and_then(|e| e.to_str()).is_some_and(|e| IMAGE_EXT.contains(&e.to_ascii_lowercase().as_str()))).collect();
-            imgs.sort_by_key(|p| {
-                let n = p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-                (!(n.contains("cover") && !n.contains("back") || n.starts_with("folder") || n.contains("front")), n)
-            });
-            if let Some(p) = imgs.first() {
+            let mut imgs: Vec<(u8, PathBuf)> = rd.flatten().map(|e| e.path()).filter(|p| !is_symlink(p)).filter_map(|p| {
+                let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                is_cover_file(&n).map(|rank| (rank, p))
+            }).collect();
+            imgs.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+            if let Some((_, p)) = imgs.first() {
                 cover = rel_of(root, p);
+                cover_source = format!("folder:{}", p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+                prov.push(("cover".into(), cover_source.clone()));
             }
         }
     }
     if cover.is_empty() {
         if let Some((p, _)) = paths.iter().zip(&metas).find(|(_, m)| m.has_picture) {
             cover = format!("embedded:{}", rel_of(root, p));
+            cover_source = format!("embedded:{}", Path::new(&rel_of(root, p)).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+            prov.push(("cover".into(), cover_source.clone()));
         } else {
-            gaps.push("cover: none".into());
+            gaps.push("cover: none in the folder (a generated cover is shown until one is filed)".into());
         }
     }
 
@@ -588,7 +609,7 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     let default_speed = y.and_then(|y| yaml_str(y, &["player", "default_speed"])).and_then(|v| v.parse().ok());
     Ok(Item {
         id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, series, series_index, categories, year, description,
-        duration_ms: t, files, chapters, chapter_source, cover, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported,
+        duration_ms: t, files, chapters, chapter_source, cover, cover_source, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported,
     })
 }
 
@@ -664,7 +685,7 @@ pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> I
             }
         }
         for c in &lib.collection {
-            let mut col = Collection { id: c.id.clone(), library: lib.id.clone(), title: c.title.clone(), summary: c.summary.clone(), categories: c.categories.clone(), members: vec![] };
+            let mut col = Collection { id: c.id.clone(), library: lib.id.clone(), title: c.title.clone(), summary: c.summary.clone(), categories: c.categories.clone(), members: vec![], cover: String::new(), cover_source: String::new() };
             for m in &c.member {
                 let mut mem = Member { role: m.role.clone(), title: m.title.clone(), note: m.note.clone(), path: if m.item.is_empty() { m.path.clone() } else { m.item.clone() }, ..Default::default() };
                 if !m.item.is_empty() {
@@ -746,7 +767,8 @@ mod tests {
         assert_eq!(tsv_file_order(t), vec!["1-01 A.m4a", "2-01 B.m4a", "10-01 C.m4a"]);
         let p = probe_tsv("path\tsha256\tduration_ms\tcodec\tsample_rate\tbit_depth\tchannels\nx.opus\tab\t6422524\topus\t48000\t\t1\n");
         assert_eq!(p.get("x.opus"), Some(&(6422524, "opus".to_string(), 48000, 1)));
-        assert_eq!(unsupported_codec("opus"), Some("Opus"));
+        assert_eq!(unsupported_codec("opus"), None);
         assert_eq!(unsupported_codec("aac/LC"), None);
+        assert_eq!(unsupported_codec("he-aac"), Some("HE-AAC"));
     }
 }

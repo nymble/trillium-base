@@ -41,21 +41,23 @@
 
 /* covers: art when there is some, otherwise a typographic cover */
 .spk-cv { aspect-ratio: 1; width: 100%; border-radius: var(--r-ctl); background: var(--panel-deep) center / cover no-repeat; box-shadow: 0 1px 0 var(--line) inset; }
-.spk-cv.gen { display: flex; flex-direction: column; justify-content: flex-end; padding: 12% 11%; gap: 6px; overflow: hidden; position: relative; background: var(--panel-raised); }
-.spk-cv.gen::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 30%; background: var(--band); opacity: 0.9; }
-.spk-cv.gen.h0 { --band: color-mix(in srgb, var(--tr-amber) 40%, var(--panel-raised)); }
-.spk-cv.gen.h1 { --band: color-mix(in srgb, var(--tr-signal) 40%, var(--panel-raised)); }
-.spk-cv.gen.h2 { --band: color-mix(in srgb, var(--tr-connected) 40%, var(--panel-raised)); }
-.spk-cv.gen.h3 { --band: color-mix(in srgb, var(--tr-ash-light) 30%, var(--panel-raised)); }
-.spk-cv.gen.h4 { --band: color-mix(in srgb, var(--tr-rust) 40%, var(--panel-raised)); }
-.spk-cv.gen .k { position: absolute; top: 9%; left: 11%; right: 11%; font: 600 9.5px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); opacity: 0.85; }
-.spk-cv.gen .t { font: 600 15px/1.18 var(--font-display); color: var(--text); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.spk-cv.gen .a { font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spk-cv.sm.gen .k, .spk-cv.sm.gen .a, .spk-cv.xs.gen .k, .spk-cv.xs.gen .a, .spk-cv.xs.gen .t { display: none; }
-.spk-cv.sm.gen .t { font-size: 11px; -webkit-line-clamp: 3; }
-.spk-cv.sm.gen { padding: 10%; justify-content: flex-end; }
-.spk-cv.sm.gen::before { height: 22%; }
-.spk-cv.lg.gen .t { font-size: 24px; } .spk-cv.lg.gen .a { font-size: 14px; } .spk-cv.lg.gen .k { font-size: 11px; }
+.spk-cv.gen { display: flex; flex-direction: column; justify-content: flex-end; padding: 14% 12% 12%; gap: 8px; overflow: hidden; position: relative; background:
+  linear-gradient(180deg, color-mix(in srgb, var(--band) 55%, var(--panel-deep)) 0%, var(--panel-deep) 62%); border: 1px solid var(--line); box-shadow: none; }
+.spk-cv.gen::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--band); opacity: 1; }
+.spk-cv.gen.h0 { --band: color-mix(in srgb, var(--tr-amber) 70%, var(--text)); }
+.spk-cv.gen.h1 { --band: color-mix(in srgb, var(--tr-signal) 70%, var(--text)); }
+.spk-cv.gen.h2 { --band: color-mix(in srgb, var(--tr-connected) 70%, var(--text)); }
+.spk-cv.gen.h3 { --band: color-mix(in srgb, var(--tr-ash-light) 55%, var(--text)); }
+.spk-cv.gen.h4 { --band: color-mix(in srgb, var(--tr-rust) 70%, var(--text)); }
+.spk-cv.gen .mark { position: absolute; top: 12%; right: 12%; font: 600 9px var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-3); }
+.spk-cv.gen .k { font: 600 10px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+.spk-cv.gen .t { font: 600 16px/1.15 var(--font-display); color: var(--text); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.spk-cv.gen .a { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spk-cv.sm.gen .k, .spk-cv.sm.gen .a, .spk-cv.sm.gen .mark, .spk-cv.xs.gen .k, .spk-cv.xs.gen .a, .spk-cv.xs.gen .t, .spk-cv.xs.gen .mark { display: none; }
+.spk-cv.sm.gen .t { display: -webkit-box; font-size: 11px; -webkit-line-clamp: 3; }
+.spk-cv.sm.gen { padding: 10%; }
+.spk-cv.lg.gen .t { font-size: 26px; } .spk-cv.lg.gen .a { font-size: 14px; } .spk-cv.lg.gen .k { font-size: 11px; }
+.spk-mos.n1 { grid-template-columns: 1fr; }
 
 /* continue listening */
 .spk-conts { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }

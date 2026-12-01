@@ -59,6 +59,14 @@ function hue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCode
 const leftMs = (it) => Math.max(0, (it.duration_ms || 0) - ((it.state && it.state.pos_ms) || 0));
 const pct = (it) => it.state && it.state.finished ? 100 : it.duration_ms ? Math.min(100, 100 * ((it.state && it.state.pos_ms) || 0) / it.duration_ms) : 0;
 const started = (it) => it.state && it.state.started && !it.state.finished && it.state.pos_ms > 0;
+function imageSource(it) {
+  const src = it.cover_source || (it.summary && it.summary.cover_source) || "";
+  if (src.startsWith("folder:")) return "In the item folder (" + src.slice(7) + ")";
+  if (src.startsWith("embedded:")) return "Embedded in the audio (" + src.slice(9) + ")";
+  if (src === "cache") return "Cached published cover (to be filed in the item folder as cover.jpg)";
+  if (src) return src;
+  return "Generated in the console (no picture in the folder yet)";
+}
 
 // ------------------------------------------------------------------ data
 async function loadLib(force) {
@@ -92,16 +100,27 @@ function chapterAt(chs, pos) {
 // ------------------------------------------------------------------ covers
 function cover(it, cls = "") {
   if (it.cover) return `<div class="spk-cv ${cls}" data-cover="${esc(it.id)}" role="img" aria-label="${esc(it.title)} cover"></div>`;
-  return `<div class="spk-cv gen h${hue(it.series || it.title)} ${cls}" aria-hidden="true"><span class="k">${esc(kindLabel(it.kind))}</span><span class="t">${esc(it.title)}</span><span class="a">${esc(names(it.authors))}</span></div>`;
+  return generatedCover(it.title, names(it.authors), kindLabel(it.kind), cls);
+}
+function generatedCover(title, by, kind, cls = "") {
+  return `<div class="spk-cv gen h${hue(title)} ${cls}" aria-hidden="true"><span class="mark">Spoken</span><span class="k">${esc(kind)}</span><span class="t">${esc(title)}</span><span class="a">${esc(by)}</span></div>`;
+}
+function fetchCover(kind, id) {
+  const key = kind + ":" + id;
+  if (key in SPK.covers) return SPK.covers[key];
+  const path = kind === "item" ? `/spoken/items/${enc(id)}/cover`
+    : kind === "collection" ? `/spoken/collections/${enc(id)}/cover`
+    : `/spoken/series/${enc(id)}/cover`;
+  SPK.covers[key] = fetch(`${API}${path}`, { headers: { Authorization: "Bearer " + S.token } })
+    .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null);
+  return SPK.covers[key];
 }
 function hydrateCovers(root = document) {
-  for (const el of $$("[data-cover]", root)) {
-    const id = el.dataset.cover;
-    const set = (u) => { if (u) { el.style.backgroundImage = `url("${u}")`; el.classList.add("has"); } };
-    if (id in SPK.covers) { Promise.resolve(SPK.covers[id]).then(set); continue; }
-    SPK.covers[id] = fetch(`${API}/spoken/items/${enc(id)}/cover`, { headers: { Authorization: "Bearer " + S.token } })
-      .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null);
-    SPK.covers[id].then(set);
+  for (const el of $$("[data-cover], [data-cover-col], [data-cover-series]", root)) {
+    const kind = el.dataset.cover != null ? "item" : el.dataset.coverCol != null ? "collection" : "series";
+    const id = el.dataset.cover || el.dataset.coverCol || el.dataset.coverSeries;
+    const set = (u) => { if (u) { el.style.backgroundImage = `url("${u}")`; el.classList.add("has"); el.classList.remove("gen"); } };
+    fetchCover(kind, id).then(set);
   }
 }
 
@@ -221,8 +240,11 @@ function colCard(c) {
   const its = c.members.filter((m) => m.item_id && SPK.byId[m.item_id]).map((m) => SPK.byId[m.item_id]);
   const roles = {};
   c.members.forEach((m) => (roles[m.role] = (roles[m.role] || 0) + 1));
-  const mosaic = its.slice(0, 4).map((i) => cover(i, "sm")).join("") || `<div class="spk-cv gen h${hue(c.title)}"><span class="t">${esc(c.title)}</span></div>`;
-  return `<a class="spk-col" href="${route("collection/" + enc(c.id))}"><div class="spk-mos n${Math.min(4, its.length)}">${mosaic}</div>
+  const art = c.cover
+    ? `<div class="spk-cv sm" data-cover-col="${esc(c.id)}" role="img" aria-label="${esc(c.title)} cover"></div>`
+    : (its.slice(0, 4).map((i) => cover(i, "sm")).join("") || generatedCover(c.title, "", "Collection", "sm"));
+  const wrap = c.cover || its.length <= 1 ? "spk-mos n1" : `spk-mos n${Math.min(4, its.length)}`;
+  return `<a class="spk-col" href="${route("collection/" + enc(c.id))}"><div class="${wrap}">${art}</div>
     <div class="spk-col-b"><div class="spk-tt">${esc(c.title)}</div><div class="spk-ts">${esc(c.summary)}</div>
     <div class="spk-tm">${Object.entries(roles).map(([r, n]) => `${n} to ${r}`).join(" · ")}</div></div></a>`;
 }
@@ -242,7 +264,11 @@ async function groupsPage(by) {
   if (!gs.length) return `<div class="empty">No ${by} recorded yet. ${by === "narrators" ? "Narrators come from item.yaml (spoken.narrators) or the files’ tags." : ""}</div>`;
   return `<div class="spk-groups">${gs.map((g) => {
     const its = g.items.map((id) => SPK.byId[id]).filter(Boolean);
-    return `<a class="spk-grp" href="${route(by + "/" + enc(g.name))}"><div class="spk-mos n${Math.min(4, its.length)}">${its.slice(0, 4).map((i) => cover(i, "sm")).join("")}</div>
+    const face = (by === "series" && g.cover)
+      ? `<div class="spk-cv sm" data-cover-series="${esc(g.name)}" role="img" aria-label="${esc(g.name)} cover"></div>`
+      : its.slice(0, 4).map((i) => cover(i, "sm")).join("");
+    const wrap = (by === "series" && g.cover) || its.length <= 1 ? "spk-mos n1" : `spk-mos n${Math.min(4, its.length)}`;
+    return `<a class="spk-grp" href="${route(by + "/" + enc(g.name))}"><div class="${wrap}">${face}</div>
       <div><div class="spk-tt">${esc(by === "categories" ? catLabel(g.name) : g.name)}</div><div class="spk-tm">${g.count} ${g.count === 1 ? "title" : "titles"} · ${dur(g.duration_ms)}</div></div></a>`;
   }).join("")}</div>`;
 }
@@ -312,7 +338,8 @@ async function itemPage(id) {
     <div class="spk-ipane hidden" data-pane="details">
       ${it.gaps.length ? `<div class="pcard spk-gaps"><h3>For the Librarian</h3><ul>${it.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : ""}
       <table class="spk-kv"><tr><th>Item id</th><td class="mono small">${esc(it.id)} <span class="muted">(${esc(it.id_source)})</span></td></tr>
-        <tr><th>Folder</th><td class="mono small brk">${esc(it.path)}</td></tr><tr><th>Files</th><td>${it.files.length} · ${esc(fileInfo)}</td></tr>${prov}</table>
+        <tr><th>Folder</th><td class="mono small brk">${esc(it.path)}</td></tr><tr><th>Files</th><td>${it.files.length} · ${esc(fileInfo)}</td></tr>
+        <tr><th>Image source</th><td>${esc(imageSource(it))}</td></tr>${prov}</table>
     </div></div>`;
 }
 function bmRow(b) {

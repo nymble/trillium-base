@@ -49,6 +49,9 @@ pub struct Item {
     pub chapter_source: String,
     /// Cover: a picture file in the folder (relative to the root) or `embedded:<rel>`.
     pub cover: String,
+    /// How the cover was found: "folder:<name>", "embedded:<rel>", "cache", or empty.
+    #[serde(default)]
+    pub cover_source: String,
     pub resume: bool,
     pub default_speed: Option<f64>,
     /// Newest file modification time (seconds since 1970), for "recently added".
@@ -89,6 +92,11 @@ pub struct Collection {
     pub summary: String,
     pub categories: Vec<String>,
     pub members: Vec<Member>,
+    /// Relative path, "cache", or empty (the page then uses a mosaic or a generated cover).
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub cover_source: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

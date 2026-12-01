@@ -297,6 +297,7 @@ pub fn init(app: Arc<App>) {
     let dir = app.paths.data.join("spoken");
     let _ = std::fs::create_dir_all(&cfg_dir);
     let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::create_dir_all(dir.join("art"));
     let cfg_path = cfg_dir.join("libraries.toml");
     if !cfg_path.exists() {
         let _ = crate::paths::write_atomic(&cfg_path, DEFAULT_CONFIG.as_bytes());
@@ -347,6 +348,61 @@ fn bad(e: impl ToString) -> (StatusCode, Json<Value>) {
     (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() })))
 }
 
+
+fn art_file(dir: &PathBuf, key: &str) -> Option<PathBuf> {
+    for ext in ["jpg", "jpeg", "png"] {
+        let p = dir.join(format!("{key}.{ext}"));
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn series_art_key(name: &str) -> String {
+    format!("series-{}", tbase_music::spoken::scan::slug(name))
+}
+
+impl Spoken {
+    fn art_dir(&self) -> PathBuf {
+        self.dir.join("art")
+    }
+
+    /// Whether a picture exists for this item (folder, embedded, or a Pi-local cache of a filed cover).
+    fn item_cover(&self, it: &Item) -> (bool, String) {
+        if !it.cover.is_empty() {
+            let src = if it.cover_source.is_empty() { "folder".into() } else { it.cover_source.clone() };
+            (true, src)
+        } else if art_file(&self.art_dir(), &it.id).is_some() {
+            (true, "cache".into())
+        } else {
+            (false, String::new())
+        }
+    }
+
+    fn collection_cover(&self, c: &tbase_music::spoken::model::Collection) -> (bool, String) {
+        if !c.cover.is_empty() {
+            (true, if c.cover_source.is_empty() { "folder".into() } else { c.cover_source.clone() })
+        } else if art_file(&self.art_dir(), &format!("collection-{}", c.id)).is_some() {
+            (true, "cache".into())
+        } else {
+            (false, String::new())
+        }
+    }
+
+    fn series_cover(&self, name: &str) -> bool {
+        art_file(&self.art_dir(), &series_art_key(name)).is_some()
+    }
+
+    fn read_art_bytes(&self, path: PathBuf) -> Result<(String, Arc<Vec<u8>>), (StatusCode, Json<Value>)> {
+        let bytes = std::fs::read(&path).map_err(|_| nf())?;
+        if bytes.is_empty() {
+            return Err(nf());
+        }
+        Ok((sniff(&bytes).to_string(), Arc::new(bytes)))
+    }
+}
+
 fn nf() -> (StatusCode, Json<Value>) {
     (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" })))
 }
@@ -363,7 +419,7 @@ fn item_state(st: &ListenState, it: &Item) -> Value {
     json!({ "pos_ms": pos, "finished": s.finished, "speed": s.speed, "last_played": s.last_played, "started": s.updated > 0 })
 }
 
-fn summary(it: &Item, st: &ListenState) -> Value {
+fn summary(s: &Spoken, it: &Item, st: &ListenState) -> Value {
     let parts = {
         let mut p: Vec<&str> = it.chapters.iter().map(|c| c.part.as_str()).collect();
         p.dedup();
@@ -373,9 +429,9 @@ fn summary(it: &Item, st: &ListenState) -> Value {
         "id": it.id, "title": it.title, "sort": tbase_music::sort_key(&it.title), "kind": it.kind, "authors": it.authors,
         "author_sort": it.authors.first().map(|a| tbase_music::sort_key(&surname_first(a))).unwrap_or_default(),
         "narrators": it.narrators, "series": it.series, "series_index": it.series_index, "categories": it.categories, "year": it.year,
-        "duration_ms": it.duration_ms, "chapters": it.chapters.len(), "parts": parts, "files": it.files.len(), "cover": !it.cover.is_empty(),
+        "duration_ms": it.duration_ms, "chapters": it.chapters.len(), "parts": parts, "files": it.files.len(),
         "added": it.added, "collections": it.collections, "resume": it.resume, "location": it.path.split('/').next().unwrap_or(""),
-        "gaps": it.gaps.len(), "state": item_state(st, it), "unsupported": it.unsupported,
+        "gaps": it.gaps.len(), "state": item_state(st, it), "unsupported": it.unsupported, "cover": s.item_cover(it).0, "cover_source": s.item_cover(it).1,
     })
 }
 
@@ -393,10 +449,17 @@ async fn library() -> R {
         let ix = s.index();
         let st = s.state.lock().unwrap().clone();
         let cfg = s.cfg.read().unwrap().clone();
-        let items: Vec<Value> = ix.items.iter().map(|i| summary(i, &st)).collect();
+        let items: Vec<Value> = ix.items.iter().map(|i| summary(&s, i, &st)).collect();
         let libs: Vec<Value> = cfg.library.iter().map(|l| json!({ "id": l.id, "name": l.name, "root": l.root, "scan": l.scan, "items": ix.items.iter().filter(|i| i.library == l.id).count() })).collect();
+        let collections: Vec<Value> = ix.collections.iter().map(|c| {
+            let mut v = serde_json::to_value(c).unwrap_or_else(|_| json!({}));
+            let (has, src) = s.collection_cover(c);
+            v["cover"] = json!(has);
+            v["cover_source"] = json!(src);
+            v
+        }).collect();
         Ok(Json(json!({
-            "built": ix.built, "items": items, "collections": ix.collections, "libraries": libs, "problems": ix.problems,
+            "built": ix.built, "items": items, "collections": collections, "libraries": libs, "problems": ix.problems,
             "scanning": s.scanning.lock().unwrap().clone(), "config": s.cfg_path.display().to_string(), "settings": st.settings,
         })))
     })
@@ -432,7 +495,7 @@ async fn browse(Query(q): Query<ByQ>) -> R {
             .into_values()
             .map(|(name, mut its)| {
                 its.sort_by(|a, b| a.series_index.partial_cmp(&b.series_index).unwrap_or(std::cmp::Ordering::Equal).then(tbase_music::sort_key(&a.title).cmp(&tbase_music::sort_key(&b.title))));
-                json!({ "name": name, "count": its.len(), "duration_ms": its.iter().map(|i| i.duration_ms).sum::<u64>(), "items": its.iter().map(|i| &i.id).collect::<Vec<_>>() })
+                json!({ "name": name, "count": its.len(), "duration_ms": its.iter().map(|i| i.duration_ms).sum::<u64>(), "items": its.iter().map(|i| &i.id).collect::<Vec<_>>(), "cover": q.by == "series" && s.series_cover(&name) })
             })
             .collect();
         Ok(Json(json!({ "by": q.by, "groups": groups })))
@@ -451,7 +514,10 @@ async fn item(Path(id): Path<String>) -> R {
         v["state"] = item_state(&st, it);
         v["bookmarks"] = json!(bms);
         v["collection_refs"] = json!(cols);
-        v["summary"] = summary(it, &st);
+        v["summary"] = summary(&s, it, &st);
+        let (has, src) = s.item_cover(it);
+        v["cover_present"] = json!(has);
+        if src != it.cover_source { v["cover_source"] = json!(src); }
         Ok(Json(v))
     })
     .await
@@ -465,29 +531,67 @@ fn sniff(b: &[u8]) -> &'static str {
     }
 }
 
-async fn cover(Path(id): Path<String>) -> Response {
-    let r = blk(move |s| {
-        if let Some(c) = s.covers.lock().unwrap().get(&id).cloned() {
-            return Ok(c);
-        }
-        let ix = s.index();
-        let it = ix.item(&id).ok_or_else(nf)?;
-        let root = s.root_of(&it.library).ok_or_else(nf)?;
-        let bytes = match it.cover.strip_prefix("embedded:") {
-            Some(rel) => tbase_music::tags::embedded_picture(&root.join(rel)),
-            None if !it.cover.is_empty() => std::fs::read(root.join(&it.cover)).ok(),
-            None => None,
-        }
-        .ok_or_else(nf)?;
-        let c = (sniff(&bytes).to_string(), Arc::new(bytes));
-        s.covers.lock().unwrap().insert(id, c.clone());
-        Ok(c)
-    })
-    .await;
+fn cover_response(r: Result<(String, Arc<Vec<u8>>), (StatusCode, Json<Value>)>) -> Response {
     match r {
         Ok((mime, b)) => ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=86400".to_string())], Body::from(b.as_ref().clone())).into_response(),
         Err((c, j)) => (c, j).into_response(),
     }
+}
+
+fn load_item_cover(s: &Spoken, id: &str) -> Result<(String, Arc<Vec<u8>>), (StatusCode, Json<Value>)> {
+    if let Some(c) = s.covers.lock().unwrap().get(id).cloned() {
+        return Ok(c);
+    }
+    let ix = s.index();
+    let it = ix.item(id).ok_or_else(nf)?;
+    let root = s.root_of(&it.library);
+    let bytes = if let Some(rel) = it.cover.strip_prefix("embedded:") {
+        root.and_then(|r| tbase_music::tags::embedded_picture(&r.join(rel)))
+    } else if !it.cover.is_empty() {
+        root.and_then(|r| std::fs::read(r.join(&it.cover)).ok())
+    } else {
+        None
+    };
+    let bytes = match bytes {
+        Some(b) if !b.is_empty() => b,
+        _ => {
+            let p = art_file(&s.art_dir(), id).ok_or_else(nf)?;
+            std::fs::read(p).map_err(|_| nf())?
+        }
+    };
+    let c = (sniff(&bytes).to_string(), Arc::new(bytes));
+    s.covers.lock().unwrap().insert(id.to_string(), c.clone());
+    Ok(c)
+}
+
+async fn cover(Path(id): Path<String>) -> Response {
+    cover_response(blk(move |s| load_item_cover(&s, &id)).await)
+}
+
+async fn collection_cover(Path(id): Path<String>) -> Response {
+    cover_response(blk(move |s| {
+        let key = format!("collection-{id}");
+        if let Some(c) = s.covers.lock().unwrap().get(&key).cloned() {
+            return Ok(c);
+        }
+        let p = art_file(&s.art_dir(), &key).ok_or_else(nf)?;
+        let c = s.read_art_bytes(p)?;
+        s.covers.lock().unwrap().insert(key, c.clone());
+        Ok(c)
+    }).await)
+}
+
+async fn series_cover(Path(name): Path<String>) -> Response {
+    cover_response(blk(move |s| {
+        let key = series_art_key(&name);
+        if let Some(c) = s.covers.lock().unwrap().get(&key).cloned() {
+            return Ok(c);
+        }
+        let p = art_file(&s.art_dir(), &key).ok_or_else(nf)?;
+        let c = s.read_art_bytes(p)?;
+        s.covers.lock().unwrap().insert(key, c.clone());
+        Ok(c)
+    }).await)
 }
 
 fn status_json(s: &Spoken) -> Value {
@@ -506,7 +610,7 @@ fn status_json(s: &Spoken) -> Value {
     let speed = if playing { speed } else { it.and_then(|it| st.items.get(&it.id).and_then(|x| x.speed).or(it.default_speed)).unwrap_or(st.settings.default_speed) };
     let rate = s.engine.sh.rate.load(std::sync::atomic::Ordering::Relaxed);
     json!({
-        "item": it.map(|i| summary(i, &st)), "playing": playing, "test": test, "pos_ms": pos, "duration_ms": it.map(|i| i.duration_ms).unwrap_or(0),
+        "item": it.map(|i| summary(&s, i, &st)), "playing": playing, "test": test, "pos_ms": pos, "duration_ms": it.map(|i| i.duration_ms).unwrap_or(0),
         "chapter": ch, "speed": speed, "volume": st.settings.volume, "note": note,
         "sleep": { "label": sleep_label, "remaining_s": sleep_until.map(|t| t.saturating_duration_since(Instant::now()).as_secs()) },
         "settings": st.settings, "scanning": s.scanning.lock().unwrap().clone(),
@@ -790,6 +894,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/spoken/browse", get(browse))
         .route("/spoken/items/{id}", get(item))
         .route("/spoken/items/{id}/cover", get(cover))
+        .route("/spoken/collections/{id}/cover", get(collection_cover))
+        .route("/spoken/series/{name}/cover", get(series_cover))
         .route("/spoken/items/{id}/finished", post(finished))
         .route("/spoken/items/{id}/bookmarks", post(bookmark_add))
         .route("/spoken/bookmarks/{bid}", delete(bookmark_del).put(bookmark_edit))

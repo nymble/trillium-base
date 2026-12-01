@@ -88,6 +88,10 @@ path = "Books/..."             # any folder: its files are listed, not played
 (`file  start_ms  title  [end_ms]`; the file order there is the play order). Without those it
 falls back to tags, then folder and file names, and records each guess as a gap.
 
+Cover pictures: `cover.jpg`, `folder.jpg` or a `front*.jpg` in the item folder, then art
+embedded in an audio file, then (as a cache only) `~/.local/share/trillium-base/spoken/art/<id>.jpg`,
+then a generated cover in the console style. The Details tab shows the image source.
+
 ## API (under `/api/v1`, token required)
 
 `GET /spoken/library` · `GET /spoken/browse?by=authors|narrators|series|categories|kinds` ·
@@ -103,8 +107,8 @@ falls back to tags, then folder and file names, and records each guess as a gap.
 
 - No embedded chapters yet (M4B `chpl`, MP4 chapter tracks, ID3 CHAP): chapters come from
   `Extras/chapters.tsv` or one per file.
-- Opus and HE-AAC are not decoded (symphonia has no decoder); such items are marked and not
-  playable.
+- HE-AAC is not decoded (symphonia has no decoder); such items are marked and not playable.
+  Ogg Opus is decoded with `ogg` + `opus-rs` (BSD-3-Clause, pure Rust).
 - The player bar is on the Spoken page only; other console pages do not show what Spoken is
   playing.
 - One listener per unit (state is per unit, not per person).
