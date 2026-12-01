@@ -394,18 +394,26 @@ pub fn uncache_release(ix: &Index, release_id: i64) -> Result<(usize, u64), Stri
 
 /// Verify sha256 of each preferred holding of a release against the stored digest.
 pub fn verify_release(ix: &Index, release_id: i64) -> Result<VerifyReport, String> {
+    Ok(verify_run(&verify_plan(ix, release_id)?))
+}
+
+/// One file to verify: its path (None when no file is known) and the catalog's sha256
+/// (empty when the catalog has none).
+#[derive(Clone, Debug)]
+pub struct VerifyItem {
+    pub track_id: i64,
+    pub path: Option<String>,
+    pub expected: String,
+}
+
+/// What to check for a release, read from the catalog (quick; hold the catalog lock only
+/// for this, not while files are read).
+pub fn verify_plan(ix: &Index, release_id: i64) -> Result<Vec<VerifyItem>, String> {
     let tracks = ix.album(release_id)?.map(|(_, t)| t).unwrap_or_default();
-    let mut rep = VerifyReport {
-        checked: 0,
-        ok: 0,
-        missing: 0,
-        mismatch: 0,
-        errors: vec![],
-    };
+    let mut out = vec![];
     for t in tracks {
         let Some((hid, path)) = ix.preferred_path_of_holding(t.id)? else {
-            rep.missing += 1;
-            rep.errors.push(format!("track {}: no file", t.id));
+            out.push(VerifyItem { track_id: t.id, path: None, expected: String::new() });
             continue;
         };
         let expected: String = ix
@@ -416,15 +424,38 @@ pub fn verify_release(ix: &Index, release_id: i64) -> Result<VerifyReport, Strin
                 |r| r.get(0),
             )
             .unwrap_or_default();
-        match crate::librarian::sha256_file(Path::new(&path)) {
+        out.push(VerifyItem { track_id: t.id, path: Some(path), expected });
+    }
+    Ok(out)
+}
+
+/// Check the files of a plan. A file whose catalog entry has no checksum cannot be
+/// verified: it is counted as `no_checksum` (when present) and not read.
+pub fn verify_run(items: &[VerifyItem]) -> VerifyReport {
+    let mut rep = VerifyReport::default();
+    for it in items {
+        let Some(path) = &it.path else {
+            rep.missing += 1;
+            rep.errors.push(format!("track {}: no file", it.track_id));
+            continue;
+        };
+        if it.expected.is_empty() {
+            if Path::new(path).is_file() {
+                rep.no_checksum += 1;
+            } else {
+                rep.missing += 1;
+                rep.errors.push(format!("{path}: missing"));
+            }
+            continue;
+        }
+        match crate::librarian::sha256_file(Path::new(path)) {
             Ok(got) => {
                 rep.checked += 1;
-                if expected.is_empty() || got == expected.to_ascii_lowercase() {
+                if got == it.expected.to_ascii_lowercase() {
                     rep.ok += 1;
                 } else {
                     rep.mismatch += 1;
-                    rep.errors
-                        .push(format!("{}: checksum does not match", path));
+                    rep.errors.push(format!("{path}: checksum does not match"));
                 }
             }
             Err(e) => {
@@ -433,7 +464,7 @@ pub fn verify_release(ix: &Index, release_id: i64) -> Result<VerifyReport, Strin
             }
         }
     }
-    Ok(rep)
+    rep
 }
 
 #[derive(Clone, Debug, Serialize, Default)]
@@ -442,5 +473,7 @@ pub struct VerifyReport {
     pub ok: usize,
     pub missing: usize,
     pub mismatch: usize,
+    /// Files present whose catalog entry has no checksum (not verified).
+    pub no_checksum: usize,
     pub errors: Vec<String>,
 }

@@ -55,7 +55,7 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/engines/{id}/program", "{channel, program, bank?} program change to a running engine"),
     ("POST", "/api/v1/engines/{id}/scene", "Create (if missing) and load the engine's scene: general midi or zynaddsubfx"),
     ("POST", "/api/v1/pair/redeem", "{code} exchange a one-time pairing code (tbasectl pair --qr) for the token; no token needed"),
-    ("GET", "/api/v1/ws?token=", "WebSocket: status frames at 15 Hz, sys frames every 2 s; send {t:'midi',bytes:[..]}"),
+    ("GET", "/api/v1/ws?token=", "WebSocket: status frames at 15 Hz, sys frames every 2 s, music frames on player change, meters frames ~7.5 Hz after {t:'meters'} (resend every 5 s); send {t:'midi',bytes:[..]}"),
     ("GET", "/api/v1/status", "Voices, peaks, limiter, master, xruns, recording"),
     ("GET", "/api/v1/system", "Machine state, DAC, backend, services, ports, USB, events, recording and archive status"),
     ("POST", "/api/v1/services/{id}", "{on:bool, confirm?} switch a service (synth id tbase-synth, alias trillium-synth)"),
@@ -327,6 +327,11 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
     if sock.send(Message::Text(first.into())).await.is_err() {
         return;
     }
+    if let Some(m) = crate::music::last_push() {
+        if sock.send(Message::Text(m.into())).await.is_err() {
+            return;
+        }
+    }
     loop {
         tokio::select! {
             m = rx.recv() => match m {
@@ -337,7 +342,9 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
             m = sock.recv() => match m {
                 Some(Ok(Message::Text(t))) => {
                     if let Ok(v) = serde_json::from_str::<Value>(&t) {
-                        if v["t"] == "midi" {
+                        if v["t"] == "meters" {
+                            app.meters_keepalive();
+                        } else if v["t"] == "midi" {
                             if let Ok(b) = serde_json::from_value::<MidiBody>(v.clone()) {
                                 if let Ok(bytes) = encode(&b) {
                                     let _ = app.console_midi_on(port_for(b.target.as_deref()), &bytes);
@@ -913,7 +920,9 @@ async fn settings_put(State(app): S, Json(s): Json<Settings>) -> R {
 }
 
 async fn record_toggle(State(app): S, Json(b): Json<On>) -> R {
-    ok(app.record(b.on).map_err(bad)?)
+    // Starting a take may wait a moment for an armed input to come up (see App::record).
+    let a = app.clone();
+    ok(tokio::task::spawn_blocking(move || a.record(b.on)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?)
 }
 
 async fn recording_audio(State(app): S, Path(id): Path<String>) -> Result<Response, (StatusCode, Json<Value>)> {

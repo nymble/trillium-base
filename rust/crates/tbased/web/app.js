@@ -208,6 +208,8 @@ function connectWs() {
     const d = JSON.parse(m.data);
     if (d.t === "status") onStatus(d);
     else if (d.t === "sys") { S.sys = d; onSys(); }
+    else if (d.t === "meters") { SP.meters = d.m || {}; SP.metersAt = performance.now(); if (S.view === "signals") paintMeters(); }
+    else if (d.t === "music") { onMusicPlayer(d.player, d.volume_max); if (typeof muOnPush === "function") muOnPush(d); }
   };
   ws.onclose = () => { S.ws = null; setTimeout(pollBuild, 3000); setTimeout(() => { if (!$("#app").classList.contains("hidden")) connectWs(); }, 1500); };
 }
@@ -231,8 +233,7 @@ function onStatus(d) {
     $("#in-r").style.width = pct(d.input.peak_db[1]) + "%";
   }
   if (d.input) paintInputLive(d.input);
-  const m = $("#master");
-  if (document.activeElement !== m) { m.value = d.master_db; $("#master-v").textContent = fmtDb(d.master_db); }
+  ctlServer("synth", d.master_db);
   const rec = $("#btn-rec");
   rec.classList.toggle("on", d.rec.recording);
   rec.setAttribute("aria-pressed", d.rec.recording ? "true" : "false");
@@ -258,7 +259,7 @@ function paintInputLive(inp) {
       if (s.record != null) row.record = s.record;
       if (s.monitor != null) row.monitor = s.monitor;
       if (s.enabled != null) row.enabled = s.enabled;
-      if (s.gain_db != null) row.gain_db = s.gain_db;
+      if (s.gain_db != null) { row.gain_db = s.gain_db; ctlServer("ingain:" + row.id, s.gain_db); }
     }
   }
   $$("[data-in-mtr]").forEach((el) => {
@@ -277,7 +278,7 @@ function paintInputLive(inp) {
     const n = ((inp.sources && inp.sources.length ? inp.sources : (SP.input && SP.input.sources)) || []).filter((s) => s.enabled && s.record).length;
     note.textContent = n > 1 ? n + " sources armed for record — details on Signals." : n === 1 ? "One source armed — full routing on Signals." : "Arm sources on Signals, or use this picker.";
   }
-  if (S.view === "signals" && SP.input && !SP.drag && !document.querySelector(".inctl input:focus, .inctl input:active, .inctl input.mini:active")) {
+  if (S.view === "signals" && SP.input && !SP.drag && !ctlAnyBusy() && !document.querySelector(".inctl input:focus, .inctl input:active, .inctl input.mini:active")) {
     const k = inputKey(SP.input);
     if (SP.inKey !== k) { SP.inKey = k; renderSignalsNoFetch(); }
   }
@@ -298,7 +299,8 @@ function onSys() {
   }
 }
 
-$("#master").addEventListener("input", (e) => { $("#master-v").textContent = fmtDb(+e.target.value); debounce("master", () => post("/master", { db: +e.target.value }).catch(fail), 60); });
+bindSynthCtl($("#master"), "#master-v");
+bindMusicCtl($("#hdr-music"));
 $("#btn-panic").addEventListener("click", () => post("/panic").then(() => toast("All sound off")).catch(fail));
 $("#btn-rec").addEventListener("click", async () => {
   const on = !(S.status && S.status.rec.recording);
@@ -307,6 +309,78 @@ $("#btn-rec").addEventListener("click", async () => {
 
 const timers = {};
 function debounce(key, fn, ms) { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); }
+
+// ------------------------------------------------------------------ shared slider behaviour
+// Every level slider (header Music/Synth, player volume, Now Playing, Play/Listen/Signals
+// synth master, input gains, Signals faders) goes through these. While a person moves a
+// slider (pointer down, until ~300 ms after release or the last key/wheel step) its value
+// is theirs: sends go out at most every 50 ms, one request in flight per control (a newer
+// value replaces a queued one, stale ones are dropped), plus a final send on release.
+// Values from the server are applied only when the control is idle. All copies of one
+// control (data-ctl="synth" etc.) move together.
+const CTL_IDLE_MS = 300, CTL_GAP_MS = 50;
+const CTL = {}, CTL_SHOW = new WeakMap();
+function ctlOf(key) { return CTL[key] || (CTL[key] = { down: false, until: 0, inflight: false, pending: null, sent: null, last: 0, timer: 0, send: null, stats: { sends: 0, dropped: 0 } }); }
+function ctlBusy(key) { const c = CTL[key]; return !!c && (c.down || c.inflight || c.pending !== null || performance.now() < c.until); }
+function ctlAnyBusy(prefix = "") { return Object.keys(CTL).some((k) => k.startsWith(prefix) && ctlBusy(k)); }
+function ctlPush(key, v, final = false) {
+  const c = ctlOf(key);
+  if (c.pending !== null) c.stats.dropped++;
+  if (final && c.pending === null && !c.inflight && c.sent === v) return;
+  c.pending = v; ctlPump(key);
+}
+function ctlPump(key) {
+  const c = ctlOf(key);
+  if (c.inflight || c.pending === null || !c.send) return;
+  const wait = CTL_GAP_MS - (performance.now() - c.last);
+  if (wait > 0) { if (!c.timer) c.timer = setTimeout(() => { c.timer = 0; ctlPump(key); }, wait); return; }
+  const v = c.pending; c.pending = null; c.inflight = true; c.last = performance.now(); c.stats.sends++;
+  Promise.resolve().then(() => c.send(v)).then(() => { c.sent = v; }, (e) => fail(e)).finally(() => { c.inflight = false; c.until = Math.max(c.until, performance.now() + 120); ctlPump(key); });
+}
+// Show value v on every copy of the control (`except` is the one being moved).
+function ctlShow(key, v, except) {
+  $$(`[data-ctl="${CSS.escape(key)}"]`).forEach((el) => { if (el !== except && +el.value !== v) el.value = v; const f = CTL_SHOW.get(el); if (f) f(v, el); });
+}
+// A value from the server: applied unless someone is moving this control.
+function ctlServer(key, v) {
+  if (v == null || Number.isNaN(+v) || ctlBusy(key)) return false;
+  ctlShow(key, +v, null); return true;
+}
+// Make `el` a copy of control `key`. send(v) returns a promise; show(v, el) paints labels.
+function bindCtl(el, key, send, show) {
+  if (!el) return;
+  const c = ctlOf(key); c.send = send;
+  el.dataset.ctl = key;
+  if (show) CTL_SHOW.set(el, show);
+  const touch = () => { c.until = performance.now() + CTL_IDLE_MS; };
+  const release = () => { if (!c.down) return; c.down = false; touch(); ctlPush(key, +el.value, true); };
+  el.addEventListener("pointerdown", () => {
+    c.down = true; touch();
+    const up = () => { window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", up, true); release(); };
+    window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", up, true);
+  });
+  el.addEventListener("input", () => { touch(); const v = +el.value; ctlShow(key, v, el); ctlPush(key, v); });
+  el.addEventListener("change", () => { touch(); if (!c.down) ctlPush(key, +el.value, true); });
+}
+const showDb = (out) => (v) => { const o = typeof out === "string" ? $(out) : out; if (o) o.textContent = fmtDb(v); };
+const showSv = (v, el) => { const sv = el.parentElement && el.parentElement.querySelector(".sv"); if (sv) sv.textContent = fmtDb(v).replace(" dB", ""); };
+const sendSynth = (db) => post("/master", { db });
+// The synth master: header, Play, Listen and the Signals synth strip.
+function bindSynthCtl(el, out) { bindCtl(el, "synth", sendSynth, (v, e) => { if (out) showDb(out)(v); if (e.matches("[data-syn-fader]")) showSv(v, e); if (e.id === "master") $("#master-v").textContent = fmtDb(v); if (e.id === "p-master") { const o = $("#p-master-v"); if (o) o.textContent = fmtDb(v); } if (e.id === "l-master") { const o = $("#l-master-v"); if (o) o.textContent = fmtDb(v); } }); }
+// The player volume: header, Music bar and Now Playing.
+function bindMusicCtl(el) {
+  bindCtl(el, "music", (v) => post("/music/control", { action: "volume", value: v }).then((r) => {
+    if (r && r.capped) toast(`Volume is capped at ${r.volume_max}% on this unit`);
+    if (typeof MU !== "undefined" && MU.st && r && r.player) { MU.st.player = r.player; MU.stAt = performance.now(); }
+  }), (v, e) => { const o = e.id === "hdr-music" ? $("#hdr-music-v") : e.id === "mu-vol" ? $("#mu-vol-v") : e.id === "mu-now-vol" ? $("#mu-now-vol-v") : null; if (o) o.textContent = v + "%"; });
+}
+// A music frame (pushed by the server on player change) or a status read.
+function onMusicPlayer(p, vmax) {
+  if (!p) return;
+  const h = $("#hdr-music");
+  if (h) { if (vmax) h.max = vmax; h.disabled = !p.connected || p.volume < 0; if (p.volume < 0) $("#hdr-music-v").textContent = "—"; }
+  if (p.volume >= 0) ctlServer("music", p.volume);
+}
 
 // ------------------------------------------------------------------ router
 $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-view]"); if (a) { location.hash = a.dataset.view; } });
@@ -1264,13 +1338,21 @@ function renderSignalsNoFetch() {
   paintMeters();
 }
 
-// Polls: meters at 8 Hz, graph every 3 s (re-rendered only when it changed), mixer every 6 s.
+// Meters arrive over the WebSocket (~7.5 Hz) after a {t:'meters'} request, renewed every
+// 5 s; without the socket (or with no meter frames for 2 s) they are read once a second.
+// Graph every 3 s (re-rendered only when it changed and no control is being moved), mixer
+// every 6 s (which also keeps the meter links up).
 async function sigTick() {
   if (S.view !== "signals") { clearInterval(SP.timer); SP.timer = null; return; }
   SP.tick++;
-  try { SP.meters = await get("/meters"); } catch (e) { /* ignore */ }
-  paintMeters();
-  if (SP.tick % 24 === 0 && !SP.drag && !document.querySelector(".pp input.mini:active") && document.activeElement !== $("#sp-q")) {
+  const wsOk = S.ws && S.ws.readyState === 1;
+  if (wsOk && SP.tick % 40 === 1) S.ws.send(JSON.stringify({ t: "meters" }));
+  const fresh = performance.now() - (SP.metersAt || 0) < 2000;
+  if (!fresh && (!wsOk || SP.tick % 8 === 0)) {
+    try { SP.meters = await get("/meters"); } catch (e) { /* ignore */ }
+    paintMeters();
+  } else if (!fresh) paintMeters();
+  if (SP.tick % 24 === 0 && !SP.drag && !ctlAnyBusy() && !document.querySelector(".pp input.mini:active") && document.activeElement !== $("#sp-q")) {
     try {
       const g = await get("/graph"), m = SP.tick % 48 === 0 ? await get("/mixer") : SP.mixer;
       const inp = SP.tick % 24 === 0 ? await get("/input").catch(() => SP.input) : SP.input;
@@ -1390,21 +1472,17 @@ function bindSignals() {
   $("#sp-undo").addEventListener("click", undoPatch);
   $("#pp").addEventListener("click", (e) => { if (!e.target.closest(".jk,.pn,.brk,.cg") && SP.sel) { SP.sel = null; drawCables(); } });
   // levels
-  $$("[data-vol]").forEach((f) => f.addEventListener("input", () => {
-    const v = +f.value / 100, sv = f.parentElement.querySelector(".sv");
-    sv.textContent = v > 0 ? (60 * Math.log10(v)).toFixed(1) : "−∞";
-    debounce("vol" + f.dataset.vol, () => post(`/mixer/${f.dataset.vol}`, { name: f.dataset.name, volume: v }).then((n) => { const x = mixNode(n.label); if (x) Object.assign(x, n); }).catch(fail), 90);
-  }));
+  // Each fader is one PipeWire node (by name; ids are reused): one wpctl call per send.
+  $$("[data-vol]").forEach((f) => bindCtl(f, "vol:" + f.dataset.name, (pos) => {
+    const t0 = performance.now();
+    return post(`/mixer/${f.dataset.vol}`, { name: f.dataset.name, volume: pos / 100 }).then((n) => { SP.applyMs = performance.now() - t0; const x = mixNode(n.label); if (x) Object.assign(x, n); });
+  }, (pos, el) => { const v = pos / 100, sv = el.parentElement.querySelector(".sv"); if (sv) sv.textContent = v > 0 ? (60 * Math.log10(v)).toFixed(1) : "−∞"; }));
   $$("[data-mute]").forEach((b) => b.addEventListener("click", async () => {
     const on = !b.classList.contains("on");
     try { const n = await post(`/mixer/${b.dataset.mute}`, { name: b.dataset.name, mute: on }); b.classList.toggle("on", !!n.mute); const x = mixNode(n.label); if (x) Object.assign(x, n); } catch (e) { fail(e); }
   }));
   const sf = $("[data-syn-fader]");
-  if (sf) sf.addEventListener("input", () => {
-    const db = +sf.value; sf.parentElement.querySelector(".sv").textContent = fmtDb(db).replace(" dB", "");
-    $("#master").value = db; $("#master-v").textContent = fmtDb(db);
-    debounce("master", () => post("/master", { db }).catch(fail), 60);
-  });
+  if (sf) bindSynthCtl(sf, null);
   const sm = $("[data-syn-mute]");
   if (sm) sm.addEventListener("click", async () => { const run = sm.classList.contains("on"); try { await post("/engine", { run }); sm.classList.toggle("on", !run); } catch (e) { fail(e); } });
   // drag to connect (jack, port name or stereo bracket); click-click also works
@@ -1429,12 +1507,9 @@ function bindInputCtl() {
     });
   });
   $$("[data-in-gain]").forEach((el) => {
-    el.addEventListener("input", () => {
-      const id = el.dataset.inGain;
-      const gv = document.querySelector(`[data-in-gv="${CSS.escape(id)}"]`);
-      if (gv) gv.textContent = fmtDb(+el.value).replace(" dB", "");
-      debounce("ingain" + id, () => post(`/input/sources/${encodeURIComponent(id)}`, { gain_db: +el.value }).then((v) => { SP.input = v; }).catch(fail), 90);
-    });
+    const id = el.dataset.inGain;
+    bindCtl(el, "ingain:" + id, (db) => post(`/input/sources/${encodeURIComponent(id)}`, { gain_db: db }).then((v) => { SP.input = v; SP.inKey = inputKey(v); }),
+      (db) => { const gv = document.querySelector(`[data-in-gv="${CSS.escape(id)}"]`); if (gv) gv.textContent = fmtDb(db).replace(" dB", ""); });
   });
 }
 
@@ -2108,8 +2183,7 @@ async function renderPlay() {
     const up = () => { if (!b.classList.contains("hit")) return; b.classList.remove("hit"); post("/midi", { bytes: [0x89, n, 0] }).catch(() => {}); };
     b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up); b.addEventListener("pointercancel", up);
   });
-  const m = $("#p-master");
-  m.addEventListener("input", () => { $("#p-master-v").textContent = fmtDb(+m.value); $("#master").value = m.value; $("#master-v").textContent = fmtDb(+m.value); debounce("master", () => post("/master", { db: +m.value }).catch(fail), 60); });
+  bindSynthCtl($("#p-master"), "#p-master-v");
   $("#p-panic").onclick = () => post("/panic").then(() => toast("All sound off")).catch(fail);
 }
 
@@ -2190,8 +2264,7 @@ async function renderListen() {
       <section class="pcard"><h2>AirPlay</h2>${airRows}</section>
       <section class="pcard pads-card"><h2>Recordings <span class="muted small">on this unit</span></h2><div id="l-player"></div>${recRows}</section>
     </div>`;
-  const m = $("#l-master");
-  m.addEventListener("input", () => { $("#l-master-v").textContent = fmtDb(+m.value); $("#master").value = m.value; $("#master-v").textContent = fmtDb(+m.value); debounce("master", () => post("/master", { db: +m.value }).catch(fail), 60); });
+  bindSynthCtl($("#l-master"), "#l-master-v");
   $$("[data-lsvc]").forEach((el) => el.addEventListener("change", async () => {
     const x = air.find((v) => v.id === el.dataset.lsvc), on = el.checked;
     if (on) { const go = await dialog({ title: `Turn on ${x.name}?`, body: `<p>${esc(x.risk)}</p>`, ok: "Turn on" }); if (go == null) { el.checked = false; return; } }

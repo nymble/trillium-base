@@ -1,8 +1,9 @@
 // Copyright (C) 2026 M-of-N
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Volume and mute for PipeWire nodes (sinks, capture sources, Pulse/PipeWire app streams),
-//! read with `pw-dump` and set with `wpctl`, in WirePlumber's cubic scale (the number
-//! pavucontrol and `wpctl status` show). Changes are ramped and capped at unity (1.0):
+//! read from the live PipeWire graph (`pwgraph`) and set with one `wpctl` call per change, in
+//! WirePlumber's cubic scale (the number pavucontrol and `wpctl status` show). The console's
+//! faders send small, frequent steps, so a change is applied at once. Volumes are capped at unity (1.0):
 //! nothing here can boost a node, so the synth's own -6 dBFS cap and limiter still bound
 //! what reaches the DAC. JACK apps (pw-jack) have no PipeWire volume; their level is set in
 //! the app. The synth's level is its master (see /master).
@@ -18,8 +19,6 @@ use crate::brand::{LEGACY_SYNTH_CLIENT, SYNTH_NAME};
 
 /// Highest volume the console sets on any node (unity, no boost).
 pub const VOLUME_CAP: f32 = 1.0;
-const RAMP_STEPS: usize = 6;
-const RAMP_STEP_MS: u64 = 20;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct MixNode {
@@ -39,7 +38,8 @@ pub struct MixNode {
 }
 
 pub struct Mixer {
-    cache: Mutex<Option<(Instant, Vec<MixNode>)>>,
+    /// Parsed nodes and the graph generation (or time, without the live graph) they came from.
+    cache: Mutex<Option<(u64, Instant, Vec<MixNode>)>>,
     /// Development: nodes from a recorded `pw-dump` (TBASE_DEMO_PWDUMP), changed in memory.
     demo: Option<Mutex<Vec<MixNode>>>,
 }
@@ -59,24 +59,21 @@ impl Mixer {
         Mixer { cache: Mutex::new(None), demo }
     }
 
-    /// Audio nodes, cached for 2 s (pw-dump is not free).
+    /// Audio nodes: re-parsed only when the live graph changed (or every 2 s when the live
+    /// graph is not running and a one-shot pw-dump is used).
     pub fn nodes(&self) -> Vec<MixNode> {
         if let Some(d) = &self.demo {
             return d.lock().unwrap().clone();
         }
-        if let Some((t, v)) = &*self.cache.lock().unwrap() {
-            if t.elapsed() < Duration::from_secs(2) {
+        let live = crate::pwgraph::is_live();
+        let gen = crate::pwgraph::generation();
+        if let Some((g, t, v)) = &*self.cache.lock().unwrap() {
+            if (live && *g == gen) || (!live && t.elapsed() < Duration::from_secs(2)) {
                 return v.clone();
             }
         }
-        let v = Command::new("pw-dump")
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
-            .map(|v| parse_dump(&v))
-            .unwrap_or_default();
-        *self.cache.lock().unwrap() = Some((Instant::now(), v.clone()));
+        let v = crate::pwgraph::dump().map(|v| parse_dump(&v)).unwrap_or_default();
+        *self.cache.lock().unwrap() = Some((gen, Instant::now(), v.clone()));
         v
     }
 
@@ -95,24 +92,19 @@ impl Mixer {
             }
             return Ok(n.clone());
         }
-        *self.cache.lock().unwrap() = None;
-        let cur = self.nodes().into_iter().find(|n| n.id == id && n.name == name).ok_or("no such node (it may have gone)")?;
+        let mut cur = self.nodes().into_iter().find(|n| n.id == id && n.name == name).ok_or("no such node (it may have gone)")?;
         if let Some(target) = volume {
-            let from = cur.volume.ok_or("this node has no PipeWire volume (a JACK app: set its level in the app)")?;
+            cur.volume.ok_or("this node has no PipeWire volume (a JACK app: set its level in the app)")?;
             let target = target.clamp(0.0, VOLUME_CAP);
-            for k in 1..=RAMP_STEPS {
-                let v = from + (target - from) * k as f32 / RAMP_STEPS as f32;
-                wpctl(&["set-volume", &id.to_string(), &format!("{v:.4}")])?;
-                if k < RAMP_STEPS {
-                    std::thread::sleep(Duration::from_millis(RAMP_STEP_MS));
-                }
-            }
+            wpctl(&["set-volume", &id.to_string(), &format!("{target:.4}")])?;
+            cur.volume = Some(target);
         }
         if let Some(m) = mute {
             wpctl(&["set-mute", &id.to_string(), if m { "1" } else { "0" }])?;
+            cur.mute = Some(m);
         }
-        *self.cache.lock().unwrap() = None;
-        self.nodes().into_iter().find(|n| n.id == id).ok_or_else(|| "node gone after change".into())
+        // The live graph reports the new value a moment later; answer with what was set.
+        Ok(cur)
     }
 }
 

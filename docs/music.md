@@ -172,7 +172,10 @@ after tbased starts, and re-runs when the recordings folder changes.
   reads `FLAC · 44.1 kHz 16-bit · bit-perfect` only when the DAC sink also applies no
   software volume; with the DAC at 0.70 PipeWire uses a hardware step plus a small software
   trim (about −0.3 dB), so it reads `· native rate`. A forced rate left by a crash is cleared
-  when tbased starts, before the synth opens.
+  when tbased starts, before the synth opens. Two safeguards (2026-12-01): the graph never
+  changes rate while a USB capture device is linked (a rate switch made the Yeti Nano re-sync
+  dozens of times and set off the DAC watchdog), and at a forced rate the cycle is pinned at
+  64 frames (`clock.force-quantum`), so 44.1 kHz does not drop to a 32-frame cycle.
 - Keeping the synth clean: MPD runs with `CPUAffinity=0-1` (off the synth's CPU 3 and the
   PipeWire driver's usual CPU 2), `Nice=10` and idle I/O. Measured on the Pi 5 (quantum 64):
   with the first config (output reopened per rate, CPUs 0-2) about one synth xrun per

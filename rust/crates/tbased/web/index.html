@@ -63,9 +63,14 @@
         <div class="meter"><div class="fill" id="m-l"></div></div>
         <div class="meter"><div class="fill" id="m-r"></div></div>
       </div>
-      <div class="master-ctl">
-        <label for="master" class="k">Master</label>
-        <input type="range" id="master" min="-60" max="-6" step="0.5" value="-18" aria-label="Master level">
+      <div class="master-ctl" title="Music: the player's volume (the DAC level is unchanged)">
+        <label for="hdr-music" class="k">Music</label>
+        <input type="range" id="hdr-music" min="0" max="100" step="1" value="0" aria-label="Music (player volume)" disabled>
+        <output class="mono v vpct" id="hdr-music-v" for="hdr-music">—</output>
+      </div>
+      <div class="master-ctl" title="Synth: master gain of the synth and sound engines (capped at −6 dBFS)">
+        <label for="master" class="k">Synth</label>
+        <input type="range" id="master" min="-60" max="-6" step="0.5" value="-18" aria-label="Synth master gain">
         <output class="mono v" id="master-v" for="master">-18.0 dB</output>
       </div>
     </div>

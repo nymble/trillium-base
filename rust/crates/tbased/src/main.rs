@@ -26,6 +26,7 @@ mod music;
 mod music_out;
 mod music_trash;
 mod paths;
+mod pwgraph;
 mod samples;
 mod record;
 mod measure;
@@ -269,6 +270,7 @@ async fn main() {
         let _ = app.engine_run(true);
     }
     state::spawn_loops(app.clone());
+    pwgraph::start();
     music::init(app.clone());
 
     let addr: std::net::SocketAddr = match format!("[{}]:{}", a.bind, a.port).parse().or_else(|_| format!("{}:{}", a.bind, a.port).parse()) {

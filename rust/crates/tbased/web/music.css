@@ -258,3 +258,6 @@ dialog.dlg.mu-lib-dlg { width: min(560px, calc(100vw - 24px)); max-width: 560px;
 .mu-other-src > summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
 .mu-other-src[open] > summary { margin-bottom: 8px; }
 .mu-loc-fmt { font-weight: 400; opacity: .8; }
+a.badge.mu-mb { text-decoration: none; color: inherit; cursor: pointer; }
+a.badge.mu-mb:hover { border-color: var(--accent); }
+.mu-editions { align-items: center; }

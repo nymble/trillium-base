@@ -59,6 +59,10 @@ struct Persist {
 struct Inner {
     /// Links the input strip made itself (source port, our port), so only those are undone.
     input_links: Vec<(String, String)>,
+    /// Links from an earlier run of the console were adopted (see connect_input).
+    input_adopted: bool,
+    /// A take is about to start: armed inputs are connected ahead of it.
+    input_warm: bool,
     /// Which output port each meter input is linked to (client label, port name).
     meter_map: Vec<(String, String)>,
     meter_poll: Option<Instant>,
@@ -339,6 +343,8 @@ impl App {
                 sent_inst: Default::default(),
                 sent_set: Default::default(),
                 input_links: vec![],
+                input_adopted: false,
+                input_warm: false,
             }),
         });
         app.apply_input_rt(&app.settings().input);
@@ -362,18 +368,29 @@ impl App {
         }
     }
 
-    /// Connects each enabled input source to its slot when it is in the graph.
-    /// Mono sources feed both sides of a slot. Only links made here are ever removed here.
+    /// Connects each enabled input source to its slot when it is in the graph and in use:
+    /// monitored, or armed while a take is recording (or about to start). An input that is
+    /// only armed stays out of the DAC's graph, so a USB microphone with its own clock is not
+    /// kept running (and re-syncing) all day. Mono sources feed both sides of a slot. Only
+    /// links made here are ever removed here.
     pub fn connect_input(&self) {
         let mut s = self.settings().input;
         s.normalize();
         let graph = self.backend.graph();
+        let taking = self.recorder.is_recording() || self.inner.lock().unwrap().input_warm;
         let mut ours_all: Vec<String> = Vec::new();
         let mut want: Vec<(String, String)> = vec![];
+        let mut globs: Vec<String> = vec![];
+        let mut any_in_use = false;
         if s.autoconnect {
             for (slot, src) in tbase_core::input::slot_map(&s.sources) {
                 let Some(ours) = self.backend.input_slot_ports(slot) else { continue };
                 ours_all.extend(ours.iter().cloned());
+                globs.push(src.match_glob.trim().to_string());
+                if !input_in_use(src.monitor, src.record, taking) {
+                    continue;
+                }
+                any_in_use = true;
                 let mut matched: Vec<String> = graph
                     .iter()
                     .filter(|p| p.kind == "audio" && p.dir == "out" && p.client != crate::brand::SYNTH_NAME && !p.short.starts_with("monitor_"))
@@ -397,7 +414,16 @@ impl App {
             ours_all.extend(ports);
         }
         let have: Vec<(String, String)> = graph.iter().filter(|p| p.dir == "out").flat_map(|p| p.connections.iter().filter(|c| ours_all.contains(c)).map(move |c| (p.name.clone(), c.clone()))).collect();
-        let made = self.inner.lock().unwrap().input_links.clone();
+        let mut made = self.inner.lock().unwrap().input_links.clone();
+        // First pass after a restart: links an earlier run made from a configured source to
+        // our input ports are ours to manage (a cable patched by hand on Signals is not).
+        if !std::mem::replace(&mut self.inner.lock().unwrap().input_adopted, true) {
+            for l in &have {
+                if !made.contains(l) && globs.iter().any(|g| !g.is_empty() && glob::matches(g, &l.0)) {
+                    made.push(l.clone());
+                }
+            }
+        }
         let mut now = vec![];
         for l in &made {
             if !want.contains(l) && have.contains(l) {
@@ -413,7 +439,7 @@ impl App {
                 now.push(l.clone());
             }
         }
-        let lost = !made.is_empty() && now.is_empty();
+        let lost = !made.is_empty() && now.is_empty() && any_in_use;
         self.inner.lock().unwrap().input_links = now;
         if !connected.is_empty() {
             connected.dedup();
@@ -1100,9 +1126,25 @@ impl App {
 
     /// Peak per metered client since the last call, in dBFS per channel.
     pub fn meters_json(&self) -> Value {
+        self.inner.lock().unwrap().meter_poll = Some(Instant::now());
+        self.meters_values()
+    }
+
+    /// A browser on the Signals page asked (over the WebSocket) to keep receiving meters.
+    pub fn meters_keepalive(&self) {
+        self.inner.lock().unwrap().meter_poll = Some(Instant::now());
+    }
+
+    /// Meters are linked and someone looked at them in the last 15 s.
+    pub fn meters_live(&self) -> bool {
+        let g = self.inner.lock().unwrap();
+        !g.meter_map.is_empty() && g.meter_poll.is_some_and(|t| t.elapsed() < Duration::from_secs(15))
+    }
+
+    /// Peaks since the last read, per metered client (does not count as a viewer).
+    pub fn meters_values(&self) -> Value {
         let peaks = self.shared.take_meters();
-        let mut g = self.inner.lock().unwrap();
-        g.meter_poll = Some(Instant::now());
+        let g = self.inner.lock().unwrap();
         let mut m: serde_json::Map<String, Value> = Default::default();
         for (k, (client, _)) in g.meter_map.iter().enumerate() {
             let e = m.entry(client.clone()).or_insert_with(|| json!([]));
@@ -1351,12 +1393,30 @@ impl App {
                 .collect();
             let names: Vec<String> = stems.iter().map(|s| s.id.clone()).collect();
             let source = tbase_core::input::record_source_line(true, &names);
-            let id = self.recorder.start(&dir, &self.scene().0.name, &source, stems)?;
+            // Armed inputs are connected only for a take: connect them first and give a USB
+            // device a moment to start, so the take does not begin with its start-up gap.
+            let before = self.inner.lock().unwrap().input_links.len();
+            self.inner.lock().unwrap().input_warm = true;
+            self.connect_input();
+            if self.inner.lock().unwrap().input_links.len() > before {
+                std::thread::sleep(Duration::from_millis(INPUT_WARMUP_MS));
+            }
+            let r = self.recorder.start(&dir, &self.scene().0.name, &source, stems);
+            self.inner.lock().unwrap().input_warm = false;
+            let id = match r {
+                Ok(id) => id,
+                Err(e) => {
+                    self.connect_input();
+                    return Err(e);
+                }
+            };
             self.event("info", format!("recording {id} started in {}", dir.display()));
             Ok(json!({ "recording": true, "id": id }))
         } else {
             let card = self.recorder.stop(&mut self.rec_rx.lock().unwrap(), &mut *self.rec_stem_rx.lock().unwrap())?;
             self.event("info", format!("recording {} saved ({:.1} s); not filed to the NAS yet", card.id, card.duration_s));
+            // Inputs that were only armed leave the graph again.
+            self.connect_input();
             self.scan_unfiled();
             Ok(json!({ "recording": false, "card": card }))
         }
@@ -1950,6 +2010,15 @@ impl App {
     }
 }
 
+/// How long a take waits for an armed input that was just connected to start (USB
+/// devices need a few hundred ms before they deliver audio).
+const INPUT_WARMUP_MS: u64 = 350;
+
+/// An input source is linked into the graph only while it is heard or recorded.
+pub fn input_in_use(monitor: bool, record: bool, taking: bool) -> bool {
+    monitor || (record && taking)
+}
+
 /// Background loops: realtime ring draining + status at 15 Hz; machine state every 2 s.
 pub fn spawn_loops(app: Arc<App>) {
     let d = app.clone();
@@ -1988,7 +2057,9 @@ pub fn spawn_loops(app: Arc<App>) {
     let a = app.clone();
     std::thread::Builder::new()
         .name("status".into())
-        .spawn(move || loop {
+        .spawn(move || {
+            let mut frame: u64 = 0;
+            loop {
             {
                 while let Ok(g) = a.gc_rx.lock().unwrap().pop() {
                     drop(g);
@@ -2029,12 +2100,19 @@ pub fn spawn_loops(app: Arc<App>) {
                 if a.tx.receiver_count() > 0 {
                     let v = a.status_json();
                     a.broadcast(&v);
+                    // Signals meters ride the same socket at ~7.5 Hz while someone looks.
+                    frame = frame.wrapping_add(1);
+                    if frame % 2 == 0 && a.meters_live() {
+                        let m = a.meters_values();
+                        a.broadcast(&json!({ "t": "meters", "m": m }));
+                    }
                 } else {
                     a.inner.lock().unwrap().midi_pending.clear();
                     let _ = a.stats.take_peaks();
                 }
             }
             std::thread::sleep(Duration::from_millis(66));
+            }
         })
         .expect("spawn status loop");
 

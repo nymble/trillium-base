@@ -198,6 +198,7 @@ pub fn init(app: Arc<App>) {
     crate::music_out::init(app.clone());
     spawn_watchdog(m.clone());
     crate::bitperfect::start(app.clone());
+    spawn_push(m.clone());
     std::thread::Builder::new()
         .name("music-watch".into())
         .spawn(move || {
@@ -726,6 +727,51 @@ fn codec_label(codec: &str, bitrate: i64, file: &str) -> String {
         _ => "",
     }
     .to_string()
+}
+
+static LAST_PUSH: Mutex<Option<String>> = Mutex::new(None);
+
+/// The last music frame sent over the WebSocket (for a browser that just connected).
+pub fn last_push() -> Option<String> {
+    LAST_PUSH.lock().unwrap().clone()
+}
+
+/// What changes that a browser must show at once (elapsed time is counted in the browser).
+fn push_key(p: &Value) -> String {
+    let c = &p["current"];
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        p["connected"], p["state"], p["volume"], p["pos"], p["length"], p["repeat"], p["random"], p["single"], p["audio"], p["error"],
+        c["ref"], c["songid"], p["bit_perfect"]["active"]
+    )
+}
+
+/// While a browser is connected: read the player every 0.5 s and push it when it changed
+/// (and every 5 s, which also re-anchors elapsed time), so pages do not poll for it.
+fn spawn_push(m: Arc<Music>) {
+    std::thread::Builder::new()
+        .name("music-push".into())
+        .spawn(move || {
+            let mut last_key = String::new();
+            let mut last_sent = std::time::Instant::now();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                if m.app.tx.receiver_count() == 0 {
+                    last_key.clear();
+                    continue;
+                }
+                let p = player_json(&m);
+                let k = push_key(&p);
+                if k != last_key || last_sent.elapsed() >= std::time::Duration::from_secs(5) {
+                    let v = json!({ "t": "music", "player": p, "volume_max": MAX_VOLUME, "volume_default": DEFAULT_VOLUME });
+                    *LAST_PUSH.lock().unwrap() = Some(v.to_string());
+                    m.app.broadcast(&v);
+                    last_key = k;
+                    last_sent = std::time::Instant::now();
+                }
+            }
+        })
+        .ok();
 }
 
 fn player_json(m: &Music) -> Value {

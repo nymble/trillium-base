@@ -397,6 +397,18 @@ function muEditionBadges(a) {
   }
   return "";
 }
+// One edition (or none listed): plain grey text, no picker.
+function muOneEdition(a) {
+  const eds = (a && a.editions) || [];
+  if (eds.length > 1) return "";
+  const lab = eds.length === 1 ? (muEditionLabel(eds[0]) || a.edition || "") : (a.edition || "");
+  return lab ? ` <span class="muted small">${esc(lab)}</span>` : "";
+}
+// The album's MusicBrainz release page, in a new tab.
+function muMbLink(mbid) {
+  if (!mbid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid)) return "";
+  return ` <a class="badge mu-mb" href="https://musicbrainz.org/release/${encodeURIComponent(mbid.toLowerCase())}" target="_blank" rel="noopener noreferrer" title="Open MusicBrainz release ${esc(mbid)} in a new tab">MusicBrainz ↗</a>`;
+}
 function muAlbumTile(a) {
   return `<div class="mu-tile" data-album="${a.id}" tabindex="0" role="button" aria-label="${esc(a.title)} by ${esc(a.artist)}">
     <div class="mu-cover">${muArt(a.art, a.title)}<button class="mu-tile-play" data-play-album="${a.id}" aria-label="Play ${esc(a.title)}" title="Play">${muIcon("play")}</button></div>
@@ -473,12 +485,12 @@ async function muAlbum(el, id) {
       <div class="mu-hero-txt"><h2>${esc(a.title)}</h2>
         <button class="mu-link" data-artist="${a.artist_id}">${esc(a.artist)}</button>
         <div class="muted small">${[a.genre, a.year || "", `${a.tracks} songs, ${muTotal(a.duration)}`].filter(Boolean).map(esc).join(" · ")}</div>
-        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${a.edition && !(a.editions && a.editions.length) ? ` <span class="badge">${esc(a.edition)}</span>` : ""}${a.mbid ? ` <span class="badge" title="MusicBrainz release ${esc(a.mbid)}">MusicBrainz</span>` : ""}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div>
-        ${(a.editions && a.editions.length) ? `<div class="mu-editions">${a.editions.map((e) => {
+        <div>${a.format ? `<span class="badge" title="As stored; PipeWire plays at 48 kHz">${esc(a.format)}</span>` : ""}${muOneEdition(a)}${muMbLink(a.mbid)}${muAvail(a.availability)}${muMatchBadge(a)}${muLocations(a.locations)}</div>
+        ${(a.editions && a.editions.length > 1) ? `<div class="mu-editions"><span class="muted small">Edition:</span> ${a.editions.map((e) => {
           const lab = muEditionLabel(e) || "Edition";
           const selected = (r.tracks && r.tracks[0] && r.tracks[0].album_id) || id;
           const on = String(e.id) === String(selected);
-          return `<button class="btn ghost${on ? " on" : ""}" data-edition="${e.id}" title="${esc(lab)}">${esc(lab)}</button>`;
+          return `<button class="btn ghost${on ? " on" : ""}" data-edition="${e.id}" title="Edition: ${esc(lab)}" aria-pressed="${on}">${esc(lab)}</button>`;
         }).join("")}</div>` : ""}
         <div class="mu-actions"><button class="btn primary" id="mu-a-play">${muIcon("play")}<span>Play</span></button><button class="btn ghost" id="mu-a-shuf">Shuffle</button><button class="btn ghost" id="mu-a-next">Play next</button><button class="btn ghost" id="mu-a-q">Add to queue</button><button class="btn ghost" id="mu-a-pl">Add to playlist</button>${a.availability && a.availability !== "local" ? `<button class="btn ghost" id="mu-a-copy">Copy to this unit</button>` : ""}${a.match_kind === "title" ? `<button class="btn ghost" id="mu-a-unmerge">Unmerge</button>` : ""}<button class="btn ghost" id="mu-a-pin">Pin</button><button class="btn ghost" id="mu-a-unpin">Unpin</button><button class="btn ghost" id="mu-a-verify">Verify</button>${a.availability === "local" || a.availability === "cached" ? `<button class="btn ghost" id="mu-a-uncache">Remove local copy</button>` : ""}</div>
       </div></div>
@@ -496,9 +508,22 @@ async function muAlbum(el, id) {
   if (copyBtn) copyBtn.onclick = async () => { try { const c = await post(`/music/albums/${a.id}/copy`, {}); toast(c.copied ? `Copied ${c.copied} ${c.copied === 1 ? "file" : "files"}` : (c.errors && c.errors[0]) || "Already local"); } catch (e) { fail(e); } };
   $("#mu-a-pin", el).onclick = async () => { try { await post(`/music/albums/${a.id}/pin`, {}); toast("Pinned (won’t be evicted)"); } catch (e) { fail(e); } };
   const unpin = $("#mu-a-unpin", el);
-  if (unpin) unpin.onclick = async () => { try { await post(`/music/albums/${a.id}/unpin`, {}); toast("Unpinned"); } catch (e) { fail(e); } };
+  if (unpin) unpin.onclick = async () => { try { await api("DELETE", `/music/albums/${a.id}/pin`); toast("Unpinned (may be evicted when space is needed)"); } catch (e) { fail(e); } };
   const ver = $("#mu-a-verify", el);
-  if (ver) ver.onclick = async () => { try { const v = await post(`/music/albums/${a.id}/verify`, {}); toast(v.mismatch ? `${v.mismatch} files did not match` : `Verified ${v.ok || 0} files`); } catch (e) { fail(e); } };
+  if (ver) ver.onclick = async () => {
+    ver.disabled = true; const was = ver.textContent; ver.textContent = "Verifying…";
+    try {
+      const v = await post(`/music/albums/${a.id}/verify`, {});
+      const parts = [];
+      if (v.ok) parts.push(`${v.ok} verified`);
+      if (v.mismatch) parts.push(`${v.mismatch} did not match`);
+      if (v.no_checksum) parts.push(`${v.no_checksum} with no checksum (not checked)`);
+      if (v.missing) parts.push(`${v.missing} missing`);
+      const msg = parts.length ? parts.join(" · ") : "No files to check";
+      toast(`Verify: ${msg}`, !!(v.mismatch || v.missing));
+    } catch (e) { fail(e); }
+    ver.disabled = false; ver.textContent = was;
+  };
   const unmerge = $("#mu-a-unmerge", el);
   if (unmerge) unmerge.onclick = async () => {
     if (!(await ask("Unmerge this album?", "Copies matched only by title will be listed separately. This is remembered on this unit and is not written to any library.", "Unmerge"))) return;
@@ -1295,8 +1320,7 @@ function muBar() {
     const sk = $("#mu-seek", el);
     sk.addEventListener("input", () => { MU.seeking = true; $("#mu-el").textContent = muTime(+sk.value); });
     sk.addEventListener("change", () => { MU.seeking = false; muCtl("seek", +sk.value); });
-    const vl = $("#mu-vol", el);
-    vl.addEventListener("input", () => { $("#mu-vol-v").textContent = vl.value + "%"; MU.volBusy = performance.now(); debounce("mu-vol", () => muCtl("volume", +vl.value), 120); });
+    bindMusicCtl($("#mu-vol", el));
     $("#mu-out", el).onclick = () => muOutputs();
     $("#mu-qbtn", el).onclick = () => { MU.queueOpen = !MU.queueOpen; $("#mu-queue").classList.toggle("hidden", !MU.queueOpen); $("#mu-qbtn").setAttribute("aria-expanded", MU.queueOpen); if (MU.queueOpen) muQueue(); };
     const np = $(".mu-np", el);
@@ -1334,7 +1358,7 @@ function muBar() {
   }
   const vl = $("#mu-vol", el);
   vl.max = vmax;
-  if (performance.now() - MU.volBusy > 1500 && p.volume >= 0) { vl.value = p.volume; $("#mu-vol-v").textContent = p.volume + "%"; }
+  if (p.volume >= 0 && !ctlBusy("music")) { vl.value = p.volume; $("#mu-vol-v").textContent = p.volume + "%"; }
   vl.disabled = !p.connected;
   $("#mu-fmt").textContent = p.audio ? muFmt(p.audio, muGraphRate(p, st.graph_rate)) : "";
   const o = st && st.outputs;
@@ -1455,8 +1479,7 @@ function muNowPaint() {
     const sk = $("#mu-now-seek", d);
     sk.addEventListener("input", () => { MU.seeking = true; $("#mu-now-el").textContent = muTime(sk.value); sk.style.setProperty("--pct", `${(sk.value / (sk.max || 1)) * 100}%`); });
     sk.addEventListener("change", () => { muCtl("seek", +sk.value); MU.seeking = false; });
-    const vl = $("#mu-now-vol", d);
-    vl.addEventListener("input", () => { $("#mu-now-vol-v").textContent = vl.value + "%"; MU.volBusy = performance.now(); debounce("mu-vol", () => muCtl("volume", +vl.value), 120); });
+    bindMusicCtl($("#mu-now-vol", d));
   }
   const artWrap = $("#mu-now-artwrap", d);
   const artKey = (cur && cur.art) || "";
@@ -1501,7 +1524,7 @@ function muNowPaint() {
   }
   const vl = $("#mu-now-vol", d);
   vl.max = vmax;
-  if (performance.now() - MU.volBusy > 1500 && p.volume >= 0) { vl.value = p.volume; $("#mu-now-vol-v").textContent = p.volume + "%"; }
+  if (p.volume >= 0 && !ctlBusy("music")) { vl.value = p.volume; $("#mu-now-vol-v").textContent = p.volume + "%"; }
   vl.disabled = !p.connected;
   muNowPaintQueue();
 }
@@ -1560,16 +1583,33 @@ async function muQueue() {
 }
 
 let muInFlight = false, muLastKey = "";
+function muAfterPlayer() {
+  const st = MU.st || {};
+  const cur = st.player && st.player.current;
+  const pl = st.player || {};
+  const key = `${cur ? `${cur.kind}:${cur.ref || ""}:${cur.songid || ""}` : "none"}|${pl.length}|${pl.pos}`;
+  if (key !== muLastKey) { muLastKey = key; muMarkPlaying(); if (MU.queueOpen) muQueue(); if (MU.nowOpen) muNowQueue(); }
+}
+// The server pushes the player state over the WebSocket when it changes (and every 5 s).
+function muOnPush(d) {
+  if (!MU.st || !d.player) return;
+  MU.st.player = d.player; MU.stAt = performance.now(); MU.pushAt = MU.stAt;
+  if (d.volume_max) MU.st.volume_max = d.volume_max;
+  if (S.view !== "music" || !$("#mu-bar")) return;
+  muAfterPlayer();
+  muBar();
+}
 async function muPollNow() {
   if (muInFlight) return;
   muInFlight = true;
+  const t0 = performance.now();
   try {
     const st = await get("/music/status");
-    MU.st = st; MU.stAt = performance.now();
-    const cur = st.player && st.player.current;
-    const pl = st.player || {};
-    const key = `${cur ? `${cur.kind}:${cur.ref || ""}:${cur.songid || ""}` : "none"}|${pl.length}|${pl.pos}`;
-    if (key !== muLastKey) { muLastKey = key; muMarkPlaying(); if (MU.queueOpen) muQueue(); if (MU.nowOpen) muNowQueue(); }
+    // A pushed player frame newer than this read wins (it is the fresher state).
+    if (MU.st && MU.pushAt && MU.pushAt > t0) st.player = MU.st.player;
+    else MU.stAt = performance.now();
+    MU.st = st;
+    muAfterPlayer();
     if (st.scan) {
       const live = $$(".mu-scan-live");
       if (live.length && st.scan.running) { muPaintScanLive(st.scan); muBindScan(document); }
@@ -1585,6 +1625,12 @@ function muStartPoll() {
   let n = 0;
   MU.poll = setInterval(() => {
     if (S.view !== "music" || !$("#mu-bar")) { clearInterval(MU.poll); muNowClose(); return; }
-    if (++n % 4 === 0 || document.visibilityState === "visible" && n % 2 === 0) muPollNow(); else muBar();
+    // With player pushes arriving, the full status (library, scan, outputs) is read every
+    // 5 s, or every second while a scan runs; without them, as before.
+    const pushed = MU.pushAt && performance.now() - MU.pushAt < 7000;
+    const scanning = MU.st && MU.st.scan && MU.st.scan.running;
+    const due = pushed && !scanning ? n % 10 === 0 : (n % 4 === 0 || document.visibilityState === "visible" && n % 2 === 0);
+    ++n;
+    if (due) muPollNow(); else muBar();
   }, 500);
 }

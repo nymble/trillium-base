@@ -1010,14 +1010,16 @@ fn run_job(
             Ok(format!("copied {copied}, skipped {skipped}"))
         }
         "verify" => {
-            let r = cache::verify_release(&ix, id)?;
+            let plan = cache::verify_plan(&ix, id)?;
+            drop(ix);
+            let r = cache::verify_run(&plan);
             if r.mismatch > 0 {
                 Err(format!(
                     "{} of {} files did not match",
                     r.mismatch, r.checked
                 ))
             } else {
-                Ok(format!("verified {} files", r.ok))
+                Ok(format!("verified {} files; {} without a checksum; {} missing", r.ok, r.no_checksum, r.missing))
             }
         }
         "uncache" => {
@@ -1087,25 +1089,25 @@ pub async fn job_cancel(AxPath(id): AxPath<String>) -> R {
 pub async fn album_verify(AxPath(id): AxPath<String>) -> R {
     blk(move |m| {
         let id = super::pid(&id)?;
-        let ix = m.ix.lock().unwrap();
-        let ids = ix.release_ids_for(id)?;
-        if ids.is_empty() {
-            return Err("not found: no such album".into());
-        }
-        let mut ok = 0u64;
-        let mut mismatch = 0u64;
-        let mut last = serde_json::json!({});
-        for rid in ids {
-            let r = cache::verify_release(&ix, rid)?;
-            last = serde_json::to_value(&r).unwrap_or(last);
-            if let Some(n) = last.get("ok").and_then(|v| v.as_u64()) {
-                ok += n;
+        // Read what to check under the catalog lock, then hash the files without it, so a
+        // slow disk or share does not hold up the rest of the Music page.
+        let plan = {
+            let ix = m.ix.lock().unwrap();
+            let ids = ix.release_ids_for(id)?;
+            if ids.is_empty() {
+                return Err("not found: no such album".into());
             }
-            if let Some(n) = last.get("mismatch").and_then(|v| v.as_u64()) {
-                mismatch += n;
+            let mut v = vec![];
+            for rid in ids {
+                v.extend(cache::verify_plan(&ix, rid)?);
             }
-        }
-        Ok(json!({ "ok": ok, "mismatch": mismatch }))
+            v
+        };
+        let r = cache::verify_run(&plan);
+        Ok(json!({
+            "ok": r.ok, "mismatch": r.mismatch, "missing": r.missing, "no_checksum": r.no_checksum,
+            "checked": r.checked, "files": plan.len(), "errors": r.errors.iter().take(20).collect::<Vec<_>>(),
+        }))
     })
     .await
 }

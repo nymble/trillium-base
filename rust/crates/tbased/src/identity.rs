@@ -159,12 +159,7 @@ pub fn read_alsa() -> Alsa {
             usbids.insert(n, id.trim().to_lowercase());
         }
     }
-    let bridge = Command::new("pw-dump")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map(|o| parse_pw_bridge(&String::from_utf8_lossy(&o.stdout)))
-        .unwrap_or_default();
+    let bridge = crate::pwgraph::dump().map(|v| parse_pw_bridge(&v.to_string())).unwrap_or_default();
     Alsa { clients, cards, usbids, bridge }
 }
 

@@ -125,6 +125,10 @@ pub struct Inputs {
     pub recording: bool,
     pub monitoring: bool,
     pub dac_only: bool,
+    /// A USB capture device is linked in the graph (or the graph cannot be read). A rate
+    /// switch makes such a follower re-sync many times (seen on the Yeti Nano), so the
+    /// graph never changes rate while one is connected.
+    pub usb_capture: bool,
 }
 
 /// The graph rate to use and why: Ok(rate) when music should play at its own rate.
@@ -150,6 +154,9 @@ pub fn decide(i: &Inputs) -> Result<u32, &'static str> {
     if i.monitoring {
         return Err("an input is monitored");
     }
+    if i.usb_capture {
+        return Err("a USB input is connected");
+    }
     if i.voices > 0 || i.synth_ago.map(|s| s < IDLE_S).unwrap_or(false) {
         return Err("the synth is in use");
     }
@@ -168,7 +175,33 @@ fn marker() -> PathBuf {
         .join("tbase-force-rate")
 }
 
+/// Graph cycle kept at every forced rate: PipeWire would otherwise scale the 64-frame
+/// quantum with the rate and round it down (32 frames at 44.1 kHz, half the time budget).
+pub const QUANTUM: u32 = 64;
+
+fn set_meta(key: &str, value: u32) -> bool {
+    Command::new("timeout")
+        .args(["3", "pw-metadata", "-n", "settings", "0", key, &value.to_string()])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 fn set_force_rate(rate: u32) -> bool {
+    // The cycle is pinned before the rate changes and released after the rate is.
+    if rate != 0 {
+        set_meta("clock.force-quantum", QUANTUM);
+    }
+    let ok = set_force_rate_only(rate);
+    if rate == 0 {
+        set_meta("clock.force-quantum", 0);
+    }
+    ok
+}
+
+fn set_force_rate_only(rate: u32) -> bool {
     let ok = Command::new("timeout")
         .args(["3", "pw-metadata", "-n", "settings", "0", "clock.force-rate", &rate.to_string()])
         .stdout(std::process::Stdio::null())
@@ -210,13 +243,7 @@ pub fn shutdown() {
 
 /// The DAC sink applies no software volume (so native-rate playback is bit-perfect).
 fn dac_exact(dac: &str) -> bool {
-    let Some(v) = Command::new("timeout")
-        .args(["3", "pw-dump"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
-    else {
+    let Some(v) = crate::pwgraph::dump() else {
         return false;
     };
     dac_exact_in(&v, dac)
@@ -361,6 +388,7 @@ fn run(app: Arc<App>, conf: PathBuf) {
             recording: app.recorder.is_recording(),
             monitoring,
             dac_only,
+            usb_capture: crate::pwgraph::usb_capture_linked().unwrap_or(true),
         };
         let want = decide(&inputs);
         // The graph rate this wants: the file's rate, or 48 kHz (unforced).
@@ -421,7 +449,7 @@ mod tests {
     }
 
     fn base() -> Inputs {
-        Inputs { mode: true, player_native: true, playing: true, volume: 100, rate: 44_100, synth_ago: None, voices: 0, recording: false, monitoring: false, dac_only: true }
+        Inputs { mode: true, player_native: true, playing: true, volume: 100, rate: 44_100, synth_ago: None, voices: 0, recording: false, monitoring: false, dac_only: true, usb_capture: false }
     }
 
     #[test]
@@ -436,6 +464,7 @@ mod tests {
         assert!(decide(&Inputs { dac_only: false, ..base() }).is_err());
         assert!(decide(&Inputs { recording: true, ..base() }).is_err());
         assert!(decide(&Inputs { monitoring: true, ..base() }).is_err());
+        assert_eq!(decide(&Inputs { usb_capture: true, ..base() }), Err("a USB input is connected"));
         assert!(decide(&Inputs { rate: 22_050, ..base() }).is_err());
         assert_eq!(decide(&Inputs { rate: 96_000, ..base() }), Ok(96_000));
     }

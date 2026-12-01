@@ -5,6 +5,20 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Sliders, header faders, Signals and audio CPU
+
+- Header: separate **Music** (player volume) and **Synth** (synth master gain) faders replace the single Master slider.
+- Every level slider (header, player and Now Playing volume, Play/Listen/Signals synth master, input gains, Signals faders) shares one behaviour: the value stays yours while you drag (until about 0.3 s after release), changes are sent at most every 50 ms with one request in flight (stale values dropped) plus a final send on release, and server updates are taken only when the slider is idle. Every copy of a control follows the live status.
+- Signals faders set the node's volume with one `wpctl` call (no ramp of six calls and two `pw-dump` reads per change). Meters come over the WebSocket instead of 8 HTTP reads a second; the player state is pushed when it changes.
+- tbased keeps a live copy of the PipeWire graph from one `pw-dump --monitor` instead of a full `pw-dump` every 2 s; the music-output loop wakes on graph changes.
+- Inputs that are only armed (such as the Yeti Nano) are linked into the DAC's graph only while monitored or while a take records; a take connects them first and waits about 0.35 s for the device to start.
+- Bit-perfect mode never switches the graph rate while a USB input is connected and keeps the 64-frame cycle at every rate.
+- `scripts/install-dac-pin.sh` also gives USB inputs 512 frames of ALSA headroom and runs PipeWire's data loop (the DAC driver) on the audio core (CPU 3).
+
+### Album view
+
+- One edition shows as plain grey text; the picker (labelled "Edition:") appears only with two or more. "MusicBrainz ↗" opens the release on musicbrainz.org in a new tab. Unpin works (it used a route that did not exist). Verify reports files without a checksum and missing files separately from verified ones, and no longer holds the catalog lock while it reads files.
+
 ### Bit-perfect music (Settings › Audio, off by default)
 
 - New switch "Bit-perfect music". Off keeps the fixed 48 kHz path (MPD resamples with soxr). On: when the synth is idle, player volume is 100% and music plays on the DAC only, the DAC graph follows the file's rate and the player sends the file's own format; synth use, input monitoring, recording or a lower volume put everything back at 48 kHz. The player restart this needs happens only while it is stopped or paused. Now Playing shows `· bit-perfect` (or `· native rate` when the DAC level includes a software trim). DAC 0.70 and master −18 dB are unchanged.

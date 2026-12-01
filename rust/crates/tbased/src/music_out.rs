@@ -28,6 +28,9 @@ use crate::state::App;
 /// node.name prefix of the player's stream(s) (MPD names them "mpd.<output name>").
 pub const PLAYER_PREFIX: &str = "mpd.";
 const LOOP: Duration = Duration::from_secs(2);
+/// Longest wait between passes when the live graph monitor runs (checks that do not come
+/// from the graph, such as kernel sound cards and the move watchdog, run at least this often).
+const LOOP_IDLE: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct Sink {
@@ -412,11 +415,7 @@ pub fn get() -> Option<Arc<Out>> {
 }
 
 fn dump() -> Option<Value> {
-    let o = Command::new("pw-dump").output().ok()?;
-    if !o.status.success() {
-        return None;
-    }
-    serde_json::from_slice(&o.stdout).ok()
+    crate::pwgraph::dump()
 }
 
 impl Out {
@@ -476,6 +475,7 @@ impl Out {
     pub fn apply(&self) -> Graph {
         let _gate = self.apply_lock.lock().unwrap();
         let dac = self.dac();
+        let gen0 = crate::pwgraph::generation();
         let Some(v) = dump() else { return self.last.lock().unwrap().clone() };
         let g = parse(&v, &dac);
         let targets = effective(&g, &self.wanted(), &dac);
@@ -517,7 +517,14 @@ impl Out {
         if moving {
             *self.moved.lock().unwrap() = Some((std::time::Instant::now(), self.app.shared.xruns.load(std::sync::atomic::Ordering::Relaxed)));
         }
-        let g = if add.is_empty() && rm.is_empty() { g } else { dump().map(|v| parse(&v, &dac)).unwrap_or(g) };
+        let g = if add.is_empty() && rm.is_empty() {
+            g
+        } else {
+            // Let the live graph catch up with the links just made or removed.
+            crate::pwgraph::wait_change(gen0, Duration::from_millis(300));
+            std::thread::sleep(Duration::from_millis(20));
+            dump().map(|v| parse(&v, &dac)).unwrap_or(g)
+        };
         *self.last.lock().unwrap() = g.clone();
         g
     }
@@ -572,7 +579,8 @@ pub fn init(app: Arc<App>) {
             let mut cards_seen: BTreeSet<u32> = BTreeSet::new();
             let mut pending: Vec<String> = vec![];
             let mut ever: BTreeSet<String> = BTreeSet::new();
-            let mut tick = 0u64;
+            let mut gen = crate::pwgraph::generation();
+            let mut last_cards = std::time::Instant::now() - Duration::from_secs(60);
             loop {
                 let g = o.apply();
                 let dac = o.dac();
@@ -640,7 +648,8 @@ pub fn init(app: Arc<App>) {
                 devices = devs;
                 sinks = snk;
                 // Every ~10 s: kernel sound cards PipeWire has not taken up.
-                if tick % 5 == 0 {
+                if last_cards.elapsed() >= Duration::from_secs(10) {
+                    last_cards = std::time::Instant::now();
                     let cards = alsa_cards(&std::fs::read_to_string("/proc/asound/cards").unwrap_or_default());
                     let claimed: BTreeSet<u32> = g.devices.iter().filter_map(|d| d.card).collect();
                     let mut un = vec![];
@@ -660,8 +669,18 @@ pub fn init(app: Arc<App>) {
                     *o.unclaimed.lock().unwrap() = un;
                 }
                 first = false;
-                tick += 1;
-                std::thread::sleep(LOOP);
+                // Wake when the PipeWire graph changes (live monitor), at the latest every
+                // LOOP_IDLE; without the monitor, poll every LOOP as before.
+                if crate::pwgraph::is_live() {
+                    // Right after a move the watchdog above needs a look every LOOP.
+                    let wait = if o.moved.lock().unwrap().is_some() || !pending.is_empty() { LOOP } else { LOOP_IDLE };
+                    let _ = crate::pwgraph::wait_change(gen, wait);
+                    // Settle: a device or a stream arrives as a burst of objects.
+                    std::thread::sleep(Duration::from_millis(150));
+                    gen = crate::pwgraph::generation();
+                } else {
+                    std::thread::sleep(LOOP);
+                }
             }
         })
         .ok();
