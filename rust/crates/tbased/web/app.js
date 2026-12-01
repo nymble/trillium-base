@@ -299,8 +299,6 @@ function onSys() {
   }
 }
 
-bindSynthCtl($("#master"), "#master-v");
-bindMusicCtl($("#hdr-music"));
 $("#btn-panic").addEventListener("click", () => post("/panic").then(() => toast("All sound off")).catch(fail));
 $("#btn-rec").addEventListener("click", async () => {
   const on = !(S.status && S.status.rec.recording);
@@ -381,6 +379,9 @@ function onMusicPlayer(p, vmax) {
   if (h) { if (vmax) h.max = vmax; h.disabled = !p.connected || p.volume < 0; if (p.volume < 0) $("#hdr-music-v").textContent = "—"; }
   if (p.volume >= 0) ctlServer("music", p.volume);
 }
+// Header faders.
+bindSynthCtl($("#master"), "#master-v");
+bindMusicCtl($("#hdr-music"));
 
 // ------------------------------------------------------------------ router
 $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-view]"); if (a) { location.hash = a.dataset.view; } });

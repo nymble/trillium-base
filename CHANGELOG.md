@@ -13,6 +13,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 - tbased keeps a live copy of the PipeWire graph from one `pw-dump --monitor` instead of a full `pw-dump` every 2 s; the music-output loop wakes on graph changes.
 - Inputs that are only armed (such as the Yeti Nano) are linked into the DAC's graph only while monitored or while a take records; a take connects them first and waits about 0.35 s for the device to start.
 - Bit-perfect mode never switches the graph rate while a USB input is connected and keeps the 64-frame cycle at every rate.
+- `irq-affinity.service` (`kernel/irq-affinity.sh`, installed as `/usr/local/sbin/trillium-irq-affinity`): USB bus 1 interrupts on CPU 2, network on CPU 1, CPU 0 for the rest, and never CPU 3. Does not change the isolation service or cmdline.txt.
 - `scripts/install-dac-pin.sh` also gives USB inputs 512 frames of ALSA headroom and runs PipeWire's data loop (the DAC driver) on the audio core (CPU 3).
 
 ### Album view
