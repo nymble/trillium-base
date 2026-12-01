@@ -1,4 +1,4 @@
-// Copyright (C) 2026 M-of-N
+// Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 use tbase_core::{compile_routes, PortNames, Route, Scene, SceneStore, Settings};
 use tbase_synth::{Hit, MAX_LAYERS, PORT_CONSOLE, PORT_VIRTUAL};
