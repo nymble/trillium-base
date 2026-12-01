@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 Paul Lambert
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
  * Music page. Colors only through theme.css roles; touch targets at least 44 px on touch screens. */
-.mu { display: flex; flex-direction: column; min-height: 100%; }
+.mu { display: flex; flex-direction: column; min-height: 100%; min-width: 0; max-width: 100%; }
 .mu-head-r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mu-search .input { width: min(320px, 60vw); border-radius: var(--r-pill); padding: 8px 14px; }
 
@@ -30,7 +30,7 @@
 .mu-tabs button { font: 500 13px var(--font-ui); color: var(--text-2); background: transparent; border: 0; padding: 8px 14px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap; min-height: 36px; }
 @media (hover: hover) { .mu-tabs button:hover { color: var(--text); background: var(--panel-deep); } .mu-row:hover { background: var(--panel-deep); } .mu-ib:hover { color: var(--text); background: var(--panel-deep); } }
 .mu-tabs button.on { color: var(--accent); background: var(--accent-tint); }
-.mu-body { flex: 1; padding-bottom: 18px; }
+.mu-body { flex: 1; padding-bottom: 18px; min-width: 0; max-width: 100%; }
 .mu-bar-top { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
 .mu-h { margin: 18px 0 8px; }
 .mu-note { margin: 4px 0 10px; }
@@ -38,8 +38,9 @@
 
 /* art */
 .mu-art { position: relative; aspect-ratio: 1; border-radius: var(--r-ctl); overflow: hidden; background: linear-gradient(135deg, var(--panel-raised), var(--panel-deep)); display: grid; place-items: center; color: var(--text-3); font: 500 22px var(--font-display); flex: none; }
-.mu-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 160ms; }
-.mu-art.has-img img { opacity: 1; }
+.mu-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.mu-art.has-img img { opacity: 1; transition: opacity 160ms; }
+.mu-art.has-img.settled img { transition: none; }
 .mu-art.has-img span { visibility: hidden; }
 .mu-art.sm { width: 44px; height: 44px; font-size: 13px; border-radius: 6px; }
 .mu-art.lg { width: min(260px, 70vw); font-size: 54px; border-radius: var(--r-card); box-shadow: 0 10px 30px color-mix(in srgb, var(--tr-black) 55%, transparent); }
@@ -47,7 +48,7 @@
 .mu-glyph { color: var(--text-2); font-size: 18px; }
 
 /* album grid */
-.mu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 20px 16px; }
+.mu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(168px, 100%), 1fr)); gap: 20px 16px; min-width: 0; width: 100%; max-width: 100%; }
 .mu-tile { cursor: pointer; border-radius: var(--r-card); min-width: 0; outline-offset: 4px; }
 .mu-cover { position: relative; }
 .mu-cover .mu-art { width: 100%; border-radius: var(--r-card); }
@@ -124,7 +125,7 @@
 @media (max-width: 760px) {
   .mu-bar { margin: 0 -12px -18px; padding: 8px 12px; }
   .mu-vol input { width: 80px; }
-  .mu-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; }
+  .mu-grid { grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 16px 12px; }
   .mu-add { grid-template-columns: 1fr; }
   .mu-queue { top: 64px; bottom: 150px; right: 8px; width: calc(100vw - 16px); }
   .mu-search .input { width: 100%; }

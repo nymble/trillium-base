@@ -120,7 +120,13 @@ function muHydrateArt(root) {
 function muSetArt(el, url) {
   if (!url || el.querySelector("img")) return;
   const img = new Image(); img.alt = ""; img.decoding = "async"; img.loading = "lazy"; img.src = url;
-  img.onload = () => el.classList.add("has-img");
+  img.onload = () => {
+    el.classList.add("has-img");
+    const done = () => el.classList.add("settled");
+    img.addEventListener("transitionend", done, { once: true });
+    setTimeout(done, 220);
+  };
+  if (img.complete && img.naturalWidth) img.onload();
   el.appendChild(img);
 }
 async function muLoadArt(el) {
@@ -526,15 +532,29 @@ async function muArtist(el, id) {
   muBindTrackRows(el, r.tracks, (i) => ({ kind: "tracks", ids: r.tracks.map((t) => t.id), start: i }));
 }
 
+function muSongsSig(r) {
+  return `${r.total || 0}:${(r.tracks || []).map((t) => `${t.id}:${t.art || ""}`).join(",")}`;
+}
 async function muSongs(el) {
   const src = muSrcQs();
+  const key = muLibFilter();
+  const paint = (r) => {
+    const sig = muSongsSig(r);
+    if (el.dataset.songs === sig && el.querySelector(".mu-list, .empty-state")) { muMarkPlaying(); return; }
+    el.dataset.songs = sig;
+    el.innerHTML = `<div class="mu-bar-top"><button class="btn ghost" id="mu-s-shuf">Shuffle all</button><span class="muted small">${r.total} songs</span></div>
+    ${r.tracks.length ? `<div class="mu-list">${muTrackRows(r.tracks, { art: true })}</div>` : `<div class="empty-state">No songs yet.</div>`}`;
+    const ids = r.tracks.map((t) => t.id);
+    const sh = $("#mu-s-shuf", el); if (sh) sh.onclick = () => muPlay({ kind: "tracks", ids, shuffle: true }, "Shuffling all songs");
+    muBindTrackRows(el, r.tracks, (i) => ({ kind: "tracks", ids, start: i }));
+    muMarkPlaying();
+  };
+  const cached = MU.data.songs && MU.data.songs.key === key ? MU.data.songs.r : null;
+  if (cached) { paint(cached); return; }
   const r = await get(`/music/tracks?limit=5000${src ? `&${src}` : ""}`);
   if (MU.tab !== "songs" || MU.detail || MU.q) return;
-  el.innerHTML = `<div class="mu-bar-top"><button class="btn ghost" id="mu-s-shuf">Shuffle all</button><span class="muted small">${r.total} songs</span></div>
-    ${r.tracks.length ? `<div class="mu-list">${muTrackRows(r.tracks, { art: true })}</div>` : `<div class="empty-state">No songs yet.</div>`}`;
-  const ids = r.tracks.map((t) => t.id);
-  const sh = $("#mu-s-shuf", el); if (sh) sh.onclick = () => muPlay({ kind: "tracks", ids, shuffle: true }, "Shuffling all songs");
-  muBindTrackRows(el, r.tracks, (i) => ({ kind: "tracks", ids, start: i }));
+  MU.data.songs = { key, r };
+  paint(r);
 }
 
 async function muPlaylists(el) {
@@ -1337,11 +1357,16 @@ function muFmt(audio, graph) {
 }
 function muMarkPlaying() {
   const cur = MU.st && MU.st.player && MU.st.player.current;
-  $$(".mu-row.now").forEach((r) => r.classList.remove("now"));
-  if (!cur) return;
-  if (cur.kind === "track") $$(`.mu-row[data-track="${cur.ref}"]`).forEach((r) => r.classList.add("now"));
-  if (cur.kind === "take") $$(`.mu-row[data-take="${CSS.escape(cur.ref)}"]`).forEach((r) => r.classList.add("now"));
-  if (cur.kind === "stream" && cur.ref) $$(`.mu-row[data-stream="${cur.ref}"]`).forEach((r) => r.classList.add("now"));
+  const sel = [];
+  if (cur && cur.ref != null && cur.ref !== "") {
+    const ref = CSS.escape(String(cur.ref));
+    if (cur.kind === "track") sel.push(`.mu-row[data-track="${ref}"]`);
+    if (cur.kind === "take") sel.push(`.mu-row[data-take="${ref}"]`);
+    if (cur.kind === "stream") sel.push(`.mu-row[data-stream="${ref}"]`);
+  }
+  const want = new Set(sel.length ? $$(sel.join(",")) : []);
+  $$(".mu-row.now").forEach((r) => { if (!want.has(r)) r.classList.remove("now"); });
+  want.forEach((r) => r.classList.add("now"));
 }
 // ------------------------------------------------------------------ now playing (overlay; existing views are unchanged)
 function muNowOpen() {
@@ -1469,6 +1494,12 @@ function muNowPaintQueue() {
   const pos = MU.st && MU.st.player ? MU.st.player.pos : -1;
   const played = q.filter((x) => x.pos >= 0 && x.pos < pos);
   const up = q.filter((x) => x.pos > pos);
+  const sig = `${pos}|${q.map((x) => `${x.pos}:${x.kind}:${x.ref || ""}:${x.art || ""}:${x.title || ""}`).join(";")}`;
+  if (el.dataset.qsig === sig) {
+    $$(".mu-row[data-nqpos]", el).forEach((r) => r.classList.toggle("now", +r.dataset.nqpos === pos));
+    return;
+  }
+  el.dataset.qsig = sig;
   const row = (item, tag) => `<div class="mu-row ${item.pos === pos ? "now" : ""}" data-nqpos="${item.pos}" tabindex="0" role="button">
       ${item.kind === "track" ? muArt(item.art, item.title, "sm") : `<div class="mu-art sm mu-glyph"><span>${item.kind === "take" ? "●" : "≋"}</span></div>`}
       <div class="grow"><div class="mu-t1">${esc(item.title)}</div><div class="mu-t2">${esc(item.live || item.subtitle)}${tag ? ` · ${tag}` : ""}</div></div>
@@ -1514,7 +1545,8 @@ async function muPollNow() {
     const st = await get("/music/status");
     MU.st = st; MU.stAt = performance.now();
     const cur = st.player && st.player.current;
-    const key = `${cur ? cur.kind + cur.ref + cur.live : ""}|${st.player && st.player.length}|${st.player && st.player.pos}`;
+    const pl = st.player || {};
+    const key = `${cur ? `${cur.kind}:${cur.ref || ""}:${cur.songid || ""}` : "none"}|${pl.length}|${pl.pos}`;
     if (key !== muLastKey) { muLastKey = key; muMarkPlaying(); if (MU.queueOpen) muQueue(); if (MU.nowOpen) muNowQueue(); }
     if (st.scan) {
       const live = $$(".mu-scan-live");

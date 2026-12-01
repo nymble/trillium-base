@@ -5,6 +5,14 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Music page layout in Safari
+
+- The album grid no longer overflows the Music page in Safari, so the right edge of the last column of covers stays in view and the page does not rubber-band sideways. The grid and the Music column can shrink with the window (`min-width: 0`, and `minmax(min(168px, 100%), 1fr)` so Safari does not invent a column that does not fit). The same `min()` treatment is on other auto-fill grids (Sounds parameters, wavetable, Play, engines). The shell clips only horizontal overflow; vertical scrolling is unchanged.
+
+### Song row icons
+
+- Cover thumbnails and the now-playing mark on song rows no longer flash on each status poll. The poll still updates the seek bar and volume, but it no longer rebuilds a list whose data has not changed, and it only adds or removes the now-playing class on the rows that actually changed (the previous code cleared `now` from every row and set it again). Cover images fade in once, then the fade is disabled so a later layout pass cannot restart it. The Songs list is cached like Albums; the Now Playing queue is not rewritten unless its contents change.
+
 ### Catalog album groups
 
 - Same-edition holdings (a local rip and a catalog copy) collapse to one track list even when only the catalog copy has a MusicBrainz recording id. A missing disc tag is treated as disc 1; unnumbered tracks still stay distinct by title.
