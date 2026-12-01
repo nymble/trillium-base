@@ -157,8 +157,22 @@ after tbased starts, and re-runs when the recordings folder changes.
   player volume reaches PipeWire unchanged (float holds 16/24-bit samples exactly); other
   rates (44.1, 96 kHz) are resampled inside MPD by soxr ("very high"), outside the real-time
   graph, and any volume below 100% scales samples. The status line shows the path
-  (`44100:16:2 → resampled to 48 kHz by the player`). A bit-perfect mode (rate follows the
-  source while the synth is idle, volume fixed at 100%, level set on the DAC) is a later step.
+  (`44100:16:2 → resampled to 48 kHz by the player`).
+- Bit-perfect music (Settings › Audio, **off by default**; `audio.music_bit_perfect`,
+  `bitperfect.rs`). Off is exactly the behaviour above. On: the `format "48000:f:2"` line in
+  `~/.config/trillium-base/mpd.conf` is commented out (marked "set by the console") so MPD
+  sends each file in its own format, and while the synth is idle (no voice and no MIDI channel
+  message for 10 s), no input is monitored, nothing is recording, music plays on the DAC only
+  and player volume is 100%, tbased sets PipeWire's `clock.force-rate` to the file's rate. Any
+  of those changing puts the graph back at 48 kHz at once (PipeWire then resamples the music)
+  and clears the forced rate. Editing mpd.conf needs a player restart; tbased does it only when
+  the player is stopped or paused (MPD restores queue, position, volume and pause), never
+  mid-song, and at most once a minute. Each rate switch is a short gap on the DAC, and a song
+  with a different format reopens the player's stream (the cost measured above). The line
+  reads `FLAC · 44.1 kHz 16-bit · bit-perfect` only when the DAC sink also applies no
+  software volume; with the DAC at 0.70 PipeWire uses a hardware step plus a small software
+  trim (about −0.3 dB), so it reads `· native rate`. A forced rate left by a crash is cleared
+  when tbased starts, before the synth opens.
 - Keeping the synth clean: MPD runs with `CPUAffinity=0-1` (off the synth's CPU 3 and the
   PipeWire driver's usual CPU 2), `Nice=10` and idle I/O. Measured on the Pi 5 (quantum 64):
   with the first config (output reopened per rate, CPUs 0-2) about one synth xrun per

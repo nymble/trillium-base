@@ -197,6 +197,7 @@ pub fn init(app: Arc<App>) {
     let _ = MUSIC.set(m.clone());
     crate::music_out::init(app.clone());
     spawn_watchdog(m.clone());
+    crate::bitperfect::start(app.clone());
     std::thread::Builder::new()
         .name("music-watch".into())
         .spawn(move || {
@@ -327,6 +328,35 @@ impl Music {
 /// Pause (true) a playing player, or resume (false). Returns whether it was playing.
 /// Uses the shared MPD connection so a move between outputs does not open a second
 /// socket (and cannot fill MPD's small listen backlog).
+/// (state, volume, decoder rate) of the player, for the bit-perfect controller.
+pub fn player_brief() -> Option<(String, i64, u32)> {
+    let m = svc().ok()?;
+    let st = m.with_mpd(|c| c.cmd("status")).ok()?;
+    let state = field(&st, "state").unwrap_or("").to_string();
+    let vol = field(&st, "volume").and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
+    let rate = field(&st, "audio")
+        .and_then(|a| a.split(':').next())
+        .and_then(|r| r.parse::<u32>().ok())
+        .unwrap_or(0);
+    Some((state, vol, rate))
+}
+
+/// Restart the player process without starting playback (it is stopped or paused; MPD
+/// restores the queue, position, volume and pause state from its state file).
+pub fn restart_player_quiet(why: &str) {
+    let Ok(m) = svc() else { return };
+    let mut g = m.mpd.lock().unwrap();
+    let ok = std::process::Command::new("systemctl")
+        .args(["--user", "restart", "tbase-mpd.service"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    *g = None;
+    drop(g);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    m.app.event("info", format!("player restarted {why}{}", if ok { "" } else { " (restart failed)" }));
+}
+
 pub fn pause_player(on: bool) -> bool {
     let Ok(m) = svc() else { return false };
     m.with_mpd(|c| {
@@ -718,8 +748,20 @@ fn player_json(m: &Music) -> Value {
                 .map(|r| entry_json(m, r))
                 .unwrap_or(Value::Null);
             let vol = s.volume.map(|v| v as i64).unwrap_or(-1);
+            let bp = crate::bitperfect::json();
+            let bp_native = bp["mode"].as_bool() == Some(true)
+                && !bp["reason"].as_str().unwrap_or("").starts_with("waiting");
             let path = if rate == 0 {
                 String::new()
+            } else if bp["active"].as_bool() == Some(true) {
+                format!("{} → DAC at {} kHz unchanged (bit-perfect mode)", audio, rate as f64 / 1000.0)
+            } else if bp_native && rate != GRAPH_RATE {
+                format!(
+                    "{} → resampled to {} kHz by PipeWire (bit-perfect mode waits: {})",
+                    audio,
+                    GRAPH_RATE / 1000,
+                    bp["reason"].as_str().unwrap_or("")
+                )
             } else if rate == GRAPH_RATE && vol == 100 {
                 format!(
                     "{} → PipeWire {} kHz float (unchanged)",
@@ -746,6 +788,7 @@ fn player_json(m: &Music) -> Value {
                 "elapsed": s.elapsed, "duration": s.duration, "error": s.error,
                 "bitrate": field(&st, "bitrate").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
                 "audio": audio, "output_path": path, "current": current,
+                "bit_perfect": bp,
             });
             *m.last_player.lock().unwrap() = Some((std::time::Instant::now(), snap.clone()));
             snap
@@ -1584,6 +1627,7 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
             "random" => c.simple(&format!("random {}", (b.value.unwrap_or(0.0) != 0.0) as u8)),
             _ => Err(zpod_mpd::Error::Ack(format!("ACK [2@0] {{{a}}} unknown action"))),
         })?;
+        crate::bitperfect::kick();
         Ok(json!({ "ok": true, "capped": capped, "volume_max": MAX_VOLUME, "player": player_json(m) }))
     })
     .await

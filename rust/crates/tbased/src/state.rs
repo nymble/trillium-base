@@ -1305,6 +1305,7 @@ impl App {
 
     fn log_midi(&self, ev: MidiEv) {
         let bytes = ev.b[..ev.len as usize].to_vec();
+        crate::bitperfect::note_midi(&bytes);
         let (kind, ch, text) = describe_midi(&bytes);
         let t = self.started.elapsed().as_secs_f64();
         let mut g = self.inner.lock().unwrap();

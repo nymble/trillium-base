@@ -10,6 +10,7 @@
 mod api;
 mod assets;
 mod audio;
+mod bitperfect;
 mod brand;
 mod devices;
 mod firmware;
@@ -211,6 +212,10 @@ async fn main() {
         return;
     }
     let paths = Paths::new(a.config.clone());
+    // A graph rate forced by an earlier run (bit-perfect music) goes back to 48 kHz first.
+    if !a.null_audio {
+        bitperfect::reset_stale();
+    }
     let shared = Arc::new(RtShared::default());
     let mut jack: Option<Arc<JackBackend>> = None;
     let (backend, links, stats): (Arc<dyn AudioBackend>, _, _) = if a.null_audio {
@@ -291,6 +296,7 @@ async fn main() {
             _ = tokio::signal::ctrl_c() => {},
         }
         app2.event("info", "stopping: fading out");
+        bitperfect::shutdown();
         let _ = app2.send(tbase_synth::Cmd::Run(false));
         if app2.recorder.is_recording() {
             let _ = app2.record(false);

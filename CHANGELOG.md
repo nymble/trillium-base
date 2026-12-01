@@ -5,6 +5,14 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Bit-perfect music (Settings › Audio, off by default)
+
+- New switch "Bit-perfect music". Off keeps the fixed 48 kHz path (MPD resamples with soxr). On: when the synth is idle, player volume is 100% and music plays on the DAC only, the DAC graph follows the file's rate and the player sends the file's own format; synth use, input monitoring, recording or a lower volume put everything back at 48 kHz. The player restart this needs happens only while it is stopped or paused. Now Playing shows `· bit-perfect` (or `· native rate` when the DAC level includes a software trim). DAC 0.70 and master −18 dB are unchanged.
+
+### Now Playing
+
+- Format line: codec and the numbers only (`FLAC · 44.1 kHz 16-bit → 48 kHz`; lossy files show their bitrate). The album year follows artist and album when known. The output picker is smaller and sits right of the transport controls.
+
 ### Signals input patch panel
 
 - The Signals patch panel is the full view of audio inputs and routing. Every present capture (Yeti, Scarlett when plugged in, Zero Mic, AirPlay receiver, Nordic 8 kHz USB capture, engine taps) is a compact source row: name, live peak meter, gain (−60 to +24 dB), record arm, monitor, enable, and channel/rate. More than one source can be armed. Route jacks patch to the Record bus and Monitor/master; Effects, Sidechain and Control are shown disabled and marked coming. The current Music output (the same Katana / AirPlay choice as the Music Output pulldown) is tagged on the destination side.

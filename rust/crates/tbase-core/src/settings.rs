@@ -24,6 +24,9 @@ pub struct Audio {
     pub dac_sink: String,
     /// Start the engine (with a fade-in) when the service starts.
     pub start_engine: bool,
+    /// Music-only bit-perfect mode (off by default): while the synth is idle and the player
+    /// volume is 100%, music plays to the DAC at the file's own rate and bit depth.
+    pub music_bit_perfect: bool,
 }
 
 impl Default for Audio {
@@ -32,6 +35,7 @@ impl Default for Audio {
             output_ports: vec!["Built-in Audio Stereo:playback_FL".into(), "Built-in Audio Stereo:playback_FR".into()],
             dac_sink: "alsa_output.platform-soc_107c000000_sound.stereo-fallback".into(),
             start_engine: true,
+            music_bit_perfect: false,
         }
     }
 }

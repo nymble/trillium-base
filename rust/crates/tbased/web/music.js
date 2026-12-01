@@ -1336,7 +1336,7 @@ function muBar() {
   vl.max = vmax;
   if (performance.now() - MU.volBusy > 1500 && p.volume >= 0) { vl.value = p.volume; $("#mu-vol-v").textContent = p.volume + "%"; }
   vl.disabled = !p.connected;
-  $("#mu-fmt").textContent = p.audio ? muFmt(p.audio, st.graph_rate) : "";
+  $("#mu-fmt").textContent = p.audio ? muFmt(p.audio, muGraphRate(p, st.graph_rate)) : "";
   const o = st && st.outputs;
   const ol = muOutLabel(o);
   if ($("#mu-out-l").textContent !== ol) $("#mu-out-l").textContent = ol;
@@ -1357,13 +1357,22 @@ function muFmt(audio, graph) {
 // Now Playing format line: codec, then the numbers, e.g. "FLAC · 44.1 kHz 16-bit → 48 kHz"
 // or "MP3 320 kbps · 44.1 kHz → 48 kHz" (bit depth means nothing for lossy files).
 const MU_LOSSY = new Set(["MP3", "AAC", "Vorbis", "Opus"]);
+// In bit-perfect mode (Settings › Audio) the graph follows the file: no "→", and the line
+// ends with "bit-perfect", or "native rate" when the DAC level includes a software trim.
+function muGraphRate(p, graph) {
+  const bp = p && p.bit_perfect;
+  return bp && bp.active && bp.rate ? bp.rate : graph;
+}
 function muNowFmt(p, cur, graph) {
   if (!p.audio) return "";
   const codec = (cur && cur.codec) || "";
   const lossy = MU_LOSSY.has(codec);
-  const num = lossy ? muFmt(p.audio.split(":")[0] + "::", graph).replace(/ +→/, " →").trim() : muFmt(p.audio, graph);
+  const g = muGraphRate(p, graph);
+  const num = lossy ? muFmt(p.audio.split(":")[0] + "::", g).replace(/ +→/, " →").trim() : muFmt(p.audio, g);
   const kbps = lossy && cur && cur.bitrate > 0 ? ` ${cur.bitrate} kbps` : "";
-  return [codec + kbps, num].filter(Boolean).join(" · ");
+  const bp = p.bit_perfect;
+  const tag = bp && bp.active ? (bp.exact ? "bit-perfect" : "native rate") : "";
+  return [codec + kbps, num.trim(), tag].filter(Boolean).join(" · ");
 }
 function muMarkPlaying() {
   const cur = MU.st && MU.st.player && MU.st.player.current;
@@ -1462,6 +1471,8 @@ function muNowPaint() {
   if (cur && cur.live) { live.textContent = `On air: ${cur.live}`; live.hidden = false; } else { live.textContent = ""; live.hidden = true; }
   const fmt = $("#mu-now-fmt");
   fmt.textContent = muNowFmt(p, cur, st.graph_rate);
+  const bpx = p.bit_perfect || {};
+  fmt.title = bpx.active ? (bpx.exact ? "Bit-perfect: the file's samples reach the DAC unchanged." : "Played at the file's own rate with no resampling; the DAC level includes a small software trim, so samples are scaled slightly.") : (bpx.mode ? `Bit-perfect mode is on but waiting: ${bpx.reason || ""}` : "");
   const links = $("#mu-now-links");
   const albumId = cur && cur.album_id && cur.album_id !== "0" ? cur.album_id : "";
   if (links.dataset.album !== albumId) {

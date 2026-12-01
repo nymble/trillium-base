@@ -1782,6 +1782,8 @@ async function renderSettingsBase() {
       <div class="field"><label>Synth outputs connect to</label><input class="input mono" id="aud-out" value="${esc(st.audio.output_ports.join(", "))}"></div>
       <div class="field" style="margin-top:8px"><label>DAC sink (watchdog)</label><input class="input mono" id="aud-sink" list="aud-sinks" value="${esc(st.audio.dac_sink)}"><datalist id="aud-sinks">${(aud.sinks || []).filter((k) => !k.airplay).map((k) => `<option value="${esc(k.name)}">${esc(k.description || k.kind || "")}</option>`).join("")}</datalist></div>
       <div class="row" style="margin-top:10px"><label class="switch"><input type="checkbox" id="aud-start" ${st.audio.start_engine ? "checked" : ""}><span></span></label><span>Start the synth when the service starts (fade-in, −18 dBFS max)</span></div>
+      <div class="row" style="margin-top:10px"><label class="switch"><input type="checkbox" id="aud-bp" ${st.audio.music_bit_perfect ? "checked" : ""}><span></span></label><span>Bit-perfect music</span><span class="muted small" id="aud-bp-st"></span></div>
+      <div class="muted small" style="margin-top:4px">When the synth is idle and player volume is 100%, music plays at the file's own rate and bit depth; otherwise everything runs at 48 kHz.</div>
       <div class="lbl" style="margin:14px 0 6px">Dropout watchdog</div>
       <div class="row"><label class="switch"><input type="checkbox" id="wd-en" ${st.watchdog.enabled ? "checked" : ""}><span></span></label><span>Suspend and resume the DAC sink after</span>
         <input class="input mono" id="wd-rate" aria-label="Dropouts per second" type="number" min="1" step="1" value="${st.watchdog.xruns_per_s}" style="width:70px"><span>dropouts/s for</span>
@@ -1842,11 +1844,15 @@ async function renderSettingsBase() {
   $("#arc-en").addEventListener("change", (e) => toast(e.target.checked ? "Archival on: copies recordings to the NAS share once it is configured. It is not configured yet, so nothing will be copied." : "Archival off: recordings stay on this device."));
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
   $("#forget").addEventListener("click", () => { localStorage.removeItem("tbase.token"); S.token = ""; showPair("Token forgotten."); });
+  if (st.audio.music_bit_perfect) get("/music/status").then((m) => {
+    const bp = m && m.player && m.player.bit_perfect; const el = $("#aud-bp-st");
+    if (el && bp) el.textContent = bp.active ? `· now playing at ${bp.rate / 1000} kHz` : `· waiting: ${bp.reason}`;
+  }).catch(() => {});
   $("#set-save").addEventListener("click", async () => {
     const n = JSON.parse(JSON.stringify(st));
     n.recording.enabled = $("#rec-en").checked; n.recording.location = $("#rec-loc").value; n.recording.min_free_mb = +$("#rec-min").value; n.recording.unfiled_warn_hours = +$("#rec-warn").value;
     n.archive.enabled = $("#arc-en").checked; n.archive.mode = $("#arc-mode").value; n.archive.target = $("#arc-target").value.trim();
-    n.audio.output_ports = $("#aud-out").value.split(",").map((s) => s.trim()).filter(Boolean); n.audio.dac_sink = $("#aud-sink").value.trim(); n.audio.start_engine = $("#aud-start").checked;
+    n.audio.output_ports = $("#aud-out").value.split(",").map((s) => s.trim()).filter(Boolean); n.audio.dac_sink = $("#aud-sink").value.trim(); n.audio.start_engine = $("#aud-start").checked; n.audio.music_bit_perfect = $("#aud-bp").checked;
     n.watchdog.enabled = $("#wd-en").checked; n.watchdog.xruns_per_s = +$("#wd-rate").value; n.watchdog.hold_s = +$("#wd-hold").value;
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
