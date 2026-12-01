@@ -1337,7 +1337,6 @@ function muBar() {
   if (performance.now() - MU.volBusy > 1500 && p.volume >= 0) { vl.value = p.volume; $("#mu-vol-v").textContent = p.volume + "%"; }
   vl.disabled = !p.connected;
   $("#mu-fmt").textContent = p.audio ? muFmt(p.audio, st.graph_rate) : "";
-  $("#mu-fmt").title = p.output_path || "";
   const o = st && st.outputs;
   const ol = muOutLabel(o);
   if ($("#mu-out-l").textContent !== ol) $("#mu-out-l").textContent = ol;
@@ -1448,9 +1447,8 @@ function muNowPaint() {
   const live = $("#mu-now-live");
   if (cur && cur.live) { live.textContent = `On air: ${cur.live}`; live.hidden = false; } else { live.textContent = ""; live.hidden = true; }
   const fmt = $("#mu-now-fmt");
-  const bits = [p.audio ? muFmt(p.audio, st.graph_rate) : "", p.output_path || ""].filter(Boolean).join(" · ");
-  fmt.textContent = bits;
-  fmt.title = p.output_path || "";
+  // Just the numbers: source format, and the rate it is converted to when that differs.
+  fmt.textContent = p.audio ? muFmt(p.audio, st.graph_rate) : "";
   const links = $("#mu-now-links");
   const albumId = cur && cur.album_id && cur.album_id !== "0" ? cur.album_id : "";
   if (links.dataset.album !== albumId) {
