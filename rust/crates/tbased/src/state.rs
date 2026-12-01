@@ -459,15 +459,16 @@ impl App {
         let mut seen = std::collections::HashSet::new();
         for live_s in &live {
             let cfg = s.sources.iter().find(|c| {
-                c.id == live_s.info.id
-                    || c.match_glob == live_s.info.match_glob
-                    || live_s.ports.iter().any(|p| glob::matches(&c.match_glob, p))
+                tbase_core::input::source_matches(c, &live_s.info.id, &live_s.info.match_glob, &live_s.ports)
             });
             let enabled = cfg.map(|c| c.enabled).unwrap_or(false);
             let gain_db = cfg.map(|c| c.gain_db).unwrap_or(0.0);
             let record = cfg.map(|c| c.record).unwrap_or(false);
             let monitor = cfg.map(|c| c.monitor).unwrap_or(false);
-            let slot = slots.iter().find(|(_, c)| c.id == live_s.info.id || c.match_glob == live_s.info.match_glob).map(|(i, _)| *i);
+            let slot = slots.iter().find(|(_, c)| {
+                tbase_core::input::source_matches(c, &live_s.info.id, &live_s.info.match_glob, &live_s.ports)
+            }).map(|(i, _)| *i);
+            let id = cfg.map(|c| c.id.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| live_s.info.id.clone());
             let connected: Vec<String> = if let Some(k) = slot {
                 if let Some(ours) = self.backend.input_slot_ports(k) {
                     links.iter().filter(|l| ours.contains(&l.1)).map(|l| l.0.clone()).collect()
@@ -477,9 +478,10 @@ impl App {
             } else {
                 vec![]
             };
+            seen.insert(id.clone());
             seen.insert(live_s.info.id.clone());
             sources_json.push(json!({
-                "id": live_s.info.id,
+                "id": id,
                 "label": live_s.info.label,
                 "kind": live_s.info.kind.as_str(),
                 "detail": live_s.info.detail,
@@ -581,11 +583,13 @@ impl App {
         let mut st = self.settings();
         st.input.normalize();
         let live = self.live_inputs();
-        let live_info = live.iter().find(|s| s.info.id == id || s.info.match_glob == id || s.ports.iter().any(|p| glob::matches(id, p)));
+        let live_info = live.iter().find(|s| s.info.id == id || s.info.match_glob == id || s.ports.iter().any(|p| glob::matches(id, p) || glob::matches(&s.info.match_glob, id)));
+        let ports = live_info.map(|s| s.ports.clone()).unwrap_or_default();
+        let live_glob = live_info.map(|s| s.info.match_glob.clone()).unwrap_or_default();
         let glob_for = match_glob.clone().or_else(|| {
-            st.input.sources.iter().find(|c| c.id == id || c.match_glob == id).map(|c| c.match_glob.clone())
+            st.input.sources.iter().find(|c| c.id == id || c.match_glob == id || tbase_core::input::source_matches(c, id, &live_glob, &ports)).map(|c| c.match_glob.clone())
         }).or_else(|| live_info.map(|s| s.info.match_glob.clone())).unwrap_or_else(|| id.to_string());
-        let idx = st.input.sources.iter().position(|c| c.id == id || c.match_glob == id || c.match_glob == glob_for);
+        let idx = st.input.sources.iter().position(|c| c.id == id || c.match_glob == id || c.match_glob == glob_for || tbase_core::input::source_matches(c, id, &glob_for, &ports));
         if idx.is_none() {
             let info = live_info.map(|s| s.info.clone()).unwrap_or_else(|| tbase_core::input::classify(id, &[], None));
             st.input.sources.push(tbase_core::input::InputSource {
@@ -597,7 +601,7 @@ impl App {
                 monitor: false,
             });
         }
-        let idx = st.input.sources.iter().position(|c| c.id == id || c.match_glob == id || c.match_glob == glob_for).ok_or("source not found")?;
+        let idx = st.input.sources.iter().position(|c| c.id == id || c.match_glob == id || c.match_glob == glob_for || tbase_core::input::source_matches(c, id, &glob_for, &ports)).ok_or("source not found")?;
         if let Some(v) = match_glob {
             st.input.sources[idx].match_glob = v.trim().to_string();
         }

@@ -182,10 +182,9 @@ fn looks_like_nordic(s: &str, fmt: Option<FormatHint>) -> bool {
         return true;
     }
     // The unit enumerates as a generic "USB Composite Device" at 8 kHz mono.
+    // The name is enough: a mismatched format hint from another USB source
+    // must not relabel it.
     if l.contains("usb composite device") {
-        if let Some(f) = fmt {
-            return f.rate == 8000 || f.channels == 1;
-        }
         return true;
     }
     fmt.is_some_and(|f| f.rate == 8000 && f.channels == 1 && l.contains("usb"))
@@ -333,6 +332,25 @@ pub fn sync_legacy(src: &InputSource, source: &mut String, gain_db: &mut f32, re
 }
 
 /// Enabled sources, in settings order, assigned to slots 0..INPUT_SLOTS-1.
+/// True when a configured row is the same device as a live capture (id, glob, or ports).
+pub fn source_matches(cfg: &InputSource, id: &str, match_glob: &str, ports: &[String]) -> bool {
+    if !cfg.id.is_empty() && cfg.id == id {
+        return true;
+    }
+    if !cfg.match_glob.is_empty() && cfg.match_glob == match_glob {
+        return true;
+    }
+    if !cfg.match_glob.is_empty() && ports.iter().any(|p| crate::glob::matches(&cfg.match_glob, p)) {
+        return true;
+    }
+    if !cfg.match_glob.is_empty() && !match_glob.is_empty() {
+        if crate::glob::matches(&cfg.match_glob, match_glob) || crate::glob::matches(match_glob, &cfg.match_glob) {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn slot_map(sources: &[InputSource]) -> Vec<(usize, &InputSource)> {
     sources.iter().filter(|s| s.enabled && !s.match_glob.trim().is_empty()).take(INPUT_SLOTS).enumerate().collect()
 }
@@ -477,5 +495,20 @@ mod tests {
         );
         assert!(record_source_line(true, &["yeti-nano".into()]).contains("stem: yeti-nano"));
         assert!(record_source_line(true, &["yeti-nano".into(), "nordic".into()]).contains("stems:"));
+    }
+
+    #[test]
+    fn source_matches_legacy_glob_to_live_ports() {
+        let cfg = InputSource { id: "yeti-nano-capture".into(), match_glob: "Yeti Nano*:capture_*".into(), enabled: true, ..Default::default() };
+        let ports = vec!["Yeti Nano Analog Stereo:capture_FL".into(), "Yeti Nano Analog Stereo:capture_FR".into()];
+        assert!(source_matches(&cfg, "yeti-nano", "Yeti Nano Analog Stereo*:capture_*", &ports));
+        assert!(!source_matches(&cfg, "nordic", "USB Composite Device Mono*:capture_*", &["USB Composite Device Mono:capture_MONO".into()]));
+    }
+
+    #[test]
+    fn nordic_name_wins_over_a_mismatched_format_hint() {
+        let info = classify("USB Composite Device Mono", &["USB Composite Device Mono:capture_MONO"], Some(FormatHint { channels: 2, rate: 48000, bits: 24 }));
+        assert_eq!(info.label, "USB capture (Nordic, 8 kHz mono)");
+        assert_eq!(info.kind, SourceKind::Capture);
     }
 }
