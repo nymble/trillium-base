@@ -5,6 +5,14 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Music page navigation and library filter
+
+- Music is the first item in the left nav and the default console landing. The old Music subtitle ("Your library, played on this unit through the DAC") is gone. In its place: a Library pulldown (All libraries, plus each library by its friendly name) and an Output control that shows the current target (This unit / the Katana DAC, or an AirPlay speaker). The library choice applies to Albums, Artists, Songs and search, and is remembered on this browser. Manage (previously the Library button) still opens the libraries panel. The chip row that sat under the Artist sort control is removed.
+
+### Faster Albums grid
+
+- The album list is a lean, cached endpoint: holdings and availability come from a few SQL queries instead of one query and a filesystem `stat` per album (which was walking the NAS share and holding the index lock for about six seconds). Responses send ETag / 304 and gzip. The grid paints the first rows immediately and loads the rest incrementally; tab switches reuse the last list; cover art keeps long cache headers and lazy loading. DAC level (0.70) and synth master (−18 dB) are unchanged.
+
 ### Now playing
 
 - Tapping the cover or title in the Music bottom bar opens a Now Playing overlay: large art, title and artist, format and output, seek, transport, volume, the output picker, album link, Up next and Played. Existing Music views are unchanged. Close with Close or Escape.

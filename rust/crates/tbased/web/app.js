@@ -28,7 +28,7 @@ const WAVE_LABEL = { table: "wavetable" };
 
 const S = {
   token: localStorage.getItem("tbase.token") || "",
-  view: (location.hash || "#play").slice(1),
+  view: (location.hash || "#music").slice(1),
   info: null, sys: null, status: null, scene: null, dirty: false, inputs: [],
   scenes: [], settings: null, graph: null, akwf: null, akwfGroup: null, akwfFiles: [], akwfFrames: null, cat: null, wtQuery: "", wtTag: "",
   fav: JSON.parse(localStorage.getItem("tbase.fav") || "[]"),
@@ -273,7 +273,7 @@ function debounce(key, fn, ms) { clearTimeout(timers[key]); timers[key] = setTim
 
 // ------------------------------------------------------------------ router
 $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-view]"); if (a) { location.hash = a.dataset.view; } });
-window.addEventListener("hashchange", () => { S.view = location.hash.slice(1) || "play"; render(); });
+window.addEventListener("hashchange", () => { S.view = location.hash.slice(1) || "music"; render(); });
 
 const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", settings: "Settings" };
 // Views reached from inside another view: the nav highlights the parent, and the page shows a way back.

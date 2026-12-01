@@ -1083,3 +1083,100 @@ fn title_merge_folds_edition_and_respects_year_and_unmerge() {
         rep.title_skipped
     );
 }
+
+#[test]
+fn albums_list_is_batched_and_pageable() {
+    let tmp = Tmp::new("albums-list");
+    let local = tmp.0.join("local");
+    let nas = tmp.0.join("nas");
+    // Three local albums and one "remote" (smb-like) album; files exist only under local.
+    for (dir, artist, album, n) in [
+        ("local/Artist A/Alpha", "Artist A", "Alpha", 2u32),
+        ("local/Artist A/Beta", "Artist A", "Beta", 1),
+        ("local/Artist B/Gamma", "Artist B", "Gamma", 3),
+        ("nas/Artist C/Delta", "Artist C", "Delta", 2),
+    ] {
+        let p = tmp.0.join(dir);
+        for i in 1..=n {
+            let f = p.join(format!("{i:02}.wav"));
+            wav(&f, 44100, 0.15);
+            tag(&f, &format!("t{i}"), artist, album, i, &[], None);
+        }
+    }
+    let srcs = vec![
+        folder_src("local", &local, "music"),
+        folder_src("nas", &nas, "music"),
+    ];
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open(&tmp.0.join("db/library.sqlite")).unwrap();
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    // After a normal folder scan, mark the second source as a mounted SMB share so
+    // availability comes from kind/state rather than from stating each file.
+    ix.db
+        .execute(
+            "UPDATE source SET kind = 'smb', name = 'NAS-Music', state = 'ok' WHERE id = 'nas'",
+            [],
+        )
+        .unwrap();
+    assert!(rep.albums >= 4, "{rep:?}");
+
+    let page = ix.albums_list("title", None, None, 0).unwrap();
+    assert_eq!(page.total, page.albums.len() as i64);
+    assert!(page.total >= 4, "{}", page.total);
+    // Locations and availability without requiring a second per-album query.
+    let titles: Vec<_> = page
+        .albums
+        .iter()
+        .map(|v| v["title"].as_str().unwrap_or("").to_string())
+        .collect();
+    assert!(titles.contains(&"Alpha".into()), "{titles:?}");
+    let alpha = page.albums.iter().find(|v| v["title"] == "Alpha").unwrap();
+    assert_eq!(alpha["availability"], "local");
+    let locs = alpha["locations"].as_array().cloned().unwrap_or_default();
+    assert!(locs.iter().any(|l| l["id"] == "local"), "{locs:?}");
+
+    let delta = page.albums.iter().find(|v| v["title"] == "Delta").unwrap();
+    assert_eq!(delta["availability"], "remote-playable", "{delta}");
+    let dlocs = delta["locations"].as_array().cloned().unwrap_or_default();
+    assert!(
+        dlocs
+            .iter()
+            .any(|l| l["id"] == "nas" && l["name"] == "NAS-Music"),
+        "{dlocs:?}"
+    );
+
+    let local_only = ix.albums_list("title", Some("local"), None, 0).unwrap();
+    let local_titles: Vec<_> = local_only
+        .albums
+        .iter()
+        .map(|v| v["title"].as_str().unwrap_or("").to_string())
+        .collect();
+    assert!(local_titles.contains(&"Alpha".into()));
+    assert!(!local_titles.contains(&"Delta".into()), "{local_titles:?}");
+
+    let paged = ix.albums_list("title", None, Some(2), 0).unwrap();
+    assert_eq!(paged.albums.len(), 2);
+    assert_eq!(paged.total, page.total);
+    let rest = ix.albums_list("title", None, Some(2), 2).unwrap();
+    assert!(!rest.albums.is_empty());
+    let all_ids: Vec<_> = page.albums.iter().map(|v| v["id"].clone()).collect();
+    let page_ids: Vec<_> = paged
+        .albums
+        .iter()
+        .chain(rest.albums.iter())
+        .map(|v| v["id"].clone())
+        .collect();
+    assert_eq!(page_ids, all_ids);
+
+    let artists = ix.artists_for_source(Some("local")).unwrap();
+    assert!(artists.iter().any(|a| a.name == "Artist A"));
+    assert!(!artists.iter().any(|a| a.name == "Artist C"), "{artists:?}");
+
+    let (songs, total) = ix.tracks_for_source(Some("local"), 50, 0).unwrap();
+    assert_eq!(total, songs.len() as i64);
+    assert!(total >= 6, "{total}");
+    assert!(songs.iter().all(|s| s.album != "Delta"));
+
+    let rev = ix.revision().unwrap();
+    assert!(!rev.is_empty());
+}

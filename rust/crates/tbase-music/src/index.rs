@@ -148,6 +148,31 @@ pub struct SearchResult {
     pub streams: Vec<Stream>,
 }
 
+/// Lean album-grid payload: metadata plus holding badges, no per-track rows.
+#[derive(Debug, Clone)]
+pub struct AlbumList {
+    pub albums: Vec<serde_json::Value>,
+    pub total: i64,
+    pub offset: i64,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LocationRow {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub state: String,
+    pub format: String,
+    pub cached: i64,
+}
+
+/// True when this release belongs to `source_id` (?1).
+const SOURCE_PRED: &str = "r.source_id = ?1
+               OR EXISTS (SELECT 1 FROM track t JOIN holding h ON h.id = t.id WHERE t.release_id = r.id AND h.source_id = ?1)
+               OR EXISTS (SELECT 1 FROM release_holding rh JOIN holding h ON h.id = rh.holding_id WHERE rh.release_id = r.id AND h.source_id = ?1)
+               OR (r.album_id != '' AND EXISTS (SELECT 1 FROM holding h WHERE h.album_id = r.album_id AND h.source_id = ?1))";
+
 const ALBUM_SQL: &str = "SELECT r.id, r.title, a.name, r.artist_id, r.year, r.genre, r.tracks, r.duration, r.art, r.format, r.collection, r.source_id, r.mbid, COALESCE(r.album_id,''), COALESCE(r.match_kind,''), COALESCE(r.edition,'') FROM release r JOIN artist a ON a.id = r.artist_id";
 const TRACK_SQL: &str = "SELECT t.id, t.title, a.name, t.artist_id, r.title, t.release_id, t.disc, t.no, t.duration, r.art, h.codec, h.sample_rate, h.bit_depth, t.mb_recording FROM track t JOIN artist a ON a.id = t.artist_id JOIN release r ON r.id = t.release_id JOIN holding h ON h.id = t.id";
 const TAKE_SQL: &str = "SELECT k.id, k.title, k.session, k.created, k.created_unix, k.duration, k.scene, k.source, k.role, k.filed, k.rights, h.sample_rate, h.channels, h.codec, h.source_id FROM take k JOIN holding h ON h.id = k.holding_id";
@@ -422,13 +447,7 @@ impl Index {
             "added" => "r.added DESC, r.sort_title",
             _ => "a.sort_name, r.year, r.sort_title",
         };
-        let sql = format!(
-            "{ALBUM_SQL} WHERE r.source_id = ?1
-               OR EXISTS (SELECT 1 FROM track t JOIN holding h ON h.id = t.id WHERE t.release_id = r.id AND h.source_id = ?1)
-               OR EXISTS (SELECT 1 FROM release_holding rh JOIN holding h ON h.id = rh.holding_id WHERE rh.release_id = r.id AND h.source_id = ?1)
-               OR (r.album_id != '' AND EXISTS (SELECT 1 FROM holding h WHERE h.album_id = r.album_id AND h.source_id = ?1))
-             ORDER BY {order}"
-        );
+        let sql = format!("{ALBUM_SQL} WHERE {SOURCE_PRED} ORDER BY {order}");
         let mut st = self.db.prepare(&sql).map_err(e)?;
         let v = st
             .query_map(params![sid], album_row)
@@ -438,8 +457,98 @@ impl Index {
         Ok(v)
     }
 
+    /// One-shot album grid: holdings and availability in a handful of queries, no
+    /// per-file `stat`. Availability is taken from source kind, `cached`, and source
+    /// state (`ok` means a remote share is mounted). Paging is optional; `limit = None`
+    /// returns the whole list. A later Librarian `album_group` field will replace
+    /// title-match grouping; this list does not change merge rules.
+    pub fn albums_list(
+        &self,
+        sort: &str,
+        source_id: Option<&str>,
+        limit: Option<i64>,
+        offset: i64,
+    ) -> R<AlbumList> {
+        let all = self.albums_for_source(sort, source_id)?;
+        let total = all.len() as i64;
+        let start = offset.max(0) as usize;
+        let albums = if let Some(lim) = limit {
+            let lim = lim.clamp(1, 10_000) as usize;
+            if start >= all.len() {
+                vec![]
+            } else {
+                all[start..(start + lim).min(all.len())].to_vec()
+            }
+        } else if start == 0 {
+            all
+        } else if start >= all.len() {
+            vec![]
+        } else {
+            all[start..].to_vec()
+        };
+        let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
+        let locmap = self.locations_for_releases(&ids)?;
+        let mut list = Vec::with_capacity(albums.len());
+        for a in albums {
+            let locs = locmap.get(&a.id).cloned().unwrap_or_default();
+            let av = availability_from_locs(&locs);
+            let mut v = serde_json::to_value(&a).unwrap_or(serde_json::Value::Null);
+            if let serde_json::Value::Object(ref mut m) = v {
+                if !av.is_empty() {
+                    m.insert("availability".into(), serde_json::Value::String(av));
+                }
+                if !locs.is_empty() {
+                    m.insert(
+                        "locations".into(),
+                        serde_json::Value::Array(
+                            locs.into_iter()
+                                .map(|l| {
+                                    serde_json::json!({
+                                        "id": l.id,
+                                        "name": l.name,
+                                        "kind": l.kind,
+                                        "state": l.state,
+                                        "format": l.format,
+                                    })
+                                })
+                                .collect(),
+                        ),
+                    );
+                }
+            }
+            list.push(v);
+        }
+        Ok(AlbumList {
+            albums: list,
+            total,
+            offset: start as i64,
+            limit,
+        })
+    }
+
+    /// Stable tag for the current index contents (counts and latest added row).
+    pub fn revision(&self) -> R<String> {
+        let (releases, holdings, added): (i64, i64, i64) = self
+            .db
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM release),
+                        (SELECT COUNT(*) FROM holding),
+                        (SELECT COALESCE(MAX(added),0) FROM release)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(e)?;
+        Ok(format!("{releases}-{holdings}-{added}"))
+    }
+
     pub fn album_count_for_source(&self, source_id: &str) -> R<i64> {
-        Ok(self.albums_for_source("title", Some(source_id))?.len() as i64)
+        self.db
+            .query_row(
+                &format!("SELECT COUNT(*) FROM release r WHERE {SOURCE_PRED}"),
+                rusqlite::params![source_id],
+                |r| r.get(0),
+            )
+            .map_err(e)
     }
 
     pub fn track_count_for_source(&self, source_id: &str) -> R<i64> {
@@ -482,6 +591,28 @@ impl Index {
             .map_err(e)?;
         let v = st
             .query_map([], artist_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
+        Ok(v)
+    }
+
+    /// Album artists, optionally limited to those with an album in `source_id`.
+    pub fn artists_for_source(&self, source_id: Option<&str>) -> R<Vec<Artist>> {
+        let Some(sid) = source_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "all")
+        else {
+            return self.artists();
+        };
+        let mut st = self
+            .db
+            .prepare(&format!(
+                "{ARTIST_SQL} WHERE EXISTS (SELECT 1 FROM release r WHERE r.artist_id = a.id AND ({SOURCE_PRED})) ORDER BY a.sort_name"
+            ))
+            .map_err(e)?;
+        let v = st
+            .query_map(params![sid], artist_row)
             .map_err(e)?
             .collect::<Result<_, _>>()
             .map_err(e)?;
@@ -531,6 +662,48 @@ impl Index {
             .collect::<Result<_, _>>()
             .map_err(e)?;
         Ok(v)
+    }
+
+    /// Songs, optionally limited to holdings in `source_id`. `total` is the un-paged count.
+    pub fn tracks_for_source(
+        &self,
+        source_id: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> R<(Vec<Track>, i64)> {
+        let limit = limit.clamp(1, 5000);
+        let offset = offset.max(0);
+        let Some(sid) = source_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "all")
+        else {
+            let total: i64 = self
+                .db
+                .query_row("SELECT COUNT(*) FROM track", [], |r| r.get(0))
+                .map_err(e)?;
+            return Ok((self.tracks(limit, offset)?, total));
+        };
+        let pred = "h.source_id = ?1 OR (h.album_id != '' AND h.album_id IN (SELECT album_id FROM holding WHERE source_id = ?1 AND album_id != ''))";
+        let total: i64 = self
+            .db
+            .query_row(
+                &format!("SELECT COUNT(*) FROM track t JOIN holding h ON h.id = t.id WHERE {pred}"),
+                rusqlite::params![sid],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        let mut st = self
+            .db
+            .prepare(&format!(
+                "{TRACK_SQL} WHERE {pred} ORDER BY t.title COLLATE NOCASE, a.sort_name LIMIT ?2 OFFSET ?3"
+            ))
+            .map_err(e)?;
+        let v = st
+            .query_map(rusqlite::params![sid, limit, offset], track_row)
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
+        Ok((v, total))
     }
 
     pub fn track(&self, id: i64) -> R<Option<Track>> {
@@ -1249,6 +1422,53 @@ impl Index {
         Ok("remote-offline".into())
     }
 
+    /// Availability for a page of songs from source kind / cached / state, without `stat`.
+    pub fn track_availability_hints(
+        &self,
+        track_ids: &[i64],
+    ) -> R<std::collections::HashMap<i64, String>> {
+        let mut out = std::collections::HashMap::new();
+        if track_ids.is_empty() {
+            return Ok(out);
+        }
+        let ph = track_ids
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("?{}", i + 1))
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT h.id, COALESCE(s.kind,''), COALESCE(h.cached,0), COALESCE(s.state,'')
+             FROM holding h
+             LEFT JOIN source s ON s.id = h.source_id
+             WHERE h.id IN ({ph})"
+        );
+        let mut st = self.db.prepare(&sql).map_err(e)?;
+        let rows = st
+            .query_map(rusqlite::params_from_iter(track_ids.iter().copied()), |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(e)?
+            .flatten();
+        for (id, kind, cached, state) in rows {
+            let is_remote = kind == "smb" && cached == 0;
+            let av = if !is_remote {
+                "local"
+            } else if matches!(state.as_str(), "offline" | "disabled" | "error" | "missing") {
+                "remote-offline"
+            } else {
+                "remote-playable"
+            };
+            out.insert(id, av.to_string());
+        }
+        Ok(out)
+    }
+
     pub fn with_availability<T: serde::Serialize>(
         &self,
         value: T,
@@ -1269,6 +1489,111 @@ impl Index {
             }
         }
         Ok(v)
+    }
+
+    /// Holdings for many releases in two queries (not one prepare per album).
+    pub fn locations_for_releases(
+        &self,
+        release_ids: &[i64],
+    ) -> R<std::collections::HashMap<i64, Vec<LocationRow>>> {
+        let mut out: std::collections::HashMap<i64, Vec<LocationRow>> =
+            std::collections::HashMap::new();
+        if release_ids.is_empty() {
+            return Ok(out);
+        }
+        // Anonymous `?` placeholders (numbered `?1` would be reused in both IN clauses,
+        // so a doubled bind list would be the wrong length).
+        let ph = std::iter::repeat("?")
+            .take(release_ids.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT rh.release_id,
+                    h.source_id,
+                    COALESCE(NULLIF(s.name,''), h.source_id),
+                    COALESCE(s.kind,''),
+                    COALESCE(s.state,''),
+                    COALESCE(h.codec,''),
+                    COALESCE(h.bit_depth,0),
+                    COALESCE(h.sample_rate,0),
+                    COALESCE(h.bitrate,0),
+                    COALESCE(h.cached,0)
+             FROM release_holding rh
+             JOIN holding h ON h.id = rh.holding_id
+             LEFT JOIN source s ON s.id = h.source_id
+             WHERE rh.release_id IN ({ph})
+             UNION ALL
+             SELECT t.release_id,
+                    h.source_id,
+                    COALESCE(NULLIF(s.name,''), h.source_id),
+                    COALESCE(s.kind,''),
+                    COALESCE(s.state,''),
+                    COALESCE(h.codec,''),
+                    COALESCE(h.bit_depth,0),
+                    COALESCE(h.sample_rate,0),
+                    COALESCE(h.bitrate,0),
+                    COALESCE(h.cached,0)
+             FROM track t
+             JOIN holding h ON h.id = t.id
+             LEFT JOIN source s ON s.id = h.source_id
+             WHERE t.release_id IN ({ph})
+               AND NOT EXISTS (SELECT 1 FROM release_holding rh WHERE rh.release_id = t.release_id)"
+        );
+        // Bind the id list twice, once for each IN clause.
+        let mut bind: Vec<i64> = release_ids.to_vec();
+        bind.extend_from_slice(release_ids);
+        let mut st = self.db.prepare(&sql).map_err(e)?;
+        let rows = st
+            .query_map(rusqlite::params_from_iter(bind.iter().copied()), |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, i64>(7)?,
+                    r.get::<_, i64>(8)?,
+                    r.get::<_, i64>(9)?,
+                ))
+            })
+            .map_err(e)?
+            .flatten();
+        // Group by release, then by source, preserving first-seen order.
+        let mut order: std::collections::HashMap<i64, Vec<String>> =
+            std::collections::HashMap::new();
+        let mut groups: std::collections::HashMap<
+            (i64, String),
+            (String, String, String, i64, Vec<(String, i64, i64, i64)>),
+        > = std::collections::HashMap::new();
+        for (rid, sid, name, kind, state, codec, bit, rate, br, cached) in rows {
+            let key = (rid, sid.clone());
+            let e = groups.entry(key).or_insert_with(|| {
+                order.entry(rid).or_default().push(sid);
+                (name, kind, state, cached, Vec::new())
+            });
+            e.3 = e.3.max(cached);
+            e.4.push((codec, bit, rate, br));
+        }
+        for (rid, sids) in order {
+            let mut locs = Vec::new();
+            for sid in sids {
+                if let Some((name, kind, state, cached, fmts)) = groups.remove(&(rid, sid.clone()))
+                {
+                    locs.push(LocationRow {
+                        id: sid,
+                        name,
+                        kind,
+                        state,
+                        format: format_labels(&fmts),
+                        cached,
+                    });
+                }
+            }
+            out.insert(rid, locs);
+        }
+        Ok(out)
     }
 
     /// Libraries that hold this album, with a format summary per library.
@@ -1457,6 +1782,36 @@ impl Index {
             .flatten()
             .collect();
         Ok(v)
+    }
+}
+
+fn availability_from_locs(locs: &[LocationRow]) -> String {
+    let mut local = false;
+    let mut remote_ok = false;
+    let mut remote = false;
+    for l in locs {
+        let is_remote = l.kind == "smb" && l.cached == 0;
+        if !is_remote {
+            local = true;
+        } else if matches!(
+            l.state.as_str(),
+            "offline" | "disabled" | "error" | "missing"
+        ) {
+            remote = true;
+        } else {
+            // ok, new, scanning, or empty: the share has been indexed; do not stat files.
+            remote_ok = true;
+            remote = true;
+        }
+    }
+    if local {
+        "local".into()
+    } else if remote_ok {
+        "remote-playable".into()
+    } else if remote {
+        "remote-offline".into()
+    } else {
+        String::new()
     }
 }
 

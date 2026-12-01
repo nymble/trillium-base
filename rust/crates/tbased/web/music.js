@@ -21,6 +21,8 @@
 
 const MU = {
   tab: localStorage.getItem("tbase.music.tab") || "albums",
+  lib: localStorage.getItem("tbase.music.lib") || "all",
+  libs: null,          // [{id, name, ...}] for the Library pulldown
   detail: null,        // { type: "album"|"artist"|"playlist", id }
   q: "",
   st: null,            // last /music/status
@@ -50,6 +52,49 @@ const MU_ICON = {
 const muIcon = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MU_ICON[n]}</svg>`;
 const MU_TABS = [["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ["playlists", "Playlists"], ["recordings", "Recordings"], ["radio", "Radio"]];
 
+const muLibFilter = () => MU.lib || localStorage.getItem("tbase.music.lib") || "all";
+const muSrcQs = () => {
+  const f = muLibFilter();
+  return f && f !== "all" ? `source=${encodeURIComponent(f)}` : "";
+};
+const muLibOptions = () => {
+  const f = muLibFilter();
+  const opt = (id, label) => `<option value="${esc(id)}"${f === id ? " selected" : ""}>${esc(label)}</option>`;
+  return opt("all", "All libraries") + (MU.libs || []).map((s) => opt(s.id, s.display_name || s.name || s.id)).join("");
+};
+async function muLoadLibs() {
+  try {
+    const lib = await get("/music/libraries");
+    MU.libs = (lib.libraries || []).filter((s) => s.kind === "library" || s.kind === "smb" || s.kind === "folder" || s.kind === "usb" || s.library_id);
+  } catch (e) {
+    MU.libs = MU.libs || [];
+  }
+  const sel = $("#mu-lib-sel");
+  if (sel) {
+    const keep = sel.value;
+    sel.innerHTML = muLibOptions();
+    if (keep && $$("option", sel).some((o) => o.value === keep)) sel.value = keep;
+  }
+  return MU.libs;
+}
+function muSetLib(id) {
+  MU.lib = id || "all";
+  localStorage.setItem("tbase.music.lib", MU.lib);
+  MU.data = {};
+  const sel = $("#mu-lib-sel");
+  if (sel && sel.value !== MU.lib) sel.value = MU.lib;
+  if (MU.detail && (MU.detail.type === "album" || MU.detail.type === "artist")) MU.detail = null;
+  muTabsSync();
+  muBody();
+}
+function muOutCurrent() {
+  return (MU.st && MU.st.outputs) ? muOutLabel(MU.st.outputs) : "This unit";
+}
+function muUpdateHead() {
+  const lab = $("#mu-out-ind .mu-out-l");
+  if (lab) lab.textContent = muOutCurrent();
+}
+
 const muTime = (s) => {
   s = Math.max(0, Math.floor(s || 0));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0");
@@ -74,7 +119,7 @@ function muHydrateArt(root) {
 }
 function muSetArt(el, url) {
   if (!url || el.querySelector("img")) return;
-  const img = new Image(); img.alt = ""; img.decoding = "async"; img.src = url;
+  const img = new Image(); img.alt = ""; img.decoding = "async"; img.loading = "lazy"; img.src = url;
   img.onload = () => el.classList.add("has-img");
   el.appendChild(img);
 }
@@ -82,7 +127,7 @@ async function muLoadArt(el) {
   const k = el.dataset.art, size = el.classList.contains("lg") ? 600 : 300;
   const id = `${k}-${size}`;
   if (!MU.artWait.has(id)) {
-    MU.artWait.set(id, fetch(`/api/v1/music/art/${encodeURIComponent(k)}?size=${size}`, { headers: { Authorization: `Bearer ${S.token}` } })
+    MU.artWait.set(id, fetch(`/api/v1/music/art/${encodeURIComponent(k)}?size=${size}`, { headers: { Authorization: `Bearer ${S.token}` }, cache: "force-cache" })
       .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null));
   }
   const url = await MU.artWait.get(id);
@@ -260,9 +305,12 @@ async function muOutputs() {
 // ------------------------------------------------------------------ page
 async function renderMusic() {
   $("#main").innerHTML = `<div class="mu">
-    ${head("Music", `<span id="mu-sub">Your library, played on this unit through the DAC</span>`, `<div class="mu-head-r">
+    ${head("Music", `<div class="mu-head-ctl">
+      <label class="mu-lib-pick"><span class="sr">Library</span><select id="mu-lib-sel" aria-label="Library">${muLibOptions()}</select></label>
+      <button type="button" class="mu-out" id="mu-out-ind" title="Choose output" aria-label="Output">${muIcon("speaker")}<span class="mu-out-l">${esc(muOutCurrent())}</span></button>
+    </div>`, `<div class="mu-head-r">
       <label class="mu-search"><span class="sr">Search music</span><input class="input" id="mu-q" type="search" placeholder="Search albums, artists, songs" autocomplete="off" value="${esc(MU.q)}"></label>
-      <button class="btn ghost" id="mu-src-btn" aria-expanded="${MU.sourcesOpen}">Library</button></div>`)}
+      <button class="btn ghost" id="mu-src-btn" aria-expanded="${MU.sourcesOpen}" aria-controls="mu-sources">Manage</button></div>`)}
     <div class="mu-tabs" role="tablist" aria-label="Music library">${MU_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${!MU.q && !MU.detail && MU.tab === k}" class="${!MU.q && MU.tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="mu-sources" class="${MU.sourcesOpen ? "" : "hidden"}"></div>
     <div id="mu-body" class="mu-body"></div>
@@ -271,8 +319,11 @@ async function renderMusic() {
   </div>`;
   $$(".mu-tabs [data-tab]").forEach((b) => b.onclick = () => { MU.tab = b.dataset.tab; MU.detail = null; MU.q = ""; $("#mu-q").value = ""; localStorage.setItem("tbase.music.tab", MU.tab); muTabsSync(); muBody(); });
   $("#mu-q").addEventListener("input", (e) => debounce("mu-q", () => { MU.q = e.target.value.trim(); MU.detail = null; muTabsSync(); muBody(); }, 220));
-  $("#mu-src-btn").onclick = () => { MU.sourcesOpen = !MU.sourcesOpen; $("#mu-src-btn").setAttribute("aria-expanded", MU.sourcesOpen); $("#mu-sources").classList.toggle("hidden", !MU.sourcesOpen); if (MU.sourcesOpen) muSources(); };
+  $("#mu-src-btn").onclick = () => { MU.sourcesOpen = !MU.sourcesOpen; $("#mu-src-btn").setAttribute("aria-expanded", MU.sourcesOpen); $("#mu-sources").classList.toggle("hidden", !MU.sourcesOpen); if (MU.sourcesOpen) { MU.libs = null; muSources(); muLoadLibs(); } };
+  $("#mu-lib-sel").onchange = (e) => muSetLib(e.target.value);
+  $("#mu-out-ind").onclick = () => muOutputs();
   if (MU.sourcesOpen) muSources();
+  muLoadLibs();
   muBar();
   muBody();
   if (MU.queueOpen) muQueue();
@@ -334,31 +385,43 @@ function muBindTiles(el) {
   $$("[data-play-album]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); muPlay({ kind: "album", id: b.dataset.playAlbum }); });
 }
 
+function muFillGrid(grid, albums) {
+  const CHUNK = 40;
+  let i = 0;
+  const paint = () => {
+    if (!grid.isConnected) return;
+    const end = Math.min(i + CHUNK, albums.length);
+    grid.insertAdjacentHTML("beforeend", albums.slice(i, end).map(muAlbumTile).join(""));
+    i = end;
+    muBindTiles(grid);
+    muHydrateArt(grid);
+    if (i < albums.length) requestAnimationFrame(paint);
+  };
+  paint();
+}
+
 async function muAlbums(el) {
   const sort = localStorage.getItem("tbase.music.sort") || "artist";
-  const filter = localStorage.getItem("tbase.music.lib") || "all";
-  const q = `/music/albums?sort=${sort}${filter && filter !== "all" ? `&source=${encodeURIComponent(filter)}` : ""}`;
-  const r = await get(q);
-  if (MU.tab !== "albums" || MU.detail || MU.q) return;
-  const st = MU.st && MU.st.scan;
-  const paint = (filters) => {
-    el.innerHTML = `<div class="mu-bar-top"><div class="seg" id="mu-sort">${[["artist", "Artist"], ["title", "Title"], ["year", "Year"], ["added", "Recently added"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="muted small">${r.albums.length} albums</span></div>
-    ${filters || ""}
-    ${r.albums.length ? `<div class="mu-grid">${r.albums.map(muAlbumTile).join("")}</div>` : `<div class="empty-state">${st && st.running ? "Scanning the library…" : "No albums yet. Add a folder or plug in the library drive, then scan (Library)."}</div>`}`;
-    $$("#mu-sort [data-s]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.sort", b.dataset.s); muBody(); });
-    $$("#mu-lib-filters [data-lib]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.lib", b.dataset.lib); muBody(); });
-    muBindTiles(el);
+  const src = muSrcQs();
+  const key = `${muLibFilter()}|${sort}`;
+  const cached = MU.data.albums && MU.data.albums.key === key ? MU.data.albums.r : null;
+  const paint = (r) => {
+    const st = MU.st && MU.st.scan;
+    const n = r.total != null ? r.total : (r.albums || []).length;
+    el.innerHTML = `<div class="mu-bar-top"><div class="seg" id="mu-sort">${[["artist", "Artist"], ["title", "Title"], ["year", "Year"], ["added", "Recently added"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="muted small">${n} albums</span></div>
+    ${n ? `<div class="mu-grid" id="mu-grid"></div>` : `<div class="empty-state">${st && st.running ? "Scanning the library…" : "No albums yet. Use Manage to add a folder or a share, then scan."}</div>`}`;
+    $$("#mu-sort [data-s]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.sort", b.dataset.s); MU.data.albums = null; muBody(); });
+    const grid = $("#mu-grid", el);
+    if (grid) muFillGrid(grid, r.albums || []);
   };
-  paint("");
-  try {
-    const lib = await get("/music/libraries");
-    if (MU.tab !== "albums" || MU.detail || MU.q) return;
-    const libs = (lib.libraries || []).filter((s) => s.kind === "library" || s.kind === "smb" || s.kind === "folder" || s.kind === "usb" || s.library_id);
-    if (libs.length) {
-      const chip = (id, label) => `<button class="btn ghost small ${filter === id ? "on" : ""}" data-lib="${esc(id)}">${esc(label)}</button>`;
-      paint(`<div class="mu-filters" id="mu-lib-filters">${chip("all", "All libraries")}${libs.map((s) => chip(s.id, s.display_name || s.name || s.id)).join("")}</div>`);
-    }
-  } catch (e) { /* filters are optional; the grid is already on screen */ }
+  if (cached) {
+    paint(cached);
+    return;
+  }
+  const r = await get(`/music/albums?sort=${sort}${src ? `&${src}` : ""}`);
+  if (MU.tab !== "albums" || MU.detail || MU.q) return;
+  MU.data.albums = { key, r };
+  paint(r);
 }
 
 function muTrackRows(tracks, opts = {}) {
@@ -414,7 +477,8 @@ async function muAlbum(el, id) {
 }
 
 async function muArtists(el) {
-  const r = await get("/music/artists");
+  const src = muSrcQs();
+  const r = await get(`/music/artists${src ? `?${src}` : ""}`);
   if (MU.tab !== "artists" || MU.detail || MU.q) return;
   el.innerHTML = r.artists.length ? `<div class="mu-list">${r.artists.map((a) => `<div class="mu-row" data-artist="${a.id}" tabindex="0" role="button">${muArt(a.art, a.name, "sm round")}<div class="grow"><div class="mu-t1">${esc(a.name)}</div><div class="mu-t2">${a.albums} album${a.albums === 1 ? "" : "s"} · ${a.tracks} songs</div></div><span class="muted">›</span></div>`).join("")}</div>` : `<div class="empty-state">No artists yet.</div>`;
   $$("[data-artist]", el).forEach((row) => { row.onclick = () => muOpen("artist", row.dataset.artist); row.onkeydown = (e) => { if (e.key === "Enter") row.click(); }; });
@@ -436,7 +500,8 @@ async function muArtist(el, id) {
 }
 
 async function muSongs(el) {
-  const r = await get("/music/tracks?limit=5000");
+  const src = muSrcQs();
+  const r = await get(`/music/tracks?limit=5000${src ? `&${src}` : ""}`);
   if (MU.tab !== "songs" || MU.detail || MU.q) return;
   el.innerHTML = `<div class="mu-bar-top"><button class="btn ghost" id="mu-s-shuf">Shuffle all</button><span class="muted small">${r.total} songs</span></div>
     ${r.tracks.length ? `<div class="mu-list">${muTrackRows(r.tracks, { art: true })}</div>` : `<div class="empty-state">No songs yet.</div>`}`;
@@ -525,7 +590,7 @@ async function muRadio(el) {
 
 async function muSearch(el) {
   const q = MU.q;
-  const r = await get(`/music/search?q=${encodeURIComponent(q)}&limit=24`);
+  const r = await get(`/music/search?q=${encodeURIComponent(q)}&limit=24${muSrcQs() ? `&${muSrcQs()}` : ""}`);
   if (MU.q !== q) return;
   const n = r.albums.length + r.artists.length + r.tracks.length + r.takes.length + r.streams.length;
   el.innerHTML = !n ? `<div class="empty-state">Nothing matches “${esc(q)}”.</div>` : `
@@ -1147,6 +1212,7 @@ async function muCompare(el) {
 
 // ------------------------------------------------------------------ now playing + queue
 function muBar() {
+  muUpdateHead();
   const el = $("#mu-bar");
   if (!el) return;
   const st = MU.st, p = (st && st.player) || { connected: false, state: "stop" };

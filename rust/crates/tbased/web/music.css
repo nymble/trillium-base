@@ -4,6 +4,28 @@
 .mu { display: flex; flex-direction: column; min-height: 100%; }
 .mu-head-r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mu-search .input { width: min(320px, 60vw); border-radius: var(--r-pill); padding: 8px 14px; }
+
+/* Library pulldown and output indicator at the top of Music (replaces the subtitle and the chip row). */
+.page-head .sub .mu-head-ctl { color: var(--text); }
+.mu-head-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.mu-lib-pick { display: inline-flex; align-items: center; }
+.mu-lib-pick select {
+  font: 500 13px var(--font-ui);
+  color: var(--text);
+  background-color: var(--panel-deep);
+  border: 1px solid var(--line, color-mix(in srgb, var(--text) 18%, transparent));
+  border-radius: var(--r-pill);
+  min-height: 36px;
+  padding: 6px 32px 6px 14px;
+  max-width: min(280px, 72vw);
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%23999' d='M1 1l5 5 5-5'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+.mu-head-ctl .mu-out { min-height: 36px; max-width: min(260px, 70vw); }
 .mu-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 2px 0 14px; padding-bottom: 2px; scrollbar-width: none; }
 .mu-tabs button { font: 500 13px var(--font-ui); color: var(--text-2); background: transparent; border: 0; padding: 8px 14px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap; min-height: 36px; }
 @media (hover: hover) { .mu-tabs button:hover { color: var(--text); background: var(--panel-deep); } .mu-row:hover { background: var(--panel-deep); } .mu-ib:hover { color: var(--text); background: var(--panel-deep); } }

@@ -39,12 +39,12 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/music/sources", "Library sources (folders, drive, recordings, URL lists) with state and file counts"),
     ("PUT", "/api/v1/music/sources", "{source:[{id, kind, path, collection, name?, optional?, enabled?}]} replace the sources (saved) and rescan"),
     ("POST", "/api/v1/music/scan", "Start a background scan (incremental: only new or changed files are read)"),
-    ("GET", "/api/v1/music/albums?sort=artist|title|year|added", "Albums (Music collection)"),
+    ("GET", "/api/v1/music/albums?sort=artist|title|year|added&source=&limit=&offset=", "Lean album grid: id, title, artist, year, art, format, holding badges; ETag / 304 / gzip"),
     ("GET", "/api/v1/music/albums/{id}", "One album and its tracks"),
-    ("GET", "/api/v1/music/artists", "Album artists"),
+    ("GET", "/api/v1/music/artists?source=", "Album artists, optionally limited to one library"),
     ("GET", "/api/v1/music/artists/{id}", "One artist: albums and appearances"),
-    ("GET", "/api/v1/music/tracks?limit=&offset=", "Songs, by title"),
-    ("GET", "/api/v1/music/search?q=", "Search albums, artists, songs, recordings and streams (prefix, accent-insensitive)"),
+    ("GET", "/api/v1/music/tracks?limit=&offset=&source=", "Songs, by title, optionally limited to one library"),
+    ("GET", "/api/v1/music/search?q=&source=", "Search albums, artists, songs, recordings and streams (prefix, accent-insensitive); source limits music hits"),
     ("GET", "/api/v1/music/takes", "Recordings collection: takes made on this unit"),
     ("GET", "/api/v1/music/streams", "Internet radio and other URL streams"),
     ("POST", "/api/v1/music/streams", "{name, url} add a stream to the console's list"),
@@ -874,18 +874,122 @@ fn pid(s: &str) -> Result<i64, String> {
     s.parse().map_err(|_| format!("not found: bad id {s:?}"))
 }
 
-async fn albums(Query(q): Query<ListQ>) -> R {
-    blk(move |m| {
-        let ix = m.ix.lock().unwrap();
-        let albums =
-            ix.albums_for_source(q.sort.as_deref().unwrap_or("artist"), q.source.as_deref())?;
-        let mut list = vec![];
-        for a in albums {
-            list.push(ix.with_availability(a.clone(), a.id)?);
+fn etag_match(headers: &axum::http::HeaderMap, etag: &str) -> bool {
+    headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| {
+            s.split(',')
+                .any(|t| t.trim().trim_start_matches("W/") == etag)
+        })
+        .unwrap_or(false)
+}
+
+/// JSON body with ETag (304 when unchanged) and gzip when the client asks for it.
+fn json_cached(
+    headers: &axum::http::HeaderMap,
+    etag: String,
+    body: Value,
+) -> axum::response::Response {
+    if etag_match(headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (
+                    header::CACHE_CONTROL,
+                    "private, max-age=0, must-revalidate".into(),
+                ),
+                (header::VARY, "Accept-Encoding, Authorization".into()),
+            ],
+            "",
+        )
+            .into_response();
+    }
+    let raw = serde_json::to_vec(&body).unwrap_or_else(|_| b"{}".to_vec());
+    let want_gzip = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.split(',').any(|t| t.trim().starts_with("gzip")))
+        .unwrap_or(false);
+    if want_gzip {
+        use flate2::write::GzEncoder;
+        use flate2::Compression;
+        use std::io::Write;
+        let mut enc = GzEncoder::new(Vec::new(), Compression::fast());
+        if enc.write_all(&raw).is_ok() {
+            if let Ok(z) = enc.finish() {
+                return (
+                    StatusCode::OK,
+                    [
+                        (header::CONTENT_TYPE, "application/json".into()),
+                        (header::CONTENT_ENCODING, "gzip".into()),
+                        (header::ETAG, etag),
+                        (
+                            header::CACHE_CONTROL,
+                            "private, max-age=0, must-revalidate".into(),
+                        ),
+                        (header::VARY, "Accept-Encoding, Authorization".into()),
+                    ],
+                    z,
+                )
+                    .into_response();
+            }
         }
-        Ok(json!({ "albums": list }))
-    })
-    .await
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json".into()),
+            (header::ETAG, etag),
+            (
+                header::CACHE_CONTROL,
+                "private, max-age=0, must-revalidate".into(),
+            ),
+            (header::VARY, "Accept-Encoding, Authorization".into()),
+        ],
+        raw,
+    )
+        .into_response()
+}
+
+async fn albums(
+    Query(q): Query<ListQ>,
+    headers: axum::http::HeaderMap,
+) -> axum::response::Response {
+    let headers = headers.clone();
+    let work = tokio::task::spawn_blocking(move || -> Result<(String, Value), String> {
+        let m = svc()?;
+        let ix = m.ix.lock().map_err(|e| e.to_string())?;
+        let sort = q.sort.as_deref().unwrap_or("artist");
+        let src = q.source.as_deref();
+        let page = ix.albums_list(sort, src, q.limit, q.offset.unwrap_or(0))?;
+        let rev = ix.revision()?;
+        drop(ix);
+        let etag = format!(
+            ""albums-{rev}-{sort}-{}-{}-{}"",
+            src.unwrap_or("all"),
+            q.limit.map(|n| n.to_string()).unwrap_or_else(|| "all".into()),
+            q.offset.unwrap_or(0)
+        );
+        let mut body = json!({ "albums": page.albums, "total": page.total, "offset": page.offset });
+        if let Some(lim) = page.limit {
+            body["limit"] = json!(lim);
+        }
+        Ok((etag, body))
+    });
+    match work.await {
+        Ok(Ok((etag, body))) => json_cached(&headers, etag, body),
+        Ok(Err(e)) => {
+            let status = if e.starts_with("not found") {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            (status, Json(json!({ "error": e }))).into_response()
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 async fn album(Path(id): Path<String>) -> R {
@@ -945,8 +1049,13 @@ async fn album_unmerge(Path(id): Path<String>) -> R {
     .await
 }
 
-async fn artists() -> R {
-    blk(|m| Ok(json!({ "artists": m.ix.lock().unwrap().artists()? }))).await
+async fn artists(Query(q): Query<ListQ>) -> R {
+    blk(move |m| {
+        Ok(json!({
+            "artists": m.ix.lock().unwrap().artists_for_source(q.source.as_deref())?
+        }))
+    })
+    .await
 }
 
 async fn artist(Path(id): Path<String>) -> R {
@@ -960,18 +1069,21 @@ async fn artist(Path(id): Path<String>) -> R {
 async fn tracks(Query(q): Query<ListQ>) -> R {
     blk(move |m| {
         let ix = m.ix.lock().unwrap();
-        let total = ix.stats()?.tracks;
-        let tracks = ix.tracks(
+        let (tracks, total) = ix.tracks_for_source(
+            q.source.as_deref(),
             q.limit.unwrap_or(500).clamp(1, 5000),
             q.offset.unwrap_or(0).max(0),
         )?;
+        let ids: Vec<i64> = tracks.iter().map(|tr| tr.id).collect();
+        let hints = ix.track_availability_hints(&ids)?;
         let mut list = vec![];
         for tr in tracks {
             let mut v = serde_json::to_value(&tr).unwrap_or(Value::Null);
-            let av = ix.track_availability(tr.id)?;
-            if let Value::Object(ref mut m) = v {
-                if !av.is_empty() {
-                    m.insert("availability".into(), json!(av));
+            if let Some(av) = hints.get(&tr.id) {
+                if let Value::Object(ref mut m) = v {
+                    if !av.is_empty() {
+                        m.insert("availability".into(), json!(av));
+                    }
                 }
             }
             list.push(v);
@@ -983,10 +1095,33 @@ async fn tracks(Query(q): Query<ListQ>) -> R {
 
 async fn search(Query(q): Query<ListQ>) -> R {
     blk(move |m| {
-        Ok(js(m.ix.lock().unwrap().search(
+        let ix = m.ix.lock().unwrap();
+        let mut r = ix.search(
             q.q.as_deref().unwrap_or(""),
             q.limit.unwrap_or(25).clamp(1, 200),
-        )?))
+        )?;
+        if let Some(sid) = q
+            .source
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "all")
+        {
+            let allowed: std::collections::HashSet<i64> = ix
+                .albums_for_source("title", Some(sid))?
+                .into_iter()
+                .map(|a| a.id)
+                .collect();
+            r.albums.retain(|a| allowed.contains(&a.id));
+            r.tracks.retain(|t| allowed.contains(&t.album_id));
+            let artists: std::collections::HashSet<i64> = r
+                .albums
+                .iter()
+                .map(|a| a.artist_id)
+                .chain(r.tracks.iter().map(|t| t.artist_id))
+                .collect();
+            r.artists.retain(|a| artists.contains(&a.id));
+        }
+        Ok(js(r))
     })
     .await
 }
