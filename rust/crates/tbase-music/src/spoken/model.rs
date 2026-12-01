@@ -1,0 +1,106 @@
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+//! What the Spoken index holds: items (audiobooks, lectures, oral histories, courses ...),
+//! their files and chapters, and collections.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct FileEntry {
+    /// Relative to the library root.
+    pub rel: String,
+    pub start_ms: u64,
+    pub duration_ms: u64,
+    pub codec: String,
+    pub rate: u32,
+    pub channels: u32,
+    pub kbps: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Chapter {
+    pub title: String,
+    /// Group heading (a disc, a lecture, a part); empty when the item has one group.
+    pub part: String,
+    pub start_ms: u64,
+    pub duration_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Item {
+    pub id: String,
+    /// `item.yaml` (catalog id) or `derived` (provisional, from the path).
+    pub id_source: String,
+    pub library: String,
+    pub path: String,
+    pub kind: String,
+    pub title: String,
+    pub authors: Vec<String>,
+    pub narrators: Vec<String>,
+    pub series: String,
+    pub series_index: Option<f64>,
+    pub categories: Vec<String>,
+    pub year: Option<u32>,
+    pub description: String,
+    pub duration_ms: u64,
+    pub files: Vec<FileEntry>,
+    pub chapters: Vec<Chapter>,
+    /// Where chapters came from: chapters.tsv | files
+    pub chapter_source: String,
+    /// Cover: a picture file in the folder (relative to the root) or `embedded:<rel>`.
+    pub cover: String,
+    pub resume: bool,
+    pub default_speed: Option<f64>,
+    /// Newest file modification time (seconds since 1970), for "recently added".
+    pub added: u64,
+    /// Where each shown field came from (field -> source), and what is missing.
+    pub provenance: Vec<(String, String)>,
+    pub gaps: Vec<String>,
+    /// Collections this item belongs to (ids).
+    pub collections: Vec<String>,
+    /// Why the alpha player cannot play this item (empty when it can).
+    #[serde(default)]
+    pub unsupported: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct MemberFile {
+    pub name: String,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Member {
+    pub role: String,
+    pub title: String,
+    pub note: String,
+    pub item_id: String,
+    pub start_ms: Option<u64>,
+    pub path: String,
+    pub present: bool,
+    pub files: Vec<MemberFile>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Collection {
+    pub id: String,
+    pub library: String,
+    pub title: String,
+    pub summary: String,
+    pub categories: Vec<String>,
+    pub members: Vec<Member>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Index {
+    pub built: u64,
+    pub items: Vec<Item>,
+    pub collections: Vec<Collection>,
+    pub problems: Vec<String>,
+}
+
+impl Index {
+    pub fn item(&self, id: &str) -> Option<&Item> {
+        self.items.iter().find(|i| i.id == id)
+    }
+}

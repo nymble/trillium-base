@@ -53,7 +53,7 @@ TOML, one file per app. Fields marked * are required.
 | `schema`* | `1` |
 | `app.id`*, `name`*, `version`*, `summary`* | Stable id (lower-case, digits, dashes), display name, version, one line |
 | `app.license`* | SPDX expression of the app itself |
-| `app.kind`* | `audio`, `midi`, `control`, `network`, `analysis`, `sdr`, `generative`, `host` |
+| `app.kind`* | `audio`, `midi`, `control`, `network`, `analysis`, `sdr`, `generative`, `host`, `media` |
 | `app.source` | `base` (in the image), `apt`, `oci`, `local-build` |
 | `service.unit`, `scope`, `requires` | The systemd unit, `user` or `system`, and units to bring up first. Omit the table for apps started by hand |
 | `resources.rt_class` | `none`, `soft` (CPUs 0-2, normal priority) or `rt` (needs the isolated CPU and an RT priority) |

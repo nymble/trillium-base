@@ -1,0 +1,801 @@
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+//! The Spoken console app (audiobooks and other spoken word): its API under
+//! `/api/v1/spoken/...`, glue between the shared index (`tbase_music::spoken`), the listening
+//! state store and the player (`tbase_spoken`). Switched on and off as a console app
+//! (`console_apps`); while off, every route answers 404 and nothing plays.
+//!
+//! Files (unit-local; nothing is written to the media or the NAS):
+//! - `~/.config/trillium-base/spoken/libraries.toml`  libraries, sample items, collections
+//! - `~/.local/share/trillium-base/spoken/index.json`  the built index (rebuildable)
+//! - `~/.local/share/trillium-base/spoken/probe-cache.json`  tag/duration cache (rebuildable)
+//! - `~/.local/share/trillium-base/spoken/state.json`  resume, finished, bookmarks, settings
+//!
+//! Playback is a PipeWire client stream routed by the Music page's output picker. Starting it
+//! pauses the music player (MPD); the DAC level and the synth master are never touched; the
+//! Spoken volume is a gain on its own samples.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use axum::extract::{Path, Query};
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tbase_music::spoken::config::{self, Config};
+use tbase_music::spoken::model::{Index, Item};
+use tbase_music::spoken::scan::{self, ProbeCache};
+use tbase_music::spoken::store::{self, JsonFile, ListenState, Store};
+use tbase_spoken::engine::{Ended, Engine, PlayFile, PlayRequest, Sleep};
+
+use crate::state::App;
+
+const DEFAULT_CONFIG: &str = r#"# Spoken libraries (unit-local). See docs/spoken-player.md.
+# Read-only: nothing is written under a library root.
+[[library]]
+id = "nas-media-spoken"
+name = "Spoken"
+root = "/mnt/net/nas-music"
+# Sub-folders of these folders are items. _Staging and the other skipped folders are never entered.
+scan = ["Spoken"]
+"#;
+
+struct Now {
+    item_id: String,
+    playing: bool,
+    test: bool,
+    speed: f64,
+    paused_at: Option<Instant>,
+    last_save: Instant,
+    sleep_label: String,
+    sleep_until: Option<Instant>,
+    note: String,
+    /// Where playback stopped (pause, stop, end, sleep) for the item in the player.
+    last_pos: Option<u64>,
+}
+
+pub struct Spoken {
+    app: Arc<App>,
+    cfg_path: PathBuf,
+    dir: PathBuf,
+    cfg: RwLock<Config>,
+    index: RwLock<Arc<Index>>,
+    state: Mutex<ListenState>,
+    store: JsonFile,
+    engine: Engine,
+    now: Mutex<Now>,
+    scanning: Mutex<Option<String>>,
+    covers: Mutex<HashMap<String, (String, Arc<Vec<u8>>)>>,
+}
+
+static SP: OnceLock<Arc<Spoken>> = OnceLock::new();
+
+fn svc() -> Result<Arc<Spoken>, (StatusCode, Json<Value>)> {
+    if !crate::console_apps::enabled("spoken") {
+        return Err((StatusCode::NOT_FOUND, Json(json!({ "error": "the Spoken app is turned off (Settings > Apps)" }))));
+    }
+    SP.get().cloned().ok_or((StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "Spoken is starting" }))))
+}
+
+/// The Spoken stream is playing (bit-perfect music mode stays off meanwhile).
+pub fn is_playing() -> bool {
+    SP.get().is_some_and(|s| s.engine.is_running())
+}
+
+/// Music is about to play: pause Spoken so the two never talk over each other.
+pub fn yield_to_music() {
+    if let Some(s) = SP.get() {
+        if s.engine.is_running() {
+            s.pause("paused for music");
+        }
+    }
+}
+
+/// The app was switched off: stop playback (the position is kept).
+pub fn on_disabled() {
+    if let Some(s) = SP.get() {
+        s.pause("app turned off");
+    }
+}
+
+fn gain_of(volume: u32) -> f32 {
+    let v = volume.min(100) as f32 / 100.0;
+    v * v
+}
+
+fn chapter_at(it: &Item, pos: u64) -> usize {
+    it.chapters.iter().rposition(|c| c.start_ms <= pos).unwrap_or(0)
+}
+
+impl Spoken {
+    fn index(&self) -> Arc<Index> {
+        self.index.read().unwrap().clone()
+    }
+
+    fn save_state(&self) {
+        let s = self.state.lock().unwrap().clone();
+        if let Err(e) = self.store.save(&s) {
+            eprintln!("[warn] spoken: saving state: {e}");
+        }
+    }
+
+    fn record(&self, it: &Item, pos: u64) {
+        if !it.resume {
+            return;
+        }
+        let c = chapter_at(it, pos);
+        let start = it.chapters.get(c).map(|c| c.start_ms).unwrap_or(0);
+        self.state.lock().unwrap().record(&it.id, pos, it.duration_ms, (c as u32, start, it.chapters.len() as u32));
+    }
+
+    fn root_of(&self, lib: &str) -> Option<PathBuf> {
+        self.cfg.read().unwrap().library.iter().find(|l| l.id == lib).map(|l| scan::expand(&l.root))
+    }
+
+    fn rescan(self: &Arc<Self>) {
+        {
+            let mut g = self.scanning.lock().unwrap();
+            if g.is_some() {
+                return;
+            }
+            *g = Some(String::new());
+        }
+        let me = self.clone();
+        std::thread::Builder::new()
+            .name("spoken-scan".into())
+            .spawn(move || {
+                let cfg = match std::fs::read_to_string(&me.cfg_path).map_err(|e| e.to_string()).and_then(|t| config::parse(&t)) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        me.app.event("warn", format!("spoken: {}: {e}", me.cfg_path.display()));
+                        me.cfg.read().unwrap().clone()
+                    }
+                };
+                *me.cfg.write().unwrap() = cfg.clone();
+                let cpath = me.dir.join("probe-cache.json");
+                let mut cache = ProbeCache::load(&cpath);
+                let t0 = Instant::now();
+                let ix = scan::build(&cfg, &mut cache, &|rel| *me.scanning.lock().unwrap() = Some(rel.to_string()));
+                let _ = crate::paths::write_atomic(&cpath, &cache.to_json());
+                let _ = crate::paths::write_atomic(&me.dir.join("index.json"), &serde_json::to_vec(&ix).unwrap_or_default());
+                me.app.event(
+                    "info",
+                    format!("spoken: {} items, {} collections indexed in {:.1} s ({} files read, {} cached){}", ix.items.len(), ix.collections.len(), t0.elapsed().as_secs_f32(), cache.probed, cache.hits,
+                        if ix.problems.is_empty() { String::new() } else { format!("; {} problem(s)", ix.problems.len()) }),
+                );
+                me.covers.lock().unwrap().clear();
+                *me.index.write().unwrap() = Arc::new(ix);
+                *me.scanning.lock().unwrap() = None;
+            })
+            .ok();
+    }
+
+    fn pause(&self, why: &str) {
+        let pos = self.engine.stop();
+        let ix = self.index();
+        let mut n = self.now.lock().unwrap();
+        if n.playing {
+            n.playing = false;
+            n.last_pos = Some(pos);
+            n.paused_at = Some(Instant::now());
+            n.note = why.to_string();
+            if let Some(it) = ix.item(&n.item_id) {
+                if !n.test {
+                    self.record(it, pos);
+                }
+            }
+        }
+        drop(n);
+        self.save_state();
+    }
+
+    fn start(&self, it: &Item, pos: u64, test: bool) -> Result<(), String> {
+        let root = self.root_of(&it.library).ok_or("library not configured")?;
+        let files: Vec<PlayFile> = it.files.iter().map(|f| PlayFile { path: root.join(&f.rel), start_ms: f.start_ms, duration_ms: f.duration_ms }).collect();
+        let (speed, volume) = {
+            let st = self.state.lock().unwrap();
+            let sp = st.items.get(&it.id).and_then(|s| s.speed).or(it.default_speed).unwrap_or(st.settings.default_speed);
+            (sp.clamp(0.5, 3.0), st.settings.volume)
+        };
+        if !test {
+            // Pause the music player (MPD) while Spoken plays.
+            crate::music::pause_player(true);
+        }
+        let ends: Vec<u64> = it.chapters.iter().map(|c| c.start_ms + c.duration_ms).collect();
+        self.engine.play(PlayRequest { files, pos_ms: pos.min(it.duration_ms.saturating_sub(500)), speed, gain: if test { 0.0 } else { gain_of(volume) }, chapter_ends: ends });
+        let mut n = self.now.lock().unwrap();
+        n.item_id = it.id.clone();
+        n.playing = true;
+        n.test = test;
+        n.speed = speed;
+        n.paused_at = None;
+        n.last_pos = None;
+        n.last_save = Instant::now();
+        n.note = if test { "test: silent, music not paused".into() } else { String::new() };
+        drop(n);
+        let mut st = self.state.lock().unwrap();
+        st.current = it.id.clone();
+        if !test && it.resume {
+            let s = st.item(&it.id);
+            s.finished = false;
+            s.last_played = store::now();
+        }
+        Ok(())
+    }
+
+    fn pos_now(&self) -> u64 {
+        let n = self.now.lock().unwrap();
+        if n.playing {
+            return self.engine.sh.pos_ms.load(std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(p) = n.last_pos {
+            return p;
+        }
+        let id = n.item_id.clone();
+        drop(n);
+        let ix = self.index();
+        let st = self.state.lock().unwrap();
+        match (ix.item(&id), st.items.get(&id)) {
+            (Some(it), Some(s)) if s.updated > 0 => store::resume_ms(s, &it.chapters.iter().map(|c| c.start_ms).collect::<Vec<_>>(), it.duration_ms),
+            _ => self.engine.sh.pos_ms.load(std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+
+    /// Once a second: keep the resume point fresh, notice the end of an item or a sleep stop.
+    fn tick(&self) {
+        let ix = self.index();
+        let mut n = self.now.lock().unwrap();
+        if !n.playing {
+            return;
+        }
+        let Some(it) = ix.item(&n.item_id) else { return };
+        let pos = self.engine.sh.pos_ms.load(std::sync::atomic::Ordering::Relaxed);
+        let ended = self.engine.sh.ended.lock().unwrap().clone();
+        if ended != Ended::Running {
+            n.playing = false;
+            n.last_pos = Some(pos);
+            n.paused_at = Some(Instant::now());
+            n.sleep_label.clear();
+            n.sleep_until = None;
+            n.note = match &ended {
+                Ended::EndOfItem => "finished".into(),
+                Ended::Sleep => "sleep timer".into(),
+                Ended::Error(e) => format!("error: {e}"),
+                _ => String::new(),
+            };
+            let test = n.test;
+            drop(n);
+            if !test {
+                self.record(it, pos);
+                if ended == Ended::EndOfItem && it.resume {
+                    self.state.lock().unwrap().item(&it.id).finished = true;
+                }
+                self.save_state();
+            }
+            if let Ended::Error(e) = ended {
+                self.app.event("warn", format!("spoken: {}: {e}", it.title));
+            }
+            return;
+        }
+        if !n.test && n.last_save.elapsed() >= Duration::from_secs(5) {
+            n.last_save = Instant::now();
+            drop(n);
+            self.record(it, pos);
+            self.save_state();
+        }
+    }
+}
+
+pub fn init(app: Arc<App>) {
+    let cfg_dir = app.paths.config.join("spoken");
+    let dir = app.paths.data.join("spoken");
+    let _ = std::fs::create_dir_all(&cfg_dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let cfg_path = cfg_dir.join("libraries.toml");
+    if !cfg_path.exists() {
+        let _ = crate::paths::write_atomic(&cfg_path, DEFAULT_CONFIG.as_bytes());
+    }
+    let cfg = std::fs::read_to_string(&cfg_path).ok().and_then(|t| config::parse(&t).ok()).unwrap_or_default();
+    let index: Option<Index> = std::fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let have_index = index.is_some();
+    let store = JsonFile(dir.join("state.json"));
+    let state = store.load().unwrap_or_else(|e| {
+        app.event("warn", format!("spoken: state.json unreadable ({e}); starting fresh"));
+        if let Some(c) = crate::paths::keep_bad_copy(&store.0) {
+            app.event("warn", format!("spoken: kept a copy at {}", c.display()));
+        }
+        ListenState::default()
+    });
+    let current = state.current.clone();
+    let sp = Arc::new(Spoken {
+        app: app.clone(),
+        cfg_path,
+        dir,
+        cfg: RwLock::new(cfg),
+        index: RwLock::new(Arc::new(index.unwrap_or_default())),
+        state: Mutex::new(state),
+        store,
+        engine: Engine::new(),
+        now: Mutex::new(Now { item_id: current, playing: false, test: false, speed: 1.0, paused_at: None, last_save: Instant::now(), sleep_label: String::new(), sleep_until: None, note: String::new(), last_pos: None }),
+        scanning: Mutex::new(None),
+        covers: Mutex::new(HashMap::new()),
+    });
+    let _ = SP.set(sp.clone());
+    if !have_index && crate::console_apps::enabled("spoken") {
+        sp.rescan();
+    }
+    std::thread::Builder::new()
+        .name("spoken-tick".into())
+        .spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(1));
+            sp.tick();
+        })
+        .ok();
+}
+
+// ---- HTTP -------------------------------------------------------------------------------------
+
+type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
+
+fn bad(e: impl ToString) -> (StatusCode, Json<Value>) {
+    (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() })))
+}
+
+fn nf() -> (StatusCode, Json<Value>) {
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" })))
+}
+
+async fn blk<T: Send + 'static>(f: impl FnOnce(Arc<Spoken>) -> Result<T, (StatusCode, Json<Value>)> + Send + 'static) -> Result<T, (StatusCode, Json<Value>)> {
+    let s = svc()?;
+    tokio::task::spawn_blocking(move || f(s)).await.map_err(|e| bad(e))?
+}
+
+fn item_state(st: &ListenState, it: &Item) -> Value {
+    let s = st.items.get(&it.id).cloned().unwrap_or_default();
+    let starts: Vec<u64> = it.chapters.iter().map(|c| c.start_ms).collect();
+    let pos = if s.updated > 0 { store::resume_ms(&s, &starts, it.duration_ms) } else { 0 };
+    json!({ "pos_ms": pos, "finished": s.finished, "speed": s.speed, "last_played": s.last_played, "started": s.updated > 0 })
+}
+
+fn summary(it: &Item, st: &ListenState) -> Value {
+    let parts = {
+        let mut p: Vec<&str> = it.chapters.iter().map(|c| c.part.as_str()).collect();
+        p.dedup();
+        p.len()
+    };
+    json!({
+        "id": it.id, "title": it.title, "sort": tbase_music::sort_key(&it.title), "kind": it.kind, "authors": it.authors,
+        "author_sort": it.authors.first().map(|a| tbase_music::sort_key(&surname_first(a))).unwrap_or_default(),
+        "narrators": it.narrators, "series": it.series, "series_index": it.series_index, "categories": it.categories, "year": it.year,
+        "duration_ms": it.duration_ms, "chapters": it.chapters.len(), "parts": parts, "files": it.files.len(), "cover": !it.cover.is_empty(),
+        "added": it.added, "collections": it.collections, "resume": it.resume, "location": it.path.split('/').next().unwrap_or(""),
+        "gaps": it.gaps.len(), "state": item_state(st, it), "unsupported": it.unsupported,
+    })
+}
+
+/// "Ursula K. Le Guin" -> "Le Guin, Ursula K." is out of reach without data; use the last word.
+fn surname_first(name: &str) -> String {
+    let w: Vec<&str> = name.split_whitespace().collect();
+    if w.len() < 2 || name.contains(',') {
+        return name.to_string();
+    }
+    format!("{} {}", w[w.len() - 1], w[..w.len() - 1].join(" "))
+}
+
+async fn library() -> R {
+    blk(|s| {
+        let ix = s.index();
+        let st = s.state.lock().unwrap().clone();
+        let cfg = s.cfg.read().unwrap().clone();
+        let items: Vec<Value> = ix.items.iter().map(|i| summary(i, &st)).collect();
+        let libs: Vec<Value> = cfg.library.iter().map(|l| json!({ "id": l.id, "name": l.name, "root": l.root, "scan": l.scan, "items": ix.items.iter().filter(|i| i.library == l.id).count() })).collect();
+        Ok(Json(json!({
+            "built": ix.built, "items": items, "collections": ix.collections, "libraries": libs, "problems": ix.problems,
+            "scanning": s.scanning.lock().unwrap().clone(), "config": s.cfg_path.display().to_string(), "settings": st.settings,
+        })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct ByQ {
+    #[serde(default)]
+    by: String,
+}
+
+/// Groups for browsing: authors, narrators, series, categories, kinds.
+async fn browse(Query(q): Query<ByQ>) -> R {
+    blk(move |s| {
+        let ix = s.index();
+        let mut g: BTreeMap<String, (String, Vec<&Item>)> = BTreeMap::new();
+        for it in &ix.items {
+            let keys: Vec<String> = match q.by.as_str() {
+                "authors" => it.authors.clone(),
+                "narrators" => it.narrators.clone(),
+                "series" => (!it.series.is_empty()).then(|| it.series.clone()).into_iter().collect(),
+                "categories" => it.categories.clone(),
+                "kinds" => vec![it.kind.clone()],
+                _ => return Err(bad("by: authors, narrators, series, categories or kinds")),
+            };
+            for k in keys {
+                let sk = tbase_music::sort_key(&if q.by == "authors" || q.by == "narrators" { surname_first(&k) } else { k.clone() });
+                g.entry(sk).or_insert_with(|| (k.clone(), vec![])).1.push(it);
+            }
+        }
+        let groups: Vec<Value> = g
+            .into_values()
+            .map(|(name, mut its)| {
+                its.sort_by(|a, b| a.series_index.partial_cmp(&b.series_index).unwrap_or(std::cmp::Ordering::Equal).then(tbase_music::sort_key(&a.title).cmp(&tbase_music::sort_key(&b.title))));
+                json!({ "name": name, "count": its.len(), "duration_ms": its.iter().map(|i| i.duration_ms).sum::<u64>(), "items": its.iter().map(|i| &i.id).collect::<Vec<_>>() })
+            })
+            .collect();
+        Ok(Json(json!({ "by": q.by, "groups": groups })))
+    })
+    .await
+}
+
+async fn item(Path(id): Path<String>) -> R {
+    blk(move |s| {
+        let ix = s.index();
+        let it = ix.item(&id).ok_or_else(nf)?;
+        let st = s.state.lock().unwrap().clone();
+        let bms: Vec<_> = st.bookmarks.iter().filter(|b| b.item_id == id).cloned().collect();
+        let cols: Vec<Value> = ix.collections.iter().filter(|c| it.collections.contains(&c.id)).map(|c| json!({ "id": c.id, "title": c.title })).collect();
+        let mut v = serde_json::to_value(it).map_err(bad)?;
+        v["state"] = item_state(&st, it);
+        v["bookmarks"] = json!(bms);
+        v["collection_refs"] = json!(cols);
+        v["summary"] = summary(it, &st);
+        Ok(Json(v))
+    })
+    .await
+}
+
+fn sniff(b: &[u8]) -> &'static str {
+    if b.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png"
+    } else {
+        "image/jpeg"
+    }
+}
+
+async fn cover(Path(id): Path<String>) -> Response {
+    let r = blk(move |s| {
+        if let Some(c) = s.covers.lock().unwrap().get(&id).cloned() {
+            return Ok(c);
+        }
+        let ix = s.index();
+        let it = ix.item(&id).ok_or_else(nf)?;
+        let root = s.root_of(&it.library).ok_or_else(nf)?;
+        let bytes = match it.cover.strip_prefix("embedded:") {
+            Some(rel) => tbase_music::tags::embedded_picture(&root.join(rel)),
+            None if !it.cover.is_empty() => std::fs::read(root.join(&it.cover)).ok(),
+            None => None,
+        }
+        .ok_or_else(nf)?;
+        let c = (sniff(&bytes).to_string(), Arc::new(bytes));
+        s.covers.lock().unwrap().insert(id, c.clone());
+        Ok(c)
+    })
+    .await;
+    match r {
+        Ok((mime, b)) => ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=86400".to_string())], Body::from(b.as_ref().clone())).into_response(),
+        Err((c, j)) => (c, j).into_response(),
+    }
+}
+
+fn status_json(s: &Spoken) -> Value {
+    let ix = s.index();
+    let n = s.now.lock().unwrap();
+    let (id, playing, test, speed, note, sleep_label, sleep_until) = (n.item_id.clone(), n.playing, n.test, n.speed, n.note.clone(), n.sleep_label.clone(), n.sleep_until);
+    drop(n);
+    let pos = s.pos_now();
+    let st = s.state.lock().unwrap().clone();
+    let it = ix.item(&id);
+    let ch = it.map(|it| {
+        let i = chapter_at(it, pos);
+        let c = &it.chapters[i.min(it.chapters.len().saturating_sub(1))];
+        json!({ "index": i, "count": it.chapters.len(), "title": c.title, "part": c.part, "start_ms": c.start_ms, "duration_ms": c.duration_ms })
+    });
+    let speed = if playing { speed } else { it.and_then(|it| st.items.get(&it.id).and_then(|x| x.speed).or(it.default_speed)).unwrap_or(st.settings.default_speed) };
+    let rate = s.engine.sh.rate.load(std::sync::atomic::Ordering::Relaxed);
+    json!({
+        "item": it.map(|i| summary(i, &st)), "playing": playing, "test": test, "pos_ms": pos, "duration_ms": it.map(|i| i.duration_ms).unwrap_or(0),
+        "chapter": ch, "speed": speed, "volume": st.settings.volume, "note": note,
+        "sleep": { "label": sleep_label, "remaining_s": sleep_until.map(|t| t.saturating_duration_since(Instant::now()).as_secs()) },
+        "settings": st.settings, "scanning": s.scanning.lock().unwrap().clone(),
+        "signal": if playing && rate > 0 { format!("{} Hz source → PipeWire (resampled to the output){}", rate, if (speed - 1.0).abs() > 0.01 { format!(", time-stretched ×{speed:.2} (pitch kept)") } else { String::new() }) } else { String::new() },
+    })
+}
+
+async fn status() -> R {
+    blk(|s| Ok(Json(status_json(&s)))).await
+}
+
+#[derive(Deserialize, Default)]
+struct PlayBody {
+    item_id: String,
+    pos_ms: Option<u64>,
+    chapter: Option<usize>,
+    /// Silent stream (gain 0) that leaves the music player alone: for tests.
+    #[serde(default)]
+    test: bool,
+}
+
+async fn play(Json(b): Json<PlayBody>) -> R {
+    blk(move |s| {
+        let ix = s.index();
+        let it = ix.item(&b.item_id).ok_or_else(nf)?;
+        if !it.unsupported.is_empty() {
+            return Err(bad(format!("Not playable in the alpha: {}", it.unsupported)));
+        }
+        let pos = if let Some(c) = b.chapter {
+            it.chapters.get(c).ok_or_else(|| bad("no such chapter"))?.start_ms
+        } else if let Some(p) = b.pos_ms {
+            p
+        } else {
+            // Resume (from the start if finished), with smart rewind after a pause.
+            let paused_here = {
+                let n = s.now.lock().unwrap();
+                if n.item_id == it.id { n.paused_at.map(|t| t.elapsed().as_secs()) } else { None }
+            };
+            let st = s.state.lock().unwrap();
+            match st.items.get(&it.id) {
+                Some(x) if x.finished => 0,
+                Some(x) => {
+                    let p = store::resume_ms(x, &it.chapters.iter().map(|c| c.start_ms).collect::<Vec<_>>(), it.duration_ms);
+                    let away = paused_here.unwrap_or_else(|| store::now().saturating_sub(x.last_played));
+                    if st.settings.smart_rewind { p.saturating_sub(store::smart_rewind_ms(away)) } else { p }
+                }
+                None => 0,
+            }
+        };
+        s.start(it, pos, b.test).map_err(bad)?;
+        if !b.test {
+            s.save_state();
+        }
+        Ok(Json(status_json(&s)))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Control {
+    action: String,
+    pos_ms: Option<u64>,
+    delta_s: Option<f64>,
+    speed: Option<f64>,
+    volume: Option<u32>,
+    minutes: Option<u32>,
+}
+
+async fn control(Json(b): Json<Control>) -> R {
+    blk(move |s| {
+        let ix = s.index();
+        let (id, playing, test) = {
+            let n = s.now.lock().unwrap();
+            (n.item_id.clone(), n.playing, n.test)
+        };
+        let it = ix.item(&id);
+        let reposition = |pos: u64| -> Result<(), (StatusCode, Json<Value>)> {
+            let it = it.ok_or_else(|| bad("nothing in the player"))?;
+            let pos = pos.min(it.duration_ms.saturating_sub(1000));
+            if playing {
+                s.start(it, pos, test).map_err(bad)?;
+            } else {
+                s.engine.sh.pos_ms.store(pos, std::sync::atomic::Ordering::Relaxed);
+                {
+                    let mut n = s.now.lock().unwrap();
+                    n.last_pos = Some(pos);
+                    n.paused_at = None; // a deliberate seek: no smart rewind
+                }
+                if !test {
+                    s.record(it, pos);
+                    s.save_state();
+                }
+            }
+            Ok(())
+        };
+        match b.action.as_str() {
+            "pause" => s.pause("paused"),
+            "resume" | "toggle" => {
+                if playing {
+                    s.pause("paused");
+                } else if b.action == "toggle" || b.action == "resume" {
+                    let it = it.ok_or_else(|| bad("nothing in the player"))?;
+                    let pos = s.pos_now();
+                    let away = s.now.lock().unwrap().paused_at.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                    let rw = if s.state.lock().unwrap().settings.smart_rewind { store::smart_rewind_ms(away) } else { 0 };
+                    s.start(it, pos.saturating_sub(rw), false).map_err(bad)?;
+                }
+            }
+            "stop" => s.pause("stopped"),
+            "seek" => reposition(b.pos_ms.ok_or_else(|| bad("pos_ms"))?)?,
+            "skip" => {
+                let d = b.delta_s.ok_or_else(|| bad("delta_s"))?;
+                let p = s.pos_now() as i64 + (d * 1000.0) as i64;
+                reposition(p.max(0) as u64)?
+            }
+            "next-chapter" | "prev-chapter" => {
+                let it2 = it.ok_or_else(|| bad("nothing in the player"))?;
+                let pos = s.pos_now();
+                let c = chapter_at(it2, pos);
+                let target = if b.action == "next-chapter" {
+                    it2.chapters.get(c + 1).map(|c| c.start_ms).ok_or_else(|| bad("last chapter"))?
+                } else if pos.saturating_sub(it2.chapters[c].start_ms) > 3000 || c == 0 {
+                    it2.chapters[c].start_ms
+                } else {
+                    it2.chapters[c - 1].start_ms
+                };
+                reposition(target)?
+            }
+            "speed" => {
+                let sp = (b.speed.ok_or_else(|| bad("speed"))? * 100.0).round() / 100.0;
+                let sp = sp.clamp(0.5, 3.0);
+                let it = it.ok_or_else(|| bad("nothing in the player"))?;
+                s.state.lock().unwrap().item(&it.id).speed = Some(sp);
+                s.save_state();
+                if playing {
+                    let pos = s.pos_now();
+                    s.start(it, pos, test).map_err(bad)?;
+                }
+            }
+            "volume" => {
+                let v = b.volume.ok_or_else(|| bad("volume"))?.min(100);
+                s.state.lock().unwrap().settings.volume = v;
+                if playing && !test {
+                    s.engine.set_gain(gain_of(v));
+                }
+                s.save_state();
+            }
+            "sleep" => {
+                let mut n = s.now.lock().unwrap();
+                match b.minutes.filter(|m| *m > 0) {
+                    Some(m) => {
+                        let t = Instant::now() + Duration::from_secs(m as u64 * 60);
+                        s.engine.set_sleep(Sleep::At(t));
+                        n.sleep_label = format!("{m} min");
+                        n.sleep_until = Some(t);
+                    }
+                    None => {
+                        s.engine.set_sleep(Sleep::Off);
+                        n.sleep_label.clear();
+                        n.sleep_until = None;
+                    }
+                }
+            }
+            "sleep-chapter" => {
+                s.engine.set_sleep(Sleep::EndOfChapter);
+                let mut n = s.now.lock().unwrap();
+                n.sleep_label = "End of chapter".into();
+                n.sleep_until = None;
+            }
+            _ => return Err(bad("action: pause, resume, toggle, stop, seek, skip, next-chapter, prev-chapter, speed, volume, sleep, sleep-chapter")),
+        }
+        Ok(Json(status_json(&s)))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Finished {
+    finished: bool,
+}
+
+async fn finished(Path(id): Path<String>, Json(b): Json<Finished>) -> R {
+    blk(move |s| {
+        let ix = s.index();
+        let it = ix.item(&id).ok_or_else(nf)?;
+        {
+            let mut st = s.state.lock().unwrap();
+            let x = st.item(&it.id);
+            x.finished = b.finished;
+            x.updated = store::now();
+            if !b.finished {
+                // "Mark as unplayed": back to the start.
+                x.pos_ms = 0;
+                x.chapter = 0;
+                x.chapter_offset_ms = 0;
+            }
+        }
+        s.save_state();
+        Ok(Json(json!({ "ok": true })))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct BmBody {
+    pos_ms: Option<u64>,
+    note: String,
+}
+
+async fn bookmark_add(Path(id): Path<String>, Json(b): Json<BmBody>) -> R {
+    blk(move |s| {
+        let ix = s.index();
+        let it = ix.item(&id).ok_or_else(nf)?;
+        let pos = b.pos_ms.unwrap_or_else(|| if s.now.lock().unwrap().item_id == id { s.pos_now() } else { 0 });
+        let ch = it.chapters.get(chapter_at(it, pos)).map(|c| if c.part.is_empty() { c.title.clone() } else { format!("{} · {}", c.part, c.title) }).unwrap_or_default();
+        let bm = s.state.lock().unwrap().add_bookmark(&id, pos, &ch, &b.note);
+        s.save_state();
+        Ok(Json(json!(bm)))
+    })
+    .await
+}
+
+async fn bookmark_edit(Path(bid): Path<String>, Json(b): Json<BmBody>) -> R {
+    blk(move |s| {
+        let mut st = s.state.lock().unwrap();
+        let bm = st.bookmarks.iter_mut().find(|x| x.id == bid).ok_or_else(nf)?;
+        bm.note = b.note.trim().to_string();
+        let v = json!(bm);
+        drop(st);
+        s.save_state();
+        Ok(Json(v))
+    })
+    .await
+}
+
+async fn bookmark_del(Path(bid): Path<String>) -> R {
+    blk(move |s| {
+        s.state.lock().unwrap().bookmarks.retain(|b| b.id != bid);
+        s.save_state();
+        Ok(Json(json!({ "ok": true })))
+    })
+    .await
+}
+
+async fn rescan() -> R {
+    let s = svc()?;
+    s.rescan();
+    Ok(Json(json!({ "scanning": true })))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct SettingsBody {
+    skip_back_s: Option<u32>,
+    skip_fwd_s: Option<u32>,
+    smart_rewind: Option<bool>,
+    default_speed: Option<f64>,
+}
+
+async fn settings_put(Json(b): Json<SettingsBody>) -> R {
+    blk(move |s| {
+        {
+            let mut st = s.state.lock().unwrap();
+            let x = &mut st.settings;
+            if let Some(v) = b.skip_back_s { x.skip_back_s = v.clamp(5, 120); }
+            if let Some(v) = b.skip_fwd_s { x.skip_fwd_s = v.clamp(5, 300); }
+            if let Some(v) = b.smart_rewind { x.smart_rewind = v; }
+            if let Some(v) = b.default_speed { x.default_speed = v.clamp(0.5, 3.0); }
+        }
+        s.save_state();
+        Ok(Json(json!(s.state.lock().unwrap().settings)))
+    })
+    .await
+}
+
+pub fn routes() -> Router<Arc<App>> {
+    Router::new()
+        .route("/spoken/library", get(library))
+        .route("/spoken/browse", get(browse))
+        .route("/spoken/items/{id}", get(item))
+        .route("/spoken/items/{id}/cover", get(cover))
+        .route("/spoken/items/{id}/finished", post(finished))
+        .route("/spoken/items/{id}/bookmarks", post(bookmark_add))
+        .route("/spoken/bookmarks/{bid}", delete(bookmark_del).put(bookmark_edit))
+        .route("/spoken/status", get(status))
+        .route("/spoken/play", post(play))
+        .route("/spoken/control", post(control))
+        .route("/spoken/scan", post(rescan))
+        .route("/spoken/settings", axum::routing::put(settings_put))
+}

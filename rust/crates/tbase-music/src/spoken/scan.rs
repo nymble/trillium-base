@@ -1,0 +1,752 @@
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+//! Build the Spoken index from the libraries: read-only walks (symlinks are not followed),
+//! tags through the music library's reader (lofty), the Librarian's `item.yaml` and
+//! `Extras/chapters.tsv` when present, then folder and file names. Every field records where
+//! it came from; anything taken from the unit's config or guessed from names is a gap to send
+//! back to the Librarian.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde::{Deserialize, Serialize};
+use crate::tags::{self, Meta};
+
+use super::config::{skip_dir, Config, ItemHint, Library};
+use super::model::{Chapter, Collection, FileEntry, Index, Item, Member, MemberFile};
+
+const IMAGE_EXT: &[&str] = &["jpg", "jpeg", "png"];
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Cached {
+    size: u64,
+    mtime: u64,
+    meta: Meta,
+}
+
+/// Tag and duration reads, kept between scans (keyed by path, size and mtime).
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct ProbeCache {
+    files: HashMap<String, Cached>,
+    #[serde(skip)]
+    pub probed: usize,
+    #[serde(skip)]
+    pub hits: usize,
+}
+
+impl ProbeCache {
+    pub fn load(path: &Path) -> ProbeCache {
+        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    pub fn to_json(&self) -> Vec<u8> {
+        serde_json::to_vec(self).unwrap_or_default()
+    }
+    fn get(&mut self, p: &Path) -> (Meta, u64) {
+        let md = std::fs::metadata(p).ok();
+        let size = md.as_ref().map(|m| m.len()).unwrap_or(0);
+        let mtime = md.and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+        let key = p.to_string_lossy().to_string();
+        if let Some(c) = self.files.get(&key) {
+            if c.size == size && c.mtime == mtime {
+                self.hits += 1;
+                return (c.meta.clone(), mtime);
+            }
+        }
+        let meta = tags::read(p).unwrap_or_default();
+        self.probed += 1;
+        self.files.insert(key, Cached { size, mtime, meta: meta.clone() });
+        (meta, mtime)
+    }
+}
+
+pub use crate::expand;
+
+/// Natural order: "2" before "10", case-insensitive.
+pub fn natural_key(s: &str) -> Vec<(u64, String)> {
+    let mut out = vec![];
+    let mut num = String::new();
+    let mut txt = String::new();
+    for ch in s.chars() {
+        if ch.is_ascii_digit() {
+            if !txt.is_empty() {
+                out.push((u64::MAX, std::mem::take(&mut txt).to_lowercase()));
+            }
+            num.push(ch);
+        } else {
+            if !num.is_empty() {
+                out.push((num.parse().unwrap_or(0), String::new()));
+                num.clear();
+            }
+            txt.push(ch);
+        }
+    }
+    if !num.is_empty() {
+        out.push((num.parse().unwrap_or(0), String::new()));
+    }
+    if !txt.is_empty() {
+        out.push((u64::MAX, txt.to_lowercase()));
+    }
+    out
+}
+
+fn is_symlink(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).map(|m| m.file_type().is_symlink()).unwrap_or(true)
+}
+
+fn audio_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        let name = e.file_name().to_string_lossy().to_string();
+        if is_symlink(&p) {
+            continue;
+        }
+        if p.is_dir() {
+            if depth < 4 && !skip_dir(&name) {
+                audio_files(&p, out, depth + 1);
+            }
+        } else if !name.starts_with('.') && tags::is_audio(&p) {
+            out.push(p);
+        }
+    }
+}
+
+fn rel_of(root: &Path, p: &Path) -> String {
+    p.strip_prefix(root).unwrap_or(p).to_string_lossy().to_string()
+}
+
+pub fn slug(s: &str) -> String {
+    let mut o = String::new();
+    for ch in s.chars() {
+        if ch.is_ascii_alphanumeric() {
+            o.push(ch.to_ascii_lowercase());
+        } else if !o.ends_with('-') {
+            o.push('-');
+        }
+    }
+    o.trim_matches('-').to_string()
+}
+
+/// Same namespace recipe as the catalog's ids (UUID5 of "library:slug").
+pub fn derived_id(library: &str, rel: &str) -> String {
+    let ns = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, b"https://nymble.local/music-archive/item");
+    uuid::Uuid::new_v5(&ns, format!("{library}:{}", slug(rel)).as_bytes()).to_string()
+}
+
+/// Folder name -> readable title: drops posting junk such as `yEnc`, `(32-11-js)`, `[~:26]`,
+/// `~ of 18.mp3`, quotes, and a trailing `.mp3`.
+pub fn clean_name(s: &str) -> String {
+    let mut t = s.replace('"', " ").replace('_', " ");
+    for junk in ["yEnc", " EN ", " NMR ", "ByReq", " mp3 CD", " - mp3"] {
+        t = t.replace(junk, " ");
+    }
+    let mut out = String::new();
+    let mut depth = 0i32;
+    for ch in t.chars() {
+        match ch {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = (depth - 1).max(0),
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    if let Some(i) = out.find('~') {
+        out.truncate(i);
+    }
+    let out = out.trim().trim_end_matches(".mp3").trim();
+    out.split_whitespace().collect::<Vec<_>>().join(" ").trim_matches(|c: char| c == '-' || c == ' ').to_string()
+}
+
+fn most_common(vals: impl Iterator<Item = String>) -> Option<String> {
+    let mut m: BTreeMap<String, usize> = BTreeMap::new();
+    for v in vals.filter(|v| !v.trim().is_empty()) {
+        *m.entry(v).or_default() += 1;
+    }
+    m.into_iter().max_by_key(|(_, n)| *n).map(|(v, _)| v)
+}
+
+/// Strip words shared by every title at the start and at the end (only if all keep text).
+fn strip_common(titles: &mut [String]) {
+    if titles.len() < 3 {
+        return;
+    }
+    let words: Vec<Vec<&str>> = titles.iter().map(|t| t.split_whitespace().collect()).collect();
+    let min = words.iter().map(|w| w.len()).min().unwrap_or(0);
+    let mut pre = 0;
+    while pre < min && words.iter().all(|w| w[pre] == words[0][pre]) {
+        pre += 1;
+    }
+    let mut suf = 0;
+    while suf < min - pre && words.iter().all(|w| w[w.len() - 1 - suf] == words[0][words[0].len() - 1 - suf]) {
+        suf += 1;
+    }
+    if pre + suf >= min {
+        return;
+    }
+    let new: Vec<String> = words.iter().map(|w| w[pre..w.len() - suf].join(" ").trim_matches(|c: char| c == '-' || c == ' ').to_string()).collect();
+    if new.iter().all(|t| !t.is_empty()) {
+        for (t, n) in titles.iter_mut().zip(new) {
+            *t = n;
+        }
+    }
+}
+
+/// "07 of 18", "08-07", "Track 07" -> "Track 7"; titles with words stay as they are.
+fn tidy_title(t: &str) -> String {
+    let s = t.trim();
+    let digits: Vec<&str> = s.split(|c: char| !c.is_ascii_digit()).filter(|x| !x.is_empty()).collect();
+    let letters = s.chars().filter(|c| c.is_alphabetic()).collect::<String>().to_lowercase();
+    if !digits.is_empty() && (letters.is_empty() || letters == "of" || letters == "track" || letters == "part") {
+        let n: u64 = if letters == "of" { digits[0].parse().unwrap_or(0) } else { digits[digits.len() - 1].parse().unwrap_or(0) };
+        return format!("Track {n}");
+    }
+    s.to_string()
+}
+
+fn yaml_str(v: &serde_yaml::Value, path: &[&str]) -> Option<String> {
+    let mut cur = v;
+    for k in path {
+        cur = cur.get(*k)?;
+    }
+    match cur {
+        serde_yaml::Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        serde_yaml::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn yaml_list(v: &serde_yaml::Value, path: &[&str]) -> Vec<String> {
+    let mut cur = v;
+    for k in path {
+        match cur.get(*k) {
+            Some(x) => cur = x,
+            None => return vec![],
+        }
+    }
+    match cur {
+        serde_yaml::Value::Sequence(s) => s.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect(),
+        serde_yaml::Value::String(s) if !s.trim().is_empty() => vec![s.trim().to_string()],
+        _ => vec![],
+    }
+}
+
+/// The files named in a chapters.tsv, in order (first mention wins).
+fn tsv_file_order(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for (n, line) in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).enumerate() {
+        let f = line.split('\t').next().unwrap_or("").trim();
+        if n == 0 && f == "file" || f.is_empty() || f == "*" {
+            continue;
+        }
+        if !out.iter().any(|o| o == f) {
+            out.push(f.to_string());
+        }
+    }
+    out
+}
+
+/// probe.tsv (header row with path, duration_ms, codec, sample_rate, channels) -> per-file facts.
+fn probe_tsv(text: &str) -> HashMap<String, (u64, String, u32, u32)> {
+    let mut lines = text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty());
+    let Some(head) = lines.next() else { return HashMap::new() };
+    let cols: Vec<&str> = head.split('\t').map(str::trim).collect();
+    let ix = |n: &str| cols.iter().position(|c| *c == n);
+    let (Some(ip), id, ic, ir, ich) = (ix("path"), ix("duration_ms"), ix("codec"), ix("sample_rate"), ix("channels")) else { return HashMap::new() };
+    lines
+        .map(|l| {
+            let c: Vec<&str> = l.split('\t').collect();
+            let g = |i: Option<usize>| i.and_then(|i| c.get(i)).map(|s| s.trim()).unwrap_or("");
+            (g(Some(ip)).to_string(), (g(id).parse().unwrap_or(0), g(ic).to_string(), g(ir).parse().unwrap_or(0), g(ich).parse().unwrap_or(0)))
+        })
+        .collect()
+}
+
+/// Codecs the alpha player cannot decode (symphonia has no Opus or HE-AAC decoder).
+pub fn unsupported_codec(codec: &str) -> Option<&'static str> {
+    let c = codec.to_ascii_lowercase();
+    if c.contains("opus") {
+        Some("Opus")
+    } else if c.contains("he-aac") || c.contains("aac/he") || c.contains("sbr") {
+        Some("HE-AAC")
+    } else {
+        None
+    }
+}
+
+/// `Extras/chapters.tsv`: file, start_ms, title[, end_ms]. `*` or empty file = item timeline.
+fn chapters_tsv(text: &str, files: &[FileEntry], item_rel: &str) -> Vec<Chapter> {
+    let mut out: Vec<Chapter> = vec![];
+    for (n, line) in text.lines().enumerate() {
+        if n == 0 || line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let c: Vec<&str> = line.split('\t').collect();
+        if c.len() < 3 {
+            continue;
+        }
+        let Ok(start) = c[1].trim().parse::<u64>() else { continue };
+        let base = if c[0].trim().is_empty() || c[0].trim() == "*" {
+            0
+        } else {
+            let want = format!("{item_rel}/{}", c[0].trim());
+            match files.iter().find(|f| f.rel == want || f.rel.ends_with(&format!("/{}", c[0].trim()))) {
+                Some(f) => f.start_ms,
+                None => continue,
+            }
+        };
+        out.push(Chapter { title: c[2].trim().to_string(), part: String::new(), start_ms: base + start, duration_ms: 0 });
+    }
+    out.sort_by_key(|c| c.start_ms);
+    out
+}
+
+fn fill_durations(ch: &mut [Chapter], total: u64) {
+    for i in 0..ch.len() {
+        let end = ch.get(i + 1).map(|n| n.start_ms).unwrap_or(total);
+        ch[i].duration_ms = end.saturating_sub(ch[i].start_ms);
+    }
+}
+
+fn location_category(rel: &str) -> String {
+    let top = rel.split('/').next().unwrap_or("");
+    match top {
+        "Audio Books" | "Spoken" => "Audiobooks".into(),
+        "Audio Recordings" => "Recordings".into(),
+        "_Staging" => "Not yet filed".into(),
+        "Music" => "Music".into(),
+        t => t.to_string(),
+    }
+}
+
+pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>, cache: &mut ProbeCache) -> Result<Item, String> {
+    let abs = root.join(rel);
+    if is_symlink(&abs) {
+        return Err(format!("{rel}: is a symlink (not followed)"));
+    }
+    let mut paths = vec![];
+    if abs.is_dir() {
+        audio_files(&abs, &mut paths, 0);
+    } else if abs.is_file() && tags::is_audio(&abs) {
+        paths.push(abs.clone());
+    }
+    if paths.is_empty() {
+        return Err(format!("{rel}: no audio files"));
+    }
+    paths.sort_by_key(|p| natural_key(&p.to_string_lossy()));
+    let item_dir = if abs.is_dir() { abs.clone() } else { abs.parent().map(Path::to_path_buf).unwrap_or_default() };
+    let yaml: Option<serde_yaml::Value> = std::fs::read_to_string(item_dir.join("item.yaml")).ok().and_then(|s| serde_yaml::from_str(&s).ok());
+    let y = yaml.as_ref();
+    // Extras/chapters.tsv (or player.chapters) also gives the play order when it names files:
+    // names that sort wrongly as text ("10-01" before "2-01") follow the list, not the sort.
+    let tsv_path = y.and_then(|y| yaml_str(y, &["player", "chapters"])).map(|p| item_dir.join(p)).unwrap_or_else(|| item_dir.join("Extras/chapters.tsv"));
+    let tsv_text = std::fs::read_to_string(&tsv_path).ok();
+    if let Some(t) = &tsv_text {
+        let order = tsv_file_order(t);
+        if !order.is_empty() {
+            let pos = |p: &PathBuf| {
+                let inner = p.strip_prefix(&item_dir).map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+                order.iter().position(|o| *o == inner).unwrap_or(usize::MAX)
+            };
+            paths.sort_by_key(|p| (pos(p), natural_key(&p.to_string_lossy())));
+        }
+    }
+    // probe.tsv from the Librarian: duration and codec per file, preferred over our own probe.
+    let probe = std::fs::read_to_string(item_dir.join("probe.tsv")).map(|t| probe_tsv(&t)).unwrap_or_default();
+    let mut files = vec![];
+    let mut metas = vec![];
+    let mut t = 0u64;
+    let mut added = 0u64;
+    for p in &paths {
+        let (mut m, mtime) = cache.get(p);
+        added = added.max(mtime);
+        let inner = p.strip_prefix(&item_dir).map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+        let mut d = (m.duration * 1000.0).round() as u64;
+        if let Some(pr) = probe.get(&inner) {
+            if pr.0 > 0 { d = pr.0; }
+            if !pr.1.is_empty() { m.codec = pr.1.clone(); }
+            if pr.2 > 0 { m.sample_rate = pr.2; }
+            if pr.3 > 0 { m.channels = pr.3; }
+        }
+        files.push(FileEntry { rel: rel_of(root, p), start_ms: t, duration_ms: d, codec: m.codec.clone(), rate: m.sample_rate, channels: m.channels, kbps: m.bitrate });
+        t += d;
+        metas.push(m);
+    }
+    let h = hint.cloned().unwrap_or_default();
+    let mut prov: Vec<(String, String)> = vec![];
+    let mut gaps: Vec<String> = vec![];
+    let folder = abs.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+
+    // Title
+    let tag_album = most_common(metas.iter().map(|m| m.album.clone()));
+    let title = if let Some(v) = y.and_then(|y| yaml_str(y, &["title"])) {
+        prov.push(("title".into(), "item.yaml".into()));
+        v
+    } else if !h.title.is_empty() {
+        prov.push(("title".into(), "unit config".into()));
+        gaps.push("title: not in the files or an item.yaml (set from the unit's config)".into());
+        h.title.clone()
+    } else if let Some(a) = tag_album.clone() {
+        prov.push(("title".into(), "album tag".into()));
+        a
+    } else {
+        prov.push(("title".into(), "folder name".into()));
+        gaps.push("title: guessed from the folder name".into());
+        let c = clean_name(&folder);
+        c.split_once(" - ").map(|(_, b)| b.to_string()).unwrap_or(c)
+    };
+
+    // Authors
+    let mut authors = y.map(|y| { let mut a = yaml_list(y, &["authors"]); if a.is_empty() { a = yaml_list(y, &["creators"]); } if a.is_empty() { a = yaml_list(y, &["artist"]); } if a.is_empty() { a = yaml_list(y, &["dc", "creator"]); } a }).unwrap_or_default();
+    if !authors.is_empty() {
+        prov.push(("authors".into(), "item.yaml".into()));
+    } else if !h.authors.is_empty() {
+        authors = h.authors.clone();
+        prov.push(("authors".into(), "unit config".into()));
+        gaps.push("author: not tagged (set from the unit's config)".into());
+    } else if let Some(a) = most_common(metas.iter().map(|m| m.album_artist.clone())).or_else(|| most_common(metas.iter().map(|m| m.artist.clone()))) {
+        authors = vec![a];
+        prov.push(("authors".into(), "artist tag".into()));
+    } else if let Some((a, _)) = clean_name(&folder).split_once(" - ") {
+        authors = vec![a.trim().to_string()];
+        prov.push(("authors".into(), "folder name".into()));
+        gaps.push("author: guessed from the folder name".into());
+    } else {
+        gaps.push("author: unknown".into());
+    }
+
+    // Narrators
+    let mut narrators = y.map(|y| yaml_list(y, &["spoken", "narrators"])).unwrap_or_default();
+    if !narrators.is_empty() {
+        prov.push(("narrators".into(), "item.yaml".into()));
+    } else if !h.narrators.is_empty() {
+        narrators = h.narrators.clone();
+        prov.push(("narrators".into(), "unit config".into()));
+        gaps.push("narrator: not tagged (set from the unit's config)".into());
+    } else {
+        gaps.push("narrator: unknown".into());
+    }
+
+    // Series
+    let (mut series, mut series_index) = (String::new(), None);
+    if let Some(s) = y.and_then(|y| yaml_str(y, &["part_of", "name"])) {
+        series = s;
+        series_index = y.and_then(|y| yaml_str(y, &["part_of", "volume"])).and_then(|v| v.parse().ok());
+        prov.push(("series".into(), "item.yaml".into()));
+    } else if !h.series.is_empty() {
+        series = h.series.clone();
+        series_index = h.series_index;
+        prov.push(("series".into(), "unit config".into()));
+        gaps.push("series: not in an item.yaml part_of (set from the unit's config)".into());
+    }
+
+    // Categories
+    let mut categories = y.map(|y| { let mut c = yaml_list(y, &["categories"]); for k in [&["genres"][..], &["tags"], &["dc", "subject"]] { if c.is_empty() { c = yaml_list(y, k); } } c }).unwrap_or_default();
+    if !categories.is_empty() {
+        prov.push(("categories".into(), "item.yaml".into()));
+    } else if !h.categories.is_empty() {
+        categories = h.categories.clone();
+        prov.push(("categories".into(), "unit config".into()));
+        gaps.push("category: not in the files or an item.yaml (set from the unit's config)".into());
+    } else {
+        let g: Vec<String> = {
+            let mut v: Vec<String> = metas.iter().map(|m| m.genre.clone()).filter(|g| !g.is_empty() && !["other", "audiobook", "audiobooks", "speech", "spoken & audio"].contains(&g.to_lowercase().as_str())).collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        if !g.is_empty() {
+            categories = g;
+            prov.push(("categories".into(), "genre tag".into()));
+        } else {
+            categories = vec![location_category(rel)];
+            prov.push(("categories".into(), "location".into()));
+            gaps.push("category: from the folder location only".into());
+        }
+    }
+
+    let kind = y.and_then(|y| yaml_str(y, &["kind"])).or_else(|| (!h.kind.is_empty()).then(|| h.kind.clone())).unwrap_or_else(|| "audiobook".into());
+    let year = y.and_then(|y| yaml_str(y, &["year"]).or_else(|| yaml_str(y, &["dc", "date"]))).and_then(|v| v.get(..4).and_then(|v| v.parse().ok())).or(h.year).or_else(|| most_common(metas.iter().filter(|m| m.year > 0).map(|m| m.year.to_string())).and_then(|v| v.parse().ok()));
+    let description = y.and_then(|y| yaml_str(y, &["description"])).unwrap_or_else(|| h.description.clone());
+
+    // Chapters: chapters.tsv, else one per file grouped by part (sub-folder or disc).
+    let mut chapters = tsv_text.as_deref().map(|t| chapters_tsv(t, &files, rel)).unwrap_or_default();
+    let chapter_source;
+    if !chapters.is_empty() {
+        fill_durations(&mut chapters, t);
+        chapter_source = "chapters.tsv".to_string();
+        // Group by disc when the files carry more than one disc number.
+        let discs: std::collections::BTreeSet<u32> = metas.iter().map(|m| m.disc).filter(|d| *d > 0).collect();
+        if discs.len() > 1 {
+            for c in chapters.iter_mut() {
+                if let Some(i) = files.iter().rposition(|f| f.start_ms <= c.start_ms) {
+                    if metas[i].disc > 0 {
+                        c.part = format!("Disc {}", metas[i].disc);
+                    }
+                }
+            }
+        }
+    } else {
+        chapter_source = "files".to_string();
+        let discs: std::collections::BTreeSet<u32> = metas.iter().map(|m| m.disc).filter(|d| *d > 0).collect();
+        let mut parts = vec![];
+        let mut titles = vec![];
+        for (p, m) in paths.iter().zip(&metas) {
+            let inner = p.strip_prefix(&item_dir).unwrap_or(p);
+            let comps: Vec<String> = inner.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
+            let fname = comps.last().cloned().unwrap_or_default();
+            let stem = Path::new(&fname).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            let dp: Option<(u32, String)> = stem.split_once('-').and_then(|(a, b)| {
+                let a = a.trim();
+                let b = b.trim_start();
+                let nd = b.chars().take_while(|c| c.is_ascii_digit()).count();
+                (a.len() <= 2 && !a.is_empty() && a.chars().all(|c| c.is_ascii_digit()) && nd > 0).then(|| (a.parse().unwrap_or(0), b[nd..].trim().to_string()))
+            });
+            let part = if comps.len() > 1 {
+                let mut d = comps[0].clone();
+                if let Some(r) = d.strip_prefix(&folder) { d = r.to_string(); }
+                let d = d.trim_end_matches(".mp3").trim().trim_matches(|c: char| c == '-' || c == ' ').to_string();
+                match d.split_once("- ") { Some((n, rest)) if n.trim().chars().all(|c| c.is_ascii_digit()) && !n.trim().is_empty() => format!("{} · {}", n.trim().trim_start_matches('0'), rest.trim()), _ => d }
+            } else if discs.len() > 1 && m.disc > 0 {
+                format!("Disc {}", m.disc)
+            } else if let Some((d, _)) = &dp {
+                format!("Disc {d}")
+            } else {
+                String::new()
+            };
+            let from_name = dp.map(|(_, r)| r).filter(|r| !r.is_empty()).unwrap_or_else(|| tags::title_from_filename(Path::new(&fname)).1);
+            let title = if !m.title.trim().is_empty() { m.title.trim().to_string() } else { from_name };
+            parts.push(part);
+            titles.push(title);
+        }
+        // Tidy titles within each part.
+        let mut start = 0;
+        while start < titles.len() {
+            let mut end = start + 1;
+            while end < titles.len() && parts[end] == parts[start] {
+                end += 1;
+            }
+            strip_common(&mut titles[start..end]);
+            if end - start > 1 && titles[start..end].iter().all(|t| *t == titles[start]) {
+                for (k, t) in titles[start..end].iter_mut().enumerate() {
+                    *t = format!("Track {}", k + 1);
+                }
+            }
+            start = end;
+        }
+        let one_part = parts.iter().all(|p| *p == parts[0]);
+        for (i, f) in files.iter().enumerate() {
+            chapters.push(Chapter { title: tidy_title(&titles[i]), part: if one_part { String::new() } else { parts[i].clone() }, start_ms: f.start_ms, duration_ms: f.duration_ms });
+        }
+        if files.len() > 1 {
+            gaps.push("chapters: one per file (no embedded chapters or Extras/chapters.tsv)".into());
+        }
+    }
+
+    // Cover: a picture in the folder, else one embedded in the first file that has one.
+    let mut cover = String::new();
+    if abs.is_dir() {
+        if let Ok(rd) = std::fs::read_dir(&abs) {
+            let mut imgs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| !is_symlink(p) && p.extension().and_then(|e| e.to_str()).is_some_and(|e| IMAGE_EXT.contains(&e.to_ascii_lowercase().as_str()))).collect();
+            imgs.sort_by_key(|p| {
+                let n = p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+                (!(n.contains("cover") && !n.contains("back") || n.starts_with("folder") || n.contains("front")), n)
+            });
+            if let Some(p) = imgs.first() {
+                cover = rel_of(root, p);
+            }
+        }
+    }
+    if cover.is_empty() {
+        if let Some((p, _)) = paths.iter().zip(&metas).find(|(_, m)| m.has_picture) {
+            cover = format!("embedded:{}", rel_of(root, p));
+        } else {
+            gaps.push("cover: none".into());
+        }
+    }
+
+    let mut unsupported: Vec<&str> = files.iter().filter_map(|f| unsupported_codec(&f.codec)).collect();
+    unsupported.dedup();
+    let unsupported = unsupported.first().map(|c| format!("{c} audio: the alpha player cannot decode it yet")).unwrap_or_default();
+    if !unsupported.is_empty() {
+        gaps.push(format!("playback: {unsupported}"));
+    }
+    if let Some(n) = y.and_then(|y| yaml_str(y, &["notes"])) {
+        prov.push(("librarian notes".into(), n));
+    }
+    if let Some(b) = y.and_then(|y| yaml_str(y, &["batch"])) {
+        prov.push(("batch".into(), b));
+    }
+    let (id, id_source) = match y.and_then(|y| yaml_str(y, &["item_id"])) {
+        Some(v) => (v, "item.yaml".to_string()),
+        None => {
+            gaps.insert(0, "no item.yaml: id is provisional (derived from the path)".into());
+            (derived_id(&lib.id, rel), "derived".to_string())
+        }
+    };
+    let resume = y.and_then(|y| yaml_str(y, &["player", "resume"])).map(|v| v != "off").unwrap_or(kind != "music");
+    let default_speed = y.and_then(|y| yaml_str(y, &["player", "default_speed"])).and_then(|v| v.parse().ok());
+    Ok(Item {
+        id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, series, series_index, categories, year, description,
+        duration_ms: t, files, chapters, chapter_source, cover, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported,
+    })
+}
+
+/// Catalog sidecars and hidden files: not part of what a member holds.
+fn is_sidecar(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with('.') || n == "item.yaml" || n.ends_with(".tsv") || (n.starts_with("readme") && n.ends_with(".md"))
+}
+
+fn list_member_files(p: &Path) -> Vec<MemberFile> {
+    if p.is_file() {
+        return vec![MemberFile { name: p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), bytes: std::fs::metadata(p).map(|m| m.len()).unwrap_or(0) }];
+    }
+    let mut v: Vec<MemberFile> = std::fs::read_dir(p)
+        .map(|rd| rd.flatten().filter(|e| !is_symlink(&e.path()) && e.path().is_file() && !is_sidecar(&e.file_name().to_string_lossy()))
+            .map(|e| MemberFile { name: e.file_name().to_string_lossy().to_string(), bytes: e.metadata().map(|m| m.len()).unwrap_or(0) }).collect())
+        .unwrap_or_default();
+    v.sort_by_key(|f| natural_key(&f.name));
+    v
+}
+
+/// Scan every library. `progress` is told which item is being read.
+pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> Index {
+    let mut ix = Index { built: std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), ..Default::default() };
+    for lib in &cfg.library {
+        let root = expand(&lib.root);
+        if !root.is_dir() {
+            ix.problems.push(format!("{}: library root {} is not reachable", lib.name, root.display()));
+            continue;
+        }
+        let mut todo: Vec<(String, Option<&ItemHint>)> = lib.item.iter().map(|h| (h.path.clone(), Some(h))).collect();
+        for s in &lib.scan {
+            let dir = root.join(s);
+            if is_symlink(&dir) || !dir.is_dir() {
+                ix.problems.push(format!("{}: scan folder {s} is missing or a symlink", lib.name));
+                continue;
+            }
+            let mut subs: Vec<PathBuf> = std::fs::read_dir(&dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+            subs.sort_by_key(|p| natural_key(&p.to_string_lossy()));
+            for p in subs {
+                let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                if is_symlink(&p) || skip_dir(&name) {
+                    continue;
+                }
+                // The shelf layout is <Creator>/<Title>/ with an item.yaml per title; a folder
+                // with no item.yaml whose sub-folders have them is a creator folder. Anything
+                // else (a loose folder or file) is one item.
+                let mut found: Vec<PathBuf> = vec![];
+                if p.is_dir() && !p.join("item.yaml").is_file() {
+                    let mut kids: Vec<PathBuf> = std::fs::read_dir(&p).map(|rd| rd.flatten().map(|e| e.path()).filter(|k| k.is_dir() && !is_symlink(k)).collect()).unwrap_or_default();
+                    kids.retain(|k| !k.file_name().map(|n| skip_dir(&n.to_string_lossy())).unwrap_or(true));
+                    if kids.iter().any(|k| k.join("item.yaml").is_file()) {
+                        kids.sort_by_key(|k| natural_key(&k.to_string_lossy()));
+                        found = kids;
+                    }
+                }
+                if found.is_empty() && (p.is_dir() || tags::is_audio(&p)) {
+                    found.push(p.clone());
+                }
+                for f in found {
+                    let rel = rel_of(&root, &f);
+                    if !todo.iter().any(|(r, _)| *r == rel) {
+                        todo.push((rel, None));
+                    }
+                }
+            }
+        }
+        for (rel, hint) in todo {
+            progress(&rel);
+            match build_item(lib, &root, &rel, hint, cache) {
+                Ok(it) => ix.items.push(it),
+                Err(e) => ix.problems.push(e),
+            }
+        }
+        for c in &lib.collection {
+            let mut col = Collection { id: c.id.clone(), library: lib.id.clone(), title: c.title.clone(), summary: c.summary.clone(), categories: c.categories.clone(), members: vec![] };
+            for m in &c.member {
+                let mut mem = Member { role: m.role.clone(), title: m.title.clone(), note: m.note.clone(), path: if m.item.is_empty() { m.path.clone() } else { m.item.clone() }, ..Default::default() };
+                if !m.item.is_empty() {
+                    if let Some(it) = ix.items.iter_mut().find(|i| i.library == lib.id && i.path == m.item) {
+                        mem.item_id = it.id.clone();
+                        mem.present = true;
+                        if mem.title.is_empty() {
+                            mem.title = it.title.clone();
+                        }
+                        if let Some(n) = m.start_part {
+                            // Part N is the part numbered N ("8 · ..." or "Disc 8"); parts can be
+                            // missing, so fall back to the N-th part only when none is numbered N.
+                            let num = |p: &str| p.trim_start_matches("Disc ").chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().ok();
+                            let numbered = it.chapters.iter().find(|ch| num(&ch.part) == Some(n));
+                            let nth = {
+                                let mut seen: Vec<&str> = vec![];
+                                it.chapters.iter().find(|ch| {
+                                    if !seen.contains(&ch.part.as_str()) {
+                                        seen.push(&ch.part);
+                                    }
+                                    seen.len() == n as usize
+                                })
+                            };
+                            mem.start_ms = numbered.or(nth).map(|ch| ch.start_ms);
+                        }
+                        if !it.collections.contains(&c.id) {
+                            it.collections.push(c.id.clone());
+                        }
+                    }
+                } else if !m.path.is_empty() {
+                    let p = root.join(&m.path);
+                    mem.present = !is_symlink(&p) && p.exists();
+                    if mem.present {
+                        mem.files = list_member_files(&p);
+                    }
+                }
+                col.members.push(mem);
+            }
+            ix.collections.push(col);
+        }
+    }
+    ix
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_titles() {
+        assert_eq!(clean_name("ByReq NMR SF Some Trilogy 01 \"Some Author - K01 A Title (32-11-js) EN yEnc"), "SF Some Trilogy 01 Some Author - K01 A Title");
+        assert_eq!(clean_name("An Author - A Book ~of6.mp3"), "An Author - A Book");
+        assert_eq!(tidy_title("07 of 18"), "Track 7");
+        assert_eq!(tidy_title("08-07"), "Track 7");
+        assert_eq!(tidy_title("Introduction"), "Introduction");
+        let mut t = vec!["X Y Title 01 of 03".to_string(), "X Y Title 02 of 03".into(), "X Y Title 03 of 03".into()];
+        strip_common(&mut t);
+        assert_eq!(t, vec!["01", "02", "03"]);
+        let mut k = natural_key("10-01 a");
+        k.sort();
+        assert!(natural_key("1-01 b") < natural_key("10-01 a"));
+        assert!(natural_key("Part 2") < natural_key("Part 10"));
+    }
+
+    #[test]
+    fn chapters_tsv_on_the_item_timeline() {
+        let files = vec![
+            FileEntry { rel: "B/one.mp3".into(), start_ms: 0, duration_ms: 1000, ..Default::default() },
+            FileEntry { rel: "B/two.mp3".into(), start_ms: 1000, duration_ms: 1000, ..Default::default() },
+        ];
+        let mut c = chapters_tsv("file\tstart_ms\ttitle\n# x\none.mp3\t0\tA\ntwo.mp3\t500\tB\n*\t200\tC\n", &files, "B");
+        fill_durations(&mut c, 2000);
+        assert_eq!(c.iter().map(|c| (c.start_ms, c.title.as_str(), c.duration_ms)).collect::<Vec<_>>(), vec![(0, "A", 200), (200, "C", 1300), (1500, "B", 500)]);
+    }
+
+    #[test]
+    fn sidecar_order_and_probe() {
+        let t = "# order\nfile\tstart_ms\ttitle\tend_ms\n1-01 A.m4a\t0\tA\t5\n2-01 B.m4a\t0\tB\t5\n10-01 C.m4a\t0\tC\t5\n";
+        assert_eq!(tsv_file_order(t), vec!["1-01 A.m4a", "2-01 B.m4a", "10-01 C.m4a"]);
+        let p = probe_tsv("path\tsha256\tduration_ms\tcodec\tsample_rate\tbit_depth\tchannels\nx.opus\tab\t6422524\topus\t48000\t\t1\n");
+        assert_eq!(p.get("x.opus"), Some(&(6422524, "opus".to_string(), 48000, 1)));
+        assert_eq!(unsupported_codec("opus"), Some("Opus"));
+        assert_eq!(unsupported_codec("aac/LC"), None);
+    }
+}

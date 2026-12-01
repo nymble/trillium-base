@@ -213,6 +213,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/firmware/update", post(firmware_update))
         .route("/endpoints", get(endpoints))
         .merge(crate::music::routes())
+        .merge(crate::console_apps::routes())
+        .merge(crate::spoken::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let guard = Arc::new(crate::security::Guard::new(&app.hostname));
     Router::new()

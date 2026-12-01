@@ -598,3 +598,8 @@ dialog.dlg .row .btn.primary { order: 2; }
 .card-head > .muted { min-width: 0; flex: 1 1 200px; }
 .card-head h3 { white-space: nowrap; }
 .card-head { flex-wrap: wrap; }
+
+/* Settings: console apps */
+.set-apps { display: grid; gap: 8px; margin-top: 10px; }
+.set-app { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--panel-deep); cursor: pointer; }
+.set-app .grow { flex: 1; min-width: 0; }

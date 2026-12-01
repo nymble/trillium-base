@@ -198,7 +198,34 @@ async function start() {
   connectWs();
   await refreshScene();
   try { S.sys = await get("/system"); } catch (e) {}
+  await loadConsoleApps();
   render();
+}
+
+// ------------------------------------------------------------------ console apps
+// Apps that plug into the console (docs/app-manager.md, [console] in their manifest): each
+// enabled one gets a nav entry before Settings, its page script and style are loaded once,
+// and the script registers its page with tbRegisterApp(page, render).
+const APPS = { list: [], pages: {}, loaded: {} };
+window.tbRegisterApp = (page, renderFn) => { APPS.pages[page] = renderFn; if (S.view === page || S.view.startsWith(page + "/")) render(); };
+function appAsset(url) { return url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(document.querySelector('meta[name="tbase-build"]').content || ""); }
+async function loadConsoleApps() {
+  try { APPS.list = (await get("/apps/console")).apps || []; } catch (e) { APPS.list = []; }
+  $$("#nav a[data-app]").forEach((a) => a.remove());
+  const before = $('#nav a[data-view="settings"]');
+  for (const a of APPS.list) {
+    if (!a.enabled) { delete APPS.pages[a.page]; continue; }
+    VIEW_TITLE[a.page] = a.nav;
+    const link = document.createElement("a");
+    link.href = "#" + a.page; link.dataset.view = a.page; link.dataset.app = a.id;
+    link.innerHTML = `${a.icon ? `<img src="${esc(appAsset(a.icon))}" alt="">` : ""}<span>${esc(a.nav)}</span>`;
+    before.parentNode.insertBefore(link, before);
+    if (APPS.loaded[a.id]) continue;
+    APPS.loaded[a.id] = true;
+    if (a.style) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = appAsset(a.style); document.head.appendChild(l); }
+    const sc = document.createElement("script"); sc.src = appAsset(a.script); sc.defer = true; document.body.appendChild(sc);
+  }
+  inlineIcons();
 }
 
 function connectWs() {
@@ -392,10 +419,17 @@ const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", record: "Re
 // Views reached from inside another view: the nav highlights the parent, and the page shows a way back.
 const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds" };
 function render() {
-  const navView = PARENT[S.view] || S.view;
+  // Console apps own sub-routes under their page ("#spoken/item/…"); the nav highlights the page.
+  const navView = PARENT[S.view] || (S.view.includes("/") ? S.view.split("/")[0] : S.view);
   $$("#nav a").forEach((a) => { const on = a.dataset.view === navView; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  document.title = `${VIEW_TITLE[S.view] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
+  document.title = `${VIEW_TITLE[S.view] || VIEW_TITLE[navView] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
   const views = { play: renderPlay, listen: renderListen, music: renderMusic, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, settings: renderSettings };
+  const app = APPS.list.find((a) => a.page === navView && a.enabled);
+  if (app && !views[S.view]) {
+    if (APPS.pages[navView]) APPS.pages[navView](S.view.slice(navView.length + 1));
+    else $("#main").innerHTML = head(app.nav, "Loading…");
+    return;
+  }
   (views[S.view] || renderPlay)();
 }
 
@@ -2570,6 +2604,10 @@ async function renderSettings() {
       <div id="pair-out"></div>
       <button class="btn primary big" id="pair-new" style="width:100%;margin-top:10px">Show a pairing code</button>
     </section>
+    <section class="pcard" id="set-apps"><h2>Console apps</h2>
+      <div class="muted small">Pages that plug into the console. Turning one off removes its page, its menu entry and its API, and stops anything it is playing.</div>
+      <div id="set-apps-list" class="set-apps"></div>
+    </section>
     <section class="pcard"><h2>Advanced</h2>
       <div class="adv">
         <a href="#signals"><b>Patch panel</b><span>Audio and MIDI connections between programs and devices</span></a>
@@ -2580,6 +2618,14 @@ async function renderSettings() {
       </div>
     </section>`;
   $("#main .page-head").insertAdjacentElement("afterend", box);
+  const appsList = () => {
+    const el = $("#set-apps-list"); if (!el) return;
+    el.innerHTML = APPS.list.length ? APPS.list.map((a) => `<label class="set-app"><span class="grow"><b>${esc(a.name)}</b> <span class="muted small mono">${esc(a.version)}</span><br><span class="muted small">${esc(a.summary)}</span></span><span class="switch"><input type="checkbox" data-capp="${esc(a.id)}" ${a.enabled ? "checked" : ""} aria-label="${esc(a.name)} on"><span></span></span></label>`).join("") : `<div class="muted small">No console apps installed.</div>`;
+    $$("[data-capp]", el).forEach((c) => c.onchange = async () => {
+      try { await api("PUT", `/apps/console/${encodeURIComponent(c.dataset.capp)}`, { enabled: c.checked }); await loadConsoleApps(); appsList(); toast(c.checked ? "App on" : "App off"); } catch (e) { fail(e); c.checked = !c.checked; }
+    });
+  };
+  appsList();
   $("#pair-new").onclick = async () => {
     try {
       const r = await post("/pair/code");

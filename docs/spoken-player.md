@@ -1,0 +1,110 @@
+<!-- Copyright (C) 2026 Paul Lambert -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+# Spoken player (console app, alpha)
+
+Design and research: [spoken-player-ux.md](spoken-player-ux.md). Shared index plan:
+`player-core-plan.md` in the catalog repository (section 11, shared crates).
+
+## Pieces
+
+| Piece | Where | What |
+|---|---|---|
+| Library index | `tbase-music::spoken` (`config`, `model`, `scan`, `store`) | Spoken items, chapters, collections, the `Store` trait for listening state. Seed of the shared library index. Skips `_Staging`, `_Derived`, `@Recently-Snapshot` and the other librarian skips |
+| Player engine | `tbase-spoken` | symphonia decode (MP3, AAC-LC, ALAC, FLAC, Vorbis, WAV), WSOLA time stretch (pitch kept), gain, and a PipeWire client stream `tbase.spoken` |
+| HTTP glue | `tbased/src/spoken.rs` | `/spoken/...` API, scan thread, resume and sleep timer |
+| Console app registry | `tbased/src/console_apps.rs`, `etc/trillium/apps.d/spoken.toml` | Manifest `[console]` section; enable/disable |
+| Page | `tbased/web/apps/spoken/` | `spoken.js`, `spoken.css`, `icon.svg`, loaded on demand |
+
+## Are console apps separable and pluggable?
+
+Yes. An app is a manifest with a `[console]` section (page, nav label, icon, script, style, API
+prefix, order, default on/off; see [app-manager.md](app-manager.md)). The console reads
+`GET /apps/console`, adds a nav entry before Settings for each enabled app, loads its script and
+style once, and the script registers its page with `tbRegisterApp(page, render)`. The page owns
+sub-routes (`#spoken/item/<id>`). Settings has a *Console apps* card to switch each one on or
+off (`PUT /apps/console/{id}`); off removes the nav entry, makes the app's API return 404 and
+stops anything it is playing. State is in `~/.config/trillium-base/console-apps.toml`.
+
+Built-in apps have their manifest compiled into `tbased`; a manifest in an `apps.d` directory
+overrides it. The Spoken code itself is compiled in (one binary on the Pi); its Rust is a
+separate crate and module and its web files a separate folder, so it can move to its own process
+later without changing the API.
+
+## Playback and the signal path
+
+- One PipeWire client stream, `tbase.spoken`, linked by the Music output router to whatever the
+  Music page's output picker selected (DAC, AirPlay, ...). Never exclusive ALSA.
+- Starting Spoken pauses the music player (MPD); starting music stops Spoken. Neither touches the
+  DAC level or the synth master. The Spoken volume is a gain on its own samples.
+- Spoken playback vetoes bit-perfect mode. Speed ≠ 1× is time-stretched and never bit-perfect;
+  the status `signal` field says what is happening (source rate, resampled, stretched).
+- Fade in on start, fade out on stop or sleep (last 8 s), so nothing clicks.
+
+## Data (all unit-local)
+
+| File | What |
+|---|---|
+| `~/.config/trillium-base/spoken/libraries.toml` | Libraries (root, scan folders), item hints for unfiled folders, collections |
+| `~/.local/share/trillium-base/spoken/index.json` | The built index (rebuildable with *Rescan*) |
+| `~/.local/share/trillium-base/spoken/probe-cache.json` | Per-file tag and duration cache (rebuildable) |
+| `~/.local/share/trillium-base/spoken/state.json` | Resume points (item id + chapter + offset), finished, speed, bookmarks, settings |
+
+Nothing is ever written under a library root.
+
+### Library config
+
+```toml
+[[library]]
+id = "nas-media-spoken"
+name = "Spoken"
+root = "/mnt/net/nas-music"
+scan = ["Spoken"]              # <Creator>/<Title>/ folders with item.yaml; loose folders also work
+
+[[library.item]]               # a folder outside the scan folders, with hints
+path = "Some Folder/Some Course"
+title = "..."
+kind = "lecture"
+categories = ["..."]
+
+[[library.collection]]
+id = "..."
+title = "..."
+summary = "..."
+[[library.collection.member]]
+role = "listen"                # listen | read | watch
+item = "Some Folder/Some Course"
+start_part = 8                 # optional: start at part N of that item
+[[library.collection.member]]
+role = "read"
+path = "Books/..."             # any folder: its files are listed, not played
+```
+
+### What the scanner reads from an item folder
+
+`item.yaml` (`item_id`, `title`, `authors`/`creators`/`dc.creator`, `spoken.narrators`,
+`part_of.name`/`volume`, `categories`/`genres`/`tags`/`dc.subject`, `kind`, `year`/`dc.date`,
+`description`, `player.chapters`, `player.resume`, `player.default_speed`, `notes`, `batch`),
+`probe.tsv` (duration, codec, rate, channels per file), and `Extras/chapters.tsv`
+(`file  start_ms  title  [end_ms]`; the file order there is the play order). Without those it
+falls back to tags, then folder and file names, and records each guess as a gap.
+
+## API (under `/api/v1`, token required)
+
+`GET /spoken/library` · `GET /spoken/browse?by=authors|narrators|series|categories|kinds` ·
+`GET /spoken/items/{id}` · `GET /spoken/items/{id}/cover` · `POST /spoken/items/{id}/finished {finished}` ·
+`POST /spoken/items/{id}/bookmarks {pos_ms?, note}` · `PUT|DELETE /spoken/bookmarks/{bid}` ·
+`GET /spoken/status` · `POST /spoken/play {item_id, pos_ms?, chapter?, test?}` ·
+`POST /spoken/control {action: pause|resume|toggle|stop|seek|skip|next-chapter|prev-chapter|speed|volume|sleep|sleep-chapter, ...}` ·
+`POST /spoken/scan` · `PUT /spoken/settings` · `GET /apps/console` · `PUT /apps/console/{id} {enabled}`.
+
+`test: true` plays a silent stream (gain 0) and leaves the music player alone, for checks.
+
+## Alpha limits
+
+- No embedded chapters yet (M4B `chpl`, MP4 chapter tracks, ID3 CHAP): chapters come from
+  `Extras/chapters.tsv` or one per file.
+- Opus and HE-AAC are not decoded (symphonia has no decoder); such items are marked and not
+  playable.
+- The player bar is on the Spoken page only; other console pages do not show what Spoken is
+  playing.
+- One listener per unit (state is per unit, not per person).

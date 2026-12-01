@@ -224,7 +224,7 @@ pub fn years_compatible(a: i64, b: i64) -> bool {
     }
 }
 
-fn strip_diacritic(c: char) -> String {
+pub(crate) fn strip_diacritic(c: char) -> String {
     // Common Latin letters and a few others, then drop combining marks.
     const PAIRS: &[(char, &str)] = &[
         ('à', "a"),

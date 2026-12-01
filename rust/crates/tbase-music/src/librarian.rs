@@ -18,6 +18,8 @@ pub fn skip_dir(name: &str) -> bool {
     let lower = n.to_ascii_lowercase();
     matches!(n, "_meta" | "_inbox" | "_work")
         || lower == "_staging"
+        || lower == "_derived"
+        || lower == "@recently-snapshot"
         || lower == "music_in"
         || n.starts_with('.')
         || n.starts_with("._")
