@@ -85,7 +85,7 @@ systemctl --user daemon-reload
 mkdir -p "$HOME/.config/pipewire"
 install -m 644 "$REPO/home/.config/pipewire/tbase-airplay-sender.conf" "$HOME/.config/pipewire/tbase-airplay-sender.conf"
 rm -f "$HOME/.config/pipewire/pilab-airplay-sender.conf"
-sudo install -m 755 "$REPO/bin/tbase-airplay" "$REPO/bin/tbase-bench" /usr/local/bin/
+sudo install -m 755 "$REPO/bin/tbase-airplay" "$REPO/bin/tbase-airplay-lladdr" "$REPO/bin/tbase-bench" /usr/local/bin/
 sudo ln -sf tbase-airplay /usr/local/bin/pilab-airplay   # old names, kept for one release
 sudo ln -sf tbase-bench /usr/local/bin/pilab-bench
 

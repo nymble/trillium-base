@@ -20,6 +20,7 @@ set -euo pipefail
 
 RECEIVER_UNIT=shairport-sync.service          # user unit
 SENDER_UNIT=tbase-airplay-sender.service      # user unit
+LLADDR_UNIT=tbase-airplay-lladdr.service      # user unit: speakers that advertise 169.254.x.x first
 NQPTP_UNIT=nqptp.service                      # system unit (PTP clock for AirPlay 2)
 PW_MODDIR_SYS=/usr/lib/aarch64-linux-gnu/pipewire-0.3
 PW_MODDIR_LOCAL="$HOME/.local/lib/tbase-pw-modules"
@@ -125,10 +126,13 @@ sender() {
             prepare_raop_module
             systemctl --user reset-failed "$SENDER_UNIT" >/dev/null 2>&1 || true
             systemctl --user enable --now "$SENDER_UNIT" >/dev/null 2>&1 || true
+            # PipeWire's discovery skips speakers whose first address is link-local; this finds their LAN address.
+            systemctl --user enable --now "$LLADDR_UNIT" >/dev/null 2>&1 || true
             sleep 4
             [ "$(ustate $SENDER_UNIT)" = active ] || die "sender failed to start: journalctl --user -u $SENDER_UNIT"
             echo "sender: on ($(speakers_json | wc -l) AirPlay speakers discovered)";;
         off)
+            systemctl --user disable --now "$LLADDR_UNIT" >/dev/null 2>&1 || true
             systemctl --user disable --now "$SENDER_UNIT" >/dev/null 2>&1 || true
             echo "sender: off";;
         *) die "usage: tbase-airplay sender on|off";;

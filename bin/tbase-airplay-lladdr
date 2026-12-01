@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+"""Companion to the AirPlay sender for speakers that advertise a link-local address first.
+
+PipeWire's raop-discover resolves each AirPlay (RAOP) service once, takes the first address
+the host advertises, and skips the speaker if that address is 169.254.x.x. Some AirPort
+Express units advertise both a self-assigned 169.254 address and their real LAN address, and
+the first one wins, so they never show up. This helper finds those speakers, looks up their
+routable address, and runs a second PipeWire client process that loads one raop-sink per
+speaker with that address. Everything else stays with raop-discover.
+
+Runs as the user unit tbase-airplay-lladdr.service (PartOf the sender). It restarts only its
+own PipeWire client, and only when the set of speakers changes, so the main audio graph and the
+sender are never touched.
+"""
+import os
+import signal
+import subprocess
+import sys
+import time
+
+POLL_SECONDS = 20
+NOT_SPEAKERS = ("Mac", "iMac", "iPhone", "iPad", "Watch", "RealityDevice")  # AirPlay receivers on computers and phones
+
+
+def unescape(s):
+    out, i = [], 0
+    while i < len(s):
+        if s[i] == "\\" and len(s[i + 1 : i + 4]) == 3 and s[i + 1 : i + 4].isdigit():
+            out.append(chr(int(s[i + 1 : i + 4])))
+            i += 4
+        else:
+            out.append(s[i])
+            i += 1
+    return "".join(out)
+
+
+def parse_txt(raw):
+    txt = {}
+    for part in raw.split('" "'):
+        part = part.strip('"')
+        if "=" in part:
+            k, v = part.split("=", 1)
+            txt[k] = v
+    return txt
+
+
+def browse():
+    """Resolved _raop._tcp services: {instance name: (host, ipv4, port, txt)}."""
+    try:
+        out = subprocess.run(["avahi-browse", "-rtp", "_raop._tcp"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    svcs = {}
+    for line in out.splitlines():
+        f = line.split(";", 9)
+        if len(f) < 10 or f[0] != "=" or f[2] != "IPv4" or f[1] == "lo":
+            continue
+        inst = unescape(f[3])
+        name = inst.split("@", 1)[1] if "@" in inst else inst
+        svcs[name] = (f[6], f[7], int(f[8]), parse_txt(f[9]))
+    return svcs
+
+
+def routable(host):
+    """A non link-local IPv4 address of a .local host.
+
+    Asks Avahi for every A record of the host (a plain name lookup, getent or avahi-resolve,
+    returns only the first one, which is the link-local one here).
+    """
+    try:
+        import dbus
+        import dbus.mainloop.glib
+        from gi.repository import GLib
+    except ImportError:
+        return None
+    found = []
+    try:
+        dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+        bus = dbus.SystemBus()
+        server = dbus.Interface(bus.get_object("org.freedesktop.Avahi", "/"), "org.freedesktop.Avahi.Server")
+        path = server.RecordBrowserNew(-1, 0, host, 1, 1, 0)  # any interface, IPv4, class IN, type A
+        browser = dbus.Interface(bus.get_object("org.freedesktop.Avahi", path), "org.freedesktop.Avahi.RecordBrowser")
+
+        def item(interface, protocol, name, clazz, rtype, rdata, flags):
+            if len(rdata) == 4:
+                found.append(".".join(str(int(b)) for b in rdata))
+
+        browser.connect_to_signal("ItemNew", item)
+        loop = GLib.MainLoop()
+        GLib.timeout_add(1500, loop.quit)
+        loop.run()
+        browser.Free()
+    except Exception:  # D-Bus or Avahi not available: try again next pass
+        return None
+    for ip in found:
+        if not ip.startswith("169.254.") and not ip.startswith("127."):
+            return ip
+    return None
+
+
+def wanted():
+    svcs = browse()
+    if svcs is None:
+        return None
+    me = os.uname().nodename
+    want = {}
+    for name, (host, ip, port, txt) in svcs.items():
+        if name == me or not ip.startswith("169.254."):
+            continue
+        if txt.get("am", "").startswith(NOT_SPEAKERS):
+            continue
+        real = routable(host)
+        if real:
+            want[name] = (host, real, port, txt)
+    return want
+
+
+def conf_text(want):
+    enc = lambda t: "RSA" if "1" in t.get("et", "").split(",") else ("auth_setup" if "4" in t.get("et", "").split(",") else "none")
+    codec = lambda t: next((n for c, n in (("0", "PCM"), ("1", "ALAC"), ("2", "AAC"), ("3", "AAC-ELD")) if c in t.get("cn", "").split(",")), "unknown")
+    mods = []
+    for name, (host, ip, port, txt) in sorted(want.items()):
+        q = lambda s: '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        mods.append(
+            "    { name = libpipewire-module-raop-sink\n      args = {\n"
+            f"        raop.ip = {q(ip)}\n        raop.port = {port}\n        raop.name = {q(name)}\n"
+            f"        raop.hostname = {q(host)}\n        raop.domain = \"local\"\n"
+            f"        raop.transport = \"udp\"\n        raop.encryption.type = {q(enc(txt))}\n"
+            f"        raop.audio.codec = {q(codec(txt))}\n        device.model = {q(txt.get('am', ''))}\n"
+            "        stream.props = {\n          media.class = \"Audio/Sink\"\n"
+            "          priority.session = 100\n          priority.driver = 100\n        }\n      }\n    }\n"
+        )
+    return (
+        "# Generated by tbase-airplay-lladdr; do not edit.\n"
+        "context.properties = { log.level = 0 }\n"
+        "context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert  support.* = support/libspa-support }\n"
+        "context.modules = [\n"
+        "    { name = libpipewire-module-rt args = { rt.prio = 20 } flags = [ ifexists nofail ] }\n"
+        "    { name = libpipewire-module-protocol-native }\n"
+        "    { name = libpipewire-module-client-node }\n"
+        "    { name = libpipewire-module-adapter }\n" + "".join(mods) + "]\n"
+    )
+
+
+def main():
+    rt = os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
+    path = os.path.join(rt, "tbase-airplay-lladdr.conf")
+    child, current, stop = None, None, False
+
+    def halt(*_):
+        nonlocal stop
+        stop = True
+
+    signal.signal(signal.SIGTERM, halt)
+    signal.signal(signal.SIGINT, halt)
+    while not stop:
+        want = wanted()
+        key = None if want is None else sorted((n, v[1], v[2]) for n, v in want.items())
+        if want is not None and key != current:
+            if child:
+                child.terminate()
+                child.wait()
+                child = None
+            current = key
+            if want:
+                with open(path + ".tmp", "w") as f:
+                    f.write(conf_text(want))
+                os.replace(path + ".tmp", path)
+                child = subprocess.Popen(["/usr/bin/pipewire", "-c", path])
+                print("link-local speakers: " + ", ".join("%s (%s)" % (n, v[1]) for n, v in sorted(want.items())), flush=True)
+            else:
+                print("no link-local-first speakers", flush=True)
+        elif child and child.poll() is not None:
+            current = None  # the client died; start it again on the next pass
+            child = None
+        for _ in range(POLL_SECONDS):
+            if stop:
+                break
+            time.sleep(1)
+    if child:
+        child.terminate()
+        child.wait()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

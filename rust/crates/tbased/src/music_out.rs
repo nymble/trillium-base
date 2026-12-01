@@ -135,6 +135,79 @@ pub fn kind_of(name: &str, api: &str, dac: &str) -> &'static str {
     }
 }
 
+/// AirPlay (RAOP) receivers that are computers or phones, not speakers: a Mac advertises
+/// "AirPlay Receiver" and PipeWire makes a sink for it, but it is not a place music should go
+/// (it goes away when the Mac sleeps or the receiver setting changes). Matched on the
+/// `am` model in the mDNS record (MacBookAir10,1, Mac16,10, Macmini9,1, iMac20,1, iPhone, iPad ...).
+pub fn is_not_speaker(model: &str) -> bool {
+    ["Mac", "iMac", "iPhone", "iPad", "Watch", "RealityDevice"].iter().any(|p| model.starts_with(p))
+}
+
+/// AirPlay service name -> model, from Avahi, refreshed in the background about every 30 s.
+fn airplay_models() -> BTreeMap<String, String> {
+    static CACHE: Mutex<Option<(std::time::Instant, BTreeMap<String, String>)>> = Mutex::new(None);
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let (stale, snap) = {
+        let c = CACHE.lock().unwrap();
+        match c.as_ref() {
+            Some((t, m)) => (t.elapsed() > Duration::from_secs(30), m.clone()),
+            None => (true, BTreeMap::new()),
+        }
+    };
+    if stale && !BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        std::thread::spawn(|| {
+            let out = run_timeout("avahi-browse", &["-rtp", "_raop._tcp"], 8);
+            if let Ok(o) = out {
+                let m = parse_raop_models(&String::from_utf8_lossy(&o.stdout));
+                if !m.is_empty() {
+                    *CACHE.lock().unwrap() = Some((std::time::Instant::now(), m));
+                }
+            }
+            BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
+    snap
+}
+
+/// `avahi-browse -rtp _raop._tcp` -> service name (after the MAC and "@") -> model (`am`).
+pub fn parse_raop_models(text: &str) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for l in text.lines() {
+        let f: Vec<&str> = l.splitn(10, ';').collect();
+        if f.len() < 10 || f[0] != "=" {
+            continue;
+        }
+        let inst = avahi_unescape(f[3]);
+        let name = inst.split_once('@').map(|x| x.1).unwrap_or(&inst).to_string();
+        let model = f[9].split("\" \"").map(|x| x.trim_matches('"')).find_map(|kv| kv.strip_prefix("am=")).unwrap_or("");
+        m.insert(name, model.to_string());
+    }
+    m
+}
+
+/// Avahi escapes bytes as `\DDD` (decimal) in `-p` output.
+fn avahi_unescape(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out: Vec<u8> = vec![];
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' && i + 4 <= b.len() && b[i + 1..i + 4].iter().all(|c| c.is_ascii_digit()) {
+            let n: u32 = std::str::from_utf8(&b[i + 1..i + 4]).unwrap_or("0").parse().unwrap_or(0);
+            out.push(n as u8);
+            i += 4;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Drop AirPlay sinks that belong to computers or phones (see `is_not_speaker`).
+pub fn drop_non_speakers(g: &mut Graph, models: &BTreeMap<String, String>) {
+    g.sinks.retain(|s| !(s.kind == "airplay" && models.get(&s.label).is_some_and(|m| is_not_speaker(m))));
+}
+
 /// Parse `pw-dump` output.
 pub fn parse(v: &Value, dac: &str) -> Graph {
     let mut g = Graph::default();
@@ -223,13 +296,14 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
             g.players.push((id, name, outs));
         }
     }
+    drop_non_speakers(&mut g, &airplay_models());
     g.sinks.sort_by(|a, b| (a.kind != "dac", a.label.clone()).cmp(&(b.kind != "dac", b.label.clone())));
     g
 }
 
 /// The outputs actually used: the chosen ones that are present, else the DAC.
 pub fn effective(g: &Graph, want: &[String], dac: &str) -> Vec<String> {
-    let v: Vec<String> = want.iter().filter(|w| g.sinks.iter().any(|s| &s.name == *w)).cloned().collect();
+    let v: Vec<String> = want.iter().filter(|w| g.sinks.iter().any(|s| &s.name == *w && s.state != "error")).cloned().collect();
     if !v.is_empty() {
         return v;
     }
@@ -327,6 +401,66 @@ fn pw_link(args: &[&str]) -> Result<(), String> {
     Err(m.to_string())
 }
 
+/// Whether the graph has a link from output port `o` to input port `i`.
+fn link_exists(o: u32, i: u32) -> bool {
+    let Some(v) = dump() else { return false };
+    v.as_array().is_some_and(|a| {
+        a.iter().any(|x| {
+            x["type"].as_str() == Some("PipeWire:Interface:Link")
+                && x["info"]["output-port-id"].as_u64() == Some(o as u64)
+                && x["info"]["input-port-id"].as_u64() == Some(i as u64)
+        })
+    })
+}
+
+/// Make a link and return as soon as it shows up in the graph. `pw-link` itself can sit for
+/// seconds after the link exists (it did 2 s per call while the player was paused, which kept
+/// the music paused for 4 s on every output switch); the link outlives the process, so once the
+/// graph has it the process is stopped.
+fn pw_link_add(o: u32, i: u32) -> Result<(), String> {
+    let mut child = Command::new("pw-link")
+        .args([o.to_string(), i.to_string()])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("pw-link: {e}"))?;
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                if st.success() {
+                    return Ok(());
+                }
+                let mut err = String::new();
+                if let Some(mut e) = child.stderr.take() {
+                    use std::io::Read;
+                    let _ = e.read_to_string(&mut err);
+                }
+                // "File exists": something made the same link first; that is what we wanted.
+                if link_exists(o, i) {
+                    return Ok(());
+                }
+                let m = err.trim();
+                return Err(if m.is_empty() { "pw-link failed".into() } else { m.to_string() });
+            }
+            Ok(None) => {}
+            Err(e) => return Err(format!("pw-link: {e}")),
+        }
+        if link_exists(o, i) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(());
+        }
+        if start.elapsed() > Duration::from_secs(3) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return if link_exists(o, i) { Ok(()) } else { Err("timed out: pw-link failed".into()) };
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
 /// Cap a sink's PipeWire volume at `max` (0–1). Never called for the DAC.
 fn cap_sink_volume(id: u32, max: f32) {
     let cur = run_timeout("wpctl", &["get-volume", &id.to_string()], 2)
@@ -402,6 +536,8 @@ pub struct Out {
     moved: Mutex<Option<(std::time::Instant, u64)>>,
     /// Serialize apply() so the watch loop and a PUT cannot interleave pw-link.
     apply_lock: Mutex<()>,
+    /// Chosen AirPlay speakers that are not in PipeWire right now, and since when.
+    gone: Mutex<BTreeMap<String, std::time::Instant>>,
 }
 
 fn pause_player(on: bool) -> bool {
@@ -409,6 +545,7 @@ fn pause_player(on: bool) -> bool {
 }
 
 static OUT: OnceLock<Arc<Out>> = OnceLock::new();
+static START: OnceLock<std::time::Instant> = OnceLock::new();
 
 pub fn get() -> Option<Arc<Out>> {
     OUT.get().cloned()
@@ -442,11 +579,7 @@ impl Out {
             return Err("at most 4 outputs at once".into());
         }
         *self.want.lock().unwrap() = v.clone();
-        let txt = serde_json::to_string_pretty(&Saved { outputs: v }).unwrap_or_default();
-        if let Some(d) = self.path.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        std::fs::write(&self.path, txt).map_err(|e| format!("save outputs: {e}"))?;
+        self.save()?;
         let dac = self.dac();
         let mut err = None;
         let mut g = Graph::default();
@@ -469,6 +602,50 @@ impl Out {
         }
         self.app.event("info", format!("music output: playing on {where_}"));
         Ok(self.json())
+    }
+
+    fn save(&self) -> Result<(), String> {
+        let txt = serde_json::to_string_pretty(&Saved { outputs: self.wanted() }).unwrap_or_default();
+        if let Some(d) = self.path.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        std::fs::write(&self.path, txt).map_err(|e| format!("save outputs: {e}"))
+    }
+
+    /// A chosen AirPlay speaker that has been missing from PipeWire for a while (it went to
+    /// sleep, left the network, or is a computer that stopped answering) is dropped from the
+    /// choice, so the music stays where it plays now (the DAC, or the speakers still there)
+    /// and does not jump to the speaker if it comes back later.
+    fn forget_gone(&self, g: &Graph) {
+        // After a boot the sender can take a while to bring its speakers up; do not read that as "gone".
+        if START.get().is_none_or(|t| t.elapsed() < Duration::from_secs(90)) {
+            return;
+        }
+        let want = self.wanted();
+        let mut gone = self.gone.lock().unwrap();
+        let mut gone_list: Vec<String> = vec![];
+        for w in &want {
+            if !w.starts_with("raop_sink") {
+                continue;
+            }
+            if g.sinks.iter().any(|s| &s.name == w) {
+                gone.remove(w);
+            } else if gone.entry(w.clone()).or_insert_with(std::time::Instant::now).elapsed() > Duration::from_secs(20) {
+                gone_list.push(w.clone());
+            }
+        }
+        gone.retain(|k, _| want.contains(k) && !gone_list.contains(k));
+        drop(gone);
+        if gone_list.is_empty() {
+            return;
+        }
+        let keep: Vec<String> = want.into_iter().filter(|w| !gone_list.contains(w)).collect();
+        *self.want.lock().unwrap() = keep;
+        let _ = self.save();
+        let dac = self.dac();
+        let now = effective(g, &self.wanted(), &dac);
+        let names: Vec<String> = gone_list.iter().map(|d| d.trim_start_matches("raop_sink.").split(".local").next().unwrap_or(d).to_string()).collect();
+        self.app.event("warn", format!("AirPlay speaker {} is no longer on the network; music stays on {}", names.join(", "), labels_for(g, &now)));
     }
 
     /// Read the graph and make the player's links match the choice. Returns the graph.
@@ -494,7 +671,7 @@ impl Out {
             let _ = pw_link(&["-d", &id.to_string()]);
         }
         for (o, i) in &add {
-            if let Err(e) = pw_link(&[&o.to_string(), &i.to_string()]) {
+            if let Err(e) = pw_link_add(*o, *i) {
                 eprintln!("[error] music output: pw-link {o}->{i}: {e}");
             }
         }
@@ -562,8 +739,9 @@ impl Out {
 pub fn init(app: Arc<App>) {
     let path = app.paths.config.join("music/outputs.json");
     let want = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).map(|s| s.outputs).unwrap_or_default();
-    let o = Arc::new(Out { path, want: Mutex::new(want), last: Mutex::new(Graph::default()), unclaimed: Mutex::new(vec![]), app: app.clone(), moved: Mutex::new(None), apply_lock: Mutex::new(()) });
+    let o = Arc::new(Out { path, want: Mutex::new(want), last: Mutex::new(Graph::default()), unclaimed: Mutex::new(vec![]), app: app.clone(), moved: Mutex::new(None), apply_lock: Mutex::new(()), gone: Mutex::new(BTreeMap::new()) });
     let _ = OUT.set(o.clone());
+    let _ = START.set(std::time::Instant::now());
     std::thread::Builder::new()
         .name("music-out".into())
         .spawn(move || {
@@ -583,6 +761,7 @@ pub fn init(app: Arc<App>) {
             let mut last_cards = std::time::Instant::now() - Duration::from_secs(60);
             loop {
                 let g = o.apply();
+                o.forget_gone(&g);
                 let dac = o.dac();
                 // Right after a move, a burst of synth xruns means a device in the DAC's
                 // graph is stuck re-syncing: reset the DAC at once instead of waiting for
@@ -800,5 +979,42 @@ mod tests {
         assert_eq!(v["playback"]["channels"], 2);
         assert_eq!(v["playback"]["rates"][5], 192000);
         assert_eq!(v["capture"]["bits"], 24);
+    }
+
+    #[test]
+    fn computers_and_phones_are_not_airplay_speakers() {
+        for m in ["MacBookAir10,1", "Mac16,10", "Macmini9,1", "iMac20,1", "iPhone15,2", "iPad13,1"] {
+            assert!(is_not_speaker(m), "{m}");
+        }
+        for m in ["AudioAccessory1,1", "AudioAccessory5,1", "AppleTV14,1", "AirPort10,115", "ShairportSync", "", "Sonos One"] {
+            assert!(!is_not_speaker(m), "{m}");
+        }
+    }
+
+    #[test]
+    fn raop_models_come_from_the_service_name_and_am() {
+        let t = "=;eth0;IPv4;365242D7F8E4\\064M1;AirTunes Remote Audio;local;M1.local;10.10.1.120;7000;\"vv=0\" \"am=MacBookAir10,1\" \"md=0,1,2\"\n\
+=;eth0;IPv4;00F76FD7E6B9\\064Dining\\032Speakers;AirTunes Remote Audio;local;Dining.local;169.254.153.38;7000;\"vs=366.0\" \"am=AirPort10,115\" \"md=2\"\n\
++;eth0;IPv4;ignored;AirTunes Remote Audio;local\n";
+        let m = parse_raop_models(t);
+        assert_eq!(m.get("M1").map(String::as_str), Some("MacBookAir10,1"));
+        assert_eq!(m.get("Dining Speakers").map(String::as_str), Some("AirPort10,115"));
+        assert_eq!(m.len(), 2);
+    }
+
+    #[test]
+    fn mac_sinks_are_dropped_from_the_picker_but_speakers_stay() {
+        let v = json!([
+            {"id": 96, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": DAC, "node.description": "Built-in Audio Stereo", "device.api": "alsa", "alsa.card_name": "Allo Katana"}}},
+            {"id": 300, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.Kitchen.local.10.10.1.127.7000", "node.description": "Kitchen"}}},
+            {"id": 301, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.M1.local.10.10.1.120.7000", "node.description": "M1"}}}
+        ]);
+        let mut g = parse(&v, DAC);
+        let models: BTreeMap<String, String> = [("M1", "MacBookAir10,1"), ("Kitchen", "AudioAccessory5,1")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        drop_non_speakers(&mut g, &models);
+        let names: Vec<&str> = g.sinks.iter().map(|s| s.label.as_str()).collect();
+        assert_eq!(names, vec!["Allo Katana", "Kitchen"]);
+        // A chosen Mac that is hidden falls back to the DAC.
+        assert_eq!(effective(&g, &["raop_sink.M1.local.10.10.1.120.7000".to_string()], DAC), vec![DAC.to_string()]);
     }
 }

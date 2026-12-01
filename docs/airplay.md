@@ -77,6 +77,17 @@ PipeWire 1.4.2 hardcodes `User-Agent: PipeWire/1.4.2` in its RAOP client. Some H
 - Audibility needs a person in the room. Some HomePod software builds accept unencrypted RAOP but stay silent. If a speaker stays silent while the session runs, the next step is AirPlay 2 with encryption (HAP pairing). PipeWire 1.4 cannot do that; it needs a newer PipeWire or a different client.
 - The realtime graph was unaffected. DAC xruns were +0 during sender discovery, sends and links, the quantum stayed 64 at 48 kHz, and the speaker sink joined as a resampled 44.1 kHz follower.
 
+### Speakers that advertise a link-local address first
+
+Some AirPort Express units announce two addresses, a self-assigned `169.254.x.x` and their LAN address, and the self-assigned one comes first. PipeWire's `raop-discover` resolves each speaker once, takes that first address, and skips the speaker when it starts with `169.254.`, so these speakers never appear as sinks even though an iPhone plays to them fine. `tbase-airplay-lladdr` (user unit `tbase-airplay-lladdr.service`, switched on and off with the sender) asks Avahi for every address record of those hosts, and runs a second PipeWire client process that loads one `raop-sink` per speaker with the LAN address. It re-checks every 20 s and restarts only that client, and only when the set changes; the main graph and the sender are not touched. Macs, iPhones and iPads are never added (they are not speakers).
+
+### What the console lists, and what it does when a speaker goes away
+
+- Computers and phones that advertise "AirPlay Receiver" (mDNS model `Mac*`, `iMac*`, `iPhone*`, `iPad*`) are hidden from the music output picker.
+- The music output loop makes links with `pw-link` and moves on as soon as the link shows up in the graph (it no longer waits for `pw-link` to exit, which took 2 s per link while the player was paused).
+- If a chosen AirPlay speaker disappears, music plays on the DAC (or on the chosen speakers that remain). After 20 s the missing speaker is dropped from the choice, with a console event, so music does not jump to it if it returns later.
+- A stereo pair (two HomePods grouped in Home) shows up as two speakers, each playing the whole stream on its own. PipeWire 1.4's client speaks classic AirPlay, not AirPlay 2 multi-room, so it cannot drive the pair as one stereo target.
+
 ### Volume
 
 `send` sets the speaker sink volume (default 0.25 on WirePlumber's cubic scale, about -36 dB) and re-applies it 1 s and 3 s after the stream starts, because HomePods can ignore a volume sent before audio starts. PipeWire forwards sink volume to the speaker as AirPlay volume.
