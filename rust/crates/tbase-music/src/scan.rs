@@ -714,15 +714,19 @@ fn preferred_track_indexes(hs: &[H], idxs: &[usize], sources: &[SourceCfg]) -> V
     let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for &i in idxs {
         let h = &hs[i];
-        let key = if !h.sha256.is_empty() {
+        // Track identity is the work (recording / disc+no+title), not the file hash.
+        // Local and NAS copies of the same edition must collapse even when hashes
+        // and a missing disc tag (0 vs 1) differ.
+        let disc = if h.meta.disc == 0 { 1 } else { h.meta.disc };
+        let title = crate::title::fold_key(&h.meta.title);
+        let key = if !h.meta.mb_recording.is_empty() {
+            format!("mb:{}", h.meta.mb_recording)
+        } else if h.meta.track != 0 || !title.is_empty() {
+            format!("tn:{}:{}:{}", disc, h.meta.track, title)
+        } else if !h.sha256.is_empty() {
             format!("sha:{}", h.sha256)
         } else {
-            format!(
-                "tn:{}:{}:{}",
-                h.meta.disc,
-                h.meta.track,
-                h.meta.title.to_lowercase()
-            )
+            format!("path:{}", h.path)
         };
         groups.entry(key).or_default().push(i);
     }
@@ -1105,10 +1109,11 @@ fn rebuild(
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('album', ?1, ?2, ?3, '', ?4)", params![row.id.to_string(), row.r.title, artist_name, row.genre]).map_err(es)?;
         let preferred = preferred_track_indexes(&hs, &row.r.tracks, sources);
         let ntracks = preferred.len() as i64;
-        if ntracks != row.r.tracks.len() as i64 {
+        let duration: f64 = preferred.iter().map(|&i| hs[i].meta.duration).sum();
+        if ntracks != row.r.tracks.len() as i64 || (duration - row.duration).abs() > 0.01 {
             tx.execute(
-                "UPDATE release SET tracks = ?2 WHERE id = ?1",
-                params![row.id, ntracks],
+                "UPDATE release SET tracks = ?2, duration = ?3 WHERE id = ?1",
+                params![row.id, ntracks, duration],
             )
             .map_err(es)?;
         }

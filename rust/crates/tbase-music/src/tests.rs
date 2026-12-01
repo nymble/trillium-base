@@ -1485,3 +1485,84 @@ fn title_fallback_still_merges_when_no_catalog_identity() {
     assert_eq!(albums[0].match_kind, "title");
     assert!(albums[0].editions.is_empty());
 }
+
+#[test]
+fn same_edition_holdings_collapse_to_one_tracklist() {
+    let tmp = Tmp::new("same-edition-tracks");
+    let id = "7874c81c-b14e-5d84-8235-60b755ade402";
+    let group = "mb:release-group:5fdd6ba8-83c1-3a87-b378-d5f61dec5ddd";
+    let nas = tmp.0.join("nas/Brian Eno/Ambient 1");
+    let local = tmp.0.join("local/Brian Eno/Ambient 1");
+    write_album_yaml(
+        &nas,
+        id,
+        "Ambient 1: Music for Airports",
+        "Brian Eno",
+        1978,
+        group,
+        "",
+    );
+    write_album_yaml(
+        &local,
+        id,
+        "Ambient 1: Music for Airports",
+        "Brian Eno",
+        1978,
+        group,
+        "",
+    );
+    // Missing disc tag on the local rip (disc 0) vs disc 1 on the NAS copy.
+    tag_year(
+        &local.join("01.wav"),
+        "1/1",
+        "Brian Eno",
+        "Ambient 1: Music for Airports",
+        1978,
+    );
+    tag_year(
+        &nas.join("01.wav"),
+        "1/1",
+        "Brian Eno",
+        "Ambient 1: Music for Airports",
+        1978,
+    );
+    {
+        use lofty::file::TaggedFileExt;
+        use lofty::prelude::{Accessor, TagExt};
+        use lofty::probe::Probe;
+        let path = nas.join("01.wav");
+        let mut tagged = Probe::open(&path).unwrap().read().unwrap();
+        let t = tagged.primary_tag_mut().expect("tag");
+        t.set_disk(1);
+        t.set_year(1978);
+        t.set_title("1/1".into());
+        t.set_artist("Brian Eno".into());
+        t.set_album("Ambient 1: Music for Airports".into());
+        t.set_track(1);
+        t.save_to_path(&path, WriteOptions::default()).unwrap();
+    }
+    let srcs = vec![
+        folder_src("local", &tmp.0.join("local"), "music"),
+        folder_src("nas", &tmp.0.join("nas"), "music"),
+    ];
+    let art = ArtCache::new(tmp.0.join("art"));
+    let ix = Index::open(&tmp.0.join("db/library.sqlite")).unwrap();
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.albums, 1, "{rep:?}");
+    let albums = ix.albums("title").unwrap();
+    assert_eq!(albums[0].tracks, 1, "two holdings, one track: {albums:?}");
+    let (a, tracks) = ix.album(albums[0].id).unwrap().unwrap();
+    assert_eq!(tracks.len(), 1, "{tracks:?}");
+    assert_eq!(a.tracks, 1);
+    let locs = ix
+        .album_locations(
+            albums[0]
+                .editions
+                .get(0)
+                .map(|e| e.id)
+                .unwrap_or(albums[0].id),
+        )
+        .unwrap();
+    let ids: Vec<_> = locs.iter().filter_map(|v| v["id"].as_str()).collect();
+    assert!(ids.contains(&"local") && ids.contains(&"nas"), "{locs:?}");
+}
