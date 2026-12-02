@@ -134,7 +134,7 @@ function tile(it, opts = {}) {
   meta.push(st.finished ? "Finished" : started(it) ? `${dur(leftMs(it))} left` : dur(it.duration_ms));
   if (it.unsupported) meta.push("not playable yet");
   const pick = opts.pick, on = pick && SPK.sel.has(it.id);
-  const where = it.availability === "pinned" ? ["pin", "Pinned"] : it.availability === "temp" ? ["tmp", "Offline"] : it.availability === "local" ? ["tmp", "On the Pi"] : null;
+  const where = it.availability === "pinned" ? ["pin", "Pinned"] : it.availability === "temp" ? ["tmp", "Kept offline"] : it.availability === "local" ? ["tmp", "On the Pi"] : null;
   return `<a class="spk-tile${pick ? " pick" : ""}${on ? " picked" : ""}" href="${route("item/" + enc(it.id))}" ${pick ? `data-pick="${esc(it.id)}"` : ""}>
     <div class="spk-cvw">${cover(it)}${st.finished ? `<span class="spk-done" title="Finished">${ic("check")}</span>` : ""}
       ${where ? `<span class="spk-loc ${where[0]}" title="${esc(AVAIL[it.availability])}">${where[1]}</span>` : ""}
@@ -178,7 +178,18 @@ function matches(it, q) {
 // so a plain #spoken/all is always every title, and Back and links behave.
 const FKEYS = ["lib", "where", "kind", "cat", "author"];
 const WHERE = [["remote", "NAS only"], ["local", "On the Pi"], ["temp", "Kept offline"], ["pinned", "Pinned"]];
-const AVAIL = { remote: "On the NAS only", temp: "Kept offline on the Pi (temporary)", pinned: "Pinned on the Pi (archive copy)", local: "On the Pi (not managed here)" };
+const AVAIL = { remote: "NAS only: nothing is stored on the Pi; it streams from the NAS", temp: "Kept offline: a temporary checksum-verified copy on the Pi's drive; the cache may clear it to free space", pinned: "Pinned: a checksum-verified copy kept on the Pi's drive; the cache never removes it", local: "On the Pi: a copy on the Pi's drive that Spoken does not manage here" };
+// What the storage words mean. One place, used by the legend, the filter chips and the badges.
+const STORAGE_HELP = [
+  ["Pinned", "A checksum-verified copy kept on the Pi's data drive (/data/tbase). The cache never removes it; only you can, after a confirmation."],
+  ["Kept offline", "A temporary, checksum-verified copy on the Pi's drive. When the temporary copies pass the cache size, the oldest-used are cleared to make room. Pin one to keep it."],
+  ["NAS only", "Nothing is stored on the Pi. It streams from the NAS, so it needs the NAS to be reachable."],
+  ["On the Pi", "A copy already on the Pi's drive that Spoken does not manage here: not pinned, and not cleared by the cache."],
+];
+const AVAIL_SHORT = { remote: "NAS only", temp: "Kept offline (temporary)", pinned: "Pinned (archive copy)", local: "On the Pi (not managed here)" };
+const WHERE_TITLE = { remote: STORAGE_HELP[2][1], local: STORAGE_HELP[3][1], temp: STORAGE_HELP[1][1], pinned: STORAGE_HELP[0][1] };
+const storageLegend = () => `<details class="spk-legend" open><summary>What Pinned, Kept offline and NAS only mean</summary>
+  <dl>${STORAGE_HELP.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl></details>`;
 const whereOf = (it, w) => w === "remote" ? it.remote && !it.local : w === "local" ? it.local : w === "temp" ? it.availability === "temp" : w === "pinned" ? it.availability === "pinned" : false;
 function readFilters(qs) {
   const p = new URLSearchParams(qs || "");
@@ -318,7 +329,7 @@ function filterBar(all) {
     const chips = opts.map(([v, t]) => {
       const on = (f[key] || []).includes(v);
       const n = all.filter((i) => passes(i, key) && optHas(i, key, v)).length;
-      return on || n ? `<button class="chip fchip${on ? " on" : ""}" data-f="${key}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)} <span>${n}</span></button>` : "";
+      return on || n ? `<button class="chip fchip${on ? " on" : ""}" data-f="${key}" data-v="${esc(v)}" aria-pressed="${on}"${key === "where" && WHERE_TITLE[v] ? ` title="${esc(WHERE_TITLE[v])}"` : ""}>${esc(t)} <span>${n}</span></button>` : "";
     }).join("");
     return chips ? `<div class="spk-chips spk-frow"><span class="spk-chl">${label}</span>${chips}</div>` : "";
   };
@@ -331,7 +342,7 @@ function filterBar(all) {
   const picked = f.author || [];
   const authorRow = authors.length > 1 ? `<div class="spk-chips spk-frow"><span class="spk-chl">Author</span>${picked.map((a) => `<button class="chip fchip on" data-f="author" data-v="${esc(a)}" aria-pressed="true">${esc(a)}</button>`).join("")}
     <select id="spk-fauthor" aria-label="Add an author filter"><option value="">${picked.length ? "Add another…" : "Any author"}</option>${authors.filter((a) => !picked.includes(a) && all.some((i) => passes(i, "author") && (i.authors || []).includes(a))).map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("")}</select></div>` : "";
-  return `<div class="spk-fbar">${group("where", "Where", WHERE.map(([v, t]) => [v, t]))}${L.libraries.length > 1 ? group("lib", "Library", libs) : ""}${kinds.length > 1 ? group("kind", "Kind", kinds) : ""}${group("cat", "Category", cats)}${authorRow}</div>`;
+  return `<div class="spk-fbar">${group("where", "Where", WHERE.map(([v, t]) => [v, t]))}${L.libraries.length > 1 ? group("lib", "Library", libs) : ""}${kinds.length > 1 ? group("kind", "Kind", kinds) : ""}${group("cat", "Category", cats)}${authorRow}${storageLegend()}</div>`;
 }
 
 function selBar(items) {
@@ -340,8 +351,8 @@ function selBar(items) {
   const ofs = SPK.sel.size - chosen.length;
   return `<div class="spk-selbar"><b>${chosen.length}</b> selected${ofs ? ` <span class="muted">(+${ofs} not shown)</span>` : ""} · ${sz(bytes)}
     <button class="btn ghost" data-selall="1">Select all ${items.length} shown</button><button class="btn ghost" data-selnone="1">Select none</button><span class="spacer"></span>
-    <button class="btn" data-pull="temp" ${SPK.sel.size ? "" : "disabled"}${why}>Keep offline</button>
-    <button class="btn primary" data-pull="pinned" ${SPK.sel.size ? "" : "disabled"}${why}>Pin to Pi archive</button>
+    <button class="btn" data-pull="temp" ${SPK.sel.size ? "" : "disabled"}${why} title="${esc(WHERE_TITLE.temp)}">Keep offline</button>
+    <button class="btn primary" data-pull="pinned" ${SPK.sel.size ? "" : "disabled"}${why} title="${esc(WHERE_TITLE.pinned)}">Pin to Pi archive</button>
     <button class="btn" data-rmlocal="1" ${SPK.sel.size ? "" : "disabled"}>Remove local copy</button>
     ${off ? `<div class="small muted spk-selnote">The Pi's library drive is not mounted, so nothing can be copied yet.</div>` : ""}
     <div id="spk-plan" class="spk-plan${SPK.planned ? "" : " hidden"}">${planHtml()}</div></div>`;
@@ -386,8 +397,8 @@ function librariesPage() {
         <div class="spk-meter"><i style="width:${pct(lc.total_bytes - lc.free_bytes, lc.total_bytes)}%"></i></div>
         <div class="small muted">${sz(lc.free_bytes)} free of ${sz(lc.total_bytes)} · keeps ${sz(lc.floor_bytes)} free</div>
         ${lc.on_system_disk ? `<div class="badge caution">This folder is on the SD card, not a separate drive</div>` : ""}
-        <table class="spk-kv"><tr><th>Pinned (archive)</th><td>${lc.pinned_count} · ${sz(lc.pinned_bytes)}</td></tr>
-          <tr><th>Kept offline (temporary)</th><td>${lc.temp_count} · ${sz(lc.temp_bytes)} of the ${sz(lc.cap_bytes)} cap · the oldest-used go first</td></tr></table></div>`
+        <table class="spk-kv"><tr><th title="${esc(WHERE_TITLE.pinned)}">Pinned (archive)</th><td>${lc.pinned_count} · ${sz(lc.pinned_bytes)}</td></tr>
+          <tr><th title="${esc(WHERE_TITLE.temp)}">Kept offline (temporary)</th><td>${lc.temp_count} · ${sz(lc.temp_bytes)} of the ${sz(lc.cap_bytes)} cap · the oldest-used go first</td></tr></table></div>`
     : `<div class="pcard spk-drive"><h3>Pi drive</h3><div class="badge caution">Not available</div><p class="muted small">${esc(lc.why_not || "no drive")}. Everything plays from the NAS until the drive is there; nothing is copied or created. The folder is set by <span class="mono">[local] dir</span> in <span class="mono">${esc(L.config)}</span>.</p></div>`;
   const cats = {};
   items.forEach((i) => (i.categories || []).forEach((c) => { const e = cats[c] = cats[c] || { n: 0, b: 0, loc: 0 }; e.n++; e.b += i.bytes || 0; if (i.local) e.loc++; }));
@@ -526,7 +537,7 @@ async function itemPage(id) {
           <button class="btn primary big" data-play="${esc(it.id)}" id="spk-iplay" ${it.unsupported ? "disabled" : ""}>${ic(cur && SPK.st.playing ? "pause" : "play")}<span>${cur && SPK.st.playing ? "Pause" : resumeLabel}</span></button>
           <button class="btn" data-finished="${st.finished ? 0 : 1}">${st.finished ? "Mark as not finished" : "Mark as finished"}</button>
         </div>
-        <div class="spk-where"><span class="badge ${it.availability === "remote" ? "info" : ""}">${esc(AVAIL[it.availability] || "")}</span>
+        <div class="spk-where"><span class="badge ${it.availability === "remote" ? "info" : ""}" title="${esc(AVAIL[it.availability] || "")}">${esc(AVAIL_SHORT[it.availability] || "")}</span>
           ${(() => { const dis = localOk() ? "" : ` disabled title="The Pi drive is not mounted"`, id = esc(it.id);
             if (it.availability === "remote") return `<button class="btn ghost" data-pull="temp" data-id="${id}"${dis}>Keep offline</button><button class="btn ghost" data-pull="pinned" data-id="${id}"${dis}>Pin to Pi archive</button>`;
             if (it.availability === "temp") return `<button class="btn ghost" data-pull="pinned" data-id="${id}"${dis}>Pin to Pi archive</button><button class="btn ghost" data-rmone="${id}">Remove local copy</button>`;

@@ -685,6 +685,7 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
         Some(k) => json!({
             "pos": pos, "songid": id, "kind": k.kind, "ref": k.id, "title": k.title, "subtitle": k.subtitle,
             "album_id": k.album_id.to_string(), "art": k.art, "duration": if dur > 0.0 { dur } else { k.duration }, "live": live, "stream": is_stream,
+            "url": if is_stream { file } else { "" },
             "codec": codec_label(&k.codec, k.bitrate, file), "bitrate": k.bitrate,
             "year": if k.year > 0 { k.year } else { tag_year }
         }),
@@ -697,6 +698,7 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
                 "pos": pos, "songid": id, "kind": if is_stream { "stream" } else { "file" }, "ref": "", "title": title,
                 "subtitle": if is_stream { "Internet radio".to_string() } else { field(r, "Artist").unwrap_or("").to_string() },
                 "album_id": "0", "art": "", "duration": dur, "live": live, "stream": is_stream,
+                "url": if is_stream { file } else { "" },
                 "codec": if is_stream { String::new() } else { codec_label("", 0, file) }, "bitrate": 0,
                 "year": if is_stream { 0 } else { tag_year }
             })

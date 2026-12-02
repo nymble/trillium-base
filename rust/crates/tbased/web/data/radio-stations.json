@@ -1,0 +1,2460 @@
+{
+"groups":[
+{
+"id":"ambient",
+"name":"Ambient & drone"
+},
+{
+"id":"electronic",
+"name":"Electronic & chill"
+},
+{
+"id":"eclectic",
+"name":"Eclectic & indie"
+},
+{
+"id":"lab",
+"name":"Experimental & sound art"
+},
+{
+"id":"jazz",
+"name":"Jazz & soul"
+},
+{
+"id":"classical",
+"name":"Classical"
+},
+{
+"id":"rock",
+"name":"Rock, folk & oldies"
+},
+{
+"id":"world",
+"name":"World & lounge"
+},
+{
+"id":"talk",
+"name":"News & talk"
+},
+{
+"id":"tools",
+"name":"Noise & test tones"
+}
+],
+"stations":[
+{
+"id":"rp-main",
+"name":"Radio Paradise Main Mix",
+"group":"eclectic",
+"tags":[
+"eclectic",
+"rock",
+"world"
+],
+"place":"Paradise, California, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://radioparadise.com/",
+"desc":"Hand-built eclectic mix of rock, world, electronica and singer-songwriters. High-bitrate and never shouty: a very good all-day station.",
+"url":"https://stream.radioparadise.com/aac-320",
+"codec":"AAC",
+"br":319,
+"logo":"https://radioparadise.com/apple-touch-icon.png"
+},
+{
+"id":"rp-flac",
+"name":"Radio Paradise Main Mix (lossless)",
+"group":"eclectic",
+"tags":[
+"eclectic",
+"lossless",
+"flac"
+],
+"place":"Paradise, California, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://radioparadise.com/",
+"desc":"The same Main Mix as lossless FLAC: about 1.4 Mbit/s of CD-quality sound. Use it for critical listening on the DAC (needs a solid network link).",
+"url":"https://stream.radioparadise.com/flac",
+"codec":"FLAC",
+"br":1411,
+"logo":"https://radioparadise.com/apple-touch-icon.png"
+},
+{
+"id":"rp-mellow",
+"name":"Radio Paradise Mellow Mix",
+"group":"eclectic",
+"tags":[
+"mellow",
+"singer-songwriter",
+"chill"
+],
+"place":"Paradise, California, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://radioparadise.com/",
+"desc":"Quieter, slower picks from the same editors: acoustic, downtempo and gentle electronica.",
+"url":"https://stream.radioparadise.com/mellow-320",
+"codec":"AAC",
+"br":320,
+"logo":"https://radioparadise.com/apple-touch-icon.png"
+},
+{
+"id":"rp-rock",
+"name":"Radio Paradise Rock Mix",
+"group":"rock",
+"tags":[
+"rock",
+"classic rock",
+"indie"
+],
+"place":"Paradise, California, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://radioparadise.com/",
+"desc":"Rock from the sixties to now: classic, alternative and indie, without the repetition of a commercial rock station.",
+"url":"https://stream.radioparadise.com/rock-320",
+"codec":"AAC",
+"br":319,
+"logo":"https://radioparadise.com/apple-touch-icon.png"
+},
+{
+"id":"rp-global",
+"name":"Radio Paradise Global Mix",
+"group":"world",
+"tags":[
+"world",
+"global",
+"eclectic"
+],
+"place":"Paradise, California, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://radioparadise.com/",
+"desc":"World and global beats, from Afrobeat and Latin to Middle Eastern and Asian pop.",
+"url":"https://stream.radioparadise.com/global-320",
+"codec":"AAC",
+"br":319,
+"logo":"https://radioparadise.com/apple-touch-icon.png"
+},
+{
+"id":"kexp",
+"name":"KEXP",
+"group":"eclectic",
+"tags":[
+"indie",
+"eclectic",
+"live sessions"
+],
+"place":"Seattle, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://www.kexp.org/",
+"desc":"Seattle's listener-supported station: new indie, deep catalogue, and live in-studio sessions. DJs name every track as it plays.",
+"url":"https://kexp.streamguys1.com/kexp160.aac",
+"codec":"AAC",
+"br":159,
+"logo":"https://www.kexp.org/static/assets/img/KEXP_ios_safari_152px.png"
+},
+{
+"id":"nts1",
+"name":"NTS Radio 1",
+"group":"eclectic",
+"tags":[
+"eclectic",
+"dj shows",
+"underground"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/live/1",
+"desc":"Live shows from a worldwide network of DJs and collectors: everything from field recordings and jazz to club music. London-based.",
+"url":"https://stream-relay-geo.ntslive.net/stream",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts2",
+"name":"NTS Radio 2",
+"group":"eclectic",
+"tags":[
+"eclectic",
+"dj shows",
+"underground"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/live/2",
+"desc":"NTS's second live channel: a separate schedule of shows, often a little more left-field than Radio 1.",
+"url":"https://stream-relay-geo.ntslive.net/stream2",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-slowfocus",
+"name":"NTS Slow Focus",
+"group":"ambient",
+"tags":[
+"ambient",
+"drone",
+"focus"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of slow ambient, drone and quiet electronics.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-3",
+"name":"NTS Expansions",
+"group":"jazz",
+"tags":[
+"spiritual jazz",
+"free jazz"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of spiritual jazz, fusion and free playing.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape3",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-23",
+"name":"NTS Field Recordings",
+"group":"lab",
+"tags":[
+"field recordings",
+"sound art"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of field recordings and sound art: found sound, place and texture.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape23",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-35",
+"name":"NTS Sheet Music",
+"group":"classical",
+"tags":[
+"modern classical",
+"composition"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of modern classical and composed music.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape35",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-4",
+"name":"NTS Poolside",
+"group":"electronic",
+"tags":[
+"balearic",
+"sunny",
+"chill"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of warm, sunny, laid-back grooves.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape4",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-27",
+"name":"NTS Feelings",
+"group":"jazz",
+"tags":[
+"soul",
+"slow jams"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of soulful, slow, emotional music.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape27",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-21",
+"name":"NTS Island Time",
+"group":"world",
+"tags":[
+"tropical",
+"dub",
+"island"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of tropical, dub and island sounds.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape21",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"nts-22",
+"name":"NTS Rap House",
+"group":"electronic",
+"tags":[
+"hip-hop",
+"rap"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.nts.live/infinite-mixtapes",
+"desc":"An endless NTS mixtape of rap, old and new.",
+"url":"https://stream-mixtape-geo.ntslive.net/mixtape22",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.nts.live/apple-touch-icon.png?v=47rE43RRzB"
+},
+{
+"id":"wfmu",
+"name":"WFMU",
+"group":"lab",
+"tags":[
+"freeform",
+"eclectic",
+"college"
+],
+"place":"Jersey City, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://wfmu.org/",
+"desc":"The longest-running freeform station in the US: no playlists, no ads, and the DJs play whatever they love. Outsider, avant-garde, vintage and strange.",
+"url":"https://stream0.wfmu.org/freeform-128k.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://mir-s3-cdn-cf.behance.net/project_modules/1400/69de5649876427.58c0efdd63ab3.jpg"
+},
+{
+"id":"wfmu-drummer",
+"name":"WFMU Give the Drummer Some",
+"group":"electronic",
+"tags":[
+"hip-hop",
+"soul",
+"funk"
+],
+"place":"Jersey City, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://wfmu.org/",
+"desc":"WFMU's hip-hop, funk and soul channel.",
+"url":"https://stream0.wfmu.org/drummer",
+"codec":"MP3",
+"br":128,
+"logo":"https://mir-s3-cdn-cf.behance.net/project_modules/1400/69de5649876427.58c0efdd63ab3.jpg"
+},
+{
+"id":"wfmu-sheena",
+"name":"WFMU Sheena's Jungle Room",
+"group":"world",
+"tags":[
+"exotica",
+"world",
+"vintage"
+],
+"place":"Jersey City, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://wfmu.org/",
+"desc":"WFMU's channel for exotica, global oddities and vintage island music.",
+"url":"https://stream0.wfmu.org/sheena",
+"codec":"MP3",
+"br":128,
+"logo":"https://mir-s3-cdn-cf.behance.net/project_modules/1400/69de5649876427.58c0efdd63ab3.jpg"
+},
+{
+"id":"wfmu-ichiban",
+"name":"WFMU Rock'N'Soul Ichiban",
+"group":"rock",
+"tags":[
+"rock'n'roll",
+"soul",
+"rhythm and blues"
+],
+"place":"Jersey City, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://wfmu.org/",
+"desc":"WFMU's channel for early rock'n'roll, rhythm and blues, garage and soul 45s.",
+"url":"https://stream0.wfmu.org/ichiban",
+"codec":"MP3",
+"br":128,
+"logo":"https://mir-s3-cdn-cf.behance.net/project_modules/1400/69de5649876427.58c0efdd63ab3.jpg"
+},
+{
+"id":"dublab",
+"name":"dublab",
+"group":"lab",
+"tags":[
+"experimental",
+"electronic",
+"community"
+],
+"place":"Los Angeles, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://www.dublab.com/",
+"desc":"Listener-supported, non-profit Los Angeles web radio for experimental music, beat culture and new ambient.",
+"url":"https://dublab.out.airtime.pro/dublab_a",
+"codec":"MP3",
+"br":192,
+"logo":null
+},
+{
+"id":"cashmere",
+"name":"Cashmere Radio",
+"group":"lab",
+"tags":[
+"experimental",
+"ambient",
+"electronic"
+],
+"place":"Berlin, DE",
+"cc":"DE",
+"lang":"en",
+"ads":"none",
+"home":"https://cashmereradio.com/",
+"desc":"Non-profit Berlin station: experimental, electronic and ambient shows, plus talk.",
+"url":"https://cashmereradio.out.airtime.pro/cashmereradio_b",
+"codec":"MP3",
+"br":192,
+"logo":"https://backstage.cashmereradio.com/wp-content/themes/cashmereradio/icons/android-icon-192x192.png"
+},
+{
+"id":"worldwide",
+"name":"Worldwide FM",
+"group":"world",
+"tags":[
+"global",
+"jazz",
+"club"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.worldwidefm.net/",
+"desc":"A London station founded by a well-known radio DJ: jazz, global grooves, soul and club music from a loose network of resident DJs.",
+"url":"https://worldwide-fm.radiocult.fm/stream",
+"codec":"MP3",
+"br":320,
+"logo":null
+},
+{
+"id":"resonance",
+"name":"Resonance FM",
+"group":"lab",
+"tags":[
+"art radio",
+"experimental",
+"sound art"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://resonancefm.com/",
+"desc":"London's radio art station: experimental music, sound art, readings and one-off programmes. Unusual, sometimes quiet, often surprising.",
+"url":"https://stream.resonance.fm/resonance",
+"codec":"MP3",
+"br":192,
+"logo":null
+},
+{
+"id":"aporee",
+"name":"radio aporee",
+"group":"lab",
+"tags":[
+"field recordings",
+"sound maps"
+],
+"place":"Berlin, DE",
+"cc":"DE",
+"lang":"en",
+"ads":"none",
+"home":"https://aporee.org/",
+"desc":"Field recordings from the aporee sound map: places, weather, streets and rooms as recorded by listeners around the world. Good for listening tests.",
+"url":"http://radio.aporee.org:8000/aporee",
+"codec":"MP3",
+"br":192,
+"logo":null
+},
+{
+"id":"kfjc",
+"name":"KFJC 89.7",
+"group":"lab",
+"tags":[
+"freeform",
+"experimental",
+"college"
+],
+"place":"Los Altos Hills, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://kfjc.org/",
+"desc":"Foothill College's freeform station in the Bay Area: noise, experimental, vintage, punk and everything in between.",
+"url":"https://netcast.kfjc.org/kfjc-128k-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://kfjc.org/static/images/logos/classic.color.gifs/classic.color.765x600.gif"
+},
+{
+"id":"kzsu",
+"name":"KZSU Stanford",
+"group":"lab",
+"tags":[
+"college",
+"eclectic",
+"freeform"
+],
+"place":"Stanford, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://kzsu.stanford.edu/",
+"desc":"Stanford's student radio: freeform, new music, jazz, local bands and talk.",
+"url":"https://kzsu-streams.stanford.edu/kzsu-1-128.mp3",
+"codec":"MP3",
+"br":128,
+"logo":null
+},
+{
+"id":"kalx",
+"name":"KALX Berkeley",
+"group":"eclectic",
+"tags":[
+"college",
+"indie",
+"eclectic"
+],
+"place":"Berkeley, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://kalx.berkeley.edu/",
+"desc":"UC Berkeley's student station: indie, hip-hop, world and specialist shows.",
+"url":"https://stream.kalx.berkeley.edu:8443/kalx-128.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://kalx.berkeley.edu/wp-content/uploads/2023/11/cropped-favicon-1-180x180.gif"
+},
+{
+"id":"wmbr",
+"name":"WMBR 88.1",
+"group":"lab",
+"tags":[
+"college",
+"experimental",
+"freeform"
+],
+"place":"Cambridge, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://wmbr.org/",
+"desc":"MIT's station: experimental, jazz, electronic and world music from students and local volunteers.",
+"url":"https://wmbr.org:8002/hi",
+"codec":"MP3",
+"br":128,
+"logo":null
+},
+{
+"id":"whrb",
+"name":"WHRB 95.3",
+"group":"classical",
+"tags":[
+"college",
+"classical",
+"jazz"
+],
+"place":"Cambridge, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://whrb.org/",
+"desc":"Harvard's student station. Famous for its long “orgy” marathons of one composer or artist, plus classical, jazz and rock.",
+"url":"https://stream.whrb.org/whrb-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://whrb.org/icons/icon-192x192.png"
+},
+{
+"id":"wxyc",
+"name":"WXYC 89.3",
+"group":"eclectic",
+"tags":[
+"college",
+"indie",
+"eclectic"
+],
+"place":"Chapel Hill, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://wxyc.org/",
+"desc":"University of North Carolina's student station, among the first to stream on the internet. Indie, jazz and hip-hop.",
+"url":"https://audio-mp3.ibiblio.org/wxyc.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://wxyc.org/apple-touch-icon.png"
+},
+{
+"id":"kpfa",
+"name":"KPFA 94.1",
+"group":"talk",
+"tags":[
+"community",
+"news",
+"music"
+],
+"place":"Berkeley, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://kpfa.org/",
+"desc":"The first listener-sponsored station in the US: independent news and public affairs by day, world, folk and jazz shows in the evening.",
+"url":"https://streams.kpfa.org:8443/kpfa",
+"codec":"MP3",
+"br":120,
+"logo":"https://kpfa.org/app/uploads/2025/03/cropped-KPFA-logo-180x180.png"
+},
+{
+"id":"kalw",
+"name":"KALW 91.7",
+"group":"talk",
+"tags":[
+"public radio",
+"local",
+"news"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.kalw.org/",
+"desc":"San Francisco's public radio with local news, community stories and a regular music slot.",
+"url":"https://kalw-live.streamguys1.com/kalw",
+"codec":"AAC",
+"br":128,
+"logo":"https://www.kalw.org/apple-touch-icon.png"
+},
+{
+"id":"kqed",
+"name":"KQED 88.5",
+"group":"talk",
+"tags":[
+"npr",
+"news",
+"bay area"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.kqed.org/radio",
+"desc":"The Bay Area's NPR station: national and local news and public-affairs programmes.",
+"url":"https://streams.kqed.org/kqedradio",
+"codec":"MP3",
+"br":32,
+"logo":"https://asset.brandfetch.io/idQPhN-lSw/idojwfAi5K.png"
+},
+{
+"id":"npr",
+"name":"NPR Program Stream",
+"group":"talk",
+"tags":[
+"npr",
+"news",
+"public radio"
+],
+"place":"Washington, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.npr.org/",
+"desc":"NPR's national programme feed: Morning Edition, All Things Considered and more.",
+"url":"https://npr-ice.streamguys1.com/live.mp3",
+"codec":"MP3",
+"br":96,
+"logo":"https://media.npr.org/chrome/favicon/favicon-180x180.png"
+},
+{
+"id":"kcrw-e24",
+"name":"KCRW Eclectic24",
+"group":"eclectic",
+"tags":[
+"eclectic",
+"indie",
+"world"
+],
+"place":"Santa Monica, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.kcrw.com/music/shows/eclectic24",
+"desc":"KCRW's non-stop music channel: discovery-minded indie, electronica, soul and world music from Los Angeles.",
+"url":"https://streams.kcrw.com/e24_mp3",
+"codec":"MP3",
+"br":192,
+"logo":null
+},
+{
+"id":"kcrw-live",
+"name":"KCRW 89.9 Live",
+"group":"eclectic",
+"tags":[
+"public radio",
+"eclectic",
+"news"
+],
+"place":"Santa Monica, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.kcrw.com/",
+"desc":"KCRW's main broadcast: Morning Becomes Eclectic, Bookworm and other shows, with news in the day.",
+"url":"https://streams.kcrw.com/kcrw_aac",
+"codec":"AAC",
+"br":256,
+"logo":null
+},
+{
+"id":"wwoz",
+"name":"WWOZ 90.7",
+"group":"jazz",
+"tags":[
+"new orleans",
+"jazz",
+"blues"
+],
+"place":"New Orleans, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.wwoz.org/",
+"desc":"New Orleans jazz, blues, brass bands, gospel and Cajun music from a volunteer-run station. Live local shows during festivals.",
+"url":"https://wwoz-sc.streamguys1.com/wwoz-hi.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.wwoz.org/sites/default/files/favicons-bw/apple-touch-icon-180x180.png"
+},
+{
+"id":"kcsm",
+"name":"KCSM Jazz 91.1",
+"group":"jazz",
+"tags":[
+"jazz",
+"bay area"
+],
+"place":"San Mateo, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.kcsm.org/",
+"desc":"Bay Area jazz from College of San Mateo: straight-ahead, Latin and swing, with local presenters.",
+"url":"https://ice7.securenetsystems.net/KCSM2",
+"codec":"MP3",
+"br":96,
+"logo":null
+},
+{
+"id":"kjazz",
+"name":"KJazz 88.1",
+"group":"jazz",
+"tags":[
+"jazz",
+"los angeles"
+],
+"place":"Long Beach, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.kkjz.org/",
+"desc":"Southern California's jazz and blues station.",
+"url":"https://streaming.live365.com/a49833",
+"codec":"MP3",
+"br":128,
+"logo":null
+},
+{
+"id":"wbgo",
+"name":"WBGO Jazz 88.3",
+"group":"jazz",
+"tags":[
+"jazz",
+"newark"
+],
+"place":"Newark, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.wbgo.org/",
+"desc":"Jazz and blues from Newark, New Jersey, with live concert broadcasts.",
+"url":"https://ais-sa8.cdnstream1.com/3629_128.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.wbgo.org/apple-touch-icon.png"
+},
+{
+"id":"kdfc",
+"name":"KDFC Classical California (Bay Area)",
+"group":"classical",
+"tags":[
+"classical",
+"san francisco"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.classicalcalifornia.org/",
+"desc":"Full-time classical music for the Bay Area, from baroque to modern.",
+"url":"https://18243.live.streamtheworld.com/KDFCFMAAC96_SC",
+"codec":"AAC",
+"br":97,
+"logo":"https://www.classicalcalifornia.org/icons/cc/apple-touch-icon-180x180.png"
+},
+{
+"id":"kusc",
+"name":"KUSC Classical (Los Angeles)",
+"group":"classical",
+"tags":[
+"classical",
+"los angeles"
+],
+"place":"Los Angeles, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.classicalcalifornia.org/",
+"desc":"Classical California's Los Angeles station.",
+"url":"https://15053.live.streamtheworld.com/KUSCAAC96_SC",
+"codec":"AAC",
+"br":97,
+"logo":"https://www.classicalcalifornia.org/icons/cc/apple-touch-icon-180x180.png"
+},
+{
+"id":"wqxr",
+"name":"WQXR 105.9",
+"group":"classical",
+"tags":[
+"classical",
+"new york"
+],
+"place":"New York, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.wqxr.org/",
+"desc":"New York's classical station, with new-music and live-concert programming.",
+"url":"https://stream.wqxr.org/wqxr",
+"codec":"MP3",
+"br":128,
+"logo":"https://media.wnyc.org/i/500/500/c/80/1/wqxr_1_1.png"
+},
+{
+"id":"wqxr-q2",
+"name":"WQXR Q2 Music",
+"group":"lab",
+"tags":[
+"new music",
+"contemporary",
+"classical"
+],
+"place":"New York, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.wqxr.org/q2/",
+"desc":"WQXR's channel for new classical, experimental and electro-acoustic composers.",
+"url":"https://q2stream.wqxr.org/q2",
+"codec":"MP3",
+"br":128,
+"logo":null
+},
+{
+"id":"thecurrent",
+"name":"The Current",
+"group":"eclectic",
+"tags":[
+"indie",
+"alternative",
+"public radio"
+],
+"place":"Saint Paul, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://www.thecurrent.org/",
+"desc":"Minnesota Public Radio's indie and alternative station.",
+"url":"https://current.stream.publicradio.org/current.aac",
+"codec":"AAC",
+"br":129,
+"logo":"https://www.thecurrent.org/images/the-current-default-social-image.png"
+},
+{
+"id":"wxpn",
+"name":"WXPN 88.5",
+"group":"eclectic",
+"tags":[
+"indie",
+"singer-songwriter",
+"public radio"
+],
+"place":"Philadelphia, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://xpn.org/",
+"desc":"University of Pennsylvania's adult-alternative station: indie, roots and singer-songwriters.",
+"url":"https://wxpnhi.xpn.org/xpnhi",
+"codec":"MP3",
+"br":128,
+"logo":"https://xpn.org/wp-content/themes/astra-child/assets/images/wxpnSq150.jpg"
+},
+{
+"id":"wfuv",
+"name":"WFUV 90.7",
+"group":"eclectic",
+"tags":[
+"singer-songwriter",
+"folk",
+"rock"
+],
+"place":"New York, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"home":"https://wfuv.org/",
+"desc":"Fordham University's adult-alternative station: singer-songwriters, folk and Celtic.",
+"url":"https://onair.wfuv.org/onair-aacplus",
+"codec":"AAC",
+"br":65,
+"logo":"https://wfuv.org/themes/custom/wfuv/favicon.ico"
+},
+{
+"id":"bbc-ws",
+"name":"BBC World Service",
+"group":"talk",
+"tags":[
+"news",
+"world",
+"english"
+],
+"place":"London, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.bbc.co.uk/worldserviceradio",
+"desc":"Global news and current affairs in English, around the clock. The BBC's international stream, available outside the UK.",
+"url":"https://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
+"codec":"MP3",
+"br":56,
+"logo":"https://static.files.bbci.co.uk/sounds/web/sounds-web/img/sounds-apple-touch-icon.ead169771d.png"
+},
+{
+"id":"dlf",
+"name":"Deutschlandfunk",
+"group":"talk",
+"tags":[
+"news",
+"german",
+"public radio"
+],
+"place":"Cologne, DE",
+"cc":"DE",
+"lang":"de",
+"ads":"none",
+"home":"https://www.deutschlandfunk.de/",
+"desc":"German public radio news and talk. In German.",
+"url":"https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.deutschlandfunk.de/static/img/deutschlandfunk/icons/apple-touch-icon-180x180.png"
+},
+{
+"id":"dlf-kultur",
+"name":"Deutschlandfunk Kultur",
+"group":"talk",
+"tags":[
+"culture",
+"german",
+"music"
+],
+"place":"Berlin, DE",
+"cc":"DE",
+"lang":"de",
+"ads":"none",
+"home":"https://www.deutschlandfunkkultur.de/",
+"desc":"German culture radio: talk, essays, and a wide range of music, from classical to electronic. In German.",
+"url":"https://st02.sslstream.dlf.de/dlf/02/128/mp3/stream.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.deutschlandfunkkultur.de/static/img/deutschlandfunk_kultur/icons/apple-touch-icon-180x180.png"
+},
+{
+"id":"dlf-nova",
+"name":"Deutschlandfunk Nova",
+"group":"eclectic",
+"tags":[
+"ideas",
+"indie",
+"german"
+],
+"place":"Cologne, DE",
+"cc":"DE",
+"lang":"de",
+"ads":"none",
+"home":"https://www.deutschlandfunknova.de/",
+"desc":"German public radio for ideas, science and new music. In German.",
+"url":"https://st03.sslstream.dlf.de/dlf/03/128/mp3/stream.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.deutschlandfunknova.de/apple-touch-icon.png"
+},
+{
+"id":"fip",
+"name":"FIP",
+"group":"eclectic",
+"tags":[
+"eclectic",
+"jazz",
+"world",
+"chanson"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"Paris's famous eclectic station: jazz, world, rock, electronica and chanson in a seamless mix, with short French announcements.",
+"url":"https://icecast.radiofrance.fr/fip-hifi.aac",
+"codec":"AAC",
+"br":193,
+"logo":null
+},
+{
+"id":"fipjazz",
+"name":"FIP Jazz",
+"group":"jazz",
+"tags":[
+"jazz"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"Jazz channel from FIP: classic and modern, little talk.",
+"url":"https://icecast.radiofrance.fr/fipjazz-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":"https://cdn-profiles.tunein.com/s262533/images/logod.png?t=636966437720000000"
+},
+{
+"id":"fipgroove",
+"name":"FIP Groove",
+"group":"jazz",
+"tags":[
+"soul",
+"funk",
+"groove"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"Soul, funk, R&B and hip-hop on FIP.",
+"url":"https://icecast.radiofrance.fr/fipgroove-hifi.aac",
+"codec":"AAC",
+"br":195,
+"logo":"https://www.radiofrance.fr/pikapi/images/95cf76c3-26bc-404e-be1c-b81666188c3f/2048"
+},
+{
+"id":"fipworld",
+"name":"FIP Monde",
+"group":"world",
+"tags":[
+"world"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"Music from around the world on FIP.",
+"url":"https://icecast.radiofrance.fr/fipworld-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":"https://cdn-profiles.tunein.com/s262538/images/logod.png?t=636966437370000000"
+},
+{
+"id":"fipelectro",
+"name":"FIP Electro",
+"group":"electronic",
+"tags":[
+"electronic"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"Electronic music on FIP: ambient to club.",
+"url":"https://icecast.radiofrance.fr/fipelectro-hifi.aac",
+"codec":"AAC",
+"br":193,
+"logo":"https://cdn-profiles.tunein.com/s293089/images/logod.png?t=636966438620000000"
+},
+{
+"id":"fiprock",
+"name":"FIP Rock",
+"group":"rock",
+"tags":[
+"rock"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"Rock on FIP, old and new.",
+"url":"https://icecast.radiofrance.fr/fiprock-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":"https://cdn.radiofrance.fr/s3/cruiser-production/2019/06/f5b944ca-9a21-4970-8eed-e711dac8ac15/200x200_fip-rock_ok.jpg"
+},
+{
+"id":"fipreggae",
+"name":"FIP Reggae",
+"group":"world",
+"tags":[
+"reggae",
+"dub"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"Reggae, dub and ska on FIP.",
+"url":"https://icecast.radiofrance.fr/fipreggae-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":"https://www.radiofrance.fr/pikapi/images/a242c7c5-bf1e-468b-9cb9-2154550f8be7/2048"
+},
+{
+"id":"fipnouveautes",
+"name":"FIP Pop",
+"group":"eclectic",
+"tags":[
+"new music",
+"pop"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/fip",
+"desc":"New releases and pop picks on FIP.",
+"url":"https://icecast.radiofrance.fr/fipnouveautes-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":"https://cdn.radiofrance.fr/s3/cruiser-production/2020/06/14f16d25-960c-4cf4-8e39-682268b1a0c1/200x200_fip-pop_ok.jpg"
+},
+{
+"id":"francemusique",
+"name":"France Musique",
+"group":"classical",
+"tags":[
+"classical",
+"jazz",
+"french"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/francemusique",
+"desc":"Radio France's music station: classical, opera and jazz with French presenters. Lots of live concerts.",
+"url":"https://icecast.radiofrance.fr/francemusique-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":null
+},
+{
+"id":"fm-contemporaine",
+"name":"France Musique La Contemporaine",
+"group":"lab",
+"tags":[
+"contemporary",
+"new music"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/francemusique",
+"desc":"Contemporary classical, electro-acoustic and experimental composition from Radio France.",
+"url":"https://icecast.radiofrance.fr/francemusiquelacontemporaine-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":"https://cdn.radiofrance.fr/s3/cruiser-production/2017/06/d135f74f-6c96-4b6f-90ac-2d3b6ca96b53/200x200_fmwebradiosnormalcontemp.jpg"
+},
+{
+"id":"fm-jazz",
+"name":"France Musique La Jazz",
+"group":"jazz",
+"tags":[
+"jazz"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/francemusique",
+"desc":"Non-stop jazz from Radio France.",
+"url":"https://icecast.radiofrance.fr/francemusiquelajazz-hifi.aac",
+"codec":"AAC",
+"br":193,
+"logo":null
+},
+{
+"id":"fm-classiqueplus",
+"name":"France Musique Classique Plus",
+"group":"classical",
+"tags":[
+"classical"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/francemusique",
+"desc":"Classical favourites with fewer interruptions.",
+"url":"https://icecast.radiofrance.fr/francemusiqueclassiqueplus-hifi.aac",
+"codec":"AAC",
+"br":194,
+"logo":null
+},
+{
+"id":"fm-concerts",
+"name":"France Musique Concerts",
+"group":"classical",
+"tags":[
+"classical",
+"live concert"
+],
+"place":"Paris, FR",
+"cc":"FR",
+"lang":"fr",
+"ads":"none",
+"home":"https://www.radiofrance.fr/francemusique",
+"desc":"Recorded and live concerts from Radio France's orchestras and festivals.",
+"url":"https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-hifi.aac",
+"codec":"AAC",
+"br":195,
+"logo":null
+},
+{
+"id":"swiss-classic",
+"name":"Radio Swiss Classic",
+"group":"classical",
+"tags":[
+"classical"
+],
+"place":"Bern, CH",
+"cc":"CH",
+"lang":"de",
+"ads":"none",
+"home":"https://www.radioswissclassic.ch/",
+"desc":"Classical music with almost no speech, selected for easy listening. Run by Swiss public broadcasting.",
+"url":"https://stream.srg-ssr.ch/m/rsc_de/mp3_128",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.radioswissclassic.ch/favicon.ico"
+},
+{
+"id":"swiss-jazz",
+"name":"Radio Swiss Jazz",
+"group":"jazz",
+"tags":[
+"jazz"
+],
+"place":"Lausanne, CH",
+"cc":"CH",
+"lang":"en",
+"ads":"none",
+"home":"https://www.radioswissjazz.ch/",
+"desc":"Jazz around the clock with minimal talk. Calm, polished and good for work.",
+"url":"https://stream.srg-ssr.ch/m/rsj/mp3_128",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.radioswissjazz.ch/favicon.ico"
+},
+{
+"id":"swiss-pop",
+"name":"Radio Swiss Pop",
+"group":"eclectic",
+"tags":[
+"pop",
+"easy listening"
+],
+"place":"Basel, CH",
+"cc":"CH",
+"lang":"en",
+"ads":"none",
+"home":"https://www.radioswisspop.ch/",
+"desc":"Easy pop and adult contemporary, nearly speech-free.",
+"url":"https://stream.srg-ssr.ch/m/rsp/mp3_128",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.radioswisspop.ch/favicon.ico"
+},
+{
+"id":"linn-jazz",
+"name":"Linn Jazz",
+"group":"jazz",
+"tags":[
+"jazz",
+"high bitrate"
+],
+"place":"Glasgow, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.linn.co.uk/",
+"desc":"Jazz from the hi-fi maker Linn, streamed at 320 kbit/s. Well recorded; a good listening test for the DAC.",
+"url":"http://radio.linn.co.uk:8000/autodj",
+"codec":"MP3",
+"br":320,
+"logo":"https://www.linn.co.uk/assets/dist/img/favicon.png"
+},
+{
+"id":"linn-classical",
+"name":"Linn Classical",
+"group":"classical",
+"tags":[
+"classical",
+"high bitrate"
+],
+"place":"Glasgow, UK",
+"cc":"GB",
+"lang":"en",
+"ads":"none",
+"home":"https://www.linn.co.uk/",
+"desc":"Classical from the hi-fi maker Linn at 320 kbit/s.",
+"url":"http://radio.linn.co.uk:8004/autodj",
+"codec":"MP3",
+"br":320,
+"logo":"https://www.linn.co.uk/assets/dist/img/favicon.png"
+},
+{
+"id":"cz-live",
+"name":"Concertzender",
+"group":"classical",
+"tags":[
+"classical",
+"jazz",
+"world"
+],
+"place":"Netherlands",
+"cc":"NL",
+"lang":"nl",
+"ads":"none",
+"home":"https://www.concertzender.nl/",
+"desc":"Dutch non-commercial music station: classical, jazz, world and experimental programmes. In Dutch, mostly just music.",
+"url":"http://streams.greenhost.nl:8080/live",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.concertzender.nl/wp-content/uploads/2016/11/C-favicon-203x203.png"
+},
+{
+"id":"cz-baroque",
+"name":"Concertzender Baroque",
+"group":"classical",
+"tags":[
+"baroque"
+],
+"place":"Netherlands",
+"cc":"NL",
+"lang":"nl",
+"ads":"none",
+"home":"https://www.concertzender.nl/",
+"desc":"Baroque music, all day.",
+"url":"http://streams.greenhost.nl:8080/barok",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.concertzender.nl/wp-content/uploads/2016/11/C-favicon-203x203.png"
+},
+{
+"id":"cz-early",
+"name":"Concertzender Early Music",
+"group":"classical",
+"tags":[
+"early music",
+"medieval",
+"renaissance"
+],
+"place":"Netherlands",
+"cc":"NL",
+"lang":"nl",
+"ads":"none",
+"home":"https://www.concertzender.nl/",
+"desc":"Medieval and renaissance music.",
+"url":"http://streams.greenhost.nl:8080/oudemuziek",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.concertzender.nl/wp-content/uploads/2016/11/C-favicon-203x203.png"
+},
+{
+"id":"cz-jazz",
+"name":"Concertzender Jazz",
+"group":"jazz",
+"tags":[
+"jazz"
+],
+"place":"Netherlands",
+"cc":"NL",
+"lang":"nl",
+"ads":"none",
+"home":"https://www.concertzender.nl/",
+"desc":"Jazz in many styles.",
+"url":"http://streams.greenhost.nl:8080/jazz",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.concertzender.nl/wp-content/uploads/2016/11/C-favicon-203x203.png"
+},
+{
+"id":"asp",
+"name":"Ambient Sleeping Pill",
+"group":"ambient",
+"tags":[
+"ambient",
+"sleep",
+"drone"
+],
+"place":"United States",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://www.stereoscenic.com/asp/",
+"desc":"Slow ambient and drone built for sleep, from a single listener-supported producer. Quiet, with almost no dynamics.",
+"url":"https://radio.stereoscenic.com/asp-h",
+"codec":"MP3",
+"br":256,
+"logo":"https://www.stereoscenic.com/i/ico-180.png"
+},
+{
+"id":"hirsch-chill",
+"name":"Hirschmilch Chillout",
+"group":"electronic",
+"tags":[
+"chillout",
+"downtempo"
+],
+"place":"Germany",
+"cc":"DE",
+"lang":"en",
+"ads":"none",
+"home":"https://www.hirschmilch.de/",
+"desc":"Chillout from the Hirschmilch collective.",
+"url":"https://hirschmilch.de:7001/chillout.mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.hirschmilch.de/favicon-180.png"
+},
+{
+"id":"hirsch-electro",
+"name":"Hirschmilch Electronic",
+"group":"electronic",
+"tags":[
+"electronic",
+"house"
+],
+"place":"Germany",
+"cc":"DE",
+"lang":"en",
+"ads":"none",
+"home":"https://www.hirschmilch.de/",
+"desc":"Electronic and deep house.",
+"url":"https://hirschmilch.de:7001/electronic.aac",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.hirschmilch.de/favicon-180.png"
+},
+{
+"id":"hirsch-psy",
+"name":"Hirschmilch Psytrance",
+"group":"electronic",
+"tags":[
+"psytrance"
+],
+"place":"Germany",
+"cc":"DE",
+"lang":"en",
+"ads":"none",
+"home":"https://www.hirschmilch.de/",
+"desc":"Psytrance from the Hirschmilch collective.",
+"url":"https://hirschmilch.de:7001/psytrance.aac",
+"codec":"MP3",
+"br":128,
+"logo":"https://www.hirschmilch.de/favicon-180.png"
+},
+{
+"id":"flux-chillhop",
+"name":"FluxFM Chillhop",
+"group":"electronic",
+"tags":[
+"chillhop",
+"lo-fi",
+"beats"
+],
+"place":"Berlin, DE",
+"cc":"DE",
+"lang":"en",
+"ads":null,
+"home":"https://www.fluxfm.de/",
+"desc":"Chillhop and lo-fi beats from Berlin's FluxFM.",
+"url":"https://streams.fluxfm.de/Chillhop/mp3-320",
+"codec":"MP3",
+"br":320,
+"logo":"https://www.fluxfm.de/assets/favicons/apple-icon-180x180.png"
+},
+{
+"id":"noise-brown",
+"name":"Brown Noise Radio",
+"group":"tools",
+"tags":[
+"brown noise",
+"masking",
+"focus"
+],
+"place":"UK",
+"cc":"GB",
+"lang":"en",
+"ads":null,
+"home":"https://uk1.internet-radio.com/",
+"desc":"Continuous brown noise for masking and focus. A low-bitrate stream, so it's not suitable for measurements.",
+"url":"https://uk1.internet-radio.com/proxy/brownnoise?mp=/stream",
+"codec":"MP3",
+"br":64,
+"logo":null
+},
+{
+"id":"noise-pink",
+"name":"Pink Noise Radio",
+"group":"tools",
+"tags":[
+"pink noise",
+"masking"
+],
+"place":"UK",
+"cc":"GB",
+"lang":"en",
+"ads":null,
+"home":"https://uk1.internet-radio.com/",
+"desc":"Continuous pink noise for masking and quick room checks by ear. A low-bitrate stream, so it's not suitable for measurements.",
+"url":"https://uk1.internet-radio.com/proxy/pinknoise?mp=/stream",
+"codec":"MP3",
+"br":64,
+"logo":null
+},
+{
+"id":"noise-white",
+"name":"White Noise Radio",
+"group":"tools",
+"tags":[
+"white noise",
+"masking"
+],
+"place":"UK",
+"cc":"GB",
+"lang":"en",
+"ads":null,
+"home":"https://uk1.internet-radio.com/",
+"desc":"Continuous white noise for masking and sleep. A low-bitrate stream, so it's not suitable for measurements.",
+"url":"https://uk1.internet-radio.com/proxy/whitenoise?mp=/stream",
+"codec":"MP3",
+"br":64,
+"logo":null
+},
+{
+"id":"soma-groovesalad",
+"name":"SomaFM Groove Salad",
+"group":"ambient",
+"tags":[
+"downtempo",
+"ambient",
+"chill"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/groovesalad/",
+"desc":"The flagship: smooth ambient and downtempo that stays out of the way. A safe default for work or listening tests.",
+"url":"https://ice6.somafm.com/groovesalad-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/groovesalad256.png?v=1780812670"
+},
+{
+"id":"soma-groovesalad2",
+"name":"SomaFM Groove Salad 2",
+"group":"ambient",
+"tags":[
+"downtempo",
+"ambient",
+"chill"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/groovesalad2/",
+"desc":"A second helping of Groove Salad from a different pool of tracks, so it rarely repeats the first channel.",
+"url":"https://ice6.somafm.com/groovesalad2-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/groovesalad2256.png?v=1779933335"
+},
+{
+"id":"soma-gsclassic",
+"name":"SomaFM Groove Salad Classic",
+"group":"ambient",
+"tags":[
+"downtempo",
+"ambient",
+"chill"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/gsclassic/",
+"desc":"Groove Salad as it sounded in the early 2000s: trip-hop, chillout and lounge classics.",
+"url":"https://ice6.somafm.com/gsclassic-128-mp3",
+"codec":"MP3",
+"br":160,
+"logo":"https://api.somafm.com/logos/256/gsclassic256.jpg?v=1747344773"
+},
+{
+"id":"soma-dronezone",
+"name":"SomaFM Drone Zone",
+"group":"ambient",
+"tags":[
+"drone",
+"ambient",
+"space"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/dronezone/",
+"desc":"Slow atmospheric textures with almost no beats. Long evolving sounds make it a good bed for synth patching.",
+"url":"https://ice6.somafm.com/dronezone-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/dronezone256.png?v=1299123385"
+},
+{
+"id":"soma-dz2",
+"name":"SomaFM Drone Zone 2",
+"group":"ambient",
+"tags":[
+"drone",
+"ambient"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/dz2/",
+"desc":"Drone Zone's looser sibling: still atmospheric and beat-light, but more varied in colour and mood.",
+"url":"https://ice6.somafm.com/dz2-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/dz2256.png?v=1776988036"
+},
+{
+"id":"soma-deepspaceone",
+"name":"SomaFM Deep Space One",
+"group":"ambient",
+"tags":[
+"space",
+"ambient",
+"experimental"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/deepspaceone/",
+"desc":"Deep ambient, space music and experimental electronics. Wide, dark and spacious; good for headphones.",
+"url":"https://ice6.somafm.com/deepspaceone-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/deepspaceone256.png?v=1378071300"
+},
+{
+"id":"soma-darkzone",
+"name":"SomaFM The Dark Zone",
+"group":"ambient",
+"tags":[
+"dark ambient",
+"ambient"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/darkzone/",
+"desc":"The dark end of deep ambient: low drones and slow-moving menace.",
+"url":"https://ice6.somafm.com/darkzone-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/darkzone256.jpg?v=1674958814"
+},
+{
+"id":"soma-spacestation",
+"name":"SomaFM Space Station Soma",
+"group":"ambient",
+"tags":[
+"space",
+"electronica",
+"downtempo"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/spacestation/",
+"desc":"Spaced-out ambient mixed with mid-tempo electronica.",
+"url":"https://ice6.somafm.com/spacestation-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/spacestation256.png?v=1299123676"
+},
+{
+"id":"soma-synphaera",
+"name":"SomaFM Synphaera Radio",
+"group":"ambient",
+"tags":[
+"space",
+"ambient",
+"label"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/synphaera/",
+"desc":"Modern electronic ambient and space music from one independent label.",
+"url":"https://ice6.somafm.com/synphaera-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/synphaera256.jpg?v=1611903685"
+},
+{
+"id":"soma-missioncontrol",
+"name":"SomaFM Mission Control",
+"group":"ambient",
+"tags":[
+"space",
+"ambient",
+"nasa"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/missioncontrol/",
+"desc":"Ambient and electronic music with live NASA mission-control audio mixed in.",
+"url":"https://ice6.somafm.com/missioncontrol-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/missioncontrol256.png?v=1342304313"
+},
+{
+"id":"soma-n5md",
+"name":"SomaFM n5MD Radio",
+"group":"lab",
+"tags":[
+"ambient",
+"post-rock",
+"experimental"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/n5md/",
+"desc":"Ambient, modern composition, post-rock and experimental electronic music from the n5MD label.",
+"url":"https://ice6.somafm.com/n5md-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/n5md256.png?v=1605058454"
+},
+{
+"id":"soma-sf1033",
+"name":"SomaFM SF 10-33",
+"group":"lab",
+"tags":[
+"ambient",
+"scanner",
+"field"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/sf1033/",
+"desc":"Ambient music mixed with real San Francisco public-safety radio traffic. Odd and absorbing.",
+"url":"https://ice6.somafm.com/sf1033-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/sf1033256.png?v=1335919756"
+},
+{
+"id":"soma-doomed",
+"name":"SomaFM Doomed",
+"group":"ambient",
+"tags":[
+"industrial",
+"dark ambient"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/doomed/",
+"desc":"Dark industrial and ambient. Heavy, slow and atmospheric.",
+"url":"https://ice6.somafm.com/doomed-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/doomed256.png?v=1299123314"
+},
+{
+"id":"soma-beatblender",
+"name":"SomaFM Beat Blender",
+"group":"electronic",
+"tags":[
+"deep house",
+"downtempo"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/beatblender/",
+"desc":"Late-night blend of deep house and downtempo. Steady groove for evening work.",
+"url":"https://ice6.somafm.com/beatblender-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/beatblender256.png?v=1299122861"
+},
+{
+"id":"soma-cliqhop",
+"name":"SomaFM cliqhop idm",
+"group":"electronic",
+"tags":[
+"idm",
+"glitch"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/cliqhop/",
+"desc":"IDM: blips, glitches and clicks over mostly beat-driven tracks. Good for hearing small details.",
+"url":"https://ice6.somafm.com/cliqhop-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/cliqhop256.png?v=1491429881"
+},
+{
+"id":"soma-dubstep",
+"name":"SomaFM Dub Step Beyond",
+"group":"electronic",
+"tags":[
+"dubstep",
+"bass",
+"dub"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/dubstep/",
+"desc":"Dubstep, dub and deep bass. Heavy low end; a good low-frequency test for a sub.",
+"url":"https://ice6.somafm.com/dubstep-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/dubstep256.png?v=1338924204"
+},
+{
+"id":"soma-fluid",
+"name":"SomaFM Fluid",
+"group":"electronic",
+"tags":[
+"instrumental hip-hop",
+"future soul"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/fluid/",
+"desc":"Instrumental hip-hop, future soul and liquid trap.",
+"url":"https://ice6.somafm.com/fluid-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/fluid256.jpg?v=1436822911"
+},
+{
+"id":"soma-lush",
+"name":"SomaFM Lush",
+"group":"electronic",
+"tags":[
+"vocal",
+"downtempo",
+"electronic"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/lush/",
+"desc":"Mellow female vocals, many with an electronic edge.",
+"url":"https://ice6.somafm.com/lush-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/lush256.png?v=1439940390"
+},
+{
+"id":"soma-thetrip",
+"name":"SomaFM The Trip",
+"group":"electronic",
+"tags":[
+"progressive house",
+"trance"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/thetrip/",
+"desc":"Progressive house and trance for long steady listening.",
+"url":"https://ice6.somafm.com/thetrip-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/thetrip256.jpg?v=1447535313"
+},
+{
+"id":"soma-vaporwaves",
+"name":"SomaFM Vaporwaves",
+"group":"electronic",
+"tags":[
+"vaporwave"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/vaporwaves/",
+"desc":"Vaporwave, all the time: slowed, glossy, nostalgic samples.",
+"url":"https://ice6.somafm.com/vaporwaves-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/vaporwaves256.png?v=1601767702"
+},
+{
+"id":"soma-u80s",
+"name":"SomaFM Underground 80s",
+"group":"electronic",
+"tags":[
+"80s",
+"synthpop",
+"new wave"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/u80s/",
+"desc":"Early 80s UK synthpop and new wave, with a few deep cuts.",
+"url":"https://ice6.somafm.com/u80s-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/u80s256.png?v=1418528434"
+},
+{
+"id":"soma-poptron",
+"name":"SomaFM PopTron",
+"group":"electronic",
+"tags":[
+"electropop",
+"indie dance"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/poptron/",
+"desc":"Electropop and indie dance rock with plenty of sparkle.",
+"url":"https://ice6.somafm.com/poptron-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/poptron256.png?v=1299124081"
+},
+{
+"id":"soma-defcon",
+"name":"SomaFM DEF CON Radio",
+"group":"electronic",
+"tags":[
+"hacking",
+"electronic"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/defcon/",
+"desc":"Music for hacking: the DEF CON year-round channel. Steady electronic for long builds.",
+"url":"https://ice6.somafm.com/defcon-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/defcon256.png?v=1781243225"
+},
+{
+"id":"soma-brfm",
+"name":"SomaFM Black Rock FM",
+"group":"eclectic",
+"tags":[
+"eclectic",
+"burning man"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/brfm/",
+"desc":"Black Rock FM from the Nevada playa: a wide mix chosen by the festival community.",
+"url":"https://ice6.somafm.com/brfm-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/brfm256.jpg?v=1342301643"
+},
+{
+"id":"soma-covers",
+"name":"SomaFM Covers",
+"group":"eclectic",
+"tags":[
+"covers"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/covers/",
+"desc":"Only cover versions: songs you know by artists you don't.",
+"url":"https://ice6.somafm.com/covers-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/covers256.png?v=1299185814"
+},
+{
+"id":"soma-digitalis",
+"name":"SomaFM Digitalis",
+"group":"eclectic",
+"tags":[
+"alternative",
+"rock"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/digitalis/",
+"desc":"Digitally affected analog rock to calm the agitated heart.",
+"url":"https://ice6.somafm.com/digitalis-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/digitalis256.png?v=1299123280"
+},
+{
+"id":"soma-indiepop",
+"name":"SomaFM Indie Pop Rocks!",
+"group":"rock",
+"tags":[
+"indie pop"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/indiepop/",
+"desc":"New and classic indie pop favourites.",
+"url":"https://ice6.somafm.com/indiepop-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/indiepop256.png?v=1299188003"
+},
+{
+"id":"soma-folkfwd",
+"name":"SomaFM Folk Forward",
+"group":"rock",
+"tags":[
+"folk",
+"indie folk"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/folkfwd/",
+"desc":"Indie folk, alt-folk and the odd folk classic.",
+"url":"https://ice6.somafm.com/folkfwd-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/folkfwd256.png?v=1358300374"
+},
+{
+"id":"soma-bootliquor",
+"name":"SomaFM Boot Liquor",
+"group":"rock",
+"tags":[
+"americana",
+"country",
+"roots"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/bootliquor/",
+"desc":"Americana and roots music: country, bluegrass and outlaw sounds.",
+"url":"https://ice6.somafm.com/bootliquor-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/bootliquor256.png?v=1299122827"
+},
+{
+"id":"soma-seventies",
+"name":"SomaFM Left Coast 70s",
+"group":"rock",
+"tags":[
+"70s",
+"album rock"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/seventies/",
+"desc":"Mellow Seventies album rock. Yacht not required.",
+"url":"https://ice6.somafm.com/seventies-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/seventies256.jpg?v=1435992064"
+},
+{
+"id":"soma-metal",
+"name":"SomaFM Metal Detector",
+"group":"rock",
+"tags":[
+"metal"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/metal/",
+"desc":"A wide metal range, from black and doom to prog, thrash and stoner.",
+"url":"https://ice6.somafm.com/metal-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/metal256.png?v=1438371170"
+},
+{
+"id":"soma-insound",
+"name":"SomaFM The In-Sound",
+"group":"rock",
+"tags":[
+"60s",
+"70s",
+"euro pop",
+"psych"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/insound/",
+"desc":"Sixties and seventies hipster Euro pop where psychedelic melodies meet groovy beats.",
+"url":"https://ice6.somafm.com/insound-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/insound256.jpg?v=1781039370"
+},
+{
+"id":"soma-7soul",
+"name":"SomaFM Seven Inch Soul",
+"group":"jazz",
+"tags":[
+"soul",
+"vintage",
+"45rpm"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/7soul/",
+"desc":"Vintage soul from original 45 RPM vinyl.",
+"url":"https://ice6.somafm.com/7soul-128-mp3",
+"codec":"MP3",
+"br":160,
+"logo":"https://api.somafm.com/logos/256/7soul256.png?v=1396144572"
+},
+{
+"id":"soma-sonicuniverse",
+"name":"SomaFM Sonic Universe",
+"group":"jazz",
+"tags":[
+"jazz",
+"avant-garde",
+"eclectic"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/sonicuniverse/",
+"desc":"Eclectic, avant-garde and spiritual jazz that bends the tradition.",
+"url":"https://ice6.somafm.com/sonicuniverse-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/sonicuniverse256.png?v=1299123729"
+},
+{
+"id":"soma-bossa",
+"name":"SomaFM Bossa Beyond",
+"group":"world",
+"tags":[
+"bossa nova",
+"samba",
+"brazil"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/bossa/",
+"desc":"Silky Brazilian bossa nova and samba.",
+"url":"https://ice6.somafm.com/bossa-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/bossa256.jpg?v=1781039370"
+},
+{
+"id":"soma-illstreet",
+"name":"SomaFM Illinois Street Lounge",
+"group":"world",
+"tags":[
+"lounge",
+"exotica",
+"bachelor pad"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/illstreet/",
+"desc":"Classic bachelor-pad lounge, playful exotica and vintage music of tomorrow.",
+"url":"https://ice6.somafm.com/illstreet-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/illstreet256.jpg?v=1747344745"
+},
+{
+"id":"soma-secretagent",
+"name":"SomaFM Secret Agent",
+"group":"world",
+"tags":[
+"lounge",
+"spy",
+"soundtrack"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/secretagent/",
+"desc":"Spy-movie lounge: stylish and mysterious. The soundtrack to a stylish, mysterious, dangerous life.",
+"url":"https://ice6.somafm.com/secretagent-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/secretagent256.png?v=1299123636"
+},
+{
+"id":"soma-tikitime",
+"name":"SomaFM Tiki Time",
+"group":"world",
+"tags":[
+"tiki",
+"exotica",
+"island"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/tikitime/",
+"desc":"Classic tiki music and vintage island rhythms.",
+"url":"https://ice6.somafm.com/tikitime-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/tikitime256.jpg?v=1695348830"
+},
+{
+"id":"soma-reggae",
+"name":"SomaFM Heavyweight Reggae",
+"group":"world",
+"tags":[
+"reggae",
+"ska",
+"rocksteady"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/reggae/",
+"desc":"Reggae, ska and rocksteady, classic and deep cuts.",
+"url":"https://ice6.somafm.com/reggae-128-mp3",
+"codec":"MP3",
+"br":160,
+"logo":"https://api.somafm.com/logos/256/reggae256.png?v=1579290261"
+},
+{
+"id":"soma-suburbsofgoa",
+"name":"SomaFM Suburbs of Goa",
+"group":"world",
+"tags":[
+"desi",
+"world",
+"asian"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/suburbsofgoa/",
+"desc":"Desi-influenced Asian world beats and beyond.",
+"url":"https://ice6.somafm.com/suburbsofgoa-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/suburbsofgoa256.png?v=1342303770"
+},
+{
+"id":"soma-thistle",
+"name":"SomaFM ThistleRadio",
+"group":"world",
+"tags":[
+"celtic",
+"folk"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/thistle/",
+"desc":"Celtic roots and branches: Irish, Scottish and beyond.",
+"url":"https://ice6.somafm.com/thistle-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/thistle256.jpg?v=1433008752"
+},
+{
+"id":"soma-sfinsf",
+"name":"SomaFM SF in SF",
+"group":"talk",
+"tags":[
+"author readings",
+"sci-fi"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"home":"https://somafm.com/sfinsf/",
+"desc":"Author readings and discussions from science fiction, fantasy and horror writing.",
+"url":"https://ice6.somafm.com/sfinsf-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/sfinsf256.jpg?v=1674967917"
+}
+]
+}

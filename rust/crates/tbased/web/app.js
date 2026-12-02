@@ -213,14 +213,17 @@ function appAsset(url) { return url + (url.includes("?") ? "&" : "?") + "v=" + e
 async function loadConsoleApps() {
   try { APPS.list = (await get("/apps/console")).apps || []; } catch (e) { APPS.list = []; }
   $$("#nav a[data-app]").forEach((a) => a.remove());
+  // Console apps (Spoken) sit directly after Music, in their own order; Settings is the fallback.
+  const music = $('#nav a[data-view="music"]');
   const before = $('#nav a[data-view="settings"]');
+  let anchor = music;
   for (const a of APPS.list) {
     if (!a.enabled) { delete APPS.pages[a.page]; continue; }
     VIEW_TITLE[a.page] = a.nav;
     const link = document.createElement("a");
     link.href = "#" + a.page; link.dataset.view = a.page; link.dataset.app = a.id;
     link.innerHTML = `${a.icon ? `<img src="${esc(appAsset(a.icon))}" alt="">` : ""}<span>${esc(a.nav)}</span>`;
-    before.parentNode.insertBefore(link, before);
+    if (anchor) { anchor.after(link); anchor = link; } else before.parentNode.insertBefore(link, before);
     if (APPS.loaded[a.id]) continue;
     APPS.loaded[a.id] = true;
     if (a.style) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = appAsset(a.style); document.head.appendChild(l); }

@@ -225,6 +225,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/firmware/job", get(firmware_job))
         .route("/endpoints", get(endpoints))
         .merge(crate::music::routes())
+        .merge(crate::radio::routes())
         .merge(crate::console_apps::routes())
         .merge(crate::spoken::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
@@ -328,7 +329,7 @@ async fn info(State(app): S) -> Json<Value> {
 }
 
 async fn endpoints() -> Json<Value> {
-    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
+    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
 }
 
 async fn ws(State(app): S, up: WebSocketUpgrade) -> Response {

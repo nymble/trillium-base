@@ -26,6 +26,7 @@ mod mpd_io;
 mod music;
 mod music_out;
 mod music_trash;
+mod radio;
 mod paths;
 mod pwgraph;
 mod samples;
