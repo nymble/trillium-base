@@ -137,12 +137,36 @@ after tbased starts, and re-runs when the recordings folder changes.
 ## Radio
 
 Internet radio is a left-nav page of its own (`#radio`, `web/radio.js`), not a tab on Music.
-Stations are the same URL list as before (`GET`/`POST`/`DELETE /api/v1/music/streams`,
-file `~/.config/trillium-base/music/streams.m3u`). A station plays as an MPD stream on this
-unit, through the Music output picker and player volume. The page shows favourites and a
-recently-played list (kept in this browser), a now-playing panel with the live ICY title
-when the station sends one, play/stop (no seek, shuffle, repeat or queue), and a form to
-add a station by URL.
+A station plays as an MPD stream on this unit, through the Music output picker and player
+volume. The page has a now-playing panel with the live ICY title when the station sends one,
+play/stop (no seek, shuffle, repeat or queue), and a form to add a station by URL.
+
+Where stations come from:
+
+- **Built-in list** (`web/data/radio-stations.json`, built by `tools/radio-catalog.py`):
+  each station has a primary genre (`group`), category tags (`cats`), place, language, an
+  ad-free note, a format note (`fmt`), a description and, for imported ones, a `source`
+  ("via internet-radio.com", "via Wikipedia list", "via Instead of Doomscrolling"). Every
+  stream was opened from the unit before it was listed. `tools/radio-import.py` fetches the
+  two directory sources into `tools/radio-sources/`; `tools/radio_notes.py` holds the
+  category rules and curated notes.
+- **Added by you**: streams added by URL or from a directory search
+  (`GET`/`POST`/`DELETE /api/v1/music/streams`, file `~/.config/trillium-base/music/streams.m3u`).
+- **Directory search**: a proxy for radio-browser.info; nothing is kept unless you add it.
+
+**My stations** is an ordered list of station keys (a catalog id, or `u:<url>` for an added
+stream) in `~/.config/trillium-base/radio.json`, edited through `/api/v1/radio/mine`.
+Removing a station from it only unlists it. The same file holds the built-in stations you
+hid, when each was last played, and replacement stream URLs picked with *Find new stream*.
+The first visit imports the browser's old starred list and every previously added stream.
+
+**Stream health** (`radio_state.rs`): the unit opens every known stream (built-in and added)
+about every 6 hours, one at a time, reads about 12 KB with `curl` under
+`taskset -c 0-2 nice -n 19`, and closes it; a check is also made just before Play. Results
+(`checked`, `ok_at`, `since`, `note`) live in `radio/health.json`. A station with no audio for
+3 days is shown in an *Offline* group; it is still checked and returns by itself. Checks never
+start or touch playback. The radio directory is `/data/tbase/radio/` when the data drive is
+mounted, else `<data>/radio/`; it also holds the logo cache (`art/`).
 
 Old routes open the new page: `#music/radio`, and Music with the saved tab `radio`
 (from before this split). Music search can still find and start a station. Stream entries
