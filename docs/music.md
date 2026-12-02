@@ -144,8 +144,10 @@ play/stop (no seek, shuffle, repeat or queue), and a form to add a station by UR
 Where stations come from:
 
 - **Built-in list** (`web/data/radio-stations.json`, built by `tools/radio-catalog.py`):
-  each station has a primary genre (`group`), category tags (`cats`), place, language, an
-  ad-free note, a format note (`fmt`), a description and, for imported ones, a `source`
+  each station has a primary genre (`group`, used for Featured sort and the card label)
+  and category tags (`cats`). The Radio page filters on those tags, in one *Genre* row,
+  so each name appears once. A station also has place, language, an ad-free note, a
+  format note (`fmt`), a description and, for imported ones, a `source`
   ("via internet-radio.com", "via Wikipedia list", "via Instead of Doomscrolling"). Every
   stream was opened from the unit before it was listed. `tools/radio-import.py` fetches the
   two directory sources into `tools/radio-sources/`; `tools/radio_notes.py` holds the

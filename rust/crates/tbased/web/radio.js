@@ -355,8 +355,7 @@ function raView() {
   const f = RA.filter, q = RA.q.trim();
   let list = f === "mine" ? RA.my.map(raFind).filter(Boolean) : f === "added" ? RA.added.slice() : [...RA.catalog, ...RA.added];
   if (f === "offline") list = list.filter(raOffline);
-  else if (!["all", "mine", "added"].includes(f)) list = list.filter((s) => s.group === f);
-  if (f !== "mine" && f !== "added") list = list.filter((s) => RA.showHidden || !RA.hidden.has(s.key));
+    if (f !== "mine" && f !== "added") list = list.filter((s) => RA.showHidden || !RA.hidden.has(s.key));
   if (RA.cat) list = list.filter((s) => (s.cats || []).includes(RA.cat));
   if (RA.adfree) list = list.filter((s) => s.ads === "none");
   list = list.filter((s) => raMatches(s, q));
@@ -368,17 +367,16 @@ function raVisible(s) { return !RA.hidden.has(s.key); }
 function raChipsHtml() {
   const offN = [...RA.catalog, ...RA.added].filter(raOffline).length;
   const n = (id) => id === "mine" ? RA.my.map(raFind).filter(Boolean).length : id === "added" ? RA.added.length : RA.catalog.filter(raVisible).length + RA.added.length;
-  // "All" means no filter at all: it is lit only when no view, genre or tag is chosen.
+  // "All" is lit only when no view and no genre are chosen.
   const isOn = (id) => id === "all" ? RA.filter === "all" && !RA.cat : RA.filter === id;
-  const quick = RA_QUICK.map(([id, name]) => `<button type="button" class="ra-chip${isOn(id) ? " on" : ""}" data-f="${id}" aria-pressed="${isOn(id)}">${esc(name)}<span class="ra-n">${n(id)}</span></button>`).join("")
+  return RA_QUICK.map(([id, name]) => `<button type="button" class="ra-chip${isOn(id) ? " on" : ""}" data-f="${id}" aria-pressed="${isOn(id)}">${esc(name)}<span class="ra-n">${n(id)}</span></button>`).join("")
     + (offN || RA.filter === "offline" ? `<button type="button" class="ra-chip${RA.filter === "offline" ? " on" : ""}" data-f="offline" aria-pressed="${RA.filter === "offline"}" title="Not answering for ${RA.offlineDays} days or more">Offline<span class="ra-n">${offN}</span></button>` : "");
-  const groups = RA.groups.map((g) => `<button type="button" class="ra-chip${RA.filter === g.id ? " on" : ""}" data-f="${esc(g.id)}" aria-pressed="${RA.filter === g.id}">${esc(g.name)}<span class="ra-n">${RA.catalog.filter((s) => s.group === g.id && raVisible(s)).length}</span></button>`).join("");
-  return `${quick}<span class="ra-sep" aria-hidden="true"></span><span class="ra-lbl">Genre</span>${groups}`;
 }
 function raCatsHtml() {
   const cnt = {};
   RA.catalog.filter(raVisible).forEach((s) => (s.cats || []).forEach((c) => { cnt[c] = (cnt[c] || 0) + 1; }));
-  return `<span class="ra-lbl">Tags</span>` + RA.cats.filter((c) => cnt[c.id]).map((c) => `<button type="button" class="ra-chip ra-chip-s${RA.cat === c.id ? " on" : ""}" data-c="${esc(c.id)}" aria-pressed="${RA.cat === c.id}">${esc(c.name)}<span class="ra-n">${cnt[c.id]}</span></button>`).join("");
+  // One genre row, from the category tags, so each name appears once with one count.
+  return `<span class="ra-lbl">Genre</span>` + RA.cats.filter((c) => cnt[c.id]).map((c) => `<button type="button" class="ra-chip ra-chip-s${RA.cat === c.id ? " on" : ""}" data-c="${esc(c.id)}" aria-pressed="${RA.cat === c.id}">${esc(c.name)}<span class="ra-n">${cnt[c.id]}</span></button>`).join("");
 }
 function raToolsExtraHtml() {
   const opts = RA_SORTS.map(([id, name]) => `<option value="${id}"${RA.sort === id ? " selected" : ""}>${esc(id === "default" && RA.filter === "mine" ? "My order" : name)}</option>`).join("");
@@ -400,8 +398,8 @@ async function raBody() {
         <button type="button" class="btn ghost" id="ra-dgo" title="Search the public radio-browser.info directory for more stations">Search directory</button>
       </div>
     </div>
-    <div class="ra-chips" id="ra-chips" role="group" aria-label="Genre filters"></div>
-    <div class="ra-chips ra-cats" id="ra-cats" role="group" aria-label="Tag filters"></div>
+    <div class="ra-chips" id="ra-chips" role="group" aria-label="Views"></div>
+    <div class="ra-chips ra-cats" id="ra-cats" role="group" aria-label="Genre filters"></div>
     <button type="button" class="ra-chip ra-chip-s ra-tagmore" id="ra-tagmore" hidden aria-expanded="false"></button>
     <div class="ra-tools ra-tools2" id="ra-tools2"></div>
     <div id="ra-grid"></div>
@@ -438,8 +436,8 @@ async function raBody() {
   raHealthTimer();
 }
 
-// The Tags row shows two lines; a toggle reveals the rest, so every tag is reachable at any width.
-// It stays open while a tag is chosen so the lit tag is never hidden.
+// The Genre row shows two lines; a toggle reveals the rest, so every genre is reachable at any width.
+// It stays open while a genre is chosen so the lit chip is never hidden.
 function raTagsFit() {
   const c = $("#ra-cats"), b = $("#ra-tagmore");
   if (!c || !b) return;
@@ -448,7 +446,7 @@ function raTagsFit() {
   const clipped = c.scrollHeight > c.clientHeight + 2;
   c.classList.toggle("open", want);
   b.hidden = forced || !clipped;
-  b.textContent = want ? "Fewer tags" : "More tags";
+  b.textContent = want ? "Fewer genres" : "More genres";
   b.setAttribute("aria-expanded", String(want));
 }
 let raFitTimer = 0;
@@ -476,7 +474,7 @@ function raGrid(reset) {
   if (reset) RA.shown = RA.filter === "mine" ? 1e9 : RA_PAGE;
   const { main, off } = raView();
   const f = RA.filter;
-  const title = f === "mine" ? "My stations" : f === "added" ? "Added by you" : f === "offline" ? "Offline" : f === "all" ? "Stations" : (RA.groupName[f] || "Stations");
+  const title = f === "mine" ? "My stations" : f === "added" ? "Added by you" : f === "offline" ? "Offline" : RA.cat ? (RA.catName[RA.cat] || "Stations") : "Stations";
   const shown = main.slice(0, RA.shown);
   const left = main.length - shown.length;
   const empty = f === "mine" && !RA.q ? "Nothing here yet. Press ☆ on any station to keep it in My stations, in the order you like."
@@ -528,7 +526,7 @@ async function raClick(e) {
   if (!t) return;
   if (t.dataset.f) {
     const f = t.dataset.f;
-    // All clears every filter; picking the lit genre or view again turns it off, which is All again.
+    // Views only (All, My stations, Added, Offline). All also clears the genre; clicking a lit view turns it off, which is All again.
     if (f === "all") { RA.filter = "all"; RA.cat = ""; } else RA.filter = RA.filter === f ? "all" : f;
     raChips(); raGrid(true); return;
   }

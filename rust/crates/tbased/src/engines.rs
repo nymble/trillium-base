@@ -47,6 +47,32 @@ fn systemctl(args: &[&str]) -> Result<String, String> {
     }
 }
 
+/// Distro FluidSynth units (not the Trillium engine). The Debian user unit is
+/// WantedBy default.target, so a login starts a second FluidSynth beside
+/// tbase-fluidsynth unless it is masked.
+const STOCK_FLUIDSYNTH: &[&str] = &["fluidsynth.service", "fluidsynth.socket"];
+
+fn systemctl_cmd(user: bool, args: &[&str]) {
+    let mut c = Command::new("systemctl");
+    if user {
+        c.arg("--user");
+    }
+    let _ = c.args(args).output();
+}
+
+/// Stop, disable and mask the distro FluidSynth so a login or a package update
+/// cannot start a second instance. Best-effort: a missing unit or a system
+/// unit we cannot change is not an error.
+pub fn silence_stock_fluidsynth() {
+    for unit in STOCK_FLUIDSYNTH {
+        for user in [true, false] {
+            systemctl_cmd(user, &["stop", unit]);
+            systemctl_cmd(user, &["disable", unit]);
+            systemctl_cmd(user, &["mask", "--now", unit]);
+        }
+    }
+}
+
 pub fn installed(d: &Def) -> bool {
     Path::new(d.bin).exists()
 }
@@ -60,12 +86,36 @@ pub fn start(id: &str) -> Result<(), String> {
     if !installed(d) {
         return Err(format!("{} is not installed (apt install {})", d.name, if d.id == "fluidsynth" { "fluidsynth fluid-soundfont-gm" } else { "zynaddsubfx zynaddsubfx-data" }));
     }
+    if d.id == "fluidsynth" {
+        silence_stock_fluidsynth();
+    }
+    // Already running: do not start a second process (systemctl start is
+    // itself a no-op, but this also covers a restart race).
+    if active(d) {
+        return Ok(());
+    }
     systemctl(&["start", d.unit]).map(|_| ())
 }
 
 pub fn stop(id: &str) -> Result<(), String> {
     let d = def(id).ok_or("unknown engine")?;
+    if d.id == "fluidsynth" {
+        silence_stock_fluidsynth();
+    }
     systemctl(&["stop", d.unit]).map(|_| ())
+}
+
+#[cfg(test)]
+mod stock_tests {
+    use super::*;
+
+    #[test]
+    fn stock_units_are_not_the_tbase_unit() {
+        for u in STOCK_FLUIDSYNTH {
+            assert_ne!(*u, def("fluidsynth").unwrap().unit);
+            assert!(u.starts_with("fluidsynth"));
+        }
+    }
 }
 
 fn env_path(cfg: &Path, d: &Def) -> PathBuf {

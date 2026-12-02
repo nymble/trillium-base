@@ -13,7 +13,8 @@ kind = "audio"
 source = "apt"
 homepage = "https://www.fluidsynth.org"
 
-# Started and stopped by tbased (Sounds & apps, or a scene that uses it as its engine).
+# Started and stopped only by tbased (Sounds & apps, or a scene that uses it as its engine).
+# The distro fluidsynth.service is masked so a login cannot start a second instance.
 # MIDI comes from the MIDI router; audio goes into Trillium Synth:engine_l/r, so the master
 # level and the limiter apply.
 

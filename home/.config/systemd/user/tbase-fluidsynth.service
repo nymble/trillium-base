@@ -1,8 +1,9 @@
 # Copyright (C) 2026 Paul Lambert
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-# FluidSynth General MIDI engine for Trillium Base. Started and stopped by tbased (Sounds &
-# apps, or a scene whose engine is fluidsynth); its MIDI comes from the MIDI router and its
-# audio goes into Trillium Synth:engine_l/r, so the master level and limiter apply.
+# FluidSynth General MIDI engine for Trillium Base. Started and stopped only by tbased
+# (Sounds & apps, or a scene whose engine is fluidsynth). The distro fluidsynth.service is
+# masked so a login cannot start a second instance. MIDI comes from the MIDI router; audio
+# goes into Trillium Synth:engine_l/r, so the master level and limiter apply.
 [Unit]
 Description=FluidSynth GM engine (Trillium Base)
 After=pipewire.service tbased.service

@@ -79,7 +79,9 @@ ZynAddSubFX (32 banks from `zynaddsubfx-data`) run as user services
 `tbase-fluidsynth.service` and `tbase-zynaddsubfx.service`, under PipeWire's JACK, with no
 network access (`PrivateNetwork=yes`: FluidSynth's command shell and ZynAddSubFX's OSC port
 stay off the LAN). Their audio comes back into Trillium Synth's `engine_l/engine_r` inputs
-and goes through the same master level and limiter as the built-in synth.
+and goes through the same master level and limiter as the built-in synth. FluidSynth is
+started and stopped only from Sounds & apps or a scene that uses it; the distro
+`fluidsynth.service` is masked so a login cannot start a second instance.
 
 Loading the "general midi" scene (Sounds & apps > Play the General MIDI scene, or
 `trillium-base engines scene fluidsynth`) starts FluidSynth and routes the scene there; the

@@ -8,7 +8,11 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 ### Console layout
 
 - **Patch panel**: the panel stops growing at about 1160 px and centers, sliders stop at 180 px, device cards grow to fit their controls (no more titles overlapping the card above), and below about 760 px the panel scrolls sideways instead of crushing. A card's level now follows its side: a USB card with both a capture and a playback node (Yeti Nano) shows the capture level on the left and the headphone output level on the right. A saved input that is not plugged in is tagged "not present".
-- **Radio**: *All* now means no filter at all, so it goes off when a genre or a tag is chosen and comes back when the last one is cleared (clicking *All* clears both). The rows are labelled *Genre* and *Tags*, wrap instead of scrolling sideways, and extra tags sit behind *More tags*.
+- **Radio**: one *Genre* row, from the category tags, so each name appears once with one count. The old primary-genre chip row is gone (`group` is still used for Featured sort and a station's primary label). *All* is lit only when no view or genre is chosen; clicking it clears the genre. The row wraps, with *More genres* at narrow widths.
+
+### Engines
+
+- FluidSynth is only the Trillium unit (`tbase-fluidsynth`). The distro `fluidsynth.service` (a second General MIDI instance started at login) is stopped, disabled and masked when tbased starts, and again when FluidSynth is started or stopped from Sounds & apps. Starting an already-running engine is a no-op, so a tbased restart cannot create a second process.
 
 ### Firmware
 
