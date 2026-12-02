@@ -469,7 +469,8 @@ fn item_state(st: &ListenState, it: &Item) -> Value {
 
 /// One copy of an item, with the full path on that library (root + relative folder).
 fn copy_json(cfg: &Config, c: &tbase_music::spoken::model::Copy) -> Value {
-    let lib = cfg.libraries().iter().find(|l| l.id == c.library);
+    let libs = cfg.libraries();
+    let lib = libs.iter().find(|l| l.id == c.library);
     let root = lib.map(|l| scan::expand(&l.root).display().to_string()).unwrap_or_default();
     let rel = c.path.trim_start_matches('/');
     let full = if root.is_empty() {
