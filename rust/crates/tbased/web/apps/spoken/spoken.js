@@ -7,7 +7,7 @@
 "use strict";
 
 const SPK = {
-  lib: null, libAt: 0, groups: {}, st: null, stAt: 0, covers: {}, q: "", f: {}, sel: new Set(), selMode: false, planned: null, jt: 0, jobsWas: false, jobsHide: 0, sort: localStorage.getItem("spk.sort") || "title",
+  lib: null, libAt: 0, groups: {}, st: null, stAt: 0, covers: {}, q: "", f: {}, sel: new Set(), selMode: false, planned: null, jt: 0, jobsWas: false, jobsHide: 0, sort: localStorage.getItem("spk.sort") || "title", layout: localStorage.getItem("spk.layout") || "tiles",
   npOpen: false, npTab: "chapters", scrub: localStorage.getItem("spk.scrub") || "chapter", dragging: false, undo: null, tick: 0, timer: null, pop: null,
 };
 const TABS = [["", "Home"], ["authors", "Authors"], ["series", "Series"], ["categories", "Categories"], ["narrators", "Narrators"], ["collections", "Collections"], ["all", "All titles"], ["libraries", "Libraries"]];
@@ -33,6 +33,9 @@ const ICON = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  // Location marks: a drive (on this Pi) and a shelf of books (another library).
+  drive: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 14h18"/><circle cx="7" cy="17" r="0.85" fill="currentColor" stroke="none"/>',
+  shelf: '<path d="M5 4.5v15"/><path d="M5 19.5h14.5"/><path d="M8 19.5V7h3.2v12.5"/><path d="M12.5 19.5V5h3.3v14.5"/><path d="M17 19.5v-8h3v8"/>',
 };
 const ic = (n, c = "") => `<svg class="spk-i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -134,18 +137,37 @@ function tile(it, opts = {}) {
   meta.push(st.finished ? "Finished" : started(it) ? `${dur(leftMs(it))} left` : dur(it.duration_ms));
   if (it.unsupported) meta.push("not playable yet");
   const pick = opts.pick, on = pick && SPK.sel.has(it.id);
-  const where = it.availability === "pinned" ? ["pin", "Pinned"] : it.availability === "temp" ? ["tmp", "Kept offline"] : it.availability === "local" ? ["tmp", "On the Pi"] : null;
-  return `<a class="spk-tile${pick ? " pick" : ""}${on ? " picked" : ""}" href="${route("item/" + enc(it.id))}" ${pick ? `data-pick="${esc(it.id)}"` : ""}>
-    <div class="spk-cvw">${cover(it)}${st.finished ? `<span class="spk-done" title="Finished">${ic("check")}</span>` : ""}
-      ${where ? `<span class="spk-loc ${where[0]}" title="${esc(AVAIL[it.availability])}">${where[1]}</span>` : ""}
+  const href = route("item/" + enc(it.id));
+  return `<div class="spk-tile${pick ? " pick" : ""}${on ? " picked" : ""}"${pick ? ` data-pick="${esc(it.id)}"` : ""}>
+    <a class="spk-cvw" href="${href}">${cover(it)}${st.finished ? `<span class="spk-done" title="Finished">${ic("check")}</span>` : ""}
       ${pick ? `<span class="spk-chk${on ? " on" : ""}" aria-hidden="true">${on ? ic("check") : ""}</span>` : ""}
-      ${it.unsupported || pick ? "" : `<button class="spk-tplay" data-play="${esc(it.id)}" aria-label="Play ${esc(it.title)}">${ic("play")}</button>`}</div>
+      ${it.unsupported || pick ? "" : `<button class="spk-tplay" data-play="${esc(it.id)}" aria-label="Play ${esc(it.title)}">${ic("play")}</button>`}</a>
     ${started(it) || st.finished ? `<div class="spk-prog${st.finished ? " fin" : ""}"><i style="width:${pct(it).toFixed(1)}%"></i></div>` : ""}
-    <div class="spk-tt">${esc(it.title)}</div>
+    <div class="spk-ttrow"><a class="spk-tt" href="${href}">${esc(it.title)}</a>${locIcons(it)}</div>
     <div class="spk-ts">${esc(sub)}</div>
-    <div class="spk-tm">${esc(meta.join(" · "))}</div></a>`;
+    <div class="spk-tm">${esc(meta.join(" · "))}</div></div>`;
 }
-function grid(items, opts) { return items.length ? `<div class="spk-grid">${items.map((i) => tile(i, opts)).join("")}</div>` : `<div class="empty">Nothing here yet.</div>`; }
+function itemRow(it, opts = {}) {
+  const st = it.state || {};
+  const sub = opts.sub ?? names(it.authors);
+  const meta = [sub];
+  if (it.series && it.series_index != null && !opts.noSeries) meta.push(`Book ${+it.series_index}`);
+  meta.push(st.finished ? "Finished" : started(it) ? `${dur(leftMs(it))} left` : dur(it.duration_ms));
+  if (it.unsupported) meta.push("not playable yet");
+  const pick = opts.pick, on = pick && SPK.sel.has(it.id);
+  const href = route("item/" + enc(it.id));
+  return `<div class="spk-itemrow${pick ? " pick" : ""}${on ? " picked" : ""}"${pick ? ` data-pick="${esc(it.id)}"` : ""}>
+    <a class="spk-itemrow-a" href="${href}">${cover(it, "sm")}<div class="spk-itemrow-t"><span class="spk-tt">${esc(it.title)}</span><span class="spk-ts">${esc(meta.filter(Boolean).join(" · "))}</span></div></a>
+    ${locIcons(it)}
+    ${it.unsupported || pick ? "" : `<button class="spk-tplay" data-play="${esc(it.id)}" aria-label="Play ${esc(it.title)}">${ic("play")}</button>`}
+    ${pick ? `<span class="spk-chk${on ? " on" : ""}" aria-hidden="true">${on ? ic("check") : ""}</span>` : ""}
+  </div>`;
+}
+function grid(items, opts) {
+  if (!items.length) return `<div class="empty">Nothing here yet.</div>`;
+  if (SPK.layout === "list") return `<div class="spk-list">${items.map((i) => itemRow(i, opts)).join("")}</div>`;
+  return `<div class="spk-grid">${items.map((i) => tile(i, opts)).join("")}</div>`;
+}
 function shelf(title, items, more) {
   if (!items.length) return "";
   return `<section class="spk-shelf"><div class="spk-sh"><h2>${esc(title)}</h2>${more ? `<a class="spk-more" href="${more}">See all</a>` : ""}</div><div class="spk-row">${items.map((i) => tile(i)).join("")}</div></section>`;
@@ -155,7 +177,7 @@ function continueCard(it) {
   return `<div class="spk-cont">
     <a href="${route("item/" + enc(it.id))}" class="spk-cont-cv">${cover(it, "sm")}</a>
     <div class="spk-cont-b">
-      <a class="spk-tt" href="${route("item/" + enc(it.id))}">${esc(it.title)}</a>
+      <div class="spk-ttrow"><a class="spk-tt" href="${route("item/" + enc(it.id))}">${esc(it.title)}</a>${locIcons(it)}</div>
       <div class="spk-ts">${esc(names(it.authors))}</div>
       <div class="spk-prog"><i style="width:${pct(it).toFixed(1)}%"></i></div>
       <div class="spk-tm">${dur(leftMs(it))} left${st.speed && st.speed !== 1 ? ` · ${speedLabel(st.speed)}` : ""}</div>
@@ -177,20 +199,77 @@ function matches(it, q) {
 // Everything that narrows All titles is in the address (#spoken/all?cat=sci-fi&where=local&q=...),
 // so a plain #spoken/all is always every title, and Back and links behave.
 const FKEYS = ["lib", "where", "kind", "cat", "author"];
-const WHERE = [["remote", "NAS only"], ["local", "On the Pi"], ["temp", "Kept offline"], ["pinned", "Pinned"]];
-const AVAIL = { remote: "NAS only: nothing is stored on the Pi; it streams from the NAS", temp: "Kept offline: a temporary checksum-verified copy on the Pi's drive; the cache may clear it to free space", pinned: "Pinned: a checksum-verified copy kept on the Pi's drive; the cache never removes it", local: "On the Pi: a copy on the Pi's drive that Spoken does not manage here" };
-// What the storage words mean. One place, used by the legend, the filter chips and the badges.
-const STORAGE_HELP = [
-  ["Pinned", "A checksum-verified copy kept on the Pi's data drive (/data/tbase). The cache never removes it; only you can, after a confirmation."],
-  ["Kept offline", "A temporary, checksum-verified copy on the Pi's drive. When the temporary copies pass the cache size, the oldest-used are cleared to make room. Pin one to keep it."],
-  ["NAS only", "Nothing is stored on the Pi. It streams from the NAS, so it needs the NAS to be reachable."],
-  ["On the Pi", "A copy already on the Pi's drive that Spoken does not manage here: not pinned, and not cleared by the cache."],
-];
-const AVAIL_SHORT = { remote: "NAS only", temp: "Kept offline (temporary)", pinned: "Pinned (archive copy)", local: "On the Pi (not managed here)" };
-const WHERE_TITLE = { remote: STORAGE_HELP[2][1], local: STORAGE_HELP[3][1], temp: STORAGE_HELP[1][1], pinned: STORAGE_HELP[0][1] };
-const storageLegend = () => `<details class="spk-legend" open><summary>What Pinned, Kept offline and NAS only mean</summary>
-  <dl>${STORAGE_HELP.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl></details>`;
-const whereOf = (it, w) => w === "remote" ? it.remote && !it.local : w === "local" ? it.local : w === "temp" ? it.availability === "temp" : w === "pinned" ? it.availability === "pinned" : false;
+const WHERE = [["local", "On this Pi"], ["remote", "Remote only"]];
+const WHERE_TITLE = {
+  local: "Titles with a copy on this Pi's drive",
+  remote: "Titles that are only in a library, with no copy on this Pi",
+};
+const whereOf = (it, w) => {
+  if (w === "local" || w === "pinned" || w === "temp") return !!it.local;
+  if (w === "remote") return !!it.remote && !it.local;
+  return false;
+};
+const storageKey = () => `<div class="spk-key" aria-label="Location marks">${ic("drive")} On this Pi ${ic("shelf")} In a library — click a mark for the path and actions</div>`;
+
+// Copies: list summaries now include `copies` (id, name, kind, tier, path, root, full, bytes).
+// The item page used to call the same list `libraries`; accept either.
+function copiesOf(it) {
+  const raw = (it && (it.copies || (it.summary && it.summary.copies))) || [];
+  if (raw.length) return raw;
+  const libs = (it && it.libraries) || [];
+  if (!libs.length) return [];
+  if (typeof libs[0] === "object") return libs;
+  const cat = (SPK.lib && SPK.lib.libraries) || [];
+  return libs.map((id) => {
+    const l = cat.find((x) => x.id === id) || { id, name: id, kind: "", root: "" };
+    return { id, name: l.name, kind: l.kind, path: "", root: l.root || "", full: l.root || "", bytes: 0 };
+  });
+}
+const remoteCopies = (it) => copiesOf(it).filter((c) => c.kind !== "local");
+const localCopies = (it) => copiesOf(it).filter((c) => c.kind === "local");
+function locFlags(it) {
+  const s = (it && it.summary) || it || {};
+  const copies = copiesOf(it);
+  return {
+    id: s.id || (it && it.id) || "",
+    local: !!(s.local || localCopies(it).length),
+    remote: !!(s.remote || remoteCopies(it).length),
+    availability: s.availability || (it && it.availability) || (localCopies(it).some((c) => c.tier === "pinned") ? "pinned" : localCopies(it).some((c) => c.tier === "temp") ? "temp" : localCopies(it).length ? "local" : "remote"),
+    copies,
+  };
+}
+function locFull(c) {
+  if (!c) return "";
+  if (c.full) return c.full;
+  const root = (c.root || "").replace(/\/+$/, ""), rel = (c.path || "").replace(/^\/+/, "");
+  return root && rel ? root + "/" + rel : (root || rel || c.path || "");
+}
+function locJob(id) {
+  const j = SPK.lib && SPK.lib.local && SPK.lib.local.jobs;
+  if (!j || !id) return null;
+  if (j.current && j.current.item_id === id) return j.current;
+  const q = (j.queue || []).find((x) => x.item_id === id);
+  return q ? { phase: "queued", item_id: id } : null;
+}
+function locHoverRemote(it) {
+  const rem = remoteCopies(it);
+  if (!rem.length) return "In a library";
+  return rem.map((c) => `${c.name || c.id}${locFull(c) ? " — " + locFull(c) : ""}`).join("\n");
+}
+function locHoverLocal(it) {
+  const a = locFlags(it).availability;
+  if (a === "temp") return "On this Pi — a temporary copy the cache may clear";
+  if (a === "local") return "On this Pi — a copy Spoken does not manage here";
+  return "On this Pi — kept until you remove it";
+}
+// Two small marks: a drive if a copy is on this Pi, a shelf if it lives in another library.
+function locIcons(it) {
+  const f = locFlags(it), job = locJob(f.id), busy = !!job;
+  const localTitle = busy ? (job.phase === "queued" ? "Copy queued" : `Copying${job.phase ? " — " + job.phase : ""}`) : locHoverLocal(it);
+  const local = (f.local || busy) ? `<button type="button" class="spk-locb${busy ? " busy" : ""}" data-loc="local" data-loc-id="${esc(f.id)}" title="${esc(localTitle)}" aria-label="${esc(localTitle)}" aria-haspopup="dialog" aria-expanded="false">${ic("drive")}</button>` : "";
+  const remote = f.remote ? `<button type="button" class="spk-locb" data-loc="remote" data-loc-id="${esc(f.id)}" title="${esc(locHoverRemote(it))}" aria-label="${esc("In a library. " + locHoverRemote(it).replace(/\n/g, ". "))}" aria-haspopup="dialog" aria-expanded="false">${ic("shelf")}</button>` : "";
+  return (local || remote) ? `<span class="spk-locs">${local}${remote}</span>` : "";
+}
 function readFilters(qs) {
   const p = new URLSearchParams(qs || "");
   SPK.f = {};
@@ -304,7 +383,7 @@ function homePage() {
       <div class="spk-chips"><span class="spk-chl">Kinds</span>${Object.entries(kinds).sort((x, y) => y[1] - x[1]).map(([k, n]) => `<a class="chip" href="#spoken/all?kind=${enc(k)}">${esc(kindLabel(k))} <span>${n}</span></a>`).join("")}</div>
       <div class="spk-chips"><span class="spk-chl">Categories</span>${Object.entries(cats).filter(([k]) => !kinds[k]).sort((x, y) => x[0].localeCompare(y[0])).map(([k, n]) => `<a class="chip" href="${route("categories/" + enc(k))}">${esc(catLabel(k))} <span>${n}</span></a>`).join("")}</div></section>
     ${shelf("Recently added", recent, route("all"))}
-    <div class="spk-foot muted small">${items.length} titles · ${dur(total)} · ${fin} finished · <a href="${route("libraries")}">${L.libraries.map((l) => esc(l.name)).join(", ")}</a>${items.some((i) => i.local) ? ` · ${items.filter((i) => i.local).length} on the Pi` : ""}${L.problems.length ? ` · <a href="${route("all")}">${L.problems.length} scan notes</a>` : ""}</div>`;
+    <div class="spk-foot muted small">${items.length} titles · ${dur(total)} · ${fin} finished · <a href="${route("libraries")}">${L.libraries.map((l) => esc(l.name)).join(", ")}</a>${items.some((i) => i.local) ? ` · ${items.filter((i) => i.local).length} on this Pi` : ""}${L.problems.length ? ` · <a href="${route("all")}">${L.problems.length} scan notes</a>` : ""}</div>`;
 }
 
 function colCard(c) {
@@ -342,7 +421,14 @@ function filterBar(all) {
   const picked = f.author || [];
   const authorRow = authors.length > 1 ? `<div class="spk-chips spk-frow"><span class="spk-chl">Author</span>${picked.map((a) => `<button class="chip fchip on" data-f="author" data-v="${esc(a)}" aria-pressed="true">${esc(a)}</button>`).join("")}
     <select id="spk-fauthor" aria-label="Add an author filter"><option value="">${picked.length ? "Add another…" : "Any author"}</option>${authors.filter((a) => !picked.includes(a) && all.some((i) => passes(i, "author") && (i.authors || []).includes(a))).map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("")}</select></div>` : "";
-  return `<div class="spk-fbar">${group("where", "Where", WHERE.map(([v, t]) => [v, t]))}${L.libraries.length > 1 ? group("lib", "Library", libs) : ""}${kinds.length > 1 ? group("kind", "Kind", kinds) : ""}${group("cat", "Category", cats)}${authorRow}${storageLegend()}</div>`;
+  const whereOn = (SPK.f.where || []).filter((w) => w === "local" || w === "remote");
+  const allN = all.length;
+  const allChip = `<button class="chip fchip${whereOn.length ? "" : " on"}" data-whereall="1" aria-pressed="${!whereOn.length}" title="Every title, wherever it lives">All <span>${allN}</span></button>`;
+  const whereRow = `<div class="spk-chips spk-frow"><span class="spk-chl">Where</span>${allChip}${WHERE.map(([v, t]) => {
+    const on = whereOn.includes(v), n = all.filter((i) => whereOf(i, v)).length;
+    return `<button class="chip fchip${on ? " on" : ""}" data-f="where" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(WHERE_TITLE[v])}">${esc(t)} <span>${n}</span></button>`;
+  }).join("")}</div>`;
+  return `<div class="spk-fbar">${whereRow}${L.libraries.length > 1 ? group("lib", "Library", libs) : ""}${kinds.length > 1 ? group("kind", "Kind", kinds) : ""}${group("cat", "Category", cats)}${authorRow}${storageKey()}</div>`;
 }
 
 function selBar(items) {
@@ -351,8 +437,7 @@ function selBar(items) {
   const ofs = SPK.sel.size - chosen.length;
   return `<div class="spk-selbar"><b>${chosen.length}</b> selected${ofs ? ` <span class="muted">(+${ofs} not shown)</span>` : ""} · ${sz(bytes)}
     <button class="btn ghost" data-selall="1">Select all ${items.length} shown</button><button class="btn ghost" data-selnone="1">Select none</button><span class="spacer"></span>
-    <button class="btn" data-pull="temp" ${SPK.sel.size ? "" : "disabled"}${why} title="${esc(WHERE_TITLE.temp)}">Keep offline</button>
-    <button class="btn primary" data-pull="pinned" ${SPK.sel.size ? "" : "disabled"}${why} title="${esc(WHERE_TITLE.pinned)}">Pin to Pi archive</button>
+    <button class="btn primary" data-pull="pinned" ${SPK.sel.size ? "" : "disabled"}${why} title="Copy the selected titles onto this Pi's drive, kept until you remove them">Copy to this Pi</button>
     <button class="btn" data-rmlocal="1" ${SPK.sel.size ? "" : "disabled"}>Remove local copy</button>
     ${off ? `<div class="small muted spk-selnote">The Pi's library drive is not mounted, so nothing can be copied yet.</div>` : ""}
     <div id="spk-plan" class="spk-plan${SPK.planned ? "" : " hidden"}">${planHtml()}</div></div>`;
@@ -361,7 +446,7 @@ function planHtml() {
   const p = SPK.planned;
   if (!p) return "";
   const todo = p.items.filter((i) => i.action === "copy" || i.action === "promote"), skip = p.items.filter((i) => i.action === "skip"), have = p.items.filter((i) => i.action === "have");
-  const lead = p.mode === "pinned" ? "Pin to the Pi archive" : "Keep offline";
+  const lead = "Copy to this Pi";
   return `<div><b>${lead}:</b> ${todo.length} to do · ${sz(p.copy_bytes)} to copy · ${sz(p.free_bytes)} free on the drive${have.length ? ` · ${have.length} already there` : ""}</div>
     ${p.message ? `<div class="small ${p.fits ? "muted" : "warnt"}">${esc(p.message)}</div>` : ""}
     ${skip.length ? `<details class="small muted"><summary>${skip.length} skipped</summary>${skip.map((i) => `<div>${esc(i.title)}: ${esc(i.reason)}</div>`).join("")}</details>` : ""}
@@ -374,10 +459,11 @@ function allPage() {
   const items = sortItems(all.filter((i) => passes(i)), SPK.sort);
   if (SPK.autoSel) { SPK.autoSel = false; SPK.sel = new Set(items.map((i) => i.id)); }
   const sel = `<label class="spk-sortl">Sort <select id="spk-sort">${[["title", "Title"], ["author", "Author"], ["added", "Recently added"], ["recent", "Recently played"], ["length", "Length"]].map(([v, t]) => `<option value="${v}" ${SPK.sort === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  const lay = `<div class="spk-lay" role="group" aria-label="Layout"><button type="button" class="btn ghost${SPK.layout !== "list" ? " on" : ""}" data-layout="tiles" aria-pressed="${SPK.layout !== "list"}">Tiles</button><button type="button" class="btn ghost${SPK.layout === "list" ? " on" : ""}" data-layout="list" aria-pressed="${SPK.layout === "list"}">List</button></div>`;
   const probs = SPK.lib.problems.length ? `<details class="spk-probs"><summary>${SPK.lib.problems.length} scan notes</summary><ul>${SPK.lib.problems.map((p) => `<li class="small">${esc(p)}</li>`).join("")}</ul></details>` : "";
   const count = anyFilter() ? `${items.length} of ${all.length} titles${SPK.q ? ` matching “${esc(SPK.q)}”` : ""}` : `All ${all.length} titles`;
   return `${filterBar(all)}<div class="spk-bar2"><div class="muted">${count}</div>${anyFilter() ? `<button class="btn ghost" data-fclear="1">Clear all</button>` : ""}<div class="spacer"></div>
-    <button class="btn${SPK.selMode ? " primary" : ""}" data-selmode="1" aria-pressed="${SPK.selMode}">${SPK.selMode ? "Done selecting" : "Select"}</button>${sel}</div>
+    <button class="btn${SPK.selMode ? " primary" : ""}" data-selmode="1" aria-pressed="${SPK.selMode}">${SPK.selMode ? "Done selecting" : "Select"}</button>${lay}${sel}</div>
     ${SPK.selMode ? selBar(items) : ""}${grid(items, { pick: SPK.selMode })}${probs}`;
 }
 
@@ -397,22 +483,21 @@ function librariesPage() {
         <div class="spk-meter"><i style="width:${pct(lc.total_bytes - lc.free_bytes, lc.total_bytes)}%"></i></div>
         <div class="small muted">${sz(lc.free_bytes)} free of ${sz(lc.total_bytes)} · keeps ${sz(lc.floor_bytes)} free</div>
         ${lc.on_system_disk ? `<div class="badge caution">This folder is on the SD card, not a separate drive</div>` : ""}
-        <table class="spk-kv"><tr><th title="${esc(WHERE_TITLE.pinned)}">Pinned (archive)</th><td>${lc.pinned_count} · ${sz(lc.pinned_bytes)}</td></tr>
-          <tr><th title="${esc(WHERE_TITLE.temp)}">Kept offline (temporary)</th><td>${lc.temp_count} · ${sz(lc.temp_bytes)} of the ${sz(lc.cap_bytes)} cap · the oldest-used go first</td></tr></table></div>`
+        <table class="spk-kv"><tr><th>On this Pi</th><td>${(lc.pinned_count || 0) + (lc.temp_count || 0)} · ${sz((lc.pinned_bytes || 0) + (lc.temp_bytes || 0))}</td></tr></table>
+        ${lc.temp_count ? `<div class="muted small">Of those, ${lc.temp_count} ${lc.temp_count === 1 ? "is" : "are"} temporary (${sz(lc.temp_bytes)} of the ${sz(lc.cap_bytes)} cache cap) and may be cleared to free space.</div>` : ""}</div>`
     : `<div class="pcard spk-drive"><h3>Pi drive</h3><div class="badge caution">Not available</div><p class="muted small">${esc(lc.why_not || "no drive")}. Everything plays from the NAS until the drive is there; nothing is copied or created. The folder is set by <span class="mono">[local] dir</span> in <span class="mono">${esc(L.config)}</span>.</p></div>`;
   const cats = {};
   items.forEach((i) => (i.categories || []).forEach((c) => { const e = cats[c] = cats[c] || { n: 0, b: 0, loc: 0 }; e.n++; e.b += i.bytes || 0; if (i.local) e.loc++; }));
   const rows = Object.entries(cats).sort((a, b) => catLabel(a[0]).localeCompare(catLabel(b[0]))).map(([c, e]) => `<tr><td>${esc(catLabel(c))}</td><td>${e.n}</td><td>${sz(e.b)}</td><td>${e.loc}</td>
     <td><a href="#spoken/all?cat=${enc(c)}">Browse</a> · <a href="#spoken/all?cat=${enc(c)}&select=1">Select all to pull</a></td></tr>`).join("");
   const local = sortItems(items.filter((i) => i.local), "title");
-  const lrows = local.map((i) => `<tr><td><a href="${route("item/" + enc(i.id))}">${esc(i.title)}</a></td><td><span class="badge">${i.availability === "pinned" ? "Pinned" : i.availability === "temp" ? "Kept offline" : "Unmanaged"}</span></td><td>${sz(i.bytes)}</td>
-    <td>${i.availability === "temp" ? `<button class="btn ghost" data-settier="pinned" data-ids="${esc(i.id)}">Pin</button>` : i.availability === "pinned" ? `<button class="btn ghost" data-settier="temp" data-ids="${esc(i.id)}">Unpin</button>` : ""}
-      ${i.availability === "local" ? "" : `<button class="btn ghost" data-rmone="${esc(i.id)}">Remove</button>`}</td></tr>`).join("");
+  const lrows = local.map((i) => `<tr><td><a href="${route("item/" + enc(i.id))}">${esc(i.title)}</a></td><td>${locIcons(i)}</td><td>${sz(i.bytes)}</td>
+    <td>${i.availability === "local" ? "" : `<button class="btn ghost" data-rmone="${esc(i.id)}">Remove local copy</button>`}</td></tr>`).join("");
   return `<div class="spk-libs">${L.libraries.map(libCard).join("")}${drive}</div>
     <section class="spk-shelf"><div class="spk-sh"><h2>What could come to the Pi</h2></div>
       <table class="spk-tbl"><thead><tr><th>Category</th><th>Titles</th><th>Size on the NAS</th><th>On the Pi</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted">No categories yet.</td></tr>`}</tbody></table></section>
     <section class="spk-shelf"><div class="spk-sh"><h2>On the Pi</h2></div>
-      ${local.length ? `<table class="spk-tbl"><thead><tr><th>Title</th><th>Kept as</th><th>Size</th><th></th></tr></thead><tbody>${lrows}</tbody></table>` : `<div class="empty">Nothing copied to the Pi yet.</div>`}</section>`;
+      ${local.length ? `<table class="spk-tbl"><thead><tr><th>Title</th><th>Location</th><th>Size</th><th></th></tr></thead><tbody>${lrows}</tbody></table>` : `<div class="empty">Nothing copied to the Pi yet.</div>`}</section>`;
 }
 
 // ------------------------------------------------------------------ pulling to the Pi
@@ -425,12 +510,21 @@ function paintJobs() {
   let h = "";
   if (c) {
     const pc = c.bytes_total ? (100 * c.bytes_done / c.bytes_total).toFixed(0) : 0;
-    h += `<div class="spk-job"><span>${c.tier === "pinned" ? "Pinning" : "Keeping offline"} <b>${esc(c.title)}</b> · ${esc(c.phase)}${c.files_total ? ` · file ${Math.min(c.files_done + 1, c.files_total)} of ${c.files_total}` : ""} · ${sz(c.bytes_done)} of ${sz(c.bytes_total)}${j.queue.length ? ` · ${j.queue.length} more queued` : ""}</span>
+    h += `<div class="spk-job"><span>Copying <b>${esc(c.title)}</b> to this Pi · ${esc(c.phase)}${c.files_total ? ` · file ${Math.min(c.files_done + 1, c.files_total)} of ${c.files_total}` : ""} · ${sz(c.bytes_done)} of ${sz(c.bytes_total)}${j.queue.length ? ` · ${j.queue.length} more queued` : ""}</span>
       <div class="spk-meter"><i style="width:${pc}%"></i></div><button class="btn ghost" data-pullcancel="1">Cancel</button></div>`;
   } else if (j.queue.length) h += `<div class="spk-job"><span>${j.queue.length} queued</span><button class="btn ghost" data-pullcancel="1">Cancel</button></div>`;
   bad.slice(0, 3).forEach((d) => { h += `<div class="spk-job fail"><span><b>${esc(d.title)}</b>: ${esc(d.message)}</span><button class="btn ghost" data-jobsdismiss="1">Dismiss</button></div>`; });
   el.innerHTML = h;
   el.classList.toggle("hidden", !h);
+  paintLocBusy();
+}
+function paintLocBusy() {
+  $$(".spk-locs").forEach((el) => {
+    const b = $("[data-loc-id]", el);
+    const id = b && b.dataset.locId;
+    const it = (id && SPK.byId[id]) || (SPK.item && ((SPK.item.id === id) || (SPK.item.summary && SPK.item.summary.id === id)) && SPK.item);
+    if (it) el.outerHTML = locIcons(it);
+  });
 }
 async function pollJobs() {
   clearTimeout(SPK.jt); SPK.jt = 0;
@@ -453,16 +547,17 @@ async function planFor(ids, mode) {
   try { return await post("/spoken/local/plan", { item_ids: ids, mode }); } catch (e) { fail(e); return null; }
 }
 async function startPull(ids, mode) {
-  try { const r = await post("/spoken/local/pull", { item_ids: ids, mode }); toast(r.queued ? `Copying ${r.queued} ${r.queued === 1 ? "title" : "titles"} to the Pi` : "Nothing new to copy"); }
+  closePop();
+  try { const r = await post("/spoken/local/pull", { item_ids: ids, mode }); toast(r.queued ? `Copying ${r.queued} ${r.queued === 1 ? "title" : "titles"} to this Pi` : "Nothing new to copy"); }
   catch (e) { return fail(e); }
   SPK.planned = null;
   SPK.jobsWas = true;
   pollJobs();
 }
 async function removeLocal(ids) {
-  const pinned = ids.filter((id) => (SPK.byId[id] || {}).availability === "pinned").length;
-  const msg = `Remove the Pi copy of ${ids.length} ${ids.length === 1 ? "title" : "titles"}?${pinned ? ` ${pinned} ${pinned === 1 ? "is" : "are"} pinned (archive copies).` : ""} The NAS copy is not touched.`;
+  const msg = `Remove the Pi copy of ${ids.length} ${ids.length === 1 ? "title" : "titles"}? The copy in the library is not touched.`;
   if (!confirm(msg)) return;
+  closePop();
   try {
     const r = await post("/spoken/local/remove", { item_ids: ids, pinned_ok: true });
     const bad = r.results.filter((x) => !x.ok);
@@ -525,7 +620,7 @@ async function itemPage(id) {
       <div class="spk-hero-cv">${cover(sm, "lg")}</div>
       <div class="spk-hero-b">
         <div class="spk-kind">${esc(kindLabel(it.kind))}${it.year ? ` · ${it.year}` : ""}</div>
-        <h2 class="spk-title">${esc(it.title)}</h2>
+        <div class="spk-ttrow spk-title-row"><h2 class="spk-title">${esc(it.title)}</h2>${locIcons(it)}</div>
         ${it.series ? `<a class="spk-series" href="${route("series/" + enc(it.series))}">${esc(it.series)}${it.series_index != null ? ` · Book ${+it.series_index}` : ""}</a>` : ""}
         <div class="spk-by">${it.authors.length ? `By ${it.authors.map((a) => `<a href="${route("authors/" + enc(a))}">${esc(a)}</a>`).join(", ")}` : `<span class="muted">Author not recorded</span>`}
           ${it.narrators.length ? ` · Read by ${it.narrators.map((a) => `<a href="${route("narrators/" + enc(a))}">${esc(a)}</a>`).join(", ")}` : it.narrators_unknown ? ` · <span class="muted">Narrator unknown</span>` : ""}</div>
@@ -537,12 +632,6 @@ async function itemPage(id) {
           <button class="btn primary big" data-play="${esc(it.id)}" id="spk-iplay" ${it.unsupported ? "disabled" : ""}>${ic(cur && SPK.st.playing ? "pause" : "play")}<span>${cur && SPK.st.playing ? "Pause" : resumeLabel}</span></button>
           <button class="btn" data-finished="${st.finished ? 0 : 1}">${st.finished ? "Mark as not finished" : "Mark as finished"}</button>
         </div>
-        <div class="spk-where"><span class="badge ${it.availability === "remote" ? "info" : ""}" title="${esc(AVAIL[it.availability] || "")}">${esc(AVAIL_SHORT[it.availability] || "")}</span>
-          ${(() => { const dis = localOk() ? "" : ` disabled title="The Pi drive is not mounted"`, id = esc(it.id);
-            if (it.availability === "remote") return `<button class="btn ghost" data-pull="temp" data-id="${id}"${dis}>Keep offline</button><button class="btn ghost" data-pull="pinned" data-id="${id}"${dis}>Pin to Pi archive</button>`;
-            if (it.availability === "temp") return `<button class="btn ghost" data-pull="pinned" data-id="${id}"${dis}>Pin to Pi archive</button><button class="btn ghost" data-rmone="${id}">Remove local copy</button>`;
-            if (it.availability === "pinned") return `<button class="btn ghost" data-settier="temp" data-ids="${id}">Unpin</button><button class="btn ghost" data-rmone="${id}">Remove local copy</button>`;
-            return ""; })()}</div>
         <div class="spk-chips">${it.categories.map((c) => `<a class="chip" href="${route("categories/" + enc(c))}">${esc(catLabel(c))}</a>`).join("")}${it.collection_refs.map((c) => `<a class="chip col" href="${route("collection/" + enc(c.id))}">In ${esc(c.title)}</a>`).join("")}</div>
         ${it.description ? `<p class="spk-desc">${esc(it.description)}</p>` : ""}
       </div>
@@ -557,7 +646,7 @@ async function itemPage(id) {
     <div class="spk-ipane hidden" data-pane="details">
       ${it.gaps.length ? `<div class="pcard spk-gaps"><h3>For the Librarian</h3><ul>${it.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : ""}
       <table class="spk-kv"><tr><th>Item id</th><td class="mono small">${esc(it.id)} <span class="muted">(${esc(it.id_source)})</span></td></tr>
-        ${(it.libraries || []).map((l) => `<tr><th>${esc(l.name || l.id)}</th><td class="small">${l.kind === "local" ? "On the Pi" : "Archive"}${l.tier ? " · " + (l.tier === "pinned" ? "pinned" : "kept offline") : ""} · ${sz(l.bytes)}<div class="mono brk muted">${esc(l.path)}</div></td></tr>`).join("")}
+        ${(it.libraries || []).map((l) => `<tr><th>${esc(l.name || l.id)}</th><td class="small">${l.kind === "local" ? "On this Pi" : "Library"}${l.kind === "local" && l.tier === "temp" ? " · temporary (the cache may clear it)" : l.kind === "local" && !l.tier ? " · not managed here" : ""} · ${sz(l.bytes)}<div class="mono brk muted">${esc(l.full || l.path)}</div></td></tr>`).join("")}
         <tr><th>Folder</th><td class="mono small brk">${esc(it.path)}</td></tr><tr><th>Files</th><td>${it.files.length} · ${esc(fileInfo)}</td></tr>
         <tr><th>Image source</th><td>${esc(imageSource(it))}</td></tr>${prov}</table>
     </div></div>`;
@@ -789,21 +878,94 @@ function popup(kind, anchor) {
   p.setAttribute("role", "menu");
   if (kind === "speed") p.innerHTML = `<div class="lbl">Speed</div>${SPEEDS.map((v) => `<button role="menuitemradio" class="${Math.abs(v - st.speed) < 0.01 ? "on" : ""}" data-speed="${v}">${speedLabel(v)}</button>`).join("")}<div class="muted small">Pitch kept. Any speed but 1× is time-stretched.</div>`;
   else p.innerHTML = `<div class="lbl">Sleep timer</div><button data-sleep="0" class="${!(st.sleep && st.sleep.label) ? "on" : ""}">Off</button>${SLEEPS.map((m) => `<button role="menuitemradio" data-sleep="${m}">${m} minutes</button>`).join("")}<button data-sleep="chapter">End of chapter</button>`;
-  document.body.appendChild(p);
-  const r = anchor.getBoundingClientRect();
-  p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, r.left + r.width / 2 - p.offsetWidth / 2)) + "px";
-  p.style.top = Math.max(8, r.top - p.offsetHeight - 8) + "px";
-  SPK.pop = p;
-  p.addEventListener("click", onClick);
-  setTimeout(() => document.addEventListener("click", closePopOutside, true), 0);
+  showPop(p, anchor);
 }
-function closePopOutside(e) { if (SPK.pop && !SPK.pop.contains(e.target)) closePop(); }
-function closePop() { if (SPK.pop) { SPK.pop.remove(); SPK.pop = null; } document.removeEventListener("click", closePopOutside, true); }
+function locPop(kind, id, anchor) {
+  const it = (SPK.item && (SPK.item.id === id || (SPK.item.summary && SPK.item.summary.id === id)) && SPK.item) || SPK.byId[id];
+  if (!it) return;
+  if (SPK.pop && SPK.popAnchor === anchor) { closePop(); return; }
+  closePop();
+  const f = locFlags(it), off = !localOk();
+  const p = document.createElement("div");
+  p.className = "spk-pop spk-locpop";
+  p.setAttribute("role", "dialog");
+  p.setAttribute("aria-modal", "false");
+  p.tabIndex = -1;
+  if (kind === "local") {
+    const loc = localCopies(it)[0];
+    const note = f.availability === "temp"
+      ? "On this Pi as a temporary copy. The cache may clear it to free space when you finish, or when space is needed."
+      : f.availability === "local"
+        ? "A copy already on the Pi's drive that Spoken does not manage here."
+        : "On this Pi — kept until you remove it.";
+    p.setAttribute("aria-labelledby", "spk-locpop-t");
+    p.innerHTML = `<div class="lbl" id="spk-locpop-t">On this Pi</div>
+      <p class="spk-pop-note">${esc(note)}</p>
+      ${loc ? `<div class="spk-pop-loc"><div class="spk-pop-name">${esc(loc.name || "Pi library")}</div><div class="mono small brk">${esc(locFull(loc))}</div>${loc.bytes ? `<div class="muted small">${sz(loc.bytes)}</div>` : ""}</div>` : ""}
+      ${f.availability === "temp" ? `<button type="button" data-settier="pinned" data-ids="${esc(f.id)}">Keep on this Pi</button>` : ""}
+      ${f.availability === "temp" || f.availability === "pinned" ? `<button type="button" data-rmone="${esc(f.id)}">Remove local copy</button>` : ""}`;
+  } else {
+    const rem = remoteCopies(it);
+    p.setAttribute("aria-labelledby", "spk-locpop-t");
+    p.innerHTML = `<div class="lbl" id="spk-locpop-t">In a library</div>
+      ${rem.map((c) => `<div class="spk-pop-loc"><div class="spk-pop-name">${esc(c.name || c.id)}</div><div class="mono small brk">${esc(locFull(c))}</div>${c.bytes ? `<div class="muted small">${sz(c.bytes)}</div>` : ""}</div>`).join("") || `<p class="spk-pop-note">No remote location recorded.</p>`}
+      ${f.local ? `<p class="spk-pop-note muted">Already copied to this Pi.</p>` : `<button type="button" data-pull="pinned" data-id="${esc(f.id)}"${off ? ` disabled title="The Pi drive is not mounted"` : ""}>Copy to this Pi</button>`}`;
+  }
+  showPop(p, anchor, "below");
+}
+function showPop(p, anchor, prefer) {
+  document.body.appendChild(p);
+  placePop(p, anchor, prefer);
+  SPK.pop = p;
+  SPK.popAnchor = anchor;
+  if (anchor && anchor.setAttribute) anchor.setAttribute("aria-expanded", "true");
+  p.addEventListener("click", onClick);
+  p.addEventListener("keydown", popKey);
+  setTimeout(() => document.addEventListener("click", closePopOutside, true), 0);
+  const first = $("button:not([disabled])", p) || p;
+  first.focus();
+}
+function placePop(p, anchor, prefer) {
+  const r = anchor.getBoundingClientRect(), m = 8, w = p.offsetWidth, h = p.offsetHeight;
+  let left = r.left + r.width / 2 - w / 2;
+  left = Math.max(m, Math.min(window.innerWidth - w - m, left));
+  const below = r.bottom + 8, above = r.top - h - 8;
+  const wantBelow = prefer === "below" || above < m;
+  let top = wantBelow && below + h + m <= window.innerHeight ? below : (above >= m ? above : Math.max(m, below));
+  if (top + h + m > window.innerHeight) top = Math.max(m, window.innerHeight - h - m);
+  p.style.left = left + "px";
+  p.style.top = top + "px";
+}
+function popKey(e) {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); return; }
+  if (e.key !== "Tab") return;
+  const btns = $$("button, [href], input, select, textarea", SPK.pop).filter((x) => !x.disabled && x.tabIndex !== -1);
+  if (!btns.length) return;
+  const i = btns.indexOf(document.activeElement);
+  if (e.shiftKey && (i <= 0)) { e.preventDefault(); btns[btns.length - 1].focus(); }
+  else if (!e.shiftKey && (i === btns.length - 1 || i < 0)) { e.preventDefault(); btns[0].focus(); }
+}
+function closePopOutside(e) { if (SPK.pop && !SPK.pop.contains(e.target) && e.target !== SPK.popAnchor && !(SPK.popAnchor && SPK.popAnchor.contains(e.target))) closePop(); }
+function closePop() {
+  if (SPK.popAnchor && SPK.popAnchor.setAttribute) SPK.popAnchor.setAttribute("aria-expanded", "false");
+  const back = SPK.popAnchor;
+  if (SPK.pop) { SPK.pop.remove(); SPK.pop = null; }
+  SPK.popAnchor = null;
+  document.removeEventListener("click", closePopOutside, true);
+  if (back && typeof back.focus === "function") back.focus();
+}
 
 function onClick(e) {
+  const locb = e.target.closest("[data-loc]");
+  if (locb && locb.dataset.loc) {
+    e.preventDefault(); e.stopPropagation();
+    return locPop(locb.dataset.loc, locb.dataset.locId, locb);
+  }
   const t = e.target.closest("button, a");
   if (!t) return;
   const d = t.dataset;
+  if (d.whereall) { e.preventDefault(); delete SPK.f.where; return applyFilters(); }
+  if (d.layout) { SPK.layout = d.layout; try { localStorage.setItem("spk.layout", d.layout); } catch (err) { /* storage unavailable */ } return body(S.view.slice(7)); }
   const pk = e.target.closest("[data-pick]");
   if (pk && SPK.selMode && !t.closest(".spk-selbar")) { e.preventDefault(); const id = pk.dataset.pick; if (SPK.sel.has(id)) SPK.sel.delete(id); else SPK.sel.add(id); SPK.planned = null; return body(S.view.slice(7)); }
   if (d.f) { e.preventDefault(); const a = (SPK.f[d.f] = SPK.f[d.f] || []), k = a.indexOf(d.v); if (k >= 0) a.splice(k, 1); else a.push(d.v); if (!a.length) delete SPK.f[d.f]; return applyFilters(); }
@@ -818,7 +980,7 @@ function onClick(e) {
   if (d.jobsdismiss) { SPK.jobsHide = Math.floor(Date.now() / 1000); return paintJobs(); }
   if (d.rmlocal) { return removeLocal([...SPK.sel].filter((id) => (SPK.byId[id] || {}).local)); }
   if (d.rmone) { return removeLocal([d.rmone]); }
-  if (d.settier) { return post("/spoken/local/tier", { item_ids: d.ids.split(","), mode: d.settier }).then(() => loadLib(true)).then(() => body(S.view.slice(7))).catch(fail); }
+  if (d.settier) { closePop(); return post("/spoken/local/tier", { item_ids: d.ids.split(","), mode: d.settier }).then(() => loadLib(true)).then(() => body(S.view.slice(7))).catch(fail); }
   if (d.pull && d.id) {
     return planFor([d.id], d.pull).then((p) => {
       if (!p) return;
@@ -826,8 +988,7 @@ function onClick(e) {
       if (it.action === "skip") return toast(it.reason, true);
       if (it.action === "have") return toast(it.reason);
       if (!p.fits && p.copy_bytes) return toast(p.message, true);
-      const what = d.pull === "pinned" ? "Pin to the Pi archive" : "Keep offline on the Pi";
-      if (it.action === "promote" || confirm(`${what}: copy ${sz(it.bytes)} from the NAS, verified by size and checksum?`)) startPull([d.id], d.pull);
+      if (it.action === "promote" || confirm(`Copy to this Pi: copy ${sz(it.bytes)} from the library, verified by size and checksum?`)) startPull([d.id], d.pull);
     });
   }
   if (d.play) { e.preventDefault(); e.stopPropagation(); const extra = d.pos ? { pos_ms: +d.pos } : {}; return play(d.play, extra); }
@@ -866,7 +1027,9 @@ function onClick(e) {
 
 // Keys on the Spoken page: space plays or pauses, arrows skip, [ and ] change chapter.
 document.addEventListener("keydown", (e) => {
-  if (!S.view.startsWith("spoken") || e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!S.view.startsWith("spoken") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Escape" && SPK.pop) { e.preventDefault(); closePop(); return; }
+  if (e.target.closest("input, textarea, select")) return;
   const st = SPK.st;
   if (!st || !st.item) return;
   if (e.key === " ") { e.preventDefault(); ctl({ action: "toggle" }); }

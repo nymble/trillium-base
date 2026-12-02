@@ -467,7 +467,28 @@ fn item_state(st: &ListenState, it: &Item) -> Value {
     json!({ "pos_ms": pos, "finished": s.finished, "speed": s.speed, "last_played": s.last_played, "started": s.updated > 0 })
 }
 
+/// One copy of an item, with the full path on that library (root + relative folder).
+fn copy_json(cfg: &Config, c: &tbase_music::spoken::model::Copy) -> Value {
+    let lib = cfg.libraries().iter().find(|l| l.id == c.library);
+    let root = lib.map(|l| scan::expand(&l.root).display().to_string()).unwrap_or_default();
+    let rel = c.path.trim_start_matches('/');
+    let full = if root.is_empty() {
+        rel.to_string()
+    } else if rel.is_empty() {
+        root.clone()
+    } else {
+        format!("{}/{}", root.trim_end_matches('/'), rel)
+    };
+    json!({
+        "id": c.library,
+        "name": lib.map(|l| l.name.clone()).unwrap_or_default(),
+        "kind": c.kind, "tier": c.tier, "path": c.path, "root": lib.map(|l| l.root.clone()).unwrap_or_default(),
+        "full": full, "bytes": c.bytes,
+    })
+}
+
 fn summary(s: &Spoken, it: &Item, st: &ListenState) -> Value {
+    let cfg = s.cfg.read().unwrap().clone();
     let parts = {
         let mut p: Vec<&str> = it.chapters.iter().map(|c| c.part.as_str()).collect();
         p.dedup();
@@ -480,6 +501,7 @@ fn summary(s: &Spoken, it: &Item, st: &ListenState) -> Value {
         "duration_ms": it.duration_ms, "chapters": it.chapters.len(), "parts": parts, "files": it.files.len(),
         "added": it.added, "collections": it.collections, "resume": it.resume, "location": it.path.split('/').next().unwrap_or(""),
         "bytes": it.bytes, "libraries": it.copies.iter().map(|c| c.library.clone()).collect::<Vec<_>>(),
+        "copies": it.copies.iter().map(|c| copy_json(&cfg, c)).collect::<Vec<_>>(),
         "availability": it.availability(), "remote": it.copies.iter().any(|c| c.kind == "remote"), "local": it.copies.iter().any(|c| c.kind == "local"),
         "local_tier": it.copies.iter().find(|c| c.kind == "local").map(|c| c.tier.clone()).unwrap_or_default(),
         "gaps": it.gaps.len(), "state": item_state(st, it), "unsupported": it.unsupported, "cover": s.item_cover(it).0, "cover_source": s.item_cover(it).1,
@@ -574,8 +596,12 @@ async fn item(Path(id): Path<String>) -> R {
         v["bookmarks"] = json!(bms);
         v["collection_refs"] = json!(cols);
         let cfg = s.cfg.read().unwrap().clone();
-        v["libraries"] = json!(it.copies.iter().map(|c| json!({ "id": c.library, "name": cfg.libraries().iter().find(|l| l.id == c.library).map(|l| l.name.clone()).unwrap_or_default(), "kind": c.kind, "tier": c.tier, "path": c.path, "bytes": c.bytes })).collect::<Vec<_>>());
+        v["libraries"] = json!(it.copies.iter().map(|c| copy_json(&cfg, c)).collect::<Vec<_>>());
+        v["copies"] = v["libraries"].clone();
         v["availability"] = json!(it.availability());
+        v["remote"] = json!(it.copies.iter().any(|c| c.kind == "remote"));
+        v["local"] = json!(it.copies.iter().any(|c| c.kind == "local"));
+        v["local_tier"] = json!(it.copies.iter().find(|c| c.kind == "local").map(|c| c.tier.clone()).unwrap_or_default());
         v["summary"] = summary(&s, it, &st);
         let (has, src) = s.item_cover(it);
         v["cover_present"] = json!(has);
