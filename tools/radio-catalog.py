@@ -48,11 +48,12 @@ ST = []
 NO_LOGO = {"fip", "francemusique", "noise-brown", "noise-pink", "noise-white"}
 
 
-def S(id, name, group, tags, place, cc, ads, home, desc, urls, lang="en", br=0, logo=None):
+def S(id, name, group, tags, place, cc, ads, home, desc, urls, lang="en", br=0, logo=None, source=None):
     """ads: 'none' = no advertising at all; 'pledge' = listener-supported, with pledge drives and
     sponsor credits; None = not stated."""
     ST.append(dict(id=id, name=name, group=group, tags=tags, place=place, cc=cc, lang=lang, ads=ads,
-                   home=home, desc=desc, urls=[urls] if isinstance(urls, str) else urls, br=br, logo=logo))
+                   home=home, desc=desc, urls=[urls] if isinstance(urls, str) else urls, br=br, logo=logo,
+                   source=source))
 
 
 # ---------------------------------------------------------------- SomaFM (listener-supported, no ads)
@@ -188,6 +189,102 @@ S("resonance", "Resonance FM", "lab", ["art radio", "experimental", "sound art"]
 S("aporee", "radio aporee", "lab", ["field recordings", "sound maps"], "Berlin, DE", "DE", "none", "https://aporee.org/",
   "Field recordings from the aporee sound map: places, weather, streets and rooms as recorded by listeners around the world. Good for listening tests.",
   ["https://radio.aporee.org:8000/aporee", "http://radio.aporee.org:8000/aporee"], br=192)
+
+# ---------------------------------------------------------------- Instead of Doomscrolling (mapuc.substack.com)
+# NTS, dublab, Cashmere and radio aporee are already in the table above and are not repeated.
+# source tag is written into the catalog so the Radio page can show where a tip came from.
+MAPUC = "via Instead of Doomscrolling"
+S("kwsx", "KWSX", "eclectic", ["freeform", "eclectic", "collector"], "London, UK", "GB", "none", "https://radio.kwsx.online/",
+  "Independent London internet station with a wide, collector-minded mix that jumps genres without a tight format.",
+  ["https://stream.kwsx.online/listen/kwsx/radio.mp3", "https://radioadmin.kwsx.online/listen/kwsx/radio.mp3"], br=320, source=MAPUC)
+S("poolsuite", "Poolsuite FM", "electronic", ["80s", "boogie", "funk", "pop"], "Miami, US", "US", "none", "https://poolsuite.net/",
+  "A Miami web station of polished 80s and 90s boogie, funk and sun-soaked pop, styled like resort radio.",
+  ["https://s5.radio.co/sc9cb59935/listen"], br=192, source=MAPUC)
+S("n10as", "N10.AS", "lab", ["freeform", "electronic", "experimental"], "Montreal, CA", "CA", "none", "https://n10.as/",
+  "Montreal freeform station for left-of-centre electronic, club and experimental shows.",
+  ["https://n10as.radiocult.fm/stream"], br=320, source=MAPUC)
+S("corecore-1", "CoreCore 1", "ambient", ["ambient", "electronic", "community"], "Amsterdam, NL", "NL", "none", "https://corecore.cc/",
+  "Amsterdam community stream of gentle, ambient and ethereal electronic music, chosen from shared listening.",
+  ["https://corecore.void.beauty/stream/1radio"], br=128, source=MAPUC)
+S("corecore-2", "CoreCore 2", "electronic", ["electronic", "listening", "community"], "Amsterdam, NL", "NL", "none", "https://corecore.cc/",
+  "The mid CoreCore channel: attentive, open listening — still electronic, less background, more focus.",
+  ["https://corecore.void.beauty/stream/2radio"], br=128, source=MAPUC)
+S("corecore-3", "CoreCore 3", "electronic", ["club", "electronic", "community"], "Amsterdam, NL", "NL", "none", "https://corecore.cc/",
+  "The high-energy CoreCore channel: clubby, erratic electronic music built for peak-time listening.",
+  ["https://corecore.void.beauty/stream/3radio"], br=128, source=MAPUC)
+S("ditch", "DITCH", "lab", ["freeform", "experimental", "eclectic"], "Leyton, London, UK", "GB", "none", "https://ditch.channel/",
+  "Leyton freeform station with a taste for the odd, the raw and the overlooked.",
+  ["https://s5.radio.co/sd72a8fdcd/listen"], br=192, source=MAPUC)
+S("noods", "Noods Radio", "electronic", ["club", "electronic", "community"], "Bristol, UK", "GB", "none", "https://noodsradio.com/",
+  "Bristol community radio for club music, leftfield pop and live shows from a tight local scene.",
+  ["https://noods-radio.radiocult.fm/stream"], br=192, source=MAPUC)
+S("thecore", "90.3 The Core", "eclectic", ["college", "freeform", "variety"], "Piscataway, US", "US", "pledge", "https://thecore.fm/",
+  "Student and community FM from Piscataway, New Jersey: college-radio variety live from the Rutgers area.",
+  ["https://stream2.thecore.fm:8443/listen/rlc/128", "https://stream2.thecore.fm:8443/listen/rlc/radio.mp3"], br=128, source=MAPUC)
+S("lot", "The Lot Radio", "electronic", ["dj sets", "house", "electronic"], "Brooklyn, US", "US", "none", "https://www.thelotradio.com/",
+  "Independent Brooklyn station broadcasting from a shipping container on an empty lot, with long live DJ sets.",
+  ["https://live-test.thelotradio.com/live/index.m3u8", "https://nyc-prod-catalyst-0.lp-playback.studio/hls/video+85c28sa2o8wppm58/index.m3u8?video=false"], br=0, source=MAPUC)
+S("alhara", "Radio Alhara", "world", ["community", "arabic", "global"], "Bethlehem, PS", "PS", "none", "https://radioalhara.net/",
+  "Community web radio from Bethlehem, carrying music and voices from Palestine and a wider regional scene.",
+  ["https://stream.radioalhara.net/ra"], br=128, source=MAPUC)
+S("oroko", "Oroko Radio", "world", ["african", "community", "dj shows"], "Accra, GH", "GH", "none", "https://oroko.live/",
+  "Accra-based platform for African and diasporic music, with live shows and a round-the-clock stream.",
+  ["https://oroko-radio.radiocult.fm/stream"], br=192, source=MAPUC)
+S("musicvox", "MusicVox FM", "world", ["latin", "eclectic", "independent"], "Bogotá–Pasto, CO", "CO", "none", "https://www.musicvoxfm.com/",
+  "Independent Colombian station, split between Bogotá and Pasto, with a broad mix of Latin and international sounds.",
+  ["https://radio.juanjuiserver.com/radio/8090/radio.mp3", "https://radio.juanjuiserver.com:8090/radio.mp3"], br=192, source=MAPUC)
+S("bunka", "Bunka Radio", "world", ["latin", "culture", "community"], "Bogotá, CO", "CO", "none", "https://www.bunkaradio.com/",
+  "Bogotá multicultural web radio mixing Latin alternative, folk and global culture.",
+  ["https://play14.tikast.com:22021/stream/1/", "http://play14.tikast.com:9009/stream/1/"], br=128, lang="es", source=MAPUC)
+S("ipr", "Internet Public Radio", "electronic", ["club", "bass", "experimental"], "Guadalajara, MX", "MX", "none", "https://www.internetpublicradio.live/",
+  "Guadalajara platform for club, bass and experimental DJ shows from Mexico and far beyond the city.",
+  ["https://stream-relay-geo.internetpublicradio.live/stream/main"], br=256, source=MAPUC)
+S("dfm", "DFM RTV INT", "lab", ["freeform", "experimental", "art radio"], "Amsterdam, NL", "NL", "none", "https://dfm.nu/",
+  "Long-running Amsterdam freeform art radio: experimental, underground and unformatted, around the clock.",
+  ["http://giss.tv:8001/dfm_1.mp3", "http://stereo.dfm.nu/"], br=128, source=MAPUC)
+S("riafc", "Radio Is A Foreign Country", "world", ["traditional", "archival", "global"], "United States", "US", "none", "https://www.radioisaforeigncountry.org/",
+  "A crate-digger's station of traditional, regional and archival music from outside the usual pop map.",
+  ["https://s5.radio.co/s20251311a/listen"], br=192, source=MAPUC)
+S("vintobsc", "Vintage Obscura", "eclectic", ["vintage", "obscure", "collector"], "New York, US", "US", "none", "https://vintageobscura.net/",
+  "New York web radio devoted to forgotten and overlooked recordings, mostly vintage and off the beaten path.",
+  ["https://radio.vintageobscura.net/stream"], br=64, source=MAPUC)
+S("montez", "Montez Press Radio", "lab", ["art radio", "experimental", "talk"], "New York, US", "US", "none", "https://radio.montezpress.com/",
+  "New York art radio — music, talk and performance from a contemporary art press and its community. This listing uses the music channel.",
+  ["https://stream.montezpress.com/icecast/music"], br=128, source=MAPUC)
+S("wgxc", "WGXC 90.7", "lab", ["community", "experimental", "sound art"], "Acra, US", "US", "pledge", "https://wavefarm.org/radio/wgxc/about",
+  "Wave Farm's community FM in New York's Hudson Valley: experimental sound, local voices and transmission arts.",
+  ["https://audio.wavefarm.org/wgxc.mp3", "http://audio.wavefarm.org:8000/wgxc.mp3"], br=128, source=MAPUC)
+S("wavefarm-ta", "Wave Farm Transmission Arts", "lab", ["transmission art", "experimental", "sound art"], "Acra, US", "US", "none", "https://wavefarm.org/listen",
+  "Wave Farm's dedicated stream for transmission art and experimental radio works.",
+  ["https://audio.wavefarm.org/transmissionarts.mp3"], br=128, source=MAPUC)
+S("foundation", "Foundation FM", "electronic", ["electronic", "club", "community"], "London, UK", "GB", "none", "https://foundation.fm/",
+  "London electronic and club station, known for platforming underrepresented voices on air.",
+  ["https://streamer.radio.co/s0628bdd53/listen"], br=192, source=MAPUC)
+S("soho-music", "Soho Radio Music", "eclectic", ["eclectic", "live", "club"], "London, UK", "GB", "none", "https://sohoradio.com/",
+  "London independent radio from Soho: live music shows across a wide, city-night range.",
+  ["https://sohoradiomusic.doughunt.co.uk:8010/320mp3", "https://sohoradiomusic.doughunt.co.uk:8010/128mp3", "http://sohoradiomusic.doughunt.co.uk:8000/320mp3"], br=320, source=MAPUC)
+S("soho-culture", "Soho Radio Culture", "talk", ["arts", "talk", "culture"], "London, UK", "GB", "none", "https://sohoradio.com/",
+  "Soho Radio's culture channel: talk, arts and the conversation side of the same London station.",
+  ["https://sohoradioculture.doughunt.co.uk:8010/320mp3", "https://sohoradioculture.doughunt.co.uk:8010/128mp3"], br=320, source=MAPUC)
+S("twentyft", "20ft Radio", "electronic", ["electronic", "dj shows", "community"], "Kyiv, UA", "UA", "none", "https://20ftradio.net/",
+  "Independent Kyiv station for leftfield electronic music and live DJ culture.",
+  ["https://20ft-radio.radiocult.fm/stream"], br=320, source=MAPUC)
+S("ida", "IDA Radio", "electronic", ["electronic", "club", "experimental"], "Tallinn, EE", "EE", "none", "https://www.idaidaida.net/",
+  "Tallinn (and Helsinki) platform for electronic, club and experimental shows from the Baltic scene.",
+  ["https://broadcast.idaidaida.net:8000/stream"], br=320, source=MAPUC)
+S("worm", "Radio WORM", "lab", ["experimental", "art radio", "sound art"], "Rotterdam, NL", "NL", "none", "https://radio.worm.org/",
+  "Rotterdam art-space radio from WORM: experimental music, sound art and local culture.",
+  ["https://play.streamnerd.nl/worm/worm/icecast.audio", "https://origin.streamnerd.nl/worm/worm/icecast.audio"], br=320, source=MAPUC)
+S("refuge", "Refuge Worldwide", "eclectic", ["community", "club", "eclectic"], "Berlin, DE", "DE", "none", "https://refugeworldwide.com/",
+  "Berlin community radio with a global roster of DJs and a strong community streak.",
+  ["https://streaming.radio.co/s3699c5e49/listen"], br=192, source=MAPUC)
+S("systrum-ssr1", "Systrum Sistum SSR1", "ambient", ["ambient", "electronic", "atmospheric"], "Australia", "AU", "none", "https://systrum.net/",
+  "Australian independent stream of ambient and atmospheric electronic music.",
+  ["https://systrum.net:8443/SSR1"], br=256, source=MAPUC)
+S("systrum-ssr2", "Systrum Sistum SSR2", "electronic", ["electronic", "experimental"], "Australia", "AU", "none", "https://systrum.net/",
+  "The more beat-driven Systrum channel: electronic and experimental textures.",
+  ["https://systrum.net:8443/SSR2"], br=256, source=MAPUC)
+
 S("kfjc", "KFJC 89.7", "lab", ["freeform", "experimental", "college"], "Los Altos Hills, US", "US", "pledge", "https://kfjc.org/",
   "Foothill College's freeform station in the Bay Area: noise, experimental, vintage, punk and everything in between.",
   ["https://netcast.kfjc.org/kfjc-128k-mp3", "http://netcast.kfjc.org/kfjc-128k-mp3"], br=128)
@@ -531,6 +628,14 @@ def cmd_write(pi_file):
     for s in ST:  # sibling channels share their network's logo
         if s["id"].startswith("wfmu-") and not logos.get(s["id"]):
             logos[s["id"]] = logos.get("wfmu")
+        if s["id"].startswith("corecore-") and not logos.get(s["id"]):
+            logos[s["id"]] = logos.get("corecore-1")
+        if s["id"] == "soho-culture" and not logos.get(s["id"]):
+            logos[s["id"]] = logos.get("soho-music")
+        if s["id"] == "systrum-ssr2" and not logos.get(s["id"]):
+            logos[s["id"]] = logos.get("systrum-ssr1")
+        if s["id"] == "wavefarm-ta" and not logos.get(s["id"]):
+            logos[s["id"]] = logos.get("wgxc")
     for i in NO_LOGO:
         logos[i] = None
     out, dropped = [], []
@@ -552,8 +657,11 @@ def cmd_write(pi_file):
             ct = c["ct"].lower()
             codec = "AAC" if "aac" in ct or c["kind"] == "adts" else "FLAC" if "flac" in ct or c["kind"] == "flac" else "Ogg" if "ogg" in ct or c["kind"] == "ogg" else "MP3"
             br = s["br"]
-        out.append(dict(id=s["id"], name=s["name"], group=s["group"], tags=s["tags"], place=s["place"], cc=s["cc"], lang=s["lang"],
-                        ads=s["ads"], home=s["home"], desc=s["desc"], url=pick, codec=codec, br=br, logo=logos.get(s["id"])))
+        rec = dict(id=s["id"], name=s["name"], group=s["group"], tags=s["tags"], place=s["place"], cc=s["cc"], lang=s["lang"],
+                   ads=s["ads"], home=s["home"], desc=s["desc"], url=pick, codec=codec, br=br, logo=logos.get(s["id"]))
+        if s.get("source"):
+            rec["source"] = s["source"]
+        out.append(rec)
     doc = dict(groups=[dict(id=i, name=n) for i, n in GROUPS if any(o["group"] == i for o in out)], stations=out)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:

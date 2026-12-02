@@ -259,6 +259,7 @@ function raCardHtml(s) {
       <div class="ra-id"><h4 class="ra-name" title="${esc(s.name)}">${esc(s.name)}</h4>${sub ? `<div class="ra-place">${esc(sub)}</div>` : ""}</div>
     </div>
     ${s.desc ? `<p class="ra-desc">${esc(s.desc)}</p>` : (s.kind === "mine" ? `<p class="ra-desc ra-url mono">${esc(s.url)}</p>` : "")}
+    ${s.source ? `<div class="ra-source">${esc(s.source)}</div>` : ""}
     ${tags ? `<div class="ra-tags">${tags}</div>` : ""}
     <div class="ra-meta">
       ${fmt ? `<span class="badge mono" title="Stream format">${esc(fmt)}</span>` : ""}
@@ -280,7 +281,7 @@ function raCardHtml(s) {
 const RA_QUICK = [["all", "All"], ["fav", "Favourites"], ["mine", "My stations"]];
 function raMatches(s, q) {
   if (!q) return true;
-  const hay = [s.name, s.place, s.desc, (s.tags || []).join(" "), RA.groupName[s.group] || "", s.codec].join(" ").toLowerCase();
+  const hay = [s.name, s.place, s.desc, s.source, (s.tags || []).join(" "), RA.groupName[s.group] || "", s.codec].join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 function raFiltered() {
