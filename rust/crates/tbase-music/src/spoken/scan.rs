@@ -62,33 +62,7 @@ impl ProbeCache {
 
 pub use crate::expand;
 
-/// Natural order: "2" before "10", case-insensitive.
-pub fn natural_key(s: &str) -> Vec<(u64, String)> {
-    let mut out = vec![];
-    let mut num = String::new();
-    let mut txt = String::new();
-    for ch in s.chars() {
-        if ch.is_ascii_digit() {
-            if !txt.is_empty() {
-                out.push((u64::MAX, std::mem::take(&mut txt).to_lowercase()));
-            }
-            num.push(ch);
-        } else {
-            if !num.is_empty() {
-                out.push((num.parse().unwrap_or(0), String::new()));
-                num.clear();
-            }
-            txt.push(ch);
-        }
-    }
-    if !num.is_empty() {
-        out.push((num.parse().unwrap_or(0), String::new()));
-    }
-    if !txt.is_empty() {
-        out.push((u64::MAX, txt.to_lowercase()));
-    }
-    out
-}
+pub use tbase_spoken_model::text::natural_key;
 
 fn is_symlink(p: &Path) -> bool {
     std::fs::symlink_metadata(p).map(|m| m.file_type().is_symlink()).unwrap_or(true)

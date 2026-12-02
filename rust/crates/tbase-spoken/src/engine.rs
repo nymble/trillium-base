@@ -34,6 +34,13 @@ pub struct PlayFile {
     pub duration_ms: u64,
 }
 
+impl PlayFile {
+    /// A file of an indexed item, at `path` (the caller resolves it against the library root).
+    pub fn from_entry(path: PathBuf, f: &tbase_spoken_model::FileEntry) -> PlayFile {
+        PlayFile { path, start_ms: f.start_ms, duration_ms: f.duration_ms }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PlayRequest {
     pub files: Vec<PlayFile>,

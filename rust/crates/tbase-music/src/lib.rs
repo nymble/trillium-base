@@ -51,13 +51,9 @@ pub fn stable_id(parts: &[&str]) -> i64 {
     ((h ^ (h >> 53)) & ((1u64 << 53) - 1)) as i64
 }
 
-/// The one sort key for names and titles in Trillium Base (music and spoken): case-insensitive,
-/// ignores a leading "The " (same rule as the ZPOD player), and folds accented Latin letters
-/// with the same table the title matcher uses (`title::strip_diacritic`), so "Ånne" sorts with "A".
-pub fn sort_key(s: &str) -> String {
-    let l: String = s.trim().to_lowercase().chars().map(title::strip_diacritic).collect();
-    l.strip_prefix("the ").map(str::to_string).unwrap_or(l)
-}
+/// The one sort key for names and titles (music and spoken); the rule lives in the shared
+/// `tbase-spoken-model` crate so the ZPOD sorts the same way.
+pub use tbase_spoken_model::text::sort_key;
 
 /// Natural order for file and folder names: "2" before "10", case-insensitive.
 pub fn natural_key(s: &str) -> Vec<(u64, String)> {

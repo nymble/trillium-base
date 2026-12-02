@@ -1247,6 +1247,7 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha2",
+ "tbase-spoken-model",
  "toml",
  "uuid",
 ]
@@ -1259,6 +1260,15 @@ dependencies = [
  "ogg",
  "opus-rs",
  "symphonia",
+ "tbase-spoken-model",
+]
+
+[[package]]
+name = "tbase-spoken-model"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::config::{Config, Library, Local};
 use super::model::{Copy, Index, Item};
@@ -31,80 +31,11 @@ use super::scan::local_rel;
 
 pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct FileRec {
-    /// Relative to the local library root (exFAT-safe).
-    pub rel: String,
-    /// The archive path of this file, relative to the local library root, when it differs from
-    /// `rel` (a character exFAT does not allow was replaced).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub src: String,
-    pub size: u64,
-    pub sha256: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Entry {
-    pub item_id: String,
-    pub title: String,
-    /// `temp` or `pinned`.
-    pub tier: String,
-    pub source_library: String,
-    pub source_path: String,
-    pub local_library: String,
-    /// The item folder under the local root.
-    pub local_path: String,
-    pub bytes: u64,
-    /// Files of the item folder (audio, sidecars, cover).
-    pub files: Vec<FileRec>,
-    /// Series art copied with the item; shared with the other items of that series.
-    #[serde(default)]
-    pub shared: Vec<FileRec>,
-    pub pulled_at: u64,
-    pub verified_at: u64,
-    pub last_used: u64,
-    /// Where each file's expected sha256 came from: `files.tsv` (the Librarian's) or `source`
-    /// (computed from the archive file during the pull).
-    #[serde(default)]
-    pub sha_from: String,
-    /// True when a file or folder name was changed to one exFAT accepts (the original is
-    /// `source_path`; the on-disk name is `local_path` / `files[].rel`).
-    #[serde(default)]
-    pub path_mapped: bool,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Manifest {
-    pub version: u32,
-    pub items: BTreeMap<String, Entry>,
-}
-
-impl Default for Manifest {
-    fn default() -> Self {
-        Manifest { version: 1, items: BTreeMap::new() }
-    }
-}
+// The manifest types are in the shared `tbase-spoken-model` crate (also pinned by the ZPOD).
+pub use tbase_spoken_model::manifest::{Entry, FileRec, Manifest};
 
 pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-}
-
-impl Manifest {
-    pub fn load(path: &Path) -> Manifest {
-        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-    }
-
-    /// Write atomically (temp file, then rename).
-    pub fn save(&self, path: &Path) -> Result<(), String> {
-        let tmp = path.with_extension("json.tmp");
-        let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, data).map_err(|e| format!("{}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
-    }
-
-    pub fn tier_bytes(&self, tier: &str) -> (usize, u64) {
-        self.items.values().filter(|e| e.tier == tier).fold((0, 0), |(n, b), e| (n + 1, b + e.bytes))
-    }
 }
 
 // ------------------------------------------------------------------------------- space
@@ -590,6 +521,7 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         last_used: t,
         sha_from: if from_tsv == srcs.len() { "files.tsv".into() } else if from_tsv == 0 { "source".into() } else { "files.tsv+source".into() },
         path_mapped,
+        ..Default::default()
     })
 }
 

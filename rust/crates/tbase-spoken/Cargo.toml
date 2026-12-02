@@ -11,6 +11,7 @@ rust-version.workspace = true
 
 [dependencies]
 libc.workspace = true
+tbase-spoken-model.workspace = true
 # MPL-2.0, pure Rust (approved for the player core). AAC is AAC-LC only (no HE-AAC).
 symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "aac", "alac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "id3v1", "id3v2"] }
 # BSD-3-Clause, pure Rust (libopus port). Used with the `ogg` crate to play .opus files.

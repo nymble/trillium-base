@@ -9,7 +9,8 @@ Design and research: [spoken-player-ux.md](spoken-player-ux.md). Shared index pl
 
 | Piece | Where | What |
 |---|---|---|
-| Library index | `tbase-music::spoken` (`config`, `model`, `scan`, `store`) | Spoken items, chapters, collections, the `Store` trait for listening state. Seed of the shared library index. Skips `_Staging`, `_Derived`, `@Recently-Snapshot` and the other librarian skips |
+| Shared model | `tbase-spoken-model` | Items, manifest v1, listening state, hybrid logical clock and last-write-wins sync records; pure Rust, also pinned by the ZPOD ([spoken-shared-model.md](spoken-shared-model.md)) |
+| Library index | `tbase-music::spoken` (`config`, `model`, `scan`, `store`) | Spoken items, chapters, collections, the `Store` trait for listening state. Scanner, config and the `Store` trait; the types are re-exported from the shared model. Skips `_Staging`, `_Derived`, `@Recently-Snapshot` and the other librarian skips |
 | Player engine | `tbase-spoken` | symphonia decode (MP3, AAC-LC, ALAC, FLAC, Vorbis, WAV), WSOLA time stretch (pitch kept), gain, and a PipeWire client stream `tbase.spoken` |
 | HTTP glue | `tbased/src/spoken.rs` | `/spoken/...` API, scan thread, resume and sleep timer |
 | Console app registry | `tbased/src/console_apps.rs`, `etc/trillium/apps.d/spoken.toml` | Manifest `[console]` section; enable/disable |

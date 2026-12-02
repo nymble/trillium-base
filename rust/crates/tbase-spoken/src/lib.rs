@@ -6,6 +6,9 @@
 //! listening state are `tbase_music::spoken`; `tbased` mounts the app under
 //! `/api/v1/spoken/...` only while it is enabled. A seed for the shared player core.
 
+/// The shared Spoken data model (also pinned by the ZPOD).
+pub use tbase_spoken_model as model;
+
 pub mod decode;
 pub mod opus;
 pub mod engine;
