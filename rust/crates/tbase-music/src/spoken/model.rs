@@ -37,6 +37,10 @@ pub struct Item {
     pub title: String,
     pub authors: Vec<String>,
     pub narrators: Vec<String>,
+    /// The catalog says the narrator is not known (`spoken.narrators_unknown: true`); shown as
+    /// "Narrator unknown" rather than left blank.
+    #[serde(default)]
+    pub narrators_unknown: bool,
     pub series: String,
     /// Catalog `part_of.series_id` when the sidecar has one.
     #[serde(default)]

@@ -667,6 +667,10 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     if let Some(b) = y.and_then(|y| yaml_str(y, &["batch"])) {
         prov.push(("batch".into(), b));
     }
+    let narrators_unknown = narrators.is_empty() && y.is_some_and(|y| ["spoken", "narrators_unknown"].iter().fold(Some(y), |c, k| c.and_then(|v| v.get(*k))).and_then(|v| v.as_bool()).unwrap_or(false));
+    if narrators_unknown {
+        prov.push(("narrators".into(), "item.yaml: narrators_unknown".into()));
+    }
     let (id, id_source) = match y.and_then(|y| yaml_str(y, &["item_id"])) {
         Some(v) => (v, "item.yaml".to_string()),
         None => {
@@ -679,7 +683,7 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     let bytes = y.and_then(|y| yaml_str(y, &["bytes"])).and_then(|v| v.parse::<u64>().ok()).unwrap_or_else(|| paths.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum());
     let copy = Copy { library: lib.id.clone(), kind: if lib.is_local() { "local".into() } else { "remote".into() }, path: rel.to_string(), tier: String::new(), bytes, last_used: 0 };
     Ok(Item {
-        id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, series, series_id, series_index, categories, year, description,
+        id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, narrators_unknown, series, series_id, series_index, categories, year, description,
         duration_ms: t, files, chapters, chapter_source, cover, cover_source, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported, bytes, copies: vec![copy],
     })
 }
@@ -790,12 +794,19 @@ pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> I
             }
         }
     }
+    // Collections: the catalog's sidecars (`collections/*.yaml`) when readable, else the unit's own
+    // entries. A catalog collection replaces a unit entry with the same id.
+    if let Some(cat) = catalog_dir(cfg) {
+        let cols = catalog_collections(&cat, &libs, &mut ix);
+        ix.collections.extend(cols);
+    }
     for lib in &libs {
         let root = expand(&lib.root);
         if !root.is_dir() {
             continue;
         }
-        for c in &lib.collection {
+        let from_catalog: Vec<String> = ix.collections.iter().map(|c| c.id.clone()).collect();
+        for c in lib.collection.iter().filter(|c| !from_catalog.contains(&c.id)) {
             let mut col = Collection { id: c.id.clone(), library: lib.id.clone(), title: c.title.clone(), summary: c.summary.clone(), categories: c.categories.clone(), members: vec![], cover: String::new(), cover_source: String::new() };
             for m in &c.member {
                 let mut mem = Member { role: m.role.clone(), title: m.title.clone(), note: m.note.clone(), path: if m.item.is_empty() { m.path.clone() } else { m.item.clone() }, ..Default::default() };
@@ -827,6 +838,88 @@ pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> I
         attach_archive_art(&mut ix, lib, &root, catalog_dir(cfg).as_deref());
     }
     ix
+}
+
+/// Collection role in the catalog -> what the player offers: read, watch or listen.
+fn member_role(role: &str) -> &'static str {
+    match role {
+        "novel" | "companion" | "biography" | "notes" | "text" | "book" | "ebook" | "reference" => "read",
+        "adaptation" | "documentary" | "film" | "movie" | "video" => "watch",
+        _ => "listen",
+    }
+}
+
+/// "…: Lecture 8, The World Builder: Frank Herbert" -> "The World Builder: Frank Herbert".
+fn lecture_title(t: &str) -> String {
+    if let Some(i) = t.find("Lecture ") {
+        let rest = &t[i + 8..];
+        let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+        if digits > 0 {
+            let tail = rest[digits..].trim_start_matches(|c: char| c == ',' || c == ':' || c == ' ');
+            if !tail.is_empty() {
+                return tail.to_string();
+            }
+        }
+    }
+    t.to_string()
+}
+
+/// Read `collections/*.yaml` from the catalog: `related`, `members` and `adaptations` become the
+/// collection's members. Entries naming an indexed item (`item_id`) are playable here, with the
+/// sidecar's `start_ms`; others are listed from their path when it exists under a remote root.
+fn catalog_collections(cat: &Path, libs: &[Library], ix: &mut Index) -> Vec<Collection> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(cat.join("collections")).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "yaml") && p.is_file()).collect()).unwrap_or_default();
+    files.sort();
+    let roots: Vec<(String, PathBuf)> = libs.iter().filter(|l| !l.is_local()).map(|l| (l.id.clone(), expand(&l.root))).filter(|(_, r)| r.is_dir()).collect();
+    let mut out = vec![];
+    for f in files {
+        let Some(v) = yaml_file(&f) else { continue };
+        let Some(id) = yaml_str(&v, &["id"]) else { continue };
+        let entries: Vec<&serde_yaml::Value> = ["related", "members", "adaptations"].iter().filter_map(|k| v.get(*k).and_then(|x| x.as_sequence())).flatten().collect();
+        if entries.is_empty() || roots.is_empty() {
+            continue;
+        }
+        let mut col = Collection { id: id.clone(), library: roots[0].0.clone(), title: yaml_str(&v, &["title"]).unwrap_or_else(|| id.clone()), summary: yaml_str(&v, &["summary"]).unwrap_or_default(), categories: yaml_list(&v, &["categories"]), members: vec![], cover: String::new(), cover_source: String::new() };
+        for e in entries {
+            let role = member_role(&yaml_str(e, &["role"]).unwrap_or_default()).to_string();
+            let mut mem = Member { role, title: yaml_str(e, &["title"]).unwrap_or_default(), ..Default::default() };
+            let item_id = yaml_str(e, &["item_id"]).unwrap_or_default();
+            if let Some(it) = ix.items.iter_mut().find(|i| !item_id.is_empty() && i.id == item_id) {
+                mem.item_id = it.id.clone();
+                mem.present = true;
+                mem.path = it.path.clone();
+                mem.title = lecture_title(&mem.title);
+                if mem.title.is_empty() {
+                    mem.title = it.title.clone();
+                }
+                mem.start_ms = yaml_str(e, &["start_ms"]).and_then(|s| s.parse().ok());
+                if let Some(s) = yaml_str(e, &["start"]) {
+                    mem.note = format!("Starts at {s}");
+                }
+                if !it.collections.contains(&id) {
+                    it.collections.push(id.clone());
+                }
+            } else {
+                let cands: Vec<String> = ["item_path", "path"].iter().filter_map(|k| yaml_str(e, &[k])).collect();
+                let hit = cands.iter().find_map(|c| roots.iter().find(|(_, r)| { let p = r.join(c); !is_symlink(&p) && p.exists() }).map(|(_, r)| (c.clone(), r.clone())));
+                if let Some((rel, root)) = hit {
+                    mem.present = true;
+                    mem.files = list_member_files(&root.join(&rel));
+                    mem.path = rel;
+                } else {
+                    mem.path = cands.first().cloned().unwrap_or_default();
+                }
+                if let Some(s) = yaml_str(e, &["status"]) {
+                    if s != "filed" {
+                        mem.note = format!("{s}, not yet filed");
+                    }
+                }
+            }
+            col.members.push(mem);
+        }
+        out.push(col);
+    }
+    out
 }
 
 /// The catalog: `catalog` in the unit config, else the read-only mirror the Librarian keeps
@@ -1020,6 +1113,36 @@ mod tests {
         let (got, src) = collection_art_path(&tmp, None, "dune-herbert").unwrap();
         assert_eq!(got, rel);
         assert_eq!(src, "archive");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn catalog_collection_members_and_lecture_start() {
+        let tmp = std::env::temp_dir().join(format!("tbase-spoken-cat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let nas = tmp.join("nas");
+        std::fs::create_dir_all(nas.join("Movies/Dune (1984) [1080p]")).unwrap();
+        std::fs::write(nas.join("Movies/Dune (1984) [1080p]/Dune.mp4"), b"v").unwrap();
+        std::fs::create_dir_all(nas.join("Books/F/Dune (1965)")).unwrap();
+        std::fs::write(nas.join("Books/F/Dune (1965)/1 - Dune.epub"), b"e").unwrap();
+        let cat = nas.join("_meta/catalog");
+        std::fs::create_dir_all(cat.join("collections")).unwrap();
+        std::fs::write(cat.join("collections/dune.yaml"), "id: dune\ntitle: Dune (Herbert)\nmembers:\n- item_id: b1\n  role: novel\n  title: Dune\n  item_path: Books/F/Dune (1965)\nrelated:\n- item_id: lec\n  role: lecture\n  title: 'From Here (Drout): Lecture 8, The World Builder: Frank Herbert'\n  start_ms: 14259540\n  start: '3:57:39'\nadaptations:\n- role: adaptation\n  title: Dune\n  status: staged\n  path: Movies/Dune (1984) [1080p]/Dune.mp4\n").unwrap();
+        let lib = Library { id: "nas".into(), root: nas.display().to_string(), scan: vec!["Spoken".into()], ..Default::default() };
+        let cfg = Config { library: vec![lib.clone()], ..Default::default() };
+        assert_eq!(catalog_dir(&cfg), Some(cat.clone()));
+        let mut ix = Index::default();
+        ix.items.push(Item { id: "lec".into(), title: "From Here".into(), path: "Spoken/D/From Here".into(), library: "nas".into(), ..Default::default() });
+        let cols = catalog_collections(&cat, &[lib], &mut ix);
+        assert_eq!(cols.len(), 1);
+        let m = &cols[0].members;
+        assert_eq!(m.len(), 3);
+        assert_eq!((m[0].role.as_str(), m[0].title.as_str(), m[0].start_ms, m[0].present), ("listen", "The World Builder: Frank Herbert", Some(14259540), true));
+        assert_eq!(m[0].note, "Starts at 3:57:39");
+        assert_eq!((m[1].role.as_str(), m[1].present, m[1].files.len()), ("read", true, 1));
+        assert_eq!((m[2].role.as_str(), m[2].present), ("watch", true));
+        assert!(m[2].note.contains("staged"));
+        assert_eq!(ix.items[0].collections, vec!["dune".to_string()]);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

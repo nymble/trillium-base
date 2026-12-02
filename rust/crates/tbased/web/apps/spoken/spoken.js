@@ -517,7 +517,7 @@ async function itemPage(id) {
         <h2 class="spk-title">${esc(it.title)}</h2>
         ${it.series ? `<a class="spk-series" href="${route("series/" + enc(it.series))}">${esc(it.series)}${it.series_index != null ? ` · Book ${+it.series_index}` : ""}</a>` : ""}
         <div class="spk-by">${it.authors.length ? `By ${it.authors.map((a) => `<a href="${route("authors/" + enc(a))}">${esc(a)}</a>`).join(", ")}` : `<span class="muted">Author not recorded</span>`}
-          ${it.narrators.length ? ` · Read by ${it.narrators.map((a) => `<a href="${route("narrators/" + enc(a))}">${esc(a)}</a>`).join(", ")}` : ""}</div>
+          ${it.narrators.length ? ` · Read by ${it.narrators.map((a) => `<a href="${route("narrators/" + enc(a))}">${esc(a)}</a>`).join(", ")}` : it.narrators_unknown ? ` · <span class="muted">Narrator unknown</span>` : ""}</div>
         <div class="spk-meta">${dur(it.duration_ms)} · ${it.chapters.length} ${it.chapters.length === 1 ? "chapter" : "chapters"}${multi ? ` in ${parts.length} parts` : ""}${fileInfo ? ` · ${esc(fileInfo)}` : ""}</div>
         <div class="spk-prog lg${st.finished ? " fin" : ""}" id="spk-iprog"><i style="width:${(st.finished ? 100 : 100 * pos / (it.duration_ms || 1)).toFixed(2)}%"></i></div>
         <div class="spk-left muted small" id="spk-ileft">${st.finished ? "Finished" : st.started || cur ? `${dur(it.duration_ms - pos)} left · chapter ${ci + 1} of ${it.chapters.length}` : "Not started"}</div>

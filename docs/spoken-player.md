@@ -121,7 +121,7 @@ floor_gb = 20                # keep this much free (at most 10 % of the drive)
 - **Pull** copies the item folder (audio, `item.yaml`, `files.tsv`, `origin.tsv`, `probe.tsv`, `Extras/`, `cover.jpg`) and its series art into a staging folder, checks every file's size and sha256 (against `files.tsv` where it lists the file, else against the archive file), then moves it into place and records it in `<dir>/manifest.json`. A failed or cancelled pull leaves nothing visible. The NAS is only read. Copies and hashes run as child processes under `taskset -c 0-2 nice -n 19 ionice -c3`.
 - **Keep offline** = `temp`: evicted oldest-use first when the temporary total passes `cap_gb`; never the item playing. **Pin** = `pinned`: never evicted; *Unpin* makes it temporary. **Remove** deletes only the files the manifest lists, then empty folders.
 - **Playback** uses the complete local copy when there is one, file by file, and the archive otherwise. Resume points follow `item_id`, so they carry across.
-- **Catalog.** `catalog` (or, by default, `<remote root>/_meta/catalog`) is read for collection and series sidecars when it is reachable; otherwise the unit's own collection entries and the filed-art convention are used.
+- **Catalog.** `catalog` (or, by default, `<remote root>/_meta/catalog`) is read when it is reachable: `collections/*.yaml` define collections (`members` = read, `related` = listen, `adaptations` = watch, matched to items by `item_id`, with `start_ms`), and the series and collection sidecars give art. A catalog collection replaces a unit-config collection with the same id; with no catalog, the unit's entries and the filed-art convention are used.
 
 ## API (under `/api/v1`, token required)
 

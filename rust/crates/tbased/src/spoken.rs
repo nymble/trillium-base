@@ -476,7 +476,7 @@ fn summary(s: &Spoken, it: &Item, st: &ListenState) -> Value {
     json!({
         "id": it.id, "title": it.title, "sort": tbase_music::sort_key(&it.title), "kind": it.kind, "authors": it.authors,
         "author_sort": it.authors.first().map(|a| tbase_music::sort_key(&surname_first(a))).unwrap_or_default(),
-        "narrators": it.narrators, "series": it.series, "series_index": it.series_index, "categories": it.categories, "year": it.year,
+        "narrators": it.narrators, "narrators_unknown": it.narrators_unknown, "series": it.series, "series_index": it.series_index, "categories": it.categories, "year": it.year,
         "duration_ms": it.duration_ms, "chapters": it.chapters.len(), "parts": parts, "files": it.files.len(),
         "added": it.added, "collections": it.collections, "resume": it.resume, "location": it.path.split('/').next().unwrap_or(""),
         "bytes": it.bytes, "libraries": it.copies.iter().map(|c| c.library.clone()).collect::<Vec<_>>(),
