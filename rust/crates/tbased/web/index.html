@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="/theme.css?v={{BUILD}}">
 <link rel="stylesheet" href="/app.css?v={{BUILD}}">
 <link rel="stylesheet" href="/music.css?v={{BUILD}}">
+<link rel="stylesheet" href="/radio.css?v={{BUILD}}">
 </head>
 <body data-product="{{PRODUCT_NAME}}" data-version="{{VERSION}}">
 <a class="skip" href="#main">Skip to content</a>
@@ -82,6 +83,7 @@
 
   <nav class="side" id="nav" aria-label="Console sections">
     <a href="#music" data-view="music"><img src="/icons/music.svg?v={{BUILD}}" alt=""><span>Music</span></a>
+    <a href="#radio" data-view="radio"><img src="/icons/radio.svg?v={{BUILD}}" alt=""><span>Radio</span></a>
     <a href="#play" data-view="play"><img src="/brand/ui-icons/trillium.svg?v={{BUILD}}" alt=""><span>Play</span></a>
     <a href="#listen" data-view="listen"><img src="/brand/ui-icons/headphones.svg?v={{BUILD}}" alt=""><span>Listen</span></a>
     <a href="#record" data-view="record"><img src="/brand/ui-icons/record.svg?v={{BUILD}}" alt=""><span>Record</span></a>
@@ -121,6 +123,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 </div>
 <script src="/music.js?v={{BUILD}}"></script>
+<script src="/radio.js?v={{BUILD}}"></script>
 <script src="/app.js?v={{BUILD}}"></script>
 </body>
 </html>

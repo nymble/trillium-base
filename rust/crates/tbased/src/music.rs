@@ -742,9 +742,9 @@ pub fn last_push() -> Option<String> {
 fn push_key(p: &Value) -> String {
     let c = &p["current"];
     format!(
-        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
         p["connected"], p["state"], p["volume"], p["pos"], p["length"], p["repeat"], p["random"], p["single"], p["audio"], p["error"],
-        c["ref"], c["songid"], p["bit_perfect"]["active"]
+        c["ref"], c["songid"], c["live"], p["bit_perfect"]["active"]
     )
 }
 

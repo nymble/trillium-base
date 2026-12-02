@@ -199,6 +199,7 @@ async function start() {
   await refreshScene();
   try { S.sys = await get("/system"); } catch (e) {}
   await loadConsoleApps();
+  if (typeof radioHashRedirect === "function" && radioHashRedirect(true)) return;
   render();
 }
 
@@ -413,9 +414,13 @@ bindMusicCtl($("#hdr-music"));
 
 // ------------------------------------------------------------------ router
 $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-view]"); if (a) { location.hash = a.dataset.view; } });
-window.addEventListener("hashchange", () => { S.view = location.hash.slice(1) || "music"; render(); });
+window.addEventListener("hashchange", () => {
+  if (typeof radioHashRedirect === "function" && radioHashRedirect(false)) return;
+  S.view = location.hash.slice(1) || "music";
+  render();
+});
 
-const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", settings: "Settings" };
+const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", settings: "Settings" };
 // Views reached from inside another view: the nav highlights the parent, and the page shows a way back.
 const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds" };
 function render() {
@@ -423,7 +428,7 @@ function render() {
   const navView = PARENT[S.view] || (S.view.includes("/") ? S.view.split("/")[0] : S.view);
   $$("#nav a").forEach((a) => { const on = a.dataset.view === navView; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   document.title = `${VIEW_TITLE[S.view] || VIEW_TITLE[navView] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
-  const views = { play: renderPlay, listen: renderListen, music: renderMusic, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, settings: renderSettings };
+  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, settings: renderSettings };
   const app = APPS.list.find((a) => a.page === navView && a.enabled);
   if (app && !views[S.view]) {
     if (APPS.pages[navView]) APPS.pages[navView](S.view.slice(navView.length + 1));

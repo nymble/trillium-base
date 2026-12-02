@@ -5,6 +5,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Radio
+
+- Radio has its own left-nav page, built around stations rather than albums and queues: a station list with favourites, a now-playing panel with the live stream title when the station sends one (ICY title), play/stop (no seek or queue), a recently-played list, adding a station by URL, and the same output picker as Music. Playback is still MPD stream URLs through the existing `/api/v1/music/streams` and play APIs. The Radio tab is removed from Music. `#music/radio` and a saved Music tab of Radio open the new page. A live title change is pushed to the browser as soon as it arrives, not only every 5 s.
+
 ### Spoken (console app, alpha)
 
 - **All titles** shows every title until you choose a filter. Filters are chips for where an item is (NAS only, on the Pi, kept offline, pinned), library, kind, category and author, with *Clear all*; they live in the address, so Back and links work and a plain *All titles* is never narrowed by an earlier search.
