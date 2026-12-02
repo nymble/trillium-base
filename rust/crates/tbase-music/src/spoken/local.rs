@@ -406,6 +406,7 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     let mut from_tsv = 0usize;
     let fail = |stage: &Path, e: String| -> String {
         let _ = std::fs::remove_dir_all(stage);
+        let _ = std::fs::remove_dir(lroot.join(".pull"));
         e
     };
     for s in &srcs {

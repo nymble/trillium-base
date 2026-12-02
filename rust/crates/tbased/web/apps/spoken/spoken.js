@@ -410,7 +410,7 @@ function paintJobs() {
   if (!el) return;
   const j = SPK.lib && SPK.lib.local && SPK.lib.local.jobs;
   if (!j) { el.classList.add("hidden"); return; }
-  const c = j.current, bad = (j.done || []).filter((d) => !d.ok && d.at > SPK.jobsHide && d.message !== "cancelled");
+  const c = j.current, bad = (j.done || []).filter((d) => !d.ok && d.at > SPK.jobsHide && d.at > Date.now() / 1000 - 900 && d.message !== "cancelled");
   let h = "";
   if (c) {
     const pc = c.bytes_total ? (100 * c.bytes_done / c.bytes_total).toFixed(0) : 0;
