@@ -893,9 +893,6 @@ fn catalog_collections(cat: &Path, libs: &[Library], ix: &mut Index) -> Vec<Coll
                     mem.title = it.title.clone();
                 }
                 mem.start_ms = yaml_str(e, &["start_ms"]).and_then(|s| s.parse().ok());
-                if let Some(s) = yaml_str(e, &["start"]) {
-                    mem.note = format!("Starts at {s}");
-                }
                 if !it.collections.contains(&id) {
                     it.collections.push(id.clone());
                 }
@@ -1138,7 +1135,7 @@ mod tests {
         let m = &cols[0].members;
         assert_eq!(m.len(), 3);
         assert_eq!((m[0].role.as_str(), m[0].title.as_str(), m[0].start_ms, m[0].present), ("listen", "The World Builder: Frank Herbert", Some(14259540), true));
-        assert_eq!(m[0].note, "Starts at 3:57:39");
+        assert_eq!(m[0].note, "");
         assert_eq!((m[1].role.as_str(), m[1].present, m[1].files.len()), ("read", true, 1));
         assert_eq!((m[2].role.as_str(), m[2].present), ("watch", true));
         assert!(m[2].note.contains("staged"));
