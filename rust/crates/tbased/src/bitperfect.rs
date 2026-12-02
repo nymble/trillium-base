@@ -129,6 +129,9 @@ pub struct Inputs {
     /// switch makes such a follower re-sync many times (seen on the Yeti Nano), so the
     /// graph never changes rate while one is connected.
     pub usb_capture: bool,
+    /// The Spoken player's stream is running. It shares the DAC graph and is resampled (and
+    /// time-stretched at any speed other than 1.0), so music is never reported bit-perfect then.
+    pub spoken: bool,
 }
 
 /// The graph rate to use and why: Ok(rate) when music should play at its own rate.
@@ -156,6 +159,9 @@ pub fn decide(i: &Inputs) -> Result<u32, &'static str> {
     }
     if i.usb_capture {
         return Err("a USB input is connected");
+    }
+    if i.spoken {
+        return Err("the Spoken player is playing");
     }
     if i.voices > 0 || i.synth_ago.map(|s| s < IDLE_S).unwrap_or(false) {
         return Err("the synth is in use");
@@ -389,6 +395,7 @@ fn run(app: Arc<App>, conf: PathBuf) {
             monitoring,
             dac_only,
             usb_capture: crate::pwgraph::usb_capture_linked().unwrap_or(true),
+            spoken: crate::spoken::is_playing(),
         };
         let want = decide(&inputs);
         // The graph rate this wants: the file's rate, or 48 kHz (unforced).
@@ -449,7 +456,7 @@ mod tests {
     }
 
     fn base() -> Inputs {
-        Inputs { mode: true, player_native: true, playing: true, volume: 100, rate: 44_100, synth_ago: None, voices: 0, recording: false, monitoring: false, dac_only: true, usb_capture: false }
+        Inputs { mode: true, player_native: true, playing: true, volume: 100, rate: 44_100, synth_ago: None, voices: 0, recording: false, monitoring: false, dac_only: true, usb_capture: false, spoken: false }
     }
 
     #[test]
@@ -457,6 +464,7 @@ mod tests {
         assert_eq!(decide(&base()), Ok(44_100));
         assert_eq!(decide(&Inputs { mode: false, ..base() }), Err("off"));
         assert!(decide(&Inputs { volume: 99, ..base() }).is_err());
+        assert!(decide(&Inputs { spoken: true, ..base() }).is_err());
         assert!(decide(&Inputs { voices: 1, ..base() }).is_err());
         assert!(decide(&Inputs { synth_ago: Some(2.0), ..base() }).is_err());
         assert_eq!(decide(&Inputs { synth_ago: Some(IDLE_S + 1.0), ..base() }), Ok(44_100));

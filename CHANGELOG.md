@@ -5,6 +5,31 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Radio
+
+- Radio has its own left-nav page, built around stations rather than albums and queues: a station list with favourites, a now-playing panel with the live stream title when the station sends one (ICY title), play/stop (no seek or queue), a recently-played list, adding a station by URL, and the same output picker as Music. Playback is still MPD stream URLs through the existing `/api/v1/music/streams` and play APIs. The Radio tab is removed from Music. `#music/radio` and a saved Music tab of Radio open the new page. A live title change is pushed to the browser as soon as it arrives, not only every 5 s.
+
+### Spoken (console app, alpha)
+
+- **All titles** shows every title until you choose a filter. Filters are chips for where an item is (NAS only, on the Pi, kept offline, pinned), library, kind, category and author, with *Clear all*; they live in the address, so Back and links work and a plain *All titles* is never narrowed by an earlier search.
+- Spoken items belong to **libraries**: the NAS spoken archive (remote, read-only) and a Pi-local library on the unit's drive (`[local] dir`, default `/data/tbase`, library `library/spoken`, manifest `manifest.json`). One item keeps one `item_id` across libraries; Details lists each library's copy. A new **Libraries** tab reviews libraries, the drive (free space, cap, pinned and temporary totals), what each category would cost to pull, and what is on the Pi.
+- The Pi library drive is exFAT (mounted at `/data/tbase`): names that the volume rejects (`: ? " * < > | \`) are sanitized and recorded in the manifest; staging is `<dir>/staging/from-nas`. No symlinks, and POSIX permission bits are not required.
+- **Keep offline** (temporary copy, evicted oldest-used first above a cap) and **Pin to Pi archive** (permanent copy with its sidecars, cover and series art), plus **Remove local copy**, one item at a time or for a whole selection (*Select*, e.g. all Science fiction). Copies go one way, NAS to Pi, are verified by size and sha256 before they appear, are recorded in the manifest, and run under `taskset -c 0-2 nice -n 19 ionice -c3`. The player prefers a complete local copy. With the drive absent nothing is created or copied and everything plays from the NAS.
+- The catalog is read from `_meta/catalog` on the NAS by default (`catalog` overrides it). Collections (Dune) now come from its `collections/*.yaml`: `members`, `related` and `adaptations`, with the lecture's `start_ms`; the unit-local collection entries remain the fallback when the catalog or a collection is absent. `genres` in `item.yaml` is read with `categories`. An item whose sidecar says `narrators_unknown` shows "Narrator unknown".
+- Covers are read from the archive: filed `cover.jpg` in the item folder, collection art at `Books/_collections/<id>/cover.jpg`, and series art at `Spoken/<creator>/_series/<slug>/cover.jpg`. Details reports the source as Archive. The Pi-local art cache is a fallback only. Folders whose names start with `_` are skipped by both the spoken and music scanners.
+- Collection and series sidecars (`collections/*.yaml`) are read when a `catalog` path in the unit config is reachable; they are not copied onto the NAS. If they are not reachable, unit-local collection entries are kept.
+
+
+- Covers: every item, series and collection can show a real picture. The player looks for `cover.jpg` / `folder.jpg` / `front*.jpg` in the item folder, then embedded art, then a Pi-local cache, then a generated cover. Image source is listed on the book Details tab. Published covers are staged for the Librarian to file with the archive (never written to the NAS by the player).
+- Ogg Opus playback (pure Rust, `ogg` + `opus-rs`, BSD-3-Clause), so a title such as a podcast in Opus is playable.
+
+
+- New **Spoken** page for audiobooks, lectures, oral history, radio, audio drama, comedy albums and language courses: Continue listening, collections, browse by author, series, category and narrator, a book page with chapters grouped by part, bookmarks with notes, and details with what the Librarian still needs.
+- Player: back 15 s / forward 30 s, chapter scrubber, speed 0.5–3× with pitch kept, sleep timer (minutes or end of chapter), smart rewind after a pause, undo a long jump, resume per item (chapter + offset), mark finished. Plays as a PipeWire client through the Music output picker; pauses the music player while it plays; never changes the DAC level or synth master. See `docs/spoken-player.md`.
+- Console apps are now pluggable: a manifest `[console]` section adds a page, nav entry, script, style and API prefix; Settings has a Console apps card to switch each off or on.
+- The shared library index (`tbase-music`) gains spoken items, chapters, collections and a listening-state `Store`; the scanner also skips `_Derived` and `@Recently-Snapshot`. One `sort_key` serves both.
+- Bit-perfect mode stands aside while Spoken plays.
+
 ### Licensing and copyright
 
 - Copyright is now "Copyright (C) 2026 Paul Lambert" in every first-party file and in the console About text (was "M-of-N"); licence stays `GPL-3.0-or-later OR LicenseRef-Commercial`. One `LICENSE-COMMERCIAL.md` text shared with the other repositories; added `LICENSES/`, `REUSE.toml`, `CONTRIBUTING.md` (interim contribution terms) and `NOTICE.md` (names and marks, third-party exceptions). The Cabbage patch is labelled GPL-3.0-only, the sounds manifest names the TimGM6mb exception, `/Users/...` build paths are removed from the Rust SBOM and the owner's name from `docs/security.md`. No functional change.

@@ -4,7 +4,7 @@
 
 [workspace]
 resolver = "2"
-members = ["crates/tbase-synth", "crates/tbase-core", "crates/tbase-music", "crates/tbased"]
+members = ["crates/tbase-synth", "crates/tbase-core", "crates/tbase-music", "crates/tbase-spoken", "crates/tbase-spoken-model", "crates/tbased"]
 
 [workspace.package]
 version = "0.4.0-beta.1"
@@ -23,6 +23,8 @@ zpod-music-core = { git = "https://github.com/nymble/zpod", rev = "5ab222ac7ce76
 tbase-synth = { path = "crates/tbase-synth" }
 tbase-core = { path = "crates/tbase-core" }
 tbase-music = { path = "crates/tbase-music" }
+tbase-spoken = { path = "crates/tbase-spoken" }
+tbase-spoken-model = { path = "crates/tbase-spoken-model" }
 zpod-mpd = { git = "https://github.com/nymble/zpod", rev = "5ab222ac7ce76fe27553dc1d362c8b3e9a23877c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

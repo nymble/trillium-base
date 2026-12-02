@@ -31,6 +31,37 @@ pub struct Manifest {
     pub config: Option<ConfigRef>,
     #[serde(default)]
     pub security: Security,
+    /// A page the app adds to the console (an in-process console app such as Spoken).
+    #[serde(default)]
+    pub console: Option<ConsolePage>,
+}
+
+/// How a console app plugs into Trillium Console: a navigation entry, a page script and
+/// style served by tbased, and the API namespace it owns. The console lists only enabled
+/// apps; a disabled app's page, nav entry and API all disappear.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConsolePage {
+    /// Page id, used in the console URL (`#spoken`).
+    pub page: String,
+    /// Label in the side navigation.
+    pub nav: String,
+    #[serde(default)]
+    pub icon: String,
+    /// Page script (served by tbased), e.g. `/apps/spoken/spoken.js`.
+    pub script: String,
+    #[serde(default)]
+    pub style: String,
+    /// API namespace under /api/v1, e.g. `/spoken`.
+    pub api: String,
+    /// Position in the navigation among apps (lower first).
+    #[serde(default)]
+    pub order: i32,
+    #[serde(default = "yes")]
+    pub default_enabled: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,7 +73,7 @@ pub struct AppInfo {
     /// SPDX expression of the app itself.
     pub license: String,
     pub summary: String,
-    /// audio, midi, control, network, analysis, sdr, generative, host.
+    /// audio, midi, control, network, analysis, sdr, generative, host, media.
     pub kind: String,
     /// Where it came from: `base` (shipped in the image), `apt`, `oci`, `local-build`.
     #[serde(default = "default_source")]
@@ -188,8 +219,8 @@ impl Manifest {
         bad(self.app.license.trim().is_empty(), "app.license must be an SPDX expression".into());
         bad(self.app.summary.trim().is_empty(), "app.summary is empty".into());
         bad(
-            !["audio", "midi", "control", "network", "analysis", "sdr", "generative", "host"].contains(&self.app.kind.as_str()),
-            format!("app.kind {:?} is not one of audio, midi, control, network, analysis, sdr, generative, host", self.app.kind),
+            !["audio", "midi", "control", "network", "analysis", "sdr", "generative", "host", "media"].contains(&self.app.kind.as_str()),
+            format!("app.kind {:?} is not one of audio, midi, control, network, analysis, sdr, generative, host, media", self.app.kind),
         );
         bad(
             !["base", "apt", "oci", "local-build"].contains(&self.app.source.as_str()),
@@ -215,6 +246,12 @@ impl Manifest {
             "security.risk is required when a port is exposed to the LAN".into(),
         );
         bad(self.security.needs_root && self.service.as_ref().is_some_and(|s| s.scope == "user"), "security.needs_root with a user service: use scope = \"system\"".into());
+        if let Some(c) = &self.console {
+            bad(!id_ok(&c.page), "console.page: lower-case letters, digits and dashes".into());
+            bad(c.nav.trim().is_empty(), "console.nav is empty".into());
+            bad(!c.script.starts_with('/') || c.script.contains(".."), "console.script must be an absolute path served by the console".into());
+            bad(!c.api.starts_with('/') || c.api.contains(".."), "console.api must start with /".into());
+        }
         if let Some(c) = &self.config {
             bad(c.schema.starts_with('/') || c.schema.contains(".."), "config.schema must be a relative path inside the app".into());
         }

@@ -12,6 +12,7 @@ mod assets;
 mod audio;
 mod bitperfect;
 mod brand;
+mod console_apps;
 mod devices;
 mod firmware;
 mod engines;
@@ -31,6 +32,7 @@ mod samples;
 mod record;
 mod measure;
 mod security;
+mod spoken;
 mod state;
 mod sys;
 mod timefmt;
@@ -272,6 +274,8 @@ async fn main() {
     state::spawn_loops(app.clone());
     pwgraph::start();
     music::init(app.clone());
+    console_apps::init(&app);
+    spoken::init(app.clone());
 
     let addr: std::net::SocketAddr = match format!("[{}]:{}", a.bind, a.port).parse().or_else(|_| format!("{}:{}", a.bind, a.port).parse()) {
         Ok(x) => x,

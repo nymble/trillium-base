@@ -12,7 +12,8 @@ DAC, beside the synth. The browser is the remote; sound comes out of the Trilliu
 | API | `/api/v1/music/...` in tbased (list: `GET /api/v1/endpoints`) | `rust/crates/tbased/src/music.rs` |
 | CLI | `trillium-base music ...` | `rust/crates/tbased/src/music_cli.rs` |
 | Player | MPD, a separate GPL process (`tbase-mpd.service`), driven over its private UNIX socket with the `zpod-mpd` client; tbased does not link MPD | `home/.config/trillium-base/mpd.conf.in`, `home/.config/systemd/user/tbase-mpd.service` |
-| Page | `web/music.js`, `web/music.css`; one nav entry | `rust/crates/tbased/web` |
+| Page | `web/music.js`, `web/music.css`; Music nav entry | `rust/crates/tbased/web` |
+| Radio page | `web/radio.js`, `web/radio.css`; its own nav entry (`#radio`) | same; streams still use `/api/v1/music/streams` and MPD URLs |
 | Demo content | Three CC0 albums from the Internet Archive and four radio links | `scripts/fetch-music-demo.sh`, `home/.config/trillium-base/music/streams.m3u`, `library/ATTRIBUTION.md` (id `music-demo`) |
 
 ## Sources and collections
@@ -132,6 +133,20 @@ in the tags (for grouping and future links), with no audio fingerprint service.
 The scan runs on a background thread at nice 15 on CPUs 0-2 (tbased's affinity; CPU 3 is
 the synth's), holds while a recording is running, writes in short transactions, starts 15 s
 after tbased starts, and re-runs when the recordings folder changes.
+
+## Radio
+
+Internet radio is a left-nav page of its own (`#radio`, `web/radio.js`), not a tab on Music.
+Stations are the same URL list as before (`GET`/`POST`/`DELETE /api/v1/music/streams`,
+file `~/.config/trillium-base/music/streams.m3u`). A station plays as an MPD stream on this
+unit, through the Music output picker and player volume. The page shows favourites and a
+recently-played list (kept in this browser), a now-playing panel with the live ICY title
+when the station sends one, play/stop (no seek, shuffle, repeat or queue), and a form to
+add a station by URL.
+
+Old routes open the new page: `#music/radio`, and Music with the saved tab `radio`
+(from before this split). Music search can still find and start a station. Stream entries
+may still be added to a Music playlist.
 
 ## Playback and levels
 

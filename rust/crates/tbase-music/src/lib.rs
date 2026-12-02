@@ -23,6 +23,7 @@ pub mod outbox;
 pub mod scan;
 pub mod schema;
 pub mod smb;
+pub mod spoken;
 pub mod sources;
 pub mod tags;
 pub mod title;
@@ -50,32 +51,13 @@ pub fn stable_id(parts: &[&str]) -> i64 {
     ((h ^ (h >> 53)) & ((1u64 << 53) - 1)) as i64
 }
 
-/// Case-insensitive sort key that ignores a leading "The " (same rule as the ZPOD player).
-/// Accented Latin letters fold to their base letter so "Ånne" sorts with "A".
-pub fn sort_key(s: &str) -> String {
-    let l: String = s.trim().to_lowercase().chars().map(fold).collect();
-    l.strip_prefix("the ").map(str::to_string).unwrap_or(l)
-}
+/// The one sort key for names and titles (music and spoken); the rule lives in the shared
+/// `tbase-spoken-model` crate so the ZPOD sorts the same way.
+pub use tbase_spoken_model::text::sort_key;
 
-fn fold(c: char) -> char {
-    match c {
-        'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
-        'æ' => 'a',
-        'ç' | 'ć' | 'č' => 'c',
-        'è'..='ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
-        'ì'..='ï' | 'ī' | 'į' => 'i',
-        'ñ' | 'ń' | 'ň' => 'n',
-        'ò'..='ö' | 'ø' | 'ō' | 'ő' => 'o',
-        'ù'..='ü' | 'ū' | 'ů' | 'ű' => 'u',
-        'ý' | 'ÿ' => 'y',
-        'ś' | 'š' | 'ß' => 's',
-        'ź' | 'ż' | 'ž' => 'z',
-        'ł' => 'l',
-        'đ' | 'ð' => 'd',
-        'ř' => 'r',
-        'ť' => 't',
-        _ => c,
-    }
+/// Natural order for file and folder names: "2" before "10", case-insensitive.
+pub fn natural_key(s: &str) -> Vec<(u64, String)> {
+    spoken::scan::natural_key(s)
 }
 
 pub fn now_unix() -> i64 {

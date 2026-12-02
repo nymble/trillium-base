@@ -1,8 +1,9 @@
 // Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-// Trillium Console: Music page. Library (albums, artists, songs, playlists, recordings,
-// radio), search, album detail, now-playing bar and queue. Playback is on the unit (MPD
-// through the DAC); this page is the remote. Loaded before app.js and uses its helpers
+// Trillium Console: Music page. Library (albums, artists, songs, playlists, recordings),
+// search, album detail, now-playing bar and queue. Internet radio has its own page
+// (#radio). Playback is on the unit (MPD through the DAC); this page is the remote.
+// Loaded before app.js and uses its helpers
 // ($, $$, esc, get, post, put, api, toast, fail, head, dialog, askText, ask, playRecording).
 "use strict";
 
@@ -50,7 +51,7 @@ const MU_ICON = {
   vol: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
 };
 const muIcon = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MU_ICON[n]}</svg>`;
-const MU_TABS = [["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ["playlists", "Playlists"], ["recordings", "Recordings"], ["radio", "Radio"]];
+const MU_TABS = [["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ["playlists", "Playlists"], ["recordings", "Recordings"]];
 
 const muLibFilter = () => MU.lib || localStorage.getItem("tbase.music.lib") || "all";
 const muSrcQs = () => {
@@ -361,7 +362,7 @@ async function muBody() {
     else if (MU.detail && MU.detail.type === "library") await muLibrary(el, MU.detail.id);
     else if (MU.detail && MU.detail.type === "libhelp") await muLibHelp(el);
     else if (MU.detail && MU.detail.type === "compare") await muCompare(el);
-    else await ({ albums: muAlbums, artists: muArtists, songs: muSongs, playlists: muPlaylists, recordings: muTakes, radio: muRadio }[MU.tab] || muAlbums)(el);
+    else await ({ albums: muAlbums, artists: muArtists, songs: muSongs, playlists: muPlaylists, recordings: muTakes }[MU.tab] || muAlbums)(el);
   } catch (e) { el.innerHTML = `<div class="empty-state">${esc(e.message || e)}</div>`; }
   muHydrateArt(el);
   muMarkPlaying();
@@ -647,29 +648,6 @@ async function muTakes(el) {
   $$("[data-browser]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); playRecording(b.dataset.browser, $("#mu-take-player")); });
   $$("[data-tmore]", el).forEach((b) => b.onclick = (e) => { const t = r.takes.find((x) => x.id === b.dataset.tmore); muMenu(e, "take", t.id, t.title); });
   muTrashPanel(el);
-}
-
-async function muRadio(el) {
-  const r = await get("/music/streams");
-  if (MU.tab !== "radio" || MU.detail || MU.q) return;
-  el.innerHTML = `<div class="mu-list">${r.streams.map((s) => `<div class="mu-row" data-stream="${s.id}" tabindex="0" role="button">
-      <div class="mu-art sm mu-glyph" aria-hidden="true"><span>≋</span></div>
-      <div class="grow"><div class="mu-t1">${esc(s.name)}</div><div class="mu-t2 mono">${esc(s.url)}</div></div>
-      <button class="btn ghost mu-more" data-pladd="${s.id}" aria-label="Add ${esc(s.name)} to a playlist" title="Add to playlist">＋</button>
-      <button class="btn ghost mu-more" data-srm="${s.id}" aria-label="Remove ${esc(s.name)}">✕</button></div>`).join("") || `<div class="empty-state">No streams.</div>`}</div>
-    <form class="mu-add" id="mu-add-stream"><h3 class="mu-h">Add a stream</h3>
-      <input class="input" name="name" placeholder="Name" aria-label="Stream name" autocomplete="off">
-      <input class="input mono" name="url" placeholder="https://…" aria-label="Stream URL" inputmode="url" autocomplete="off" required>
-      <button class="btn primary" type="submit">Add</button></form>
-    <div class="muted small mu-note">Internet radio plays on this unit only while you choose to. Streams are listed in ${esc(r.file)}.</div>`;
-  $$("[data-stream]", el).forEach((row) => row.onclick = (e) => { if (e.target.closest("button")) return; muPlay({ kind: "stream", id: row.dataset.stream }, false); });
-  $$("[data-srm]", el).forEach((b) => b.onclick = async (e) => { e.stopPropagation(); try { await api("DELETE", `/music/streams/${b.dataset.srm}`); muBody(); } catch (er) { fail(er); } });
-  $$("[data-pladd]", el).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const s = r.streams.find((x) => String(x.id) === b.dataset.pladd); muAddToPlaylist([{ kind: "url", id: s.url, title: s.name }]); });
-  $("#mu-add-stream", el).onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    try { await post("/music/streams", { name: f.name.value, url: f.url.value }); toast("Stream added"); muBody(); } catch (er) { fail(er); }
-  };
 }
 
 async function muSearch(el) {
@@ -1607,6 +1585,7 @@ function muOnPush(d) {
   if (!MU.st || !d.player) return;
   MU.st.player = d.player; MU.stAt = performance.now(); MU.pushAt = MU.stAt;
   if (d.volume_max) MU.st.volume_max = d.volume_max;
+  if (typeof raOnPush === "function") raOnPush(d);
   if (S.view !== "music" || !$("#mu-bar")) return;
   muAfterPlayer();
   muBar();

@@ -742,9 +742,9 @@ pub fn last_push() -> Option<String> {
 fn push_key(p: &Value) -> String {
     let c = &p["current"];
     format!(
-        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
         p["connected"], p["state"], p["volume"], p["pos"], p["length"], p["repeat"], p["random"], p["single"], p["audio"], p["error"],
-        c["ref"], c["songid"], p["bit_perfect"]["active"]
+        c["ref"], c["songid"], c["live"], p["bit_perfect"]["active"]
     )
 }
 
@@ -1544,6 +1544,7 @@ fn guard_volume(c: &mut Client) -> zpod_mpd::Result<()> {
 
 async fn play(Json(b): Json<PlayBody>) -> R {
     blk(move |m| {
+        crate::spoken::yield_to_music();
         let items = playables(m, &b)?;
         let uris: Vec<String> = items.iter().map(|p| p.uri.clone()).collect();
         let start = b.start.min(uris.len().saturating_sub(1));
@@ -1613,6 +1614,7 @@ async fn queue_rm(Path(pos): Path<usize>) -> R {
 
 async fn queue_play(Path(pos): Path<usize>) -> R {
     blk(move |m| {
+        crate::spoken::yield_to_music();
         m.with_mpd(|c| {
             guard_volume(c)?;
             c.simple(&format!("play {pos}"))
@@ -1646,6 +1648,9 @@ struct ControlBody {
 async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
     blk(move |m| {
         let a = b.action.as_str();
+        if matches!(a, "play" | "toggle" | "next" | "prev") {
+            crate::spoken::yield_to_music();
+        }
         let mut capped = false;
         m.with_mpd(|c| match a {
             "toggle" => {

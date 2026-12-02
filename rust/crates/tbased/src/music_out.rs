@@ -27,6 +27,12 @@ use crate::state::App;
 
 /// node.name prefix of the player's stream(s) (MPD names them "mpd.<output name>").
 pub const PLAYER_PREFIX: &str = "mpd.";
+
+/// Streams the output picker routes: the music player's, and the Spoken app's player
+/// (a PipeWire client, `tbase.spoken`), so both follow the outputs chosen on the Music page.
+pub fn is_player_stream(name: &str) -> bool {
+    name.starts_with(PLAYER_PREFIX) || name == tbase_spoken::engine::NODE_NAME
+}
 const LOOP: Duration = Duration::from_secs(2);
 /// Longest wait between passes when the live graph monitor runs (checks that do not come
 /// from the graph, such as kernel sound cards and the move watchdog, run at least this often).
@@ -299,7 +305,7 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
         } else if class == "Audio/Source" && !name.ends_with(".monitor") {
             let desc = s(p, "node.description");
             g.sources.push((name.clone(), if desc.is_empty() { name } else { desc }));
-        } else if class == "Stream/Output/Audio" && name.starts_with(PLAYER_PREFIX) {
+        } else if class == "Stream/Output/Audio" && is_player_stream(&name) {
             let outs: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "output").map(|x| (x.0, x.2.clone())).collect();
             g.players.push((id, name, outs));
         }

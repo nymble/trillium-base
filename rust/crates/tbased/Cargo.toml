@@ -21,6 +21,7 @@ path = "src/bin/tbasectl.rs"
 tbase-synth.workspace = true
 tbase-core.workspace = true
 tbase-music.workspace = true
+tbase-spoken.workspace = true
 zpod-mpd.workspace = true
 zpod-midi.workspace = true
 zpod-music-core.workspace = true
