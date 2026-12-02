@@ -42,7 +42,7 @@ cd "$REPO/rust"
 export CARGO_TARGET_DIR=$HOME/.cache/trillium-base/target
 CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=1 \
 GIT_CONFIG_KEY_0="url.file://$MIRROR.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/nymble/zpod \
-  TBASE_COMMIT=$(cat "$REPO/COMMIT" 2>/dev/null || echo unknown) cargo build --release --locked -p tbased
+  TBASE_COMMIT=$(cat "$REPO/COMMIT" 2>/dev/null || echo unknown) cargo build --release --locked -p tbased -p tbase-firmware
 
 # Swap point. The old service names (pilabd, pilab-mpd) and the new ones are the same units
 # once migrated, so stop whichever answers, then move the data while nothing has it open.
@@ -72,6 +72,11 @@ done
 for b in tbased tbasectl; do [ -x "$BIN/$b" ] && cp -p "$BIN/$b" "$BIN/$b.prev"; done
 install -m 755 "$CARGO_TARGET_DIR/release/tbased" "$CARGO_TARGET_DIR/release/tbasectl" "$BIN"/
 ln -sf tbasectl "$BIN/trillium-base"
+# Stand-alone firmware tool (same crate as the console's Firmware page) and the Trillium
+# repository's UF2 checker, used as a second check before every firmware write.
+install -m 755 "$CARGO_TARGET_DIR/release/tbase-fw" "$BIN"/
+mkdir -p "$HOME/.local/share/trillium-base/firmware"
+install -m 755 "$REPO/tools/xiao_uf2.py" "$HOME/.local/share/trillium-base/firmware/xiao_uf2.py"
 ln -sf tbased "$BIN/pilabd"        # old names, kept for one release
 ln -sf tbasectl "$BIN/pilabctl"
 install -m 644 "$REPO/home/.config/systemd/user/tbased.service" "$HOME/.config/systemd/user/tbased.service"

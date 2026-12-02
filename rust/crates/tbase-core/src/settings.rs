@@ -185,7 +185,9 @@ impl Default for Settings {
 
 impl Settings {
     pub fn from_toml(s: &str) -> Result<Settings, String> {
-        toml::from_str(s).map_err(|e| e.to_string())
+        let mut st: Settings = toml::from_str(s).map_err(|e| e.to_string())?;
+        crate::devices::upgrade_classes(&mut st.midi.devices);
+        Ok(st)
     }
     pub fn to_toml(&self) -> Result<String, String> {
         toml::to_string_pretty(self).map_err(|e| e.to_string())

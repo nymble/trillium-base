@@ -76,3 +76,12 @@ pinned commit and `install-console.sh` resolves the URL to a local mirror throug
    the harmony tables are needed. A `harmony`-only feature would keep synth builds lean.
 7. **Shared scene and route format**: Trillium Base's `tbase-scene` v1 TOML (slots plus routes) and
    ZPOD's `pipit-voices` banks could share one route schema so the console manages both.
+
+## Offered to ZPOD: `tbase-firmware`
+
+`rust/crates/tbase-firmware` is written to run on ZPOD as well (Pi Zero / Zero W, armv6/armv7):
+no tbased, web or async dependencies (serde, serde_json, toml), hardware through sysfs,
+`/proc`, alsa-utils and `mount`, paths and the board allow-list supplied by the caller. ZPOD
+can depend on it by git (`package = "tbase-firmware"`) and use either the `tbase-fw` binary
+or the library (`flash::scan`, `plan`, `flash`, `plan_restore`), with its own `DeviceLink` if it
+already talks to the board. See `docs/firmware.md`.

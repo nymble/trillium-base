@@ -43,20 +43,44 @@ impl Default for DeviceClass {
     }
 }
 
-/// Default classes. The Trillium ids are development values; expect them to change
-/// (a future product string is likely "Trillium Zero"), so edit settings, not code.
+/// Name prefixes of the Trillium firmware over the years: "Trill XIAO MIDI[+PCM (dev)]"
+/// (nymble/trill builds), "Trillium" with ports "Trillium MIDI 1/2" (M-of-N builds from
+/// 2026-12), and "Trillium Zero". The USB id is matched first; names are the fallback.
+pub const TRILLIUM_NAME_PREFIXES: [&str; 3] = ["Trill XIAO MIDI", "Trillium MIDI", "Trillium Zero"];
+
+/// Default classes. The Trillium ids are development values; expect them to change,
+/// so edit settings, not code.
 pub fn default_classes() -> Vec<DeviceClass> {
     vec![DeviceClass {
         id: "trillium".into(),
         label: "Trillium".into(),
         usb_ids: vec!["1209:0003".into(), "1209:0002".into()],
-        name_prefixes: vec!["Trill XIAO MIDI".into(), "Trillium Zero".into()],
+        name_prefixes: TRILLIUM_NAME_PREFIXES.iter().map(|s| s.to_string()).collect(),
         ble_aliases: vec!["Trillium *".into()],
         route_cables: vec![0],
         note: "USB cable 0 is the instrument; cable 1 is configuration SysEx and is never \
                connected; the CDC ACM serial ports are not MIDI and are ignored."
             .into(),
     }]
+}
+
+/// Settings written before a firmware rename keep their own copy of the "trillium" class:
+/// add the newer name prefixes (and default USB ids) to it so the board is still known by
+/// name. Other classes and anything the owner added are left alone.
+pub fn upgrade_classes(classes: &mut [DeviceClass]) {
+    let def = default_classes().remove(0);
+    for c in classes.iter_mut().filter(|c| c.id == "trillium") {
+        for p in &def.name_prefixes {
+            if !c.name_prefixes.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+                c.name_prefixes.push(p.clone());
+            }
+        }
+        for u in &def.usb_ids {
+            if !c.usb_ids.iter().any(|x| x.eq_ignore_ascii_case(u)) {
+                c.usb_ids.push(u.clone());
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

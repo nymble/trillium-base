@@ -118,3 +118,27 @@ fn settings_carry_device_classes() {
     let sc = Scene::trillium_sample();
     assert_eq!(Scene::from_toml(&sc.to_toml().unwrap()).unwrap(), sc);
 }
+
+#[test]
+fn renamed_trillium_firmware_matches_by_id_and_by_name() {
+    // M-of-N builds (2026-12): product "Trillium", ports "Trillium MIDI 1" / "Trillium MIDI 2".
+    let c = default_classes();
+    let m = classify(&c, &usb("Midi-Bridge:Trillium MIDI 1 (capture)", Some("1209:0003"), "Trillium", Some(0))).unwrap();
+    assert_eq!((c[m.class].id.as_str(), m.routable), ("trillium", true));
+    let m = classify(&c, &usb("Midi-Bridge:Trillium MIDI 2 (capture)", None, "Trillium", Some(1))).unwrap();
+    assert!(!m.routable, "cable 1 stays configuration only");
+    assert!(classify(&c, &usb("Midi-Bridge:Trillium MIDI 1 (capture)", None, "Trillium", Some(0))).unwrap().routable, "by name alone");
+    // A product that merely starts with "Trillium" (another M-of-N device) is not matched by name.
+    assert!(classify(&c, &usb("Midi-Bridge:Trillium Pad 1 (capture)", Some("1234:5678"), "Trillium Pad", Some(0))).is_none());
+}
+
+#[test]
+fn stored_settings_learn_the_new_names() {
+    let old = "[[midi.devices]]\nid = \"trillium\"\nlabel = \"Trillium\"\nusb_ids = [\"1209:0003\"]\nname_prefixes = [\"Trill XIAO MIDI\", \"Trillium Zero\"]\nroute_cables = [0]\n\n[[midi.devices]]\nid = \"k49\"\nlabel = \"Keystation\"\nname_prefixes = [\"Keystation\"]\n";
+    let s = Settings::from_toml(old).unwrap();
+    let t = &s.midi.devices[0];
+    assert!(t.name_prefixes.iter().any(|p| p == "Trillium MIDI"));
+    assert!(t.usb_ids.iter().any(|u| u == "1209:0002"));
+    assert_eq!(t.route_cables, vec![0]);
+    assert_eq!(s.midi.devices[1].name_prefixes, vec!["Keystation".to_string()]);
+}

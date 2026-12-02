@@ -20,6 +20,7 @@ path = "src/bin/tbasectl.rs"
 [dependencies]
 tbase-synth.workspace = true
 tbase-core.workspace = true
+tbase-firmware.workspace = true
 tbase-music.workspace = true
 tbase-spoken.workspace = true
 zpod-mpd.workspace = true

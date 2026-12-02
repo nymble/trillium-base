@@ -1237,6 +1237,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tbase-firmware"
+version = "0.4.0-beta.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "tbase-music"
 version = "0.4.0-beta.1"
 dependencies = [
@@ -1293,6 +1302,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tbase-core",
+ "tbase-firmware",
  "tbase-music",
  "tbase-spoken",
  "tbase-synth",

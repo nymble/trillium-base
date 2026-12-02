@@ -1,0 +1,60 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+#
+# Boards the firmware tool knows. This file is the allow-list: a USB device that is not
+# listed here is never touched, and only a board with `flashable = true` and a [board.uf2]
+# profile can be written. Copy it to the front end's config directory to change it
+# (Trillium Base: ~/.config/trillium-base/firmware-boards.toml).
+#
+# Rules fixed in code, whatever this file says: bootloader-family images are refused, the
+# application window must start after the MBR and end before the bootloader, every write
+# needs an explicit confirmation, and a backup of the board's current firmware is taken first.
+
+[[board]]
+id = "trillium-xiao-sense"
+label = "Trillium (XIAO nRF52840 Sense)"
+flashable = true
+# USB ids while the Trillium firmware runs. pid.codes test ids, so a board only counts as a
+# Trillium once it also answers the configuration SysEx HELLO.
+app_usb_ids = ["1209:0003", "1209:0002"]
+# USB id of its UF2 bootloader (the "XIAO-SENSE" drive).
+bootloader_usb_ids = ["2886:0045"]
+# "sysex-action6": firmware 0.6+ restarts into the bootloader on request. Otherwise the
+# board needs the manual step below.
+enter_bootloader = "sysex-action6"
+manual_bootloader = "Double-tap RST to GND (or double-press RESET) to start the bootloader; a drive called XIAO-SENSE appears."
+# Configuration SysEx (HELLO, ACTION) on this USB MIDI cable (ALSA sequencer port).
+config_cable = 1
+
+[board.uf2]
+board_id = "nRF52840-SeeedXiaoSense-v1"
+chip = "nRF52840"
+family = 0xADA52840
+app_start = 0x27000
+app_end = 0xEC000
+bootloader_start = 0xF4000
+ram_start = 0x20000000
+ram_end = 0x20040000
+softdevice = "S140 7.3.0"
+max_file = 2097152
+target_name = "TRILLIUM.UF2"
+
+[board.source]
+# Latest CI build on main (fetched with gh; needs read access to the repository).
+repo = "nymble/trillium"
+branch = "main"
+workflow = "CI"
+artifact = "xiao-sense-fw-unvalidated-on-hardware"
+file = "xiao-sense-fw.uf2"
+# Version of the build: `version = "X.Y.Z"` in this file at the build's commit.
+version_file = "Cargo.toml"
+# Stored images are named <image_prefix><version>-g<commit>.uf2
+image_prefix = "xiao-sense-fw-"
+
+[[board]]
+id = "trillium-zero-nordic"
+label = "Trillium Zero (Nordic 1915:1025)"
+# Shown read-only. Never flashed from here.
+flashable = false
+app_usb_ids = ["1915:1025"]
+note = "Read-only: this board is never flashed by this tool."

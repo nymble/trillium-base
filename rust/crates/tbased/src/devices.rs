@@ -813,10 +813,6 @@ impl Manager {
         self.zeros.lock().unwrap().get(key).and_then(|s| s.hello.clone())
     }
 
-    pub fn client_of(&self, key: &str) -> Option<u32> {
-        self.zeros.lock().unwrap().get(key).and_then(|s| s.found.as_ref().map(|f| f.client))
-    }
-
     /// Sends ACTION 6 (enter the UF2 bootloader). Only the firmware update path calls this,
     /// after the owner confirmed an update. Writes no flash by itself.
     pub fn enter_bootloader(&self, key: &str) -> Result<(), String> {
@@ -932,6 +928,11 @@ impl Manager {
         let want = self.load_profile(key).map(|p| p.mic).unwrap_or(false);
         let already = self.zeros.lock().unwrap().get(key).map(|s| s.mic).unwrap_or(false);
         want && !already
+    }
+
+    /// Key and cached HELLO of the Zero on a USB port path ("3-1"), for the firmware page.
+    pub fn by_usb_path(&self, usb_path: &str) -> Option<(String, Option<Hello>)> {
+        self.zeros.lock().unwrap().values().find(|s| s.found.as_ref().is_some_and(|f| f.usb_path == usb_path)).map(|s| (s.key.clone(), s.hello.clone()))
     }
 
     pub fn connected_keys_live(&self) -> Vec<String> {

@@ -17,7 +17,7 @@
 //! tbasectl measure strike [--rehearse]   one strike: Zero note-on, synth onset, acoustic onset (JSON result)
 //! tbasectl apps [list | show ID | validate FILE | enable ID | disable ID]   app manifests
 //! tbasectl zero [show | schema | presets | preset ID | set NAME=VALUE... | action A | export | import FILE | save-preset NAME | auto on|off] [--key KEY]
-//! tbasectl firmware [status | latest | check FILE.uf2 | update FILE.uf2 --confirm [--allow-downgrade]] [--key KEY]
+//! tbasectl firmware [list | images | backups | fetch [--release|--file F] | inspect FILE | flash [IMAGE|latest] [--dry-run|--yes] | restore [BACKUP] [--dry-run|--yes] | job] [--json]
 //! tbasectl music [status | scan | sources | albums | search TEXT | play KIND ID | queue | pause | next | vol N ...]
 //! ```
 
@@ -244,7 +244,7 @@ fn main() {
         ["input", "source-set", id, "monitor", "on"] => out(http("POST", &format!("/input/sources/{id}"), Some("{\"monitor\":true,\"confirm\":true}".into()))),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [status|latest|check FILE|update FILE --confirm] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {}", prog(), music_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {}", prog(), music_cli::USAGE);
             std::process::exit(2);
         }
     }
@@ -444,37 +444,219 @@ fn zero_cli(args: &[&str]) {
     }
 }
 
+fn fw_data_dir() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")).join(tbase_core::legacy::DIR)
+}
+
+/// Same allow-list and image directory as the service (see tbased's firmware module).
+fn fw_local() -> (tbase_firmware::Config, tbase_firmware::Paths) {
+    let data = fw_data_dir();
+    let cfg = tbase_firmware::Config::load(Some(&config_dir().join("firmware-boards.toml"))).unwrap_or_else(|e| die(e));
+    (cfg, tbase_firmware::Paths::under(&data.join("firmware")))
+}
+
+fn fw_json(r: Result<String, String>) -> serde_json::Value {
+    match r {
+        Ok(b) => serde_json::from_str(&b).unwrap_or(serde_json::Value::Null),
+        Err(e) => die(e),
+    }
+}
+
+fn fw_opt<'a>(args: &'a [&'a str], name: &str) -> Option<&'a str> {
+    args.iter().position(|a| *a == name).and_then(|i| args.get(i + 1).copied())
+}
+
+fn fw_positional<'a>(args: &'a [&'a str]) -> Option<&'a str> {
+    let takes = ["--port", "--file", "--version", "--commit", "--board"];
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if takes.contains(a) {
+            skip = true;
+        } else if !a.starts_with("--") {
+            return Some(a);
+        }
+    }
+    None
+}
+
+fn fw_status_text(st: &serde_json::Value) -> String {
+    let s = |k: &str| st[k].as_str().unwrap_or("?").to_string();
+    match st["state"].as_str().unwrap_or("") {
+        "current" => format!("up to date ({})", s("installed")),
+        "update_available" => format!("update available: {} → {}", s("installed"), s("available")),
+        "newer_than_available" => format!("running {}, newer than the newest image here ({})", s("installed"), s("available")),
+        "no_image" => format!("running {}; no image fetched yet (firmware fetch)", s("installed")),
+        _ => "version unknown".into(),
+    }
+}
+
+fn fw_print_boards(v: &serde_json::Value) {
+    let boards = v["boards"].as_array().cloned().unwrap_or_default();
+    if boards.is_empty() {
+        println!("No allow-listed board on USB.");
+    }
+    for f in &boards {
+        let g = |k: &str| f[k].as_str().unwrap_or("").to_string();
+        println!("{}  USB {} · {} \"{}\" ({}) {}", g("label"), g("port"), g("usb_id"), g("product"), g("manufacturer"), g("serial"));
+        println!("  installed {} · latest {} · {}", f["installed"].as_str().unwrap_or("?"), f["latest"].as_str().unwrap_or("none fetched"), fw_status_text(&f["status"]));
+        if f["flashable"].as_bool() == Some(true) {
+            println!("  flashable{}", if f["mode"] == "bootloader" { " · in its UF2 bootloader now" } else if f["can_enter_bootloader"].as_bool() == Some(true) { " · restarts into its bootloader on request" } else { "" });
+            if f["mode"] == "running" && f["can_enter_bootloader"].as_bool() != Some(true) {
+                println!("  {}", g("manual_bootloader"));
+            }
+        } else {
+            println!("  read-only: {}", g("reason"));
+        }
+    }
+    let imgs = v["images"].as_array().map(|a| a.len()).unwrap_or(0);
+    let bks = v["backups"].as_array().map(|a| a.len()).unwrap_or(0);
+    println!("{imgs} image(s), {bks} backup(s) on the Base.{}", if v["job"]["running"].as_bool() == Some(true) { " A firmware job is running (firmware job)." } else { "" });
+}
+
+fn fw_print_plan(p: &serde_json::Value) {
+    println!("{} on USB {} ({}): {} → {}  [{}]", p["label"].as_str().unwrap_or("?"), p["port"].as_str().unwrap_or("?"), p["mode"].as_str().unwrap_or("?"), p["installed"].as_str().unwrap_or("?"), p["image_version"].as_str().unwrap_or("?"), fw_status_text(&p["status"]));
+    println!("image {}  sha256 {}", p["image"].as_str().unwrap_or("?"), p["sha256"].as_str().unwrap_or("?"));
+    for (i, st) in p["steps"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+        println!("  {}. {}", i + 1, st.as_str().unwrap_or(""));
+    }
+    for w in p["warnings"].as_array().cloned().unwrap_or_default() {
+        println!("  note: {}", w.as_str().unwrap_or(""));
+    }
+}
+
 fn firmware_cli(args: &[&str]) {
-    match args.first().copied().unwrap_or("status") {
+    let json = args.contains(&"--json");
+    let show = |v: &serde_json::Value| println!("{}", serde_json::to_string_pretty(v).unwrap());
+    match args.first().copied().unwrap_or("list") {
+        "list" | "boards" => {
+            let v = fw_json(http_timeout("GET", "/firmware/boards", None, 20));
+            if json { show(&v) } else { fw_print_boards(&v) }
+        }
+        "images" | "backups" => {
+            let v = fw_json(http_timeout("GET", "/firmware/boards", None, 20));
+            let list = &v[args[0]];
+            if json {
+                show(list);
+            } else if args[0] == "images" {
+                for i in list.as_array().cloned().unwrap_or_default() {
+                    println!("{}  {}  {}  {}", i["name"].as_str().unwrap_or(""), i["version"].as_str().unwrap_or("?"), if i["report"]["ok"].as_bool() == Some(true) { "valid".to_string() } else { format!("refused: {}", i["report"]["problem"].as_str().unwrap_or("")) }, i["manifest"]["source"].as_str().unwrap_or(""));
+                }
+            } else {
+                for b in list.as_array().cloned().unwrap_or_default() {
+                    println!("{}  was {}  {}{}", b["id"].as_str().unwrap_or(""), b["meta"]["version"].as_str().filter(|s| !s.is_empty()).unwrap_or("?"), if b["restorable"].as_bool() == Some(true) { "restorable" } else { "not restorable" }, b["meta"]["note"].as_str().filter(|s| !s.is_empty()).map(|n| format!("  ({n})")).unwrap_or_default());
+                }
+            }
+        }
+        "fetch" => {
+            let rest = &args[1..];
+            let v = if let Some(f) = fw_opt(rest, "--file") {
+                let (cfg, p) = fw_local();
+                let b = cfg.boards.iter().find(|b| b.not_flashable().is_none()).unwrap_or_else(|| die("no flashable board in the allow-list"));
+                serde_json::json!(tbase_firmware::fetch::import_file(&cfg, &p.images, b, std::path::Path::new(f), fw_opt(rest, "--version"), fw_opt(rest, "--commit")).unwrap_or_else(|e| die(e)))
+            } else if rest.contains(&"--release") {
+                fw_json(http_timeout("POST", "/firmware/fetch", Some(r#"{"source":"release"}"#.into()), 90))
+            } else {
+                let (cfg, p) = fw_local();
+                let b = cfg.boards.iter().find(|b| b.not_flashable().is_none()).unwrap_or_else(|| die("no flashable board in the allow-list"));
+                serde_json::json!(tbase_firmware::fetch::fetch_ci(&cfg, &p.images, b).unwrap_or_else(|e| die(format!("{e}\nOn a machine with gh: scripts/fetch-firmware.sh (copies the build here), or: firmware fetch --release | --file F.uf2 --version X.Y.Z"))))
+            };
+            if json { show(&v) } else { println!("stored {} (version {}, sha256 {})", v["name"].as_str().unwrap_or("?"), v["version"].as_str().unwrap_or("?"), v["report"]["sha256"].as_str().unwrap_or("?")) }
+        }
+        "inspect" | "check" => {
+            let sel = fw_positional(&args[1..]).unwrap_or_else(|| die("usage: firmware inspect FILE.uf2|IMAGE|latest"));
+            let (cfg, p) = fw_local();
+            let b = cfg.boards.iter().find(|b| b.not_flashable().is_none()).unwrap_or_else(|| die("no flashable board in the allow-list"));
+            let path = tbase_firmware::cli::resolve_image(&cfg, &p, sel).unwrap_or_else(|e| die(e));
+            let f = path.to_str().unwrap_or(sel);
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| die(format!("{f}: {e}")));
+            let r = tbase_firmware::uf2::check(b.uf2.as_ref().unwrap(), &bytes);
+            if json {
+                show(&serde_json::json!(r));
+            } else if r.ok {
+                println!("OK application-only for {}: 0x{:08X}..0x{:08X} ({} blocks, {} bytes), version {}, sha256 {}", b.label, r.start, r.end, r.blocks, r.payload, tbase_firmware::store::version_from_name(f).unwrap_or_else(|| "unknown".into()), r.sha256);
+            } else {
+                println!("refused: {}", r.problem.unwrap_or_default());
+            }
+            if !r.ok {
+                std::process::exit(1);
+            }
+        }
+        "flash" | "restore" => {
+            let rest = &args[1..];
+            let restore = args[0] == "restore";
+            let sel = fw_positional(rest).unwrap_or("");
+            let mut req = serde_json::json!({ "port": fw_opt(rest, "--port").unwrap_or(""), "restore": restore, "allow_downgrade": rest.contains(&"--allow-downgrade") });
+            req[if restore { "backup" } else { "image" }] = serde_json::json!(if restore { sel } else if sel.is_empty() { "latest" } else { sel });
+            let plan = fw_json(http_timeout("POST", "/firmware/plan", Some(req.to_string()), 20));
+            let yes = rest.contains(&"--yes");
+            if rest.contains(&"--dry-run") || !yes {
+                if json { show(&serde_json::json!({ "plan": plan, "written": false })) } else {
+                    fw_print_plan(&plan);
+                    println!("Dry run: nothing written.{}", if yes { "" } else { " Add --yes to write the board's flash." });
+                }
+                return;
+            }
+            req["confirm"] = plan["confirm_code"].clone();
+            if !json {
+                fw_print_plan(&plan);
+            }
+            let started = fw_json(http_timeout("POST", "/firmware/flash", Some(req.to_string()), 20));
+            let id = started["id"].clone();
+            let mut seen = 0;
+            loop {
+                std::thread::sleep(Duration::from_millis(700));
+                let j = fw_json(http_timeout("GET", "/firmware/job", None, 10));
+                if j["id"] != id {
+                    die("the firmware job was replaced");
+                }
+                let log = j["log"].as_array().cloned().unwrap_or_default();
+                if !json {
+                    for l in log.iter().skip(seen) {
+                        println!("[{}] {}", l[1].as_str().unwrap_or(""), l[2].as_str().unwrap_or(""));
+                    }
+                }
+                seen = log.len();
+                if j["running"].as_bool() != Some(true) {
+                    if json {
+                        show(&j);
+                    }
+                    if let Some(e) = j["error"].as_str() {
+                        die(format!("stopped: {e}"));
+                    }
+                    let ok = j["outcome"]["ok"].as_bool() == Some(true);
+                    if !json {
+                        println!("{}: {} → {} (backup {})", if ok { "Done" } else { "Finished with problems" }, j["outcome"]["before"].as_str().unwrap_or("?"), j["outcome"]["after"].as_str().unwrap_or("?"), j["outcome"]["backup"].as_str().unwrap_or("?"));
+                    }
+                    std::process::exit(if ok { 0 } else { 2 });
+                }
+            }
+        }
+        "job" => {
+            let v = fw_json(http_timeout("GET", "/firmware/job", None, 10));
+            if v.is_null() && !json { println!("No firmware job since tbased started.") } else { show(&v) }
+        }
+        // Older Devices-card commands.
         "status" => out(http_timeout("GET", "/firmware", None, 20)),
         "latest" => out(http_timeout("GET", "/firmware?refresh=1", None, 20)),
-        "check" => {
-            let f = args.get(1).unwrap_or_else(|| die("usage: firmware check FILE.uf2"));
-            let p = std::fs::canonicalize(f).unwrap_or_else(|e| die(e));
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            // Store it on the Base like a console upload (read-only towards the Zero).
-            let bytes = std::fs::read(&p).unwrap_or_else(|e| die(e));
-            let dir = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")).join("trillium-base/firmware");
-            let _ = std::fs::create_dir_all(&dir);
-            if p.parent() != Some(dir.as_path()) && name.ends_with(".uf2") {
-                let _ = std::fs::write(dir.join(name), &bytes);
-            }
-            out(http("POST", &format!("/firmware/check?path={}", dir.join(name).to_string_lossy().replace(' ', "%20")), Some(String::new())));
-        }
         "update" => {
             let (key, rest) = zero_key(&args[1..]);
             let f = rest.iter().find(|a| !a.starts_with("--")).cloned().unwrap_or_else(|| die("usage: firmware update FILE.uf2 --confirm"));
             let name = std::path::Path::new(&f).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-            let confirm = rest.iter().any(|a| a == "--confirm");
-            if !confirm {
-                die("This writes the Trillium Zero's flash. Check the image first (firmware check FILE), then add --confirm.");
+            if !rest.iter().any(|a| a == "--confirm") {
+                die("This writes the board's flash. Check the image first (firmware inspect FILE), then add --confirm.");
             }
             let down = rest.iter().any(|a| a == "--allow-downgrade");
-            out(http_timeout("POST", "/firmware/update", Some(serde_json::json!({ "key": key, "name": name, "confirm": true, "allow_downgrade": down }).to_string()), 120));
+            out(http_timeout("POST", "/firmware/update", Some(serde_json::json!({ "key": key, "name": name, "confirm": true, "allow_downgrade": down }).to_string()), 150));
         }
-        other => die(format!("unknown: firmware {other}")),
+        other => die(format!("unknown: firmware {other}\n{FW_USAGE}")),
     }
 }
+
+const FW_USAGE: &str = "firmware [list | images | backups | fetch [--release | --file F.uf2 [--version X.Y.Z] [--commit SHA]] | inspect FILE.uf2 | flash [IMAGE|latest] [--port P] [--allow-downgrade] [--dry-run|--yes] | restore [BACKUP] [--port P] [--dry-run|--yes] | job] [--json]";
 
 
 fn qenc(s: &str) -> String {

@@ -420,7 +420,7 @@ window.addEventListener("hashchange", () => {
   render();
 });
 
-const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", settings: "Settings" };
+const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", firmware: "Firmware", settings: "Settings" };
 // Views reached from inside another view: the nav highlights the parent, and the page shows a way back.
 const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds" };
 function render() {
@@ -428,7 +428,7 @@ function render() {
   const navView = PARENT[S.view] || (S.view.includes("/") ? S.view.split("/")[0] : S.view);
   $$("#nav a").forEach((a) => { const on = a.dataset.view === navView; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   document.title = `${VIEW_TITLE[S.view] || VIEW_TITLE[navView] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
-  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, settings: renderSettings };
+  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, settings: renderSettings };
   const app = APPS.list.find((a) => a.page === navView && a.enabled);
   if (app && !views[S.view]) {
     if (APPS.pages[navView]) APPS.pages[navView](S.view.slice(navView.length + 1));
@@ -2171,7 +2171,7 @@ function firmwareCard(fw) {
       <button class="btn small ghost" id="fw-latest">Check for a newer release</button>
       <span class="muted small" id="fw-out"></span>
     </div>
-    <div class="muted small" style="margin-top:8px">Checking reads the file only: application window 0x27000–0xEC000, nRF52840 family, never a bootloader image. Installing writes the Zero's flash and asks for a typed confirmation; it keeps a backup of the current image. CLI: <span class="mono">trillium-base firmware check FILE.uf2</span>.</div>
+    <div class="muted small" style="margin-top:8px">Checking reads the file only: application window 0x27000–0xEC000, nRF52840 family, never a bootloader image. Installing writes the Zero's flash and asks for a typed confirmation; it keeps a backup of the current image. CLI: <span class="mono">trillium-base firmware check FILE.uf2</span>. Upgrade, restore and backups: <a href="#firmware">Firmware</a>.</div>
   </div>`;
 }
 function bindFirmware(fw) {

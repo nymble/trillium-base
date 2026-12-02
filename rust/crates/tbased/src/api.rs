@@ -126,6 +126,12 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/firmware?refresh=1", "Zero firmware versions, bootloader drives, images on the Base, latest published release"),
     ("POST", "/api/v1/firmware/check?name=FILE.uf2", "Upload (octet-stream) and check a firmware image; read-only towards the Zero"),
     ("POST", "/api/v1/firmware/update", "{key, name, confirm, allow_downgrade?} install a checked image (writes the Zero's flash)"),
+    ("GET", "/api/v1/firmware/boards?refresh=1", "Firmware page: allow-listed boards on USB (installed vs latest, flashable or why not), images, backups, current job"),
+    ("POST", "/api/v1/firmware/fetch", "{source: ci|release} store the latest CI build (needs gh) or published release; checked, nothing sent to a board"),
+    ("POST", "/api/v1/firmware/upload?name=FILE.uf2", "Upload (octet-stream) and store a checked image"),
+    ("POST", "/api/v1/firmware/plan", "{port?, image?|latest, restore?, backup?, allow_downgrade?} dry run: checks and steps, confirm_code; writes nothing"),
+    ("POST", "/api/v1/firmware/flash", "{port?, image?, restore?, backup?, allow_downgrade?, confirm: confirm_code} start the update or restore (writes the board's flash)"),
+    ("GET", "/api/v1/firmware/job", "Progress and result of the current or last firmware job"),
     ("GET", "/api/v1/endpoints", "This list"),
 ];
 
@@ -211,6 +217,12 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/firmware", get(firmware_status))
         .route("/firmware/check", post(firmware_check))
         .route("/firmware/update", post(firmware_update))
+        .route("/firmware/boards", get(firmware_boards))
+        .route("/firmware/fetch", post(firmware_fetch))
+        .route("/firmware/upload", post(firmware_upload))
+        .route("/firmware/plan", post(firmware_plan))
+        .route("/firmware/flash", post(firmware_flash))
+        .route("/firmware/job", get(firmware_job))
         .route("/endpoints", get(endpoints))
         .merge(crate::music::routes())
         .merge(crate::console_apps::routes())
@@ -1134,7 +1146,7 @@ async fn firmware_status(State(app): S, Query(q): Query<FwQ>) -> R {
         if refresh {
             crate::firmware::latest(&a.paths.data, true);
         }
-        crate::firmware::status(&a.devmgr, &a.paths.data)
+        crate::firmware::status(&a)
     })
     .await
     .map_err(|e| bad(e.to_string()))?;
@@ -1143,14 +1155,10 @@ async fn firmware_status(State(app): S, Query(q): Query<FwQ>) -> R {
 
 async fn firmware_check(State(app): S, Query(q): Query<FwQ>, body: axum::body::Bytes) -> R {
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || match (q.path, q.name) {
-        (Some(p), _) if body.is_empty() => crate::firmware::check_path(&a.devmgr, std::path::Path::new(&p)),
-        (_, Some(n)) => crate::firmware::check_upload(&a.devmgr, &a.paths.data, &n, &body),
-        _ => Err("name=FILE.uf2 with the image as the body, or path= for a file on the Base".into()),
-    })
-    .await
-    .map_err(|e| bad(e.to_string()))?
-    .map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || crate::firmware::check(&a, q.name.as_deref(), q.path.as_deref(), &body))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     ok(v)
 }
 
@@ -1167,9 +1175,60 @@ struct FwUpdate {
 async fn firmware_update(State(app): S, Json(b): Json<FwUpdate>) -> R {
     let a = app.clone();
     app.event("warn", format!("Trillium Zero ({}): firmware update to {} requested", b.key, b.name));
-    let v = tokio::task::spawn_blocking(move || crate::firmware::update(&a.devmgr, &a.paths.data, &b.key, &b.name, b.confirm, b.allow_downgrade)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || crate::firmware::update(&a, &b.key, &b.name, b.confirm, b.allow_downgrade)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
     app.event("info", format!("Trillium Zero firmware update: {}", v));
     ok(v)
+}
+
+async fn firmware_boards(State(app): S, Query(q): Query<FwQ>) -> R {
+    let a = app.clone();
+    let refresh = q.refresh.unwrap_or(0) == 1;
+    let v = tokio::task::spawn_blocking(move || {
+        if refresh {
+            crate::firmware::latest(&a.paths.data, true);
+        }
+        crate::firmware::boards(&a)
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?
+    .map_err(bad)?;
+    ok(v)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct FwFetch {
+    source: String,
+}
+
+async fn firmware_fetch(State(app): S, Json(b): Json<FwFetch>) -> R {
+    let a = app.clone();
+    let v = tokio::task::spawn_blocking(move || crate::firmware::fetch(&a, &b.source)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    app.event("info", format!("Firmware: stored {} ({})", v["name"].as_str().unwrap_or("?"), v["version"].as_str().unwrap_or("version unknown")));
+    ok(v)
+}
+
+async fn firmware_upload(State(app): S, Query(q): Query<FwQ>, body: axum::body::Bytes) -> R {
+    let a = app.clone();
+    let name = q.name.unwrap_or_default();
+    let v = tokio::task::spawn_blocking(move || crate::firmware::upload(&a, &name, &body)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    ok(v)
+}
+
+async fn firmware_plan(State(app): S, Json(b): Json<crate::firmware::Req>) -> R {
+    let a = app.clone();
+    let v = tokio::task::spawn_blocking(move || crate::firmware::plan(&a, &b)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    ok(json!(v))
+}
+
+async fn firmware_flash(State(app): S, Json(b): Json<crate::firmware::Req>) -> R {
+    let a = app.clone();
+    let v = tokio::task::spawn_blocking(move || crate::firmware::start(a, b)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    ok(v)
+}
+
+async fn firmware_job() -> R {
+    ok(crate::firmware::job())
 }
 
 

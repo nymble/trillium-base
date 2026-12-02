@@ -5,6 +5,13 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Firmware
+
+- New **Firmware** page in the left nav: boards plugged into the Base with installed and latest firmware, **Upgrade** with a typed confirmation, live progress (bootloader, drive, backup, write, restart, verify), **Restore previous** from the automatic backup, stored images (CI build, published release or upload) and backups. Old Devices-card firmware endpoints are kept.
+- `trillium-base firmware list | images | backups | fetch | inspect | flash [--dry-run|--yes] | restore | job` (`--json` for scripts and agents), plus the stand-alone `tbase-fw`.
+- The logic is a new portable crate, `tbase-firmware` (no service or web dependencies; for reuse on ZPOD), with a board allow-list in `boards.toml`: the Trillium XIAO nRF52840 Sense is flashable, the Trillium Zero (Nordic `1915:1025`) is read-only. Image rules are ported from nymble/trillium `tools/xiao_uf2.py` (vendored as `tools/xiao_uf2.py` and run as a second check), version compare from the Trillium app. `scripts/fetch-firmware.sh` brings the latest CI build over from a machine with `gh`. See `docs/firmware.md`.
+- The renamed Trillium firmware (product `Trillium`, ports `Trillium MIDI 1/2`, manufacturer `M-of-N`) is matched by USB id first and now also by name; stored settings gain the new name prefix automatically.
+
 ### Radio
 
 - Radio has its own left-nav page, built around stations rather than albums and queues: a station list with favourites, a now-playing panel with the live stream title when the station sends one (ICY title), play/stop (no seek or queue), a recently-played list, adding a station by URL, and the same output picker as Music. Playback is still MPD stream URLs through the existing `/api/v1/music/streams` and play APIs. The Radio tab is removed from Music. `#music/radio` and a saved Music tab of Radio open the new page. A live title change is pushed to the browser as soon as it arrives, not only every 5 s.

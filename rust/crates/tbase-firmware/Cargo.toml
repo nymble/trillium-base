@@ -1,0 +1,19 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+[package]
+name = "tbase-firmware"
+description = "Portable firmware updater for Trillium USB boards (UF2 bootloader): board allow-list, image checks, backup, flash, restore, verify. No daemon or web dependencies; runs on a Pi 5 or a Pi Zero"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "tbase-fw"
+path = "src/bin/tbase-fw.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
