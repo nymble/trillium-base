@@ -36,6 +36,8 @@ use tbase_spoken::engine::{Ended, Engine, PlayFile, PlayRequest, Sleep};
 
 use crate::state::App;
 
+mod local;
+
 const DEFAULT_CONFIG: &str = r#"# Spoken libraries (unit-local). See docs/spoken-player.md.
 # Read-only: nothing is written under a library root.
 [[library]]
@@ -72,6 +74,7 @@ pub struct Spoken {
     now: Mutex<Now>,
     scanning: Mutex<Option<String>>,
     covers: Mutex<HashMap<String, (String, Arc<Vec<u8>>)>>,
+    jobs: local::Jobs,
 }
 
 static SP: OnceLock<Arc<Spoken>> = OnceLock::new();
@@ -135,7 +138,7 @@ impl Spoken {
     }
 
     fn root_of(&self, lib: &str) -> Option<PathBuf> {
-        self.cfg.read().unwrap().library.iter().find(|l| l.id == lib).map(|l| scan::expand(&l.root))
+        self.cfg.read().unwrap().libraries().iter().find(|l| l.id == lib).map(|l| scan::expand(&l.root))
     }
 
     fn rescan(self: &Arc<Self>) {
@@ -161,7 +164,8 @@ impl Spoken {
                 let cpath = me.dir.join("probe-cache.json");
                 let mut cache = ProbeCache::load(&cpath);
                 let t0 = Instant::now();
-                let ix = scan::build(&cfg, &mut cache, &|rel| *me.scanning.lock().unwrap() = Some(rel.to_string()));
+                let mut ix = scan::build(&cfg, &mut cache, &|rel| *me.scanning.lock().unwrap() = Some(rel.to_string()));
+                tbase_music::spoken::local::sync_index(&mut ix, &cfg, &me.manifest());
                 let _ = crate::paths::write_atomic(&cpath, &cache.to_json());
                 let _ = crate::paths::write_atomic(&me.dir.join("index.json"), &serde_json::to_vec(&ix).unwrap_or_default());
                 me.app.event(
@@ -196,8 +200,19 @@ impl Spoken {
     }
 
     fn start(&self, it: &Item, pos: u64, test: bool) -> Result<(), String> {
-        let root = self.root_of(&it.library).ok_or("library not configured")?;
-        let files: Vec<PlayFile> = it.files.iter().map(|f| PlayFile { path: root.join(&f.rel), start_ms: f.start_ms, duration_ms: f.duration_ms }).collect();
+        // The complete local copy plays when there is one; the archive otherwise.
+        let cfg = self.cfg.read().unwrap().clone();
+        let mut any_local = false;
+        let mut files: Vec<PlayFile> = vec![];
+        for f in &it.files {
+            let (lib, rel) = tbase_music::spoken::local::locate(&cfg, it, &f.rel);
+            let root = self.root_of(&lib).ok_or("library not configured")?;
+            any_local |= it.copy_in(&lib).is_some_and(|c| c.kind == "local");
+            files.push(PlayFile { path: root.join(rel), start_ms: f.start_ms, duration_ms: f.duration_ms });
+        }
+        if any_local && !test {
+            self.touch_local(&it.id);
+        }
         let (speed, volume) = {
             let st = self.state.lock().unwrap();
             let sp = st.items.get(&it.id).and_then(|s| s.speed).or(it.default_speed).unwrap_or(st.settings.default_speed);
@@ -305,6 +320,11 @@ pub fn init(app: Arc<App>) {
     let cfg = std::fs::read_to_string(&cfg_path).ok().and_then(|t| config::parse(&t).ok()).unwrap_or_default();
     let index: Option<Index> = std::fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let have_index = index.is_some();
+    let index = index.map(|mut ix| {
+        let mf = if cfg.local.available() { tbase_music::spoken::local::Manifest::load(&cfg.local.manifest_path()) } else { Default::default() };
+        tbase_music::spoken::local::sync_index(&mut ix, &cfg, &mf);
+        ix
+    });
     let store = JsonFile(dir.join("state.json"));
     let state = store.load().unwrap_or_else(|e| {
         app.event("warn", format!("spoken: state.json unreadable ({e}); starting fresh"));
@@ -326,6 +346,7 @@ pub fn init(app: Arc<App>) {
         now: Mutex::new(Now { item_id: current, playing: false, test: false, speed: 1.0, paused_at: None, last_save: Instant::now(), sleep_label: String::new(), sleep_until: None, note: String::new(), last_pos: None }),
         scanning: Mutex::new(None),
         covers: Mutex::new(HashMap::new()),
+        jobs: local::Jobs::default(),
     });
     let _ = SP.set(sp.clone());
     if !have_index && crate::console_apps::enabled("spoken") {
@@ -458,6 +479,9 @@ fn summary(s: &Spoken, it: &Item, st: &ListenState) -> Value {
         "narrators": it.narrators, "series": it.series, "series_index": it.series_index, "categories": it.categories, "year": it.year,
         "duration_ms": it.duration_ms, "chapters": it.chapters.len(), "parts": parts, "files": it.files.len(),
         "added": it.added, "collections": it.collections, "resume": it.resume, "location": it.path.split('/').next().unwrap_or(""),
+        "bytes": it.bytes, "libraries": it.copies.iter().map(|c| c.library.clone()).collect::<Vec<_>>(),
+        "availability": it.availability(), "remote": it.copies.iter().any(|c| c.kind == "remote"), "local": it.copies.iter().any(|c| c.kind == "local"),
+        "local_tier": it.copies.iter().find(|c| c.kind == "local").map(|c| c.tier.clone()).unwrap_or_default(),
         "gaps": it.gaps.len(), "state": item_state(st, it), "unsupported": it.unsupported, "cover": s.item_cover(it).0, "cover_source": s.item_cover(it).1,
     })
 }
@@ -477,7 +501,12 @@ async fn library() -> R {
         let st = s.state.lock().unwrap().clone();
         let cfg = s.cfg.read().unwrap().clone();
         let items: Vec<Value> = ix.items.iter().map(|i| summary(&s, i, &st)).collect();
-        let libs: Vec<Value> = cfg.library.iter().map(|l| json!({ "id": l.id, "name": l.name, "root": l.root, "scan": l.scan, "items": ix.items.iter().filter(|i| i.library == l.id).count() })).collect();
+        let libs: Vec<Value> = cfg.libraries().iter().map(|l| {
+            let root = scan::expand(&l.root);
+            let reachable = if l.is_local() { cfg.local.available() && root.is_dir() } else { root.is_dir() };
+            json!({ "id": l.id, "name": l.name, "kind": if l.is_local() { "local" } else { "remote" }, "root": l.root, "scan": l.scan, "mirror_of": l.mirror_of,
+                "available": reachable, "items": ix.items.iter().filter(|i| i.copies.iter().any(|c| c.library == l.id)).count() })
+        }).collect();
         let collections: Vec<Value> = ix.collections.iter().map(|c| {
             let mut v = serde_json::to_value(c).unwrap_or_else(|_| json!({}));
             let (has, src) = s.collection_cover(c);
@@ -490,6 +519,7 @@ async fn library() -> R {
             "series": ix.series.iter().map(|g| json!({ "id": g.id, "slug": g.slug, "title": g.title, "cover": !g.cover.is_empty() || art_file(&s.art_dir(), &format!("series-{}", g.slug)).is_some(), "cover_source": if !g.cover.is_empty() { g.cover_source.clone() } else if art_file(&s.art_dir(), &format!("series-{}", g.slug)).is_some() { "cache".into() } else { String::new() }, "count": g.members.len() })).collect::<Vec<_>>(),
             "libraries": libs, "problems": ix.problems,
             "scanning": s.scanning.lock().unwrap().clone(), "config": s.cfg_path.display().to_string(), "settings": st.settings,
+            "local": local::status_value(&s),
         })))
     })
     .await
@@ -543,6 +573,9 @@ async fn item(Path(id): Path<String>) -> R {
         v["state"] = item_state(&st, it);
         v["bookmarks"] = json!(bms);
         v["collection_refs"] = json!(cols);
+        let cfg = s.cfg.read().unwrap().clone();
+        v["libraries"] = json!(it.copies.iter().map(|c| json!({ "id": c.library, "name": cfg.libraries().iter().find(|l| l.id == c.library).map(|l| l.name.clone()).unwrap_or_default(), "kind": c.kind, "tier": c.tier, "path": c.path, "bytes": c.bytes })).collect::<Vec<_>>());
+        v["availability"] = json!(it.availability());
         v["summary"] = summary(&s, it, &st);
         let (has, src) = s.item_cover(it);
         v["cover_present"] = json!(has);
@@ -573,11 +606,16 @@ fn load_item_cover(s: &Spoken, id: &str) -> Result<(String, Arc<Vec<u8>>), (Stat
     }
     let ix = s.index();
     let it = ix.item(id).ok_or_else(nf)?;
-    let root = s.root_of(&it.library);
+    // The local copy's picture when the item is on the drive, else the archive's.
+    let cfg = s.cfg.read().unwrap().clone();
+    let at = |rel: &str| {
+        let (lib, r) = tbase_music::spoken::local::locate(&cfg, it, rel);
+        s.root_of(&lib).map(|root| root.join(r))
+    };
     let bytes = if let Some(rel) = it.cover.strip_prefix("embedded:") {
-        root.and_then(|r| tbase_music::tags::embedded_picture(&r.join(rel)))
+        at(rel).and_then(|p| tbase_music::tags::embedded_picture(&p))
     } else if !it.cover.is_empty() {
-        root.and_then(|r| std::fs::read(r.join(&it.cover)).ok())
+        at(&it.cover).and_then(|p| std::fs::read(p).ok())
     } else {
         None
     };
@@ -939,4 +977,5 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/spoken/control", post(control))
         .route("/spoken/scan", post(rescan))
         .route("/spoken/settings", axum::routing::put(settings_put))
+        .merge(local::routes())
 }

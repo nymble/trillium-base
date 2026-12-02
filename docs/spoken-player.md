@@ -104,6 +104,25 @@ scanners skip them. The collection/series YAML lives in the git catalog
 by the player. When the YAML is not reachable, unit-local collection entries are kept and
 series/collection pictures are still loaded from the filed folder convention above.
 
+## Libraries and the Pi-local copy
+
+A **library** is a root plus where its items are. `kind = "remote"` (default) is a read-only archive such as the NAS; the **Pi library** is local, on the unit's drive. If `libraries.toml` declares no `kind = "local"` library, one named *Pi library* is implied, mirroring the first remote library.
+
+```toml
+[local]
+dir = "/data/tbase"          # data root on the drive; never created here (absent drive = off)
+library = "library/spoken"   # items live at <dir>/<library>/<Creator>/<Title>/
+cap_gb = 20                  # budget for temporary copies (pinned copies are not counted)
+floor_gb = 20                # keep this much free (at most 10 % of the drive)
+```
+
+- **Identity.** An item has one `item_id` (from `item.yaml`) however many libraries hold it; each library's copy is listed on the item. Items with only a derived id are never merged and are not pulled. Nothing is merged by title.
+- **Availability** per item: *remote* (NAS only), *temp* (kept offline), *pinned* (archive copy), or *local* (on the drive, not in the manifest).
+- **Pull** copies the item folder (audio, `item.yaml`, `files.tsv`, `origin.tsv`, `probe.tsv`, `Extras/`, `cover.jpg`) and its series art into a staging folder, checks every file's size and sha256 (against `files.tsv` where it lists the file, else against the archive file), then moves it into place and records it in `<dir>/manifest.json`. A failed or cancelled pull leaves nothing visible. The NAS is only read. Copies and hashes run as child processes under `taskset -c 0-2 nice -n 19 ionice -c3`.
+- **Keep offline** = `temp`: evicted oldest-use first when the temporary total passes `cap_gb`; never the item playing. **Pin** = `pinned`: never evicted; *Unpin* makes it temporary. **Remove** deletes only the files the manifest lists, then empty folders.
+- **Playback** uses the complete local copy when there is one, file by file, and the archive otherwise. Resume points follow `item_id`, so they carry across.
+- **Catalog.** `catalog` (or, by default, `<remote root>/_meta/catalog`) is read for collection and series sidecars when it is reachable; otherwise the unit's own collection entries and the filed-art convention are used.
+
 ## API (under `/api/v1`, token required)
 
 `GET /spoken/library` · `GET /spoken/browse?by=authors|narrators|series|categories|kinds` ·
@@ -111,6 +130,9 @@ series/collection pictures are still loaded from the filed folder convention abo
 `POST /spoken/items/{id}/bookmarks {pos_ms?, note}` · `PUT|DELETE /spoken/bookmarks/{bid}` ·
 `GET /spoken/status` · `POST /spoken/play {item_id, pos_ms?, chapter?, test?}` ·
 `POST /spoken/control {action: pause|resume|toggle|stop|seek|skip|next-chapter|prev-chapter|speed|volume|sleep|sleep-chapter, ...}` ·
+`GET /spoken/local` (drive status, cap, copy queue) · `POST /spoken/local/plan {item_ids, mode: temp|pinned}` ·
+`POST /spoken/local/pull {item_ids, mode}` · `POST /spoken/local/cancel` · `POST /spoken/local/tier {item_ids, mode}` ·
+`POST /spoken/local/remove {item_ids, pinned_ok}` ·
 `POST /spoken/scan` · `PUT /spoken/settings` · `GET /apps/console` · `PUT /apps/console/{id} {enabled}`.
 
 `test: true` plays a silent stream (gain 0) and leaves the music player alone, for checks.

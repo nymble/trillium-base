@@ -231,3 +231,43 @@
   .spk-np-row input[type=range] { margin-left: 0; flex-basis: calc(100% - 60px); }
   .spk-ib { min-width: 44px; height: 44px; }
 }
+
+/* ---- libraries, filters, selection and pulling to the Pi (additive) */
+.spk-fbar { display: grid; gap: 8px; margin-bottom: 14px; }
+.spk-frow { margin-top: 0; align-items: center; }
+.spk-frow select, .spk-fbar select { background: var(--panel-deep); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 5px 10px; font: 13px var(--font-ui); max-width: 220px; }
+.spk-chips .chip.fchip { border: 1px solid transparent; }
+.spk-chips .chip.fchip.on { color: var(--on-accent); background: var(--accent); }
+.spk-chips .chip.fchip.on span { color: inherit; opacity: 0.8; }
+.spk-loc { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: var(--r-pill); font: 600 11px var(--font-ui); background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--text); backdrop-filter: blur(6px); }
+.spk-loc.pin { color: var(--on-accent); background: var(--accent); }
+.spk-chk { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--text); background: color-mix(in srgb, var(--bg) 60%, transparent); display: grid; place-items: center; }
+.spk-chk.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.spk-chk .spk-i { width: 14px; height: 14px; stroke-width: 2.5; }
+.spk-tile.pick { cursor: pointer; }
+.spk-tile.picked .spk-cv { outline: 3px solid var(--accent); outline-offset: -3px; }
+.spk-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 16px; border-radius: var(--r-ctl); background: var(--panel-deep); }
+.spk-selbar .spacer { flex: 1; }
+.spk-selnote, .spk-plan { flex-basis: 100%; }
+.spk-plan { padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.spk-plan-b { display: flex; gap: 8px; }
+.warnt { color: var(--meter); }
+.spk-jobs { display: grid; gap: 8px; margin-bottom: 14px; }
+.spk-job { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--panel-deep); font-size: 13px; }
+.spk-job.fail { color: var(--meter); background: var(--warn-tint); }
+.spk-job .spk-meter { flex: 1; min-width: 120px; }
+.spk-meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0; }
+.spk-meter i { display: block; height: 100%; background: var(--accent); }
+.spk-libs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-bottom: 22px; }
+.spk-lib h3, .spk-drive h3 { margin: 0; font-size: 15px; }
+.spk-lib-h { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-bottom: 6px; }
+.spk-lib-a { margin-top: 10px; }
+.spk-tbl { border-collapse: collapse; width: 100%; max-width: 900px; font-size: 14px; }
+.spk-tbl th { text-align: left; color: var(--text-3); font-weight: 500; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); }
+.spk-tbl td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.spk-where { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.spk-where .btn { padding: 4px 12px; }
+@media (max-width: 640px) {
+  .spk-chl { width: 100%; }
+  .spk-selbar .btn { flex: 1 1 auto; }
+}

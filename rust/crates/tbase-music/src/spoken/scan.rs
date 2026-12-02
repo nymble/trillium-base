@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::tags::{self, Meta};
 
 use super::config::{skip_dir, Config, ItemHint, Library};
-use super::model::{Chapter, Collection, FileEntry, Index, Item, Member, MemberFile, Series};
+use super::model::{Chapter, Collection, Copy, FileEntry, Index, Item, Member, MemberFile, Series};
 
 const IMAGE_EXT: &[&str] = &["jpg", "jpeg", "png"];
 
@@ -495,7 +495,22 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     }
 
     // Categories
-    let mut categories = y.map(|y| { let mut c = yaml_list(y, &["categories"]); for k in [&["genres"][..], &["tags"], &["dc", "subject"]] { if c.is_empty() { c = yaml_list(y, k); } } c }).unwrap_or_default();
+    // `categories` and `genres` (S1 items carry `genres`, e.g. sci-fi, history) are both read and
+    // joined; `tags` and `dc.subject` are used only when neither is there.
+    let mut categories = y.map(|y| {
+        let mut c = yaml_list(y, &["categories"]);
+        for g in yaml_list(y, &["genres"]) {
+            if !c.iter().any(|x| x.eq_ignore_ascii_case(&g)) {
+                c.push(g);
+            }
+        }
+        for k in [&["tags"][..], &["dc", "subject"]] {
+            if c.is_empty() {
+                c = yaml_list(y, k);
+            }
+        }
+        c
+    }).unwrap_or_default();
     if !categories.is_empty() {
         prov.push(("categories".into(), "item.yaml".into()));
     } else if !h.categories.is_empty() {
@@ -661,9 +676,11 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     };
     let resume = y.and_then(|y| yaml_str(y, &["player", "resume"])).map(|v| v != "off").unwrap_or(kind != "music");
     let default_speed = y.and_then(|y| yaml_str(y, &["player", "default_speed"])).and_then(|v| v.parse().ok());
+    let bytes = y.and_then(|y| yaml_str(y, &["bytes"])).and_then(|v| v.parse::<u64>().ok()).unwrap_or_else(|| paths.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum());
+    let copy = Copy { library: lib.id.clone(), kind: if lib.is_local() { "local".into() } else { "remote".into() }, path: rel.to_string(), tier: String::new(), bytes, last_used: 0 };
     Ok(Item {
         id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, series, series_id, series_index, categories, year, description,
-        duration_ms: t, files, chapters, chapter_source, cover, cover_source, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported,
+        duration_ms: t, files, chapters, chapter_source, cover, cover_source, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported, bytes, copies: vec![copy],
     })
 }
 
@@ -685,13 +702,47 @@ fn list_member_files(p: &Path) -> Vec<MemberFile> {
     v
 }
 
-/// Scan every library. `progress` is told which item is being read.
+/// Add a scanned item to the index. The same catalog id (`item.yaml`) found in a second
+/// library is the same item: one entry, one more copy. Items with only a derived id are never
+/// merged (they are told apart by library and path), and nothing is merged by title.
+fn push_item(ix: &mut Index, it: Item) {
+    if it.id_source == "item.yaml" {
+        if let Some(ex) = ix.items.iter_mut().find(|i| i.id == it.id && i.id_source == "item.yaml" && !i.copies.iter().any(|c| c.library == it.library)) {
+            ex.copies.extend(it.copies);
+            ex.added = ex.added.max(it.added);
+            return;
+        }
+    }
+    ix.items.push(it);
+}
+
+/// The item folder inside a remote library as the local library names it: the remote `scan`
+/// folder it sits under is dropped (`Spoken/<Creator>/<Title>` -> `<Creator>/<Title>`).
+pub fn local_rel(remote: &Library, rel: &str) -> String {
+    for s in &remote.scan {
+        let s = s.trim_matches('/');
+        if !s.is_empty() {
+            if let Some(r) = rel.strip_prefix(&format!("{s}/")) {
+                return r.to_string();
+            }
+        }
+    }
+    rel.to_string()
+}
+
+/// Scan every library. `progress` is told which item is being read. Remote libraries come
+/// first so their metadata leads; the Pi-local library adds copies of the same items (and any
+/// item that exists only there). A local library whose drive is absent is skipped quietly.
 pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> Index {
     let mut ix = Index { built: std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), ..Default::default() };
-    for lib in &cfg.library {
+    let mut libs = cfg.libraries();
+    libs.sort_by_key(|l| l.is_local());
+    for lib in &libs {
         let root = expand(&lib.root);
         if !root.is_dir() {
-            ix.problems.push(format!("{}: library root {} is not reachable", lib.name, root.display()));
+            if !lib.is_local() {
+                ix.problems.push(format!("{}: library root {} is not reachable", lib.name, root.display()));
+            }
             continue;
         }
         let mut todo: Vec<(String, Option<&ItemHint>)> = lib.item.iter().map(|h| (h.path.clone(), Some(h))).collect();
@@ -734,16 +785,22 @@ pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> I
         for (rel, hint) in todo {
             progress(&rel);
             match build_item(lib, &root, &rel, hint, cache) {
-                Ok(it) => ix.items.push(it),
+                Ok(it) => push_item(&mut ix, it),
                 Err(e) => ix.problems.push(e),
             }
+        }
+    }
+    for lib in &libs {
+        let root = expand(&lib.root);
+        if !root.is_dir() {
+            continue;
         }
         for c in &lib.collection {
             let mut col = Collection { id: c.id.clone(), library: lib.id.clone(), title: c.title.clone(), summary: c.summary.clone(), categories: c.categories.clone(), members: vec![], cover: String::new(), cover_source: String::new() };
             for m in &c.member {
                 let mut mem = Member { role: m.role.clone(), title: m.title.clone(), note: m.note.clone(), path: if m.item.is_empty() { m.path.clone() } else { m.item.clone() }, ..Default::default() };
                 if !m.item.is_empty() {
-                    if let Some(it) = ix.items.iter_mut().find(|i| i.library == lib.id && i.path == m.item) {
+                    if let Some(it) = ix.items.iter_mut().find(|i| i.copies.iter().any(|c| c.library == lib.id && c.path == m.item)) {
                         mem.item_id = it.id.clone();
                         mem.present = true;
                         if mem.title.is_empty() {
@@ -772,14 +829,11 @@ pub fn build(cfg: &Config, cache: &mut ProbeCache, progress: &dyn Fn(&str)) -> I
     ix
 }
 
-/// The git catalog, if `catalog` in the unit config points at a readable folder.
+/// The catalog: `catalog` in the unit config, else the read-only mirror the Librarian keeps
+/// on each remote library (`<root>/_meta/catalog`), when readable. Absent: the unit's own
+/// collection entries and the filed-art convention are used.
 pub fn catalog_dir(cfg: &Config) -> Option<PathBuf> {
-    let p = cfg.catalog.trim();
-    if p.is_empty() {
-        return None;
-    }
-    let p = expand(p);
-    (p.is_dir() && p.join("collections").is_dir()).then_some(p)
+    cfg.catalog_candidates().into_iter().find(|p| p.is_dir() && p.join("collections").is_dir())
 }
 
 fn yaml_file(path: &Path) -> Option<serde_yaml::Value> {
@@ -857,7 +911,21 @@ fn attach_archive_art(ix: &mut Index, lib: &Library, root: &Path, catalog: Optio
             }
         }
     }
-    ix.series.extend(g.into_values());
+    for g in g.into_values() {
+        match ix.series.iter_mut().find(|e| e.slug == g.slug) {
+            Some(e) => {
+                for m in g.members {
+                    if !e.members.contains(&m) {
+                        e.members.push(m);
+                    }
+                }
+                if e.id.is_empty() {
+                    e.id = g.id;
+                }
+            }
+            None => ix.series.push(g),
+        }
+    }
 }
 
 #[cfg(test)]

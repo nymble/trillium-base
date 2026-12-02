@@ -67,6 +67,62 @@ pub struct Item {
     /// Why the alpha player cannot play this item (empty when it can).
     #[serde(default)]
     pub unsupported: String,
+    /// Size of the item's files in bytes (the sidecar's `bytes`, else the audio files' sizes).
+    #[serde(default)]
+    pub bytes: u64,
+    /// Every library that holds this item (same `id`). `library` and `path` above are the
+    /// first of them; the player prefers a complete local one.
+    #[serde(default)]
+    pub copies: Vec<Copy>,
+}
+
+/// One library's copy of an item. The item keeps a single identity (`Item.id`) across
+/// libraries; copies are never merged by guesswork, only by the same catalog id.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Copy {
+    pub library: String,
+    /// `remote` (read-only archive) or `local` (on this unit's drive).
+    pub kind: String,
+    /// The item folder (or file) relative to that library's root.
+    pub path: String,
+    /// Local copies only: `temp` (cache, evictable), `pinned` (archive copy) or empty
+    /// (found on the drive but not in the manifest).
+    #[serde(default)]
+    pub tier: String,
+    #[serde(default)]
+    pub bytes: u64,
+    #[serde(default)]
+    pub last_used: u64,
+}
+
+impl Item {
+    /// The copy in library `lib`, if any.
+    pub fn copy_in(&self, lib: &str) -> Option<&Copy> {
+        self.copies.iter().find(|c| c.library == lib)
+    }
+
+    /// Path of `file` inside `copy` (relative to that copy's library root).
+    pub fn rel_in(&self, copy: &Copy, rel: &str) -> String {
+        match rel.strip_prefix(self.path.as_str()) {
+            Some(rest) => format!("{}{}", copy.path, rest),
+            None => rel.to_string(),
+        }
+    }
+
+    /// Where the item is: `remote` (only in a read-only archive), `temp`, `pinned`, or
+    /// `local` (on the drive, outside the manifest).
+    pub fn availability(&self) -> &'static str {
+        let local: Vec<&Copy> = self.copies.iter().filter(|c| c.kind == "local").collect();
+        if local.is_empty() {
+            "remote"
+        } else if local.iter().any(|c| c.tier == "pinned") {
+            "pinned"
+        } else if local.iter().any(|c| c.tier == "temp") {
+            "temp"
+        } else {
+            "local"
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

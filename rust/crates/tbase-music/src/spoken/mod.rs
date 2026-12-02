@@ -7,6 +7,7 @@
 //! Playback is not here (see the `tbase-spoken` player crate).
 
 pub mod config;
+pub mod local;
 pub mod model;
 pub mod scan;
 pub mod store;
