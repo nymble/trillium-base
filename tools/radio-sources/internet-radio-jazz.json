@@ -1,0 +1,4147 @@
+[
+{
+"page": "megatoncafe",
+"name": "MEGATON CAFE RADIO",
+"url": "https://us2.internet-radio.com/proxy/megatoncafe?mp=/stream;",
+"fallback": "http://us2.internet-radio.com:8443/stream;",
+"br": 128,
+"listeners": 38,
+"genres": [
+"Swing",
+"Jazz",
+"Blues",
+"Big Band",
+"Oldies"
+],
+"detail": true,
+"home": "http://www.megatoncaferadio.com"
+},
+{
+"page": "1940sradio",
+"name": "1940s Radio Station",
+"url": "https://uk3.internet-radio.com/proxy/1940sradio?mp=/stream",
+"fallback": "http://uk3.internet-radio.com:8082/live",
+"br": 128,
+"listeners": 37,
+"genres": [
+"Swing",
+"Jazz",
+"Blues",
+"Big Band"
+],
+"detail": true,
+"home": "http://1940sRadio.Com"
+},
+{
+"page": "majesticjukebox",
+"name": "Majestic Jukebox Radio #NUMBER ONE RADIO STATION",
+"url": "https://uk3.internet-radio.com/proxy/majesticjukebox?mp=/stream",
+"fallback": "http://uk3.internet-radio.com:8405/live",
+"br": 320,
+"listeners": 72,
+"genres": [
+"Oldies",
+"Rocknroll",
+"Rockabilly",
+"Country",
+"Blues",
+"Jazz",
+"Swing",
+"50s",
+"60s"
+],
+"detail": true,
+"home": "http://www.majesticjukeboxradio.com",
+"rb": {
+"cc": "",
+"state": "",
+"lang": "",
+"home": "",
+"favicon": ""
+}
+},
+{
+"page": "joyradio",
+"name": "Joy Radio",
+"url": "https://uk5.internet-radio.com/proxy/joyradio?mp=/stream;",
+"fallback": "http://uk5.internet-radio.com:8174/stream;",
+"br": 128,
+"listeners": 20,
+"genres": [
+"Soul",
+"Jazz",
+"Funk",
+"Disco",
+"RnB",
+"80s",
+"70s",
+"Oldies",
+"Disco",
+"Dance"
+],
+"detail": true,
+"home": "http://www.joyradio.co.uk",
+"rb": {
+"cc": "RU",
+"state": "",
+"lang": "",
+"home": "https://top-radio.ru/web/radio-joy",
+"favicon": "https://top-radio.ru/assets/image/radio/180/radio-joy.png"
+}
+},
+{
+"page": "radioestiloleblon",
+"name": "RADIO ESTILO LEBLON",
+"url": "https://us4.internet-radio.com/proxy/radioestiloleblon?mp=/stream;",
+"fallback": "http://us4.internet-radio.com:8193/stream;",
+"br": 128,
+"listeners": 41,
+"genres": [
+"Lounge",
+"Easy Listening",
+"Jazz",
+"Chillout",
+"Ambient"
+],
+"detail": true,
+"home": "https://www.mixcloud.com/radioestiloleblon/"
+},
+{
+"page": "0radio",
+"name": "Zero Radio",
+"url": "https://uk7.internet-radio.com/proxy/0radio?mp=/stream",
+"fallback": "http://uk7.internet-radio.com:8188/live",
+"br": 128,
+"listeners": 18,
+"genres": [
+"Soul",
+"RnB",
+"NJazz",
+"Dance",
+"Soulful",
+"House",
+"& more"
+],
+"detail": true,
+"home": "http://www.zeroradio.co.uk"
+},
+{
+"page": "radioretro",
+"name": "Radio Retro 1940s 1950s",
+"url": "https://uk3.internet-radio.com/proxy/radioretro?mp=/stream",
+"fallback": "http://uk3.internet-radio.com:8229/live",
+"br": 128,
+"listeners": 10,
+"genres": [
+"Swing",
+"Jazz",
+"Oldies",
+"Blues",
+"50s"
+],
+"detail": true,
+"home": "https://radioretro.co.uk/"
+},
+{
+"page": "mattjohnsonradio",
+"name": "Matt Johnson Radio",
+"url": "https://us2.internet-radio.com/proxy/mattjohnsonradio?mp=/stream;",
+"fallback": "http://us2.internet-radio.com:8046/stream;",
+"br": 80,
+"listeners": 13,
+"genres": [
+"New Age",
+"Smooth Jazz",
+"Piano",
+"Meditation",
+"Instrumental"
+],
+"detail": true,
+"home": "https://www.mattjohnsonmusic.com"
+},
+{
+"page": "radioteamomamahilda",
+"name": "Radio Te Amo Mama Hilda",
+"url": "https://uk2.internet-radio.com/proxy/radioteamomamahilda?mp=/stream;",
+"fallback": "http://uk2.internet-radio.com:8028/stream;",
+"br": 96,
+"listeners": 2,
+"genres": [
+"Pop",
+"Rock",
+"Trance",
+"Dance",
+"Blues",
+"Jazz"
+],
+"detail": true,
+"home": "http://www.radioteamo.com"
+},
+{
+"page": "virtualklaus",
+"name": "Cafe Klaus Radio",
+"url": "https://us4.internet-radio.com/proxy/virtualklaus?mp=/stream",
+"fallback": "http://us4.internet-radio.com:8000/autodj",
+"br": 96,
+"listeners": 0,
+"genres": [
+"Vintage",
+"Jazz",
+"Latin"
+],
+"detail": true
+},
+{
+"page": "radiostratford",
+"name": "Radio Stratford Worldwide",
+"url": "https://us2.internet-radio.com/proxy/radiostratford?mp=/stream;",
+"fallback": "http://us2.internet-radio.com:8151/stream;",
+"br": 256,
+"listeners": 0,
+"genres": [
+"Antique",
+"Jazz",
+"Acoustc",
+"Blues",
+"Swing",
+"and",
+"Folk"
+],
+"detail": true,
+"home": "http://radiostratford.com"
+},
+{
+"page": "",
+"name": "BEST SMOOTH JAZZ - UK (LONDON) HOST ROD LUCAS",
+"url": "https://bsj.lucasmultimedia.com:8002/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 439,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "BEST SMOOTH JAZZ - UK (LONDON) HOST ROD LUCAS",
+"url": "http://64.95.243.43:8002/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 441,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "smoothjazzflorida",
+"name": "Smooth Jazz Florida Worldwide",
+"url": "http://144.217.158.59:5120/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 236,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true,
+"home": "http://www.smoothjazzflorida.com"
+},
+{
+"page": "",
+"name": "Jazz Cafe",
+"url": "https://radio.wanderingsheep.net:8000/jazzcafe",
+"fallback": "",
+"br": 128,
+"listeners": 168,
+"genres": [
+"Jazz",
+"Smooth"
+],
+"detail": true,
+"rb": {
+"cc": "NZ",
+"state": "Auckland",
+"lang": "english",
+"home": "https://wsradio.net/djs/jazz-cafe/",
+"favicon": "https://wsradio.net/wp-content/uploads/2016/08/cropped-WanderingsheepRadioLogoSQ-big-192x192.png"
+}
+},
+{
+"page": "smoothjazzdeluxe",
+"name": "SMOOTH JAZZ DELUXE",
+"url": "https://cast1.torontocast.com:4490/;",
+"fallback": "",
+"br": 320,
+"listeners": 160,
+"genres": [
+"SMOOTH JAZZ"
+],
+"detail": true,
+"home": "https://radiosuitenetwork.torontocast.stream/smooth-jazz-deluxe/"
+},
+{
+"page": "",
+"name": "Blue Lake Public Radio",
+"url": "https://wblv.streamguys1.com/live",
+"fallback": "http://wblv.streamguys1.com:80/live",
+"br": 128,
+"listeners": 122,
+"genres": [
+"classical-jazz"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "",
+"home": "https://bluelake.org/",
+"favicon": "https://bluelake.org/wp-content/uploads/2022/03/cropped-BL-Tab-Chicklet-180x180.jpg"
+}
+},
+{
+"page": "",
+"name": "The Great American Songbook",
+"url": "https://remote.selfip.net:8020/1;",
+"fallback": "",
+"br": 128,
+"listeners": 121,
+"genres": [
+"Vocal",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "The Great American Songbook",
+"url": "http://tgas.dyndns.org:8001/1;",
+"fallback": "",
+"br": 128,
+"listeners": 121,
+"genres": [
+"Vocal",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz Sakura - asia DREAM radio -",
+"url": "https://kathy.torontocast.com:3330/;",
+"fallback": "",
+"br": 128,
+"listeners": 96,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"rb": {
+"cc": "JP",
+"state": "",
+"lang": "",
+"home": "https://asiadreamradio.torontocast.stream/stations/en/index.html",
+"favicon": ""
+}
+},
+{
+"page": "",
+"name": "The Great American Songbook",
+"url": "https://remote.selfip.net:8030/1;",
+"fallback": "",
+"br": 64,
+"listeners": 90,
+"genres": [
+"Vocal",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "91.5 Jazz & More | KUNV Las Vegas",
+"url": "https://kunv.oit.unlv.edu/;",
+"fallback": "",
+"br": 256,
+"listeners": 89,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "The worldâs #1 for jazz, funk, soul, world, latin, lounge & nu grooves",
+"url": "https://relay2.swissgroove.ch/;",
+"fallback": "",
+"br": 128,
+"listeners": 82,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"rb": {
+"cc": "CH",
+"state": "",
+"lang": "",
+"home": "https://swissgroove.ch/",
+"favicon": "https://swissgroove.ch/favicon.ico"
+}
+},
+{
+"page": "",
+"name": "SGR SMOOTH GROOVING - UK",
+"url": "http://64.95.243.43:8020/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 205,
+"genres": [
+"Soul",
+"Smooth Jazz",
+"Easy Listening"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Pure Jazz Radio",
+"url": "http://71.125.12.37:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 77,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz Radio Spain",
+"url": "https://server5.mediasector.es:8020/jazzradiospain.mp3;",
+"fallback": "",
+"br": 256,
+"listeners": 68,
+"genres": [
+"jazz",
+"smoothjazz",
+"ambient"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio Radio Network - Marbella v2",
+"url": "http://radioradio.es:8000/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 74,
+"genres": [
+"jazz"
+],
+"detail": true
+},
+{
+"page": "radioradionetwork",
+"name": "Radio Radio Network - Marbella v2",
+"url": "http://94.23.85.189:8000/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 70,
+"genres": [
+"jazz"
+],
+"detail": true,
+"home": "https://radioradio.es"
+},
+{
+"page": "1000smoothhits",
+"name": "1000 Smoothhits",
+"url": "https://1000smoothhits.stream.laut.fm/1000smoothhits",
+"fallback": "",
+"br": 128,
+"listeners": 58,
+"genres": [
+"Jazz",
+"Easy Listening",
+"Soul",
+"Lounge",
+"Smooth Jazz"
+],
+"detail": true,
+"home": "https://1000smoothhits.de"
+},
+{
+"page": "100acidjazz",
+"name": "100% ACID JAZZ",
+"url": "https://mpc1.mediacp.eu:8356/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 56,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Cool Jazz Florida",
+"url": "http://162.244.80.20:6948/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 59,
+"genres": [
+"Cool",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Qfm Jazz",
+"url": "http://51.255.235.165:5092/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 54,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "AlienWare",
+"url": "http://sc1.mystreamserver.com:8052/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 89,
+"genres": [
+"lounge",
+"jazz",
+"vocal"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "AlienWare",
+"url": "http://149.56.155.73:8052/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 85,
+"genres": [
+"lounge",
+"jazz",
+"vocal"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "96.9 The Oasis - The World's Smooth Jazz Place",
+"url": "http://192.211.51.158:5014/stream;",
+"fallback": "",
+"br": 192,
+"listeners": 49,
+"genres": [
+"Music",
+"Smooth Jazz",
+"Adult Contemporary",
+"New Age",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "96.9 The Oasis - The World's Smooth Jazz Place",
+"url": "http://janus.cdnstream.com:5014/stream;",
+"fallback": "",
+"br": 192,
+"listeners": 49,
+"genres": [
+"Music",
+"Smooth Jazz",
+"Adult Contemporary",
+"New Age",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "RelaxingJazz.com - Ad-Free Smooth Jazz - 128Kbps Live Stream",
+"url": "http://stream-02-eu.relaxingjazz.com/1;",
+"fallback": "",
+"br": 128,
+"listeners": 47,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "NAXI JAZZ RADIO (NAXI,Belgrade,Serbia, NAXI,Beograd,Srbija) - 128k",
+"url": "https://naxidigital-jazz128ssl.streaming.rs:8172/;",
+"fallback": "",
+"br": 128,
+"listeners": 40,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "100 GREATEST JAZZ LOUNGE BAR",
+"url": "https://cast1.torontocast.com:4640/;",
+"fallback": "",
+"br": 192,
+"listeners": 38,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "NAXI JAZZ RADIO (NAXI,Belgrade,Serbia, NAXI,Beograd,Srbija) - 128k",
+"url": "http://naxidigital-jazz128.streaming.rs:8170/;",
+"fallback": "",
+"br": 128,
+"listeners": 40,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "1000jazzhits",
+"name": "1000 Jazzhits",
+"url": "https://1000jazzhits.stream.laut.fm/1000jazzhits",
+"fallback": "",
+"br": 128,
+"listeners": 34,
+"genres": [
+"Jazz",
+"Soul",
+"R&B",
+"Swing"
+],
+"detail": true,
+"home": "https://1000jazzhits.de/"
+},
+{
+"page": "",
+"name": "ALR Jazz Radio",
+"url": "http://radio30.virtualtronics.com:8638/stream;",
+"fallback": "",
+"br": 32,
+"listeners": 36,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "BRA - BLUE BOSSA NOVA RADIO",
+"url": "http://54.39.247.236:3720/;",
+"fallback": "",
+"br": 128,
+"listeners": 35,
+"genres": [
+"Jazz'n Bossa Nova from Rio de Janeiro"
+],
+"detail": true
+},
+{
+"page": "bandstand",
+"name": "Jazz Club Bandstand - 1930s 1940s Big Band and Swing",
+"url": "https://cast1.torontocast.com:2060/;",
+"fallback": "",
+"br": 128,
+"listeners": 27,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"home": "https://jclubbandstand.com"
+},
+{
+"page": "",
+"name": "WVST-91.3FM",
+"url": "http://185.105.4.53:9186/stream;",
+"fallback": "",
+"br": 64,
+"listeners": 25,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "nonstopcasiopea",
+"name": "Nonstop Casiopea",
+"url": "http://hyades.shoutca.st:8551/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 25,
+"genres": [
+"Jazz",
+"Fusion"
+],
+"detail": true,
+"home": "https://nonstopcasiopea.com/"
+},
+{
+"page": "",
+"name": "All Day Jazz",
+"url": "https://mediaserv73.live-streams.nl:8027/stream;",
+"fallback": "",
+"br": 320,
+"listeners": 22,
+"genres": [
+"Crossing borders",
+"Jazz",
+"Pop"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "WVST-91.3FM",
+"url": "http://cast5.servcast.net:9186/stream;",
+"fallback": "",
+"br": 64,
+"listeners": 24,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz & Chill",
+"url": "http://salalondon.ddns.net:8002/;",
+"fallback": "",
+"br": 128,
+"listeners": 21,
+"genres": [
+"jazzchill relaxing",
+"jazz",
+"chill",
+"Neo",
+"Soul",
+"Chill"
+],
+"detail": true
+},
+{
+"page": "melodieswebradio",
+"name": "Melodies Web Radio Athens",
+"url": "https://i.streams.ovh:9504/live;",
+"fallback": "http://i.streams.ovh:9504/live;",
+"br": 128,
+"listeners": 18,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true,
+"home": "https://melodieswebradio.com"
+},
+{
+"page": "abcrelax",
+"name": "ABC Relax New",
+"url": "http://manager7.streamradio.fr:1050/;",
+"fallback": "",
+"br": 192,
+"listeners": 19,
+"genres": [
+"Jazz",
+"soul",
+"blues"
+],
+"detail": true,
+"home": "https://abcrelax.com"
+},
+{
+"page": "",
+"name": "Smooth Groove Radio \"The Vibe\"",
+"url": "http://192.95.18.39:5224/stream;",
+"fallback": "",
+"br": 320,
+"listeners": 18,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz",
+"url": "https://radio.hearme.fm:8190/stream",
+"fallback": "http://radio.hearme.fm:8190/stream",
+"br": 0,
+"listeners": 16,
+"genres": [
+"Smooth",
+"Jazz",
+"Relaxation",
+"Groove",
+"Chill",
+"Lounge",
+"Soft",
+"Mellow",
+"Cool",
+"Easy",
+"smooth",
+"jazz",
+"relaxation"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "The Source Smooth Jazz Radio - KJAC.DB",
+"url": "https://ssl.nexuscast.com:8033/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 16,
+"genres": [
+"smooth jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "The Loft",
+"url": "http://192.95.18.39:5123/stream;",
+"fallback": "",
+"br": 320,
+"listeners": 29,
+"genres": [
+"Smooth Jazz",
+"and Soulful Vocals"
+],
+"detail": true
+},
+{
+"page": "suitejazzradio",
+"name": "Suite Jazz Radio",
+"url": "https://jenny.torontocast.com:8004/stream;",
+"fallback": "http://jenny.torontocast.com:8004/stream;",
+"br": 128,
+"listeners": 15,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"home": "https://radiosuitenetwork.torontocast.stream/suite-jazz-radio/"
+},
+{
+"page": "",
+"name": "101 Soft Sound",
+"url": "https://live.radio101.hr:8010/radio.mp3;",
+"fallback": "",
+"br": 192,
+"listeners": 25,
+"genres": [
+"Soft",
+"rock",
+"Smooth jazz",
+"Ambient",
+"New Age",
+"Lo-fi",
+"Easy listening"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "The Source Smooth Jazz Radio - KJAC.DB",
+"url": "http://149.56.183.178:8020/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 16,
+"genres": [
+"smooth jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz New York City",
+"url": "http://airspectrum.cdnstream1.com:8078/1614_192",
+"fallback": "",
+"br": 192,
+"listeners": 16,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Gdynia Radio",
+"url": "http://51.255.8.139:8064/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 26,
+"genres": [
+"Latin",
+"Jazz",
+"Bossa",
+"Blues",
+"RocknRoll",
+"World",
+"Music",
+"Britpop",
+"Oldies",
+"Lounge",
+"80s"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio Dismuke",
+"url": "http://74.208.71.58:8078/;",
+"fallback": "",
+"br": 24,
+"listeners": 14,
+"genres": [
+"jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Rare Groove Radio",
+"url": "https://a9.asurahosting.com:7950/radio.mp3;",
+"fallback": "",
+"br": 192,
+"listeners": 20,
+"genres": [
+"Rare Groove",
+"Jazz",
+"Funk",
+"Soul",
+"Boogie",
+"Disco",
+"Reggae",
+"Funk"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio Dismuke",
+"url": "http://74.208.228.126:8020/;",
+"fallback": "",
+"br": 24,
+"listeners": 13,
+"genres": [
+"jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "City Jazz",
+"url": "http://technikumsmoothjazz.macjingle.at:8206/;",
+"fallback": "",
+"br": 128,
+"listeners": 13,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "bigblueswing",
+"name": "Big Blue Swing.com-64Kbit: Playing music for Lindy Hop, Charleston, Balboa, Swing, and Blues",
+"url": "http://209.236.126.18:8002/;",
+"fallback": "",
+"br": 64,
+"listeners": 49,
+"genres": [
+"Swing",
+"Big Band",
+"Jazz",
+"Blues"
+],
+"detail": true,
+"home": "http://web.bigblueswing.com/"
+},
+{
+"page": "",
+"name": "Big Blue Swing.com-64Kbit: Playing music for Lindy Hop, Charleston, Balboa, Swing, and Blues",
+"url": "http://www.bigblueswing.com:8002/;",
+"fallback": "",
+"br": 64,
+"listeners": 49,
+"genres": [
+"Swing",
+"Big Band",
+"Jazz",
+"Blues"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Big Blue Swing.com-64Kbit: Playing music for Lindy Hop, Charleston, Balboa, Swing, and Blues",
+"url": "http://radio.bigblueswing.com:8002/;",
+"fallback": "",
+"br": 64,
+"listeners": 49,
+"genres": [
+"Swing",
+"Big Band",
+"Jazz",
+"Blues"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "JazzRadio (MRG.fm)",
+"url": "http://62.149.196.16:8040/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 12,
+"genres": [
+"Jazz",
+"Bop",
+"Cool",
+"Jazz",
+"Latin",
+"Jazz",
+"Fusion"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazzkanalen Humleborg",
+"url": "http://ca6.rcast.net:4058/stream;",
+"fallback": "",
+"br": 256,
+"listeners": 12,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz 98.5 FM, WSAX",
+"url": "http://96.31.83.86:8013/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 11,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Onda Jazz",
+"url": "http://s3.mediastreaming.it:7190/;",
+"fallback": "",
+"br": 128,
+"listeners": 11,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "JazzRadio (MRG.fm)",
+"url": "http://listen.mrg.fm:8040/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 11,
+"genres": [
+"Jazz",
+"Bop",
+"Cool",
+"Jazz",
+"Latin",
+"Jazz",
+"Fusion"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Christian Smooth Jazz",
+"url": "https://radio.wanderingsheep.net:8021/christianjazz",
+"fallback": "http://radio.wanderingsheep.net:8021/christianjazz",
+"br": 128,
+"listeners": 9,
+"genres": [
+"Jazz",
+"Smooth",
+"Christian"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "The Coast Fm",
+"url": "https://s1.viastreaming.net:9235/;",
+"fallback": "http://s1.viastreaming.net:9235/;",
+"br": 192,
+"listeners": 9,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Guerrilla Radio",
+"url": "http://s2.stationplaylist.com:9460/guerrilla",
+"fallback": "",
+"br": 128,
+"listeners": 39,
+"genres": [
+"Rock",
+"Punk",
+"Soul",
+"Metal",
+"Funk",
+"Ska",
+"Surf",
+"Prog",
+"Jazz",
+"Rockabilly",
+"Blues"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "english",
+"home": "http://www.guerrillaradio.com/",
+"favicon": "http://www.guerrillaradio.com/favicon.ico"
+}
+},
+{
+"page": "",
+"name": "Smooth Soul",
+"url": "https://radio.wanderingsheep.net:8010/smoothsoul",
+"fallback": "",
+"br": 128,
+"listeners": 21,
+"genres": [
+"Smooth",
+"Soul",
+"Jazz",
+"RnB"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Vid 90",
+"url": "http://s3.voscast.com:7720/;",
+"fallback": "",
+"br": 128,
+"listeners": 9,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "111athensradio",
+"name": "111RADIO ATHENS",
+"url": "https://cast.magicstreams.gr:9017/stream;",
+"fallback": "",
+"br": 320,
+"listeners": 8,
+"genres": [
+"SMOOTH JAZZ"
+],
+"detail": true,
+"home": "http://111radio.gr/"
+},
+{
+"page": "",
+"name": "BayShore Radio Network",
+"url": "http://149.56.157.81:8830/stream;",
+"fallback": "",
+"br": 64,
+"listeners": 8,
+"genres": [
+"Smooth Jazz",
+"R&B"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz 105.9",
+"url": "https://s25.ssl-stream.com:8180/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 7,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Late Night Jazz",
+"url": "https://radio.hearme.fm:8710/stream",
+"fallback": "http://radio.hearme.fm:8710/stream",
+"br": 0,
+"listeners": 7,
+"genres": [
+"Late Night",
+"Jazz",
+"Smooth",
+"Relaxing",
+"Laid Back",
+"Mellow",
+"Soft",
+"Calm",
+"Chill",
+"Intimate",
+"Easy Listening",
+"W"
+],
+"detail": true,
+"rb": {
+"cc": "GB",
+"state": "",
+"lang": "british english",
+"home": "https://hearme.fm/radio/late-night-jazz/",
+"favicon": ""
+}
+},
+{
+"page": "",
+"name": "Kiyi Muzik Stream",
+"url": "https://caz.radioca.st/stream;",
+"fallback": "http://caz.radioca.st/stream;",
+"br": 128,
+"listeners": 7,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "RRN Marbella",
+"url": "https://stream.radioradio.es:4020/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 7,
+"genres": [
+"jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "BLUE RADIO - Greece - www.blueradio.gr",
+"url": "http://94.23.30.114:8033/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 7,
+"genres": [
+"Blues",
+"Jazz",
+"Country"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "RRN Marbella",
+"url": "http://94.23.85.189:7870/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 7,
+"genres": [
+"jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "BLUE RADIO - Greece - www.blueradio.gr",
+"url": "http://sip.blueradio.gr:8033/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 7,
+"genres": [
+"Blues",
+"Jazz",
+"Country"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Coffee Jazz",
+"url": "https://radio.hearme.fm:8200/stream",
+"fallback": "http://radio.hearme.fm:8200/stream",
+"br": 0,
+"listeners": 6,
+"genres": [
+"Coffee",
+"Jazz",
+"Relaxation",
+"Chill",
+"Lounge",
+"Smooth",
+"Mellow",
+"Cozy",
+"Warm",
+"Vibes",
+"coffee",
+"jazz",
+"relaxation"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz V98.7",
+"url": "https://s25.ssl-stream.com:8190/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 6,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Más Que Radio",
+"url": "https://streaming.servicioswebmx.com:8014/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 6,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "swingtime",
+"name": "Swingtime",
+"url": "https://swingtime.stream.laut.fm/swingtime",
+"fallback": "",
+"br": 128,
+"listeners": 9,
+"genres": [
+"Swing",
+"Jazz"
+],
+"detail": true,
+"home": "https://laut.fm/swingtime"
+},
+{
+"page": "",
+"name": "Rock Now Radio",
+"url": "https://s1.rocknowradio.ro/airtime_128",
+"fallback": "http://s1.rocknowradio.ro:8000/airtime_128",
+"br": 128,
+"listeners": 13,
+"genres": [
+"Rock",
+"Metal",
+"Jazz",
+"Blues"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Piano Jazz",
+"url": "https://radio.hearme.fm:8770/stream",
+"fallback": "http://radio.hearme.fm:8770/stream",
+"br": 0,
+"listeners": 5,
+"genres": [
+"Piano",
+"Jazz",
+"Instrumental",
+"Acoustic",
+"Melodic",
+"Laid Back",
+"Relaxing",
+"Elegant",
+"Smooth",
+"Soft",
+"Improvisati"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "60s Rock",
+"url": "https://radio.hearme.fm:8230/stream",
+"fallback": "http://radio.hearme.fm:8230/stream",
+"br": 0,
+"listeners": 5,
+"genres": [
+"modern",
+"vocal",
+"jazz",
+"smooth",
+"soulful",
+"contemporary",
+"jazzy vocals",
+"soft",
+"elegant",
+"relaxing",
+"warm",
+"dynam"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "",
+"home": "https://hearme.fm/radio/60s-rock/",
+"favicon": ""
+}
+},
+{
+"page": "",
+"name": "Mellow Jazz",
+"url": "https://radio.hearme.fm:8720/stream",
+"fallback": "http://radio.hearme.fm:8720/stream",
+"br": 0,
+"listeners": 5,
+"genres": [
+"Mellow",
+"Jazz",
+"Smooth",
+"Relaxing",
+"Laid Back",
+"Soft",
+"Chill",
+"Easy Listening",
+"Acoustic",
+"Gentle",
+"Warm",
+"Subtl"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio S Jazz",
+"url": "https://stream.radios.rs:9076/;",
+"fallback": "",
+"br": 64,
+"listeners": 5,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "ejecutivosRADIO",
+"url": "http://163.172.77.142:8411/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 5,
+"genres": [
+"INSTRUMENTAL",
+"JAZZ",
+"NOTICIAS"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Cruisenjazz/WPMJ/Therapy For Todays World",
+"url": "http://198.178.123.8:9148/;",
+"fallback": "",
+"br": 64,
+"listeners": 5,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "The Sounds of Brazil",
+"url": "http://gemini.shoutca.st:8161/stream;",
+"fallback": "",
+"br": 32,
+"listeners": 5,
+"genres": [
+"Brazilian",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio Dismuke",
+"url": "http://stream2.early1900s.org:8000/;",
+"fallback": "",
+"br": 24,
+"listeners": 5,
+"genres": [
+"jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Mondello Radio (MRG.fm)",
+"url": "http://62.149.196.16:8000/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 8,
+"genres": [
+"Adult Contemporary",
+"Jazz",
+"Rock",
+"Lounge",
+"80s"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Mondello Radio (MRG.fm)",
+"url": "http://listen.mrg.fm:8000/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 8,
+"genres": [
+"Adult Contemporary",
+"Jazz",
+"Rock",
+"Lounge",
+"80s"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Swing Jazz",
+"url": "https://radio.hearme.fm:9520/stream",
+"fallback": "http://radio.hearme.fm:9520/stream",
+"br": 0,
+"listeners": 4,
+"genres": [
+"Swing",
+"Jazz",
+"Rhythmic",
+"Groovy",
+"Upbeat",
+"Jazzy",
+"Fun",
+"Danceable",
+"Classic",
+"Catchy",
+"Melodic",
+"Laid Back",
+"So"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "1st Greek Jazz FLAC Radio",
+"url": "https://stream.newageradio.gr/listen/jazz/radio.aac",
+"fallback": "",
+"br": 320,
+"listeners": 4,
+"genres": [
+"Jazz",
+"Classic",
+"Jazz",
+"Vocal",
+"Jazz",
+"Fusion",
+"Swing",
+"Blues"
+],
+"detail": true,
+"rb": {
+"cc": "GR",
+"state": "Athens Greece",
+"lang": "english,greek",
+"home": "https://newageradio.gr/",
+"favicon": "https://newageradio.gr/jazz_1024x1024.png"
+}
+},
+{
+"page": "",
+"name": "Mellow Smooth Jazz",
+"url": "https://radio.hearme.fm:8740/stream",
+"fallback": "http://radio.hearme.fm:8740/stream",
+"br": 0,
+"listeners": 4,
+"genres": [
+"Mellow",
+"Smooth Jazz",
+"Laid Back",
+"Soft",
+"Relaxing",
+"Warm",
+"Breezy",
+"Calm",
+"Elegant",
+"Chill",
+"Gentle",
+"Easy List"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Cool Jazz",
+"url": "https://radio.hearme.fm:8680/stream",
+"fallback": "http://radio.hearme.fm:8680/stream",
+"br": 0,
+"listeners": 4,
+"genres": [
+"Cool",
+"Jazz",
+"Relaxed",
+"Laid Back",
+"Smooth",
+"Mellow",
+"Soft",
+"Light",
+"Melodic",
+"Chill",
+"Subtle",
+"Easy Listening"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Modern Vocal Jazz",
+"url": "https://radio.hearme.fm:8220/stream",
+"fallback": "http://radio.hearme.fm:8220/stream",
+"br": 0,
+"listeners": 4,
+"genres": [
+"Modern",
+"Vocal",
+"Jazz",
+"Smooth",
+"Soulful",
+"Contemporary",
+"Jazzy Vocals",
+"Soft",
+"Elegant",
+"Relaxing",
+"Warm",
+"Dynam"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Classic Jazz",
+"url": "https://radio.hearme.fm:9700/stream",
+"fallback": "http://radio.hearme.fm:9700/stream",
+"br": 0,
+"listeners": 4,
+"genres": [
+"Classic",
+"Jazz",
+"Swing",
+"Timeless",
+"Sophisticated",
+"Smooth",
+"Acoustic",
+"Vintage",
+"Big Band",
+"Cool",
+"Jazz",
+"Bebop"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Bass Jazz",
+"url": "https://radio.hearme.fm:8660/stream",
+"fallback": "http://radio.hearme.fm:8660/stream",
+"br": 0,
+"listeners": 4,
+"genres": [
+"Bass",
+"Jazz",
+"Groovy",
+"Deep Tones",
+"Rhythmic",
+"Walking",
+"Bass",
+"Smooth",
+"Acoustic",
+"Upright",
+"Bass",
+"Cool",
+"Swing"
+],
+"detail": true
+},
+{
+"page": "soulrhythmsradiouk",
+"name": "Soul Rhythms Radio",
+"url": "https://a7.asurahosting.com:443/listen/soul_rhythms_radio_uk_/radio.mp3;",
+"fallback": "",
+"br": 320,
+"listeners": 10,
+"genres": [
+"Soul_Music",
+"Funk",
+"Disco",
+"Jazz-Fusion",
+"RnB",
+"House",
+"Reggae",
+"Neo-Soul",
+"Afrobeat",
+"21st Century",
+"Soul",
+"Pop_Classics",
+"Talk_Radio"
+],
+"detail": true,
+"home": "https://soulrhythmsradio.com/#radio"
+},
+{
+"page": "",
+"name": "PARTY VIBE RADIO : JAZZ",
+"url": "http://94.130.242.5:8020/stream;",
+"fallback": "",
+"br": 320,
+"listeners": 4,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "radionewmarket",
+"name": "Radio Newmarket",
+"url": "http://remotedm.dexaudio.com.au:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 4,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"home": "http://www.newmarketmusic.com.au"
+},
+{
+"page": "pvc-rock",
+"name": "PARTY VIBE RADIO : JAZZ",
+"url": "http://www.partyviberadio.com:8020/stream;",
+"fallback": "",
+"br": 320,
+"listeners": 4,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"home": "http://www.partyvibe.com"
+},
+{
+"page": "stumbleinthedarkradio",
+"name": "Stumble In The Dark Radio",
+"url": "https://a2.asurahosting.com:6920/radio.mp3;",
+"fallback": "",
+"br": 320,
+"listeners": 9,
+"genres": [
+"Rock",
+"Classic Rock",
+"Jazz",
+"Jam Bands",
+"Alt",
+"Country",
+"Reggae"
+],
+"detail": true,
+"home": "https://www.getmeradio.com/stations/stumbleinthedarkradio-9365/?station_id=9365"
+},
+{
+"page": "",
+"name": "Dark Edge Radio",
+"url": "https://stream.darkedge.ro:8002/;",
+"fallback": "",
+"br": 128,
+"listeners": 14,
+"genres": [
+"Indie",
+"Alternative",
+"Lounge",
+"Acid",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Dark Edge Radio",
+"url": "http://stream.darkedge.ro:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 15,
+"genres": [
+"Indie",
+"Alternative",
+"Lounge",
+"Acid",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Dark Edge Radio",
+"url": "http://5.35.214.196:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 14,
+"genres": [
+"Indie",
+"Alternative",
+"Lounge",
+"Acid",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "JazzCafe-Audiophile",
+"url": "https://radio.wanderingsheep.net:8059/jazzcafe320",
+"fallback": "",
+"br": 320,
+"listeners": 3,
+"genres": [
+"Smooth Jazz",
+"RnB"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Gong-Oh",
+"url": "https://vega.streamerr.co/listen/gongoh/stream",
+"fallback": "",
+"br": 96,
+"listeners": 3,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz 24/7",
+"url": "https://radio.hearme.fm:8094/stream",
+"fallback": "http://radio.hearme.fm:8094/stream",
+"br": 0,
+"listeners": 3,
+"genres": [
+"Smooth",
+"Jazzy",
+"Lounge",
+"Chill",
+"Saxophone",
+"Relaxed",
+"Classy",
+"Cool",
+"Flow",
+"Soft",
+"smooth",
+"jazzy",
+"lounge",
+"c"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz House",
+"url": "https://radio.hearme.fm:8354/stream",
+"fallback": "http://radio.hearme.fm:8354/stream",
+"br": 0,
+"listeners": 3,
+"genres": [
+"Jazz",
+"House",
+"Jazz",
+"House",
+"Fusion",
+"Groovy",
+"Sophisticated",
+"Rhythmic",
+"Smooth",
+"Instrumental",
+"Funky",
+"Loung"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Vocal Smooth Jazz",
+"url": "https://radio.hearme.fm:8112/stream",
+"fallback": "http://radio.hearme.fm:8112/stream",
+"br": 0,
+"listeners": 3,
+"genres": [
+"Vocal",
+"Smooth",
+"Jazzy",
+"Elegant",
+"Soulful",
+"Lounge",
+"Cool",
+"Soft",
+"Intimate",
+"Stylish",
+"vocal",
+"smooth",
+"jazzy"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Cocktail Jazz",
+"url": "https://radio.hearme.fm:8670/stream",
+"fallback": "http://radio.hearme.fm:8670/stream",
+"br": 0,
+"listeners": 3,
+"genres": [
+"Cocktail",
+"Jazz",
+"Smooth",
+"Mellow",
+"Laid Back",
+"Classy",
+"Lounge",
+"Relaxed",
+"Background",
+"Instrumental",
+"Light"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "OkoloJazza.prestige.ru",
+"url": "http://109.170.8.130:80/;",
+"fallback": "",
+"br": 256,
+"listeners": 3,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Florida HD",
+"url": "http://176.9.43.216:8278/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 3,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz With Limo G",
+"url": "http://65.108.198.245:7126/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 3,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "jazz4ever",
+"name": "JAZZ4EVER",
+"url": "http://mars.streamerr.co:8064/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 3,
+"genres": [
+"SmoothJazz"
+],
+"detail": true,
+"home": "https://jazz4ever.net"
+},
+{
+"page": "",
+"name": "JAZZRADIOdc.com",
+"url": "http://s2.stationplaylist.com:7016/listen.aac",
+"fallback": "",
+"br": 64,
+"listeners": 3,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio Free Amsterdam 24/7",
+"url": "http://s2.voscast.com:12578/stream",
+"fallback": "",
+"br": 64,
+"listeners": 3,
+"genres": [
+"Blues",
+"Jazz",
+"Funk"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Mix Radio",
+"url": "http://server.webnetradio.net:5490/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 3,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Geoff FM",
+"url": "http://82.65.128.140:9000/;",
+"fallback": "",
+"br": 128,
+"listeners": 5,
+"genres": [
+"Pop",
+"Jazz",
+"Blues",
+"& News."
+],
+"detail": true
+},
+{
+"page": "",
+"name": "RadioZapliN",
+"url": "http://www.radiozaplin.com:8000/;",
+"fallback": "",
+"br": 320,
+"listeners": 4,
+"genres": [
+"Rock",
+"Jazz",
+"Folk",
+"Rock",
+"Blues",
+"New Age"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Nasze Radio",
+"url": "https://s1.slotex.pl:7146/;",
+"fallback": "http://s1.slotex.pl:7146/;",
+"br": 96,
+"listeners": 2,
+"genres": [
+"jazz",
+"rock",
+"pop"
+],
+"detail": true
+},
+{
+"page": "moonradio",
+"name": "Moon-Radio",
+"url": "https://moonradio.stream.laut.fm/moonradio",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Acid-Jazz",
+"Lounge",
+"Ambient",
+"Chillout"
+],
+"detail": true,
+"home": "http://napolilounge.it"
+},
+{
+"page": "",
+"name": "Afro Jazz",
+"url": "https://radio.hearme.fm:8090/stream",
+"fallback": "http://radio.hearme.fm:8090/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Afro",
+"Jazz",
+"Jazz",
+"Fusion",
+"African",
+"Rhythms",
+"Ethio",
+"Jazz",
+"Afrobeat",
+"Highlife",
+"Jazz",
+"World",
+"Jazz",
+"Afro-Cuban"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "107.3 The Wave",
+"url": "https://s25.ssl-stream.com:8160/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Mellow Piano Jazz",
+"url": "https://radio.hearme.fm:8730/stream",
+"fallback": "http://radio.hearme.fm:8730/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Mellow",
+"Piano",
+"Jazz",
+"Soft",
+"Relaxing",
+"Laid Back",
+"Acoustic",
+"Gentle",
+"Smooth",
+"Subtle",
+"Warm",
+"Intimate",
+"Chil"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "canardwc webradio (MP3)",
+"url": "https://cast.sw-servers.net:443/mp3",
+"fallback": "",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Jazz",
+"Funk"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "canardwc webradio",
+"url": "https://cast.sw-servers.net:443/vorbis",
+"fallback": "",
+"br": 499821,
+"listeners": 2,
+"genres": [
+"Jazz",
+"Funk"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Uptempo Smooth Jazz",
+"url": "https://radio.hearme.fm:8096/stream",
+"fallback": "http://radio.hearme.fm:8096/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Energetic",
+"Jazzy",
+"Smooth",
+"Rhythmic",
+"Cool",
+"Polished",
+"Groove",
+"Stylish",
+"Sophisticated",
+"Flow",
+"energetic"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz Ballads",
+"url": "https://radio.hearme.fm:8690/stream",
+"fallback": "http://radio.hearme.fm:8690/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Jazz",
+"Ballads",
+"Slow",
+"Romantic",
+"Emotional",
+"Sentimental",
+"Mellow",
+"Smooth",
+"Heartfelt",
+"Tender",
+"Soft",
+"Relax"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Lounge24 Radio",
+"url": "https://radio.aklein.studio/listen/lounge24_radio/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 5,
+"genres": [
+"deep house",
+"underground",
+"jazz",
+"electronic",
+"— curated by Tone"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "",
+"home": "https://radio.aklein.studio/public/lounge24_radio",
+"favicon": ""
+}
+},
+{
+"page": "powerstation",
+"name": "Radio Power Station",
+"url": "https://radiopowerstation.stream.laut.fm/radiopowerstation",
+"fallback": "",
+"br": 128,
+"listeners": 8,
+"genres": [
+"Lounge",
+"Chillout",
+"Ambient",
+"Smooth Jazz"
+],
+"detail": true,
+"home": "http://radiopowerstation.altervista.org"
+},
+{
+"page": "",
+"name": "5GTRFM",
+"url": "https://s2.stationplaylist.com:7154/listen.aac",
+"fallback": "http://s2.stationplaylist.com:7154/listen.aac",
+"br": 64,
+"listeners": 8,
+"genres": [
+"Rock",
+"Pop",
+"Classical",
+"Country",
+"jazz",
+"Oldies"
+],
+"detail": true,
+"rb": {
+"cc": "AU",
+"state": "South Australia",
+"lang": "english",
+"home": "https://www.5gtr.net/",
+"favicon": "https://www.5gtr.net/logo.png"
+}
+},
+{
+"page": "",
+"name": "OkoloJazza.prestige.ru",
+"url": "http://109.170.8.130:82/;",
+"fallback": "",
+"br": 64,
+"listeners": 2,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "4Drive Jazz",
+"url": "http://136.243.79.109:2590/;",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Groove",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Nasze Radio",
+"url": "http://145.239.26.146:7146/;",
+"fallback": "",
+"br": 96,
+"listeners": 2,
+"genres": [
+"jazz",
+"rock",
+"pop"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "hearMobile.net Stream",
+"url": "http://192.99.8.192:3238/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Qfm Jazz",
+"url": "http://51.255.235.165:5094/stream;",
+"fallback": "",
+"br": 64,
+"listeners": 2,
+"genres": [
+"Cool",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "SONGCAST RADIO - Jazz",
+"url": "http://52.24.52.72:9020/;",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Indy",
+"Independent",
+"Acid",
+"Jazz",
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "RADIO CLASSICA",
+"url": "http://94.23.27.6:8280/stream;",
+"fallback": "",
+"br": 96,
+"listeners": 2,
+"genres": [
+"CLASSIQUE",
+"JAZZ"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Tripping Tree Radio",
+"url": "http://s7.voscast.com:10156/stream",
+"fallback": "",
+"br": 64,
+"listeners": 2,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "american english",
+"home": "http://www.kenserio.com/tripping-tree-radio.html",
+"favicon": "https://nebula.wsimg.com/280cc65f8cb2815f70455adfdc18dd22?AccessKeyId=08ECA46EBD12AC2679C0&disposition=0&alloworigin=1"
+}
+},
+{
+"page": "",
+"name": "Smooth Jazz Zone",
+"url": "http://airspectrum.cdnstream1.com:8100/1044_64",
+"fallback": "",
+"br": 64,
+"listeners": 2,
+"genres": [
+"Smooth Jazz",
+"Cool",
+"Jazz",
+"Acid",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Smooth Wave",
+"url": "http://airspectrum.cdnstream1.com:8068/1613_128",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "DS4U Radio",
+"url": "http://radio.ds4u.com:8000/ds4u",
+"fallback": "",
+"br": 320,
+"listeners": 2,
+"genres": [
+"Jazz",
+"Big Band",
+"Swing",
+"Vocal"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "New York",
+"lang": "american english,english",
+"home": "http://radio.ds4u.com/",
+"favicon": "http://radio.ds4u.com/images/logo-512.png"
+}
+},
+{
+"page": "",
+"name": "Ona92fm mp3 192kbs",
+"url": "http://localhost:8001/radio",
+"fallback": "",
+"br": 192,
+"listeners": 5,
+"genres": [
+"rock",
+"blues",
+"jazz",
+"pop"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "SpIrto Web Radio Stream",
+"url": "http://cast4.magicstreams.gr:10149/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 3,
+"genres": [
+"Greek-Rock-Blues-Jazz- Heavy Metal-Entexno-",
+"Talk",
+"shows- Politics- Economy-"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Bossa Nova",
+"url": "https://radio.hearme.fm:8210/stream",
+"fallback": "http://radio.hearme.fm:8210/stream",
+"br": 0,
+"listeners": 4,
+"genres": [
+"Bossa",
+"Nova",
+"Jazz",
+"Relaxation",
+"Chill",
+"Lounge",
+"Smooth",
+"Mellow",
+"Tropical",
+"Vibes",
+"bossa",
+"nova",
+"jazz",
+"re"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "YungNFresh",
+"url": "http://192.95.39.65:5553/stream;",
+"fallback": "",
+"br": 96,
+"listeners": 7,
+"genres": [
+"REGGAE",
+"HIP HOP",
+"RNB",
+"DISCO",
+"TECHNO",
+"JAZZ",
+"DANCEHALL"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio Ferrymead 1413AM",
+"url": "http://s2.stationplaylist.com:9440/listen.aac",
+"fallback": "",
+"br": 32,
+"listeners": 6,
+"genres": [
+"40s",
+"50s",
+"60s",
+"70s",
+"80s",
+"Country",
+"Jazz"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "english,spanish",
+"home": "http://radioferrymead.com/",
+"favicon": ""
+}
+},
+{
+"page": "",
+"name": "Bebop",
+"url": "https://radio.hearme.fm:9880/stream",
+"fallback": "http://radio.hearme.fm:9880/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Bebop",
+"Jazz",
+"Fast-Paced",
+"Virtuosic",
+"Complex",
+"Improvisational",
+"Swinging",
+"Energetic",
+"Sophisticated",
+"Rh"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Piano Trios",
+"url": "https://radio.hearme.fm:8780/stream",
+"fallback": "http://radio.hearme.fm:8780/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Piano",
+"Trios",
+"Jazz",
+"Trio",
+"Melodic",
+"Acoustic",
+"Improvisational",
+"Laid Back",
+"Smooth",
+"Elegant",
+"Instrumental"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Modern Big Band",
+"url": "https://radio.hearme.fm:9620/stream",
+"fallback": "http://radio.hearme.fm:9620/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Modern",
+"Big Band",
+"Jazz",
+"Swing",
+"Sophisticated",
+"Bold",
+"Brass-Driven",
+"Rhythmic",
+"Lush",
+"Contemporary",
+"Energ"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Coastline",
+"url": "http://81.169.241.214:80/;",
+"fallback": "",
+"br": 192,
+"listeners": 2,
+"genres": [
+"Soul",
+"Acid",
+"Jazz",
+"Funk",
+"Disco",
+"Cool",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Fafa's Smooth Jazz - HDRADIOSTREAMING.COM",
+"url": "https://live.hdradiostreaming.com:10443/listen/fafas_smooth_jazz/stream_aac",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Florida Studio B",
+"url": "https://live.webnetradio6.com/listen/smooth_jazz_florida_studio_b/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz Blues",
+"url": "https://radio.hearme.fm:9430/stream",
+"fallback": "http://radio.hearme.fm:9430/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Jazz",
+"Blues",
+"Groovy",
+"Jazzy",
+"Soulful",
+"Bluesy",
+"Smooth",
+"Rhythmic",
+"Laid Back",
+"Melodic",
+"Swing",
+"Funky",
+"Catc"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Innervison Records Radio",
+"url": "https://s25.ssl-stream.com:8270/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Saxophone Jazz",
+"url": "https://radio.hearme.fm:9630/stream",
+"fallback": "http://radio.hearme.fm:9630/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Saxophone",
+"Jazz",
+"Smooth",
+"Soulful",
+"Melodic",
+"Expressive",
+"Intimate",
+"Chill",
+"Cool",
+"Improvisational",
+"Lounge"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Trippin N Rhythm Radio",
+"url": "https://s25.ssl-stream.com:8030/TrippinNRhythm.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Latin Jazz",
+"url": "https://radio.hearme.fm:9350/stream",
+"fallback": "http://radio.hearme.fm:9350/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Latin",
+"Jazz",
+"Rhythmic",
+"Groovy",
+"Jazzy",
+"Upbeat",
+"Catchy",
+"Salsa",
+"Tropical",
+"Percussion",
+"Funky",
+"Swing",
+"Lati"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Guitar Jazz",
+"url": "https://radio.hearme.fm:9690/stream",
+"fallback": "http://radio.hearme.fm:9690/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Guitar",
+"Jazz",
+"Smooth",
+"Melodic",
+"Soulful",
+"Fingerstyle",
+"Cool",
+"Chordal",
+"Warm Tones",
+"Relaxed",
+"Expressive"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Love Smooth Jazz",
+"url": "https://radio.hearme.fm:9680/stream",
+"fallback": "http://radio.hearme.fm:9680/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Love",
+"Smooth Jazz",
+"Romantic",
+"Soulful",
+"Intimate",
+"Soft",
+"Sensual",
+"Mellow",
+"Slow Tempo",
+"Emotional",
+"Saxopho"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Jazz Hop",
+"url": "https://radio.hearme.fm:9650/stream",
+"fallback": "http://radio.hearme.fm:9650/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Jazz",
+"Hop",
+"Chill",
+"Lo-Fi",
+"Jazzy",
+"Smooth Beats",
+"Relaxed",
+"Instrumental",
+"Hip-Hop",
+"Soulful",
+"Mellow",
+"Vintag"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Christmas Jazz",
+"url": "https://radio.wanderingsheep.net/listen/everyday_jazz/stream.mp3",
+"fallback": "",
+"br": 320,
+"listeners": 1,
+"genres": [
+"Jazz",
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Seattle",
+"url": "https://serv2657.doscast.com/listen/smooth_jazz_seattle/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "radioambad",
+"name": "Radio Am Bad 2",
+"url": "https://radio-am-bad-2.stream.laut.fm/radio-am-bad-2",
+"fallback": "",
+"br": 128,
+"listeners": 4,
+"genres": [
+"Pop",
+"Rock",
+"Charts",
+"70er",
+"80er",
+"90er",
+"Jazz",
+"Soul"
+],
+"detail": true,
+"home": "https://radio-am-bad.de"
+},
+{
+"page": "",
+"name": "The Source:Smooth Jazz Radio - HD",
+"url": "http://149.56.155.73:8004/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"smooth jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Cool Jazz 100",
+"url": "http://192.99.170.8:5646/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "/stream",
+"url": "http://51.255.235.165:5220/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Oasis",
+"url": "http://airspectrum.cdnstream1.com:8072/1282_192",
+"fallback": "",
+"br": 192,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "SmoothJazz.Miami",
+"url": "http://airspectrum.cdnstream1.com:8054/1611_192",
+"fallback": "",
+"br": 192,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Florida",
+"url": "http://airspectrum.cdnstream1.com:8126/1043_192",
+"fallback": "",
+"br": 192,
+"listeners": 1,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Love Smooth Jazz",
+"url": "http://airspectrum.cdnstream1.com:8102/1283_192",
+"fallback": "",
+"br": 192,
+"listeners": 1,
+"genres": [
+"Love",
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "SomehowJazz",
+"url": "http://154.38.165.78:3406/128K;",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "MIA Jazzanova",
+"url": "http://91.121.51.19:8042/;",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Sinatra Style",
+"url": "https://radio.hearme.fm:8790/stream",
+"fallback": "http://radio.hearme.fm:8790/stream",
+"br": 0,
+"listeners": 3,
+"genres": [
+"Sinatra Style",
+"Crooner",
+"Big Band",
+"Swing",
+"Jazz",
+"Vocals",
+"Classic",
+"Laid Back",
+"Sophisticated",
+"Romantic",
+"E"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Gaia FM New Zealand",
+"url": "http://149.56.38.21:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Misc",
+"International",
+"Smooth Jazz",
+"Chill",
+"New Age"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Gaia FM New Zealand",
+"url": "http://158.69.254.94:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Misc",
+"International",
+"Smooth Jazz",
+"Chill",
+"New Age"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Gaia FM New Zealand",
+"url": "http://s2.stationplaylist.com:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Misc",
+"International",
+"Smooth Jazz",
+"Chill",
+"New Age"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Gaia FM New Zealand",
+"url": "http://stream.stationplaylist.com:8000/;",
+"fallback": "",
+"br": 128,
+"listeners": 2,
+"genres": [
+"Misc",
+"International",
+"Smooth Jazz",
+"Chill",
+"New Age"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Paris Cafe",
+"url": "https://radio.hearme.fm:8760/stream",
+"fallback": "http://radio.hearme.fm:8760/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Paris Cafe",
+"French",
+"Jazz",
+"Accordion",
+"Romantic",
+"Chanson",
+"Laid Back",
+"Intimate",
+"Acoustic",
+"Nostalgic",
+"Ele"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Soul Club Radio",
+"url": "https://vega.streamerr.co/listen/soul_club_radio/radio.mp3",
+"fallback": "",
+"br": 320,
+"listeners": 1,
+"genres": [
+"Soul",
+"Jazz",
+"Funk",
+"Reggae",
+"Fusion"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Bossa Nova",
+"url": "https://radio.hearme.fm:8800/stream",
+"fallback": "http://radio.hearme.fm:8800/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Smooth Bossa Nova",
+"Brazilian",
+"Jazz",
+"Laid Back",
+"Relaxing",
+"Breezy",
+"Warm",
+"Acoustic",
+"Chill",
+"Soft",
+"Gentle"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Vocals",
+"url": "https://radio.hearme.fm:8820/stream",
+"fallback": "http://radio.hearme.fm:8820/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Smooth Vocals",
+"Jazzy",
+"Soulful",
+"Laid Back",
+"Soft",
+"Elegant",
+"Melodic",
+"Warm",
+"Breezy",
+"Intimate",
+"Easy Liste"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Catamaran Radio",
+"url": "https://c2.radioboss.fm:9271/autodj",
+"fallback": "http://c2.radioboss.fm:9271/autodj",
+"br": 192,
+"listeners": 2,
+"genres": [
+"Chill",
+"House",
+"Deep House",
+"Nu",
+"Disco",
+"Lounge",
+"Smooth Jazz",
+"Yacht Music"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "YouRadio.nl",
+"url": "https://streaming.youradio.nl/listen/youradio/stream",
+"fallback": "",
+"br": 320,
+"listeners": 2,
+"genres": [
+"Dub",
+"Reggae",
+"Hip Hop",
+"Trip hop",
+"Dubstep",
+"Drum and Bass",
+"Jungle",
+"Jazz",
+"Soul",
+"Funk",
+"Blues",
+"Chillout"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Electro Swing",
+"url": "https://radio.hearme.fm:8312/stream",
+"fallback": "http://radio.hearme.fm:8312/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Electro",
+"Swing",
+"Swing",
+"Electronic",
+"Retro",
+"Vintage Vibes",
+"Jazzy",
+"Upbeat",
+"Catchy",
+"Fun",
+"Dancefloor",
+"Bras"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Vocal Lounge",
+"url": "https://radio.hearme.fm:8104/stream",
+"fallback": "http://radio.hearme.fm:8104/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Vocal",
+"Smooth",
+"Chill",
+"Jazzy",
+"Elegant",
+"Relaxed",
+"Lounge",
+"Flow",
+"Soft",
+"Mellow",
+"vocal",
+"smooth",
+"chill",
+"jaz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Lounge",
+"url": "https://radio.hearme.fm:8810/stream",
+"fallback": "http://radio.hearme.fm:8810/stream",
+"br": 0,
+"listeners": 2,
+"genres": [
+"Smooth",
+"Lounge",
+"Relaxing",
+"Laid Back",
+"Chill",
+"Mellow",
+"Breezy",
+"Soft",
+"Elegant",
+"Warm",
+"Cool",
+"Jazzy",
+"Acousti"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "AStream",
+"url": "https://astream.enia.net/astream",
+"fallback": "http://astream.enia.net:9000/astream",
+"br": 128,
+"listeners": 2,
+"genres": [
+"lo-fi",
+"downtempo",
+"chillout",
+"electronic",
+"nu-jazz trip-hop"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "",
+"home": "https://astream.enia.net/home.html",
+"favicon": "https://astream.enia.net/cache/default.png"
+}
+},
+{
+"page": "",
+"name": "Solas Universi Radio",
+"url": "https://radio.solasuniversi-radio.com/listen/solasuniversi/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 2,
+"genres": [
+"House",
+"Trance",
+"Soul",
+"R&B",
+"Latin",
+"Epic",
+"Ambient",
+"Lo-Fi",
+"Afrobeat",
+"Jazz",
+"Melodic",
+"Rock"
+],
+"detail": true
+},
+{
+"page": "musicvortexradio",
+"name": "MusicVortex Radio",
+"url": "https://stream.musicvortex.net/listen/musicvortexradio/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 2,
+"genres": [
+"AI Music",
+"Funk",
+"G-Funk",
+"Hip-Hop",
+"R&B",
+"Electronic",
+"House",
+"Dance",
+"Jazz",
+"Country",
+"Fusion"
+],
+"detail": true,
+"rb": {
+"cc": "US",
+"state": "",
+"lang": "english",
+"home": "https://musicvortexradio.com/",
+"favicon": "https://media.base44.com/images/public/6af484475f9ad22389fa1c9e/940e1c438_logo.png"
+}
+},
+{
+"page": "",
+"name": "Momingmy radio",
+"url": "http://momingmy.tk:8880/music.ogg",
+"fallback": "",
+"br": 127,
+"listeners": 2,
+"genres": [
+"crazy",
+"cover",
+"electronic",
+"chiptune",
+"ethno",
+"funk",
+"groovy",
+"jazz",
+"reggae",
+"various",
+"ska"
+],
+"detail": true,
+"rb": {
+"cc": "UA",
+"state": "",
+"lang": "",
+"home": "https://momingmy.tk/",
+"favicon": "https://momingmy.tk/assets/images/elicicon-96x96.png"
+}
+},
+{
+"page": "",
+"name": "Club Touch Radio",
+"url": "http://54.39.247.236:4330/;",
+"fallback": "",
+"br": 320,
+"listeners": 1,
+"genres": [
+"R&B",
+"HipHop",
+"Jazz",
+"NeoSoul",
+"Old School"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Vocal Legends",
+"url": "https://radio.hearme.fm:8830/stream",
+"fallback": "http://radio.hearme.fm:8830/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Vocal",
+"Legends",
+"Timeless",
+"Iconic",
+"Crooners",
+"Jazzy",
+"Smooth",
+"Soulful",
+"Classic",
+"Charismatic",
+"Laid Back"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Vocal Lounge",
+"url": "https://radio.hearme.fm:8432/stream",
+"fallback": "http://radio.hearme.fm:8432/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Vocal",
+"Lounge",
+"Lounge",
+"Chill",
+"Vocal",
+"Relaxed",
+"Jazzy",
+"Mellow",
+"Background",
+"Smooth",
+"Cozy",
+"Soft",
+"vocal",
+"lo"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Swing n Big Band",
+"url": "https://radio.hearme.fm:8438/stream",
+"fallback": "http://radio.hearme.fm:8438/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Swing",
+"n",
+"Big Band",
+"Swing",
+"Big Band",
+"Brass",
+"Retro",
+"Danceable",
+"Energetic",
+"Jazz",
+"Sophisticated",
+"Classic"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Lofi HipHop",
+"url": "https://radio.hearme.fm:8366/stream",
+"fallback": "http://radio.hearme.fm:8366/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Lofi",
+"HipHop",
+"Lo-Fi",
+"Hip Hop",
+"Chill",
+"Mellow",
+"Beat-Driven",
+"Vintage Vibes",
+"Vinyl Crackle",
+"Jazzy",
+"Relaxe"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Chill Hop",
+"url": "https://radio.hearme.fm:9230/stream",
+"fallback": "http://radio.hearme.fm:9230/stream",
+"br": 0,
+"listeners": 1,
+"genres": [
+"Chill",
+"Hop",
+"Relaxing",
+"Beats",
+"Lo-Fi",
+"Laid Back",
+"Smooth",
+"Hip Hop",
+"Jazzy",
+"Mellow",
+"Warm",
+"Chill",
+"Easy List"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Confiance",
+"url": "http://54.39.247.236:3070/;",
+"fallback": "",
+"br": 128,
+"listeners": 1,
+"genres": [
+"Gospel",
+"Pop",
+"R&B",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "OkoloJazza.prestige.ru",
+"url": "http://109.170.8.130:84/;",
+"fallback": "",
+"br": 32,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Boulevard Studio B",
+"url": "http://163.123.182.20:8000/radio.mp3;",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "L T SOUL and JAZZ CLASSICS",
+"url": "http://ltelectronicproducts.net:9332/;",
+"fallback": "",
+"br": 80,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Mic Drop Radio",
+"url": "http://152.67.109.218:8000/stream",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Fafa's Smooth Jazz - HDRADIOSTREAMING.COM",
+"url": "https://live.hdradiostreaming.com:10443/listen/fafas_smooth_jazz/stream_mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "M40 Jazzy",
+"url": "https://live.m40radio.fr/listen/m40-jazzy/m40-jazzy-128.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Showcase",
+"url": "http://163.123.182.20:8110/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Oasis",
+"url": "http://airspectrum.cdnstream1.com:8074/1282_128",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Oasis",
+"url": "http://airspectrum.cdnstream1.com:8076/1282_64",
+"fallback": "",
+"br": 64,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Deluxe",
+"url": "https://s25.ssl-stream.com:8240/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz IO",
+"url": "https://s25.ssl-stream.com:8210/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "RADIO K1W1 107.3 FM",
+"url": "http://s2.stationplaylist.com:7128/listen.aac",
+"fallback": "",
+"br": 32,
+"listeners": 0,
+"genres": [
+"Jazz",
+"Blues",
+"Country",
+"Rock",
+"&",
+"Pop"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Zone",
+"url": "http://airspectrum.cdnstream1.com:8098/1044_128",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Zone",
+"url": "http://airspectrum.cdnstream1.com:8096/1044_192",
+"fallback": "",
+"br": 192,
+"listeners": 0,
+"genres": [
+"Smooth Jazz",
+"Acid",
+"Jazz",
+"Cool",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Florida",
+"url": "http://airspectrum.cdnstream1.com:8132/1043_128",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "South Florida Smooth Jazz",
+"url": "http://airspectrum.cdnstream1.com:8060/1612_192",
+"fallback": "",
+"br": 192,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "South Florida Smooth Jazz",
+"url": "http://airspectrum.cdnstream1.com:8062/1612_128",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "SmoothJazz.Miami",
+"url": "http://airspectrum.cdnstream1.com:8056/1611_128",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Love Smooth Jazz",
+"url": "http://airspectrum.cdnstream1.com:8106/1283_64",
+"fallback": "",
+"br": 64,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Love Smooth Jazz",
+"url": "http://airspectrum.cdnstream1.com:8104/1283_128",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Groove",
+"url": "http://163.123.182.20:8090/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Contemporary Jazz Music Radio",
+"url": "http://163.123.182.20:8010/SJBLVD.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz New York City",
+"url": "http://airspectrum.cdnstream1.com:8080/1614_128",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Boulevard",
+"url": "https://s25.ssl-stream.com:8020/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz LA",
+"url": "https://s25.ssl-stream.com:8220/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Island",
+"url": "https://serv2657.doscast.com/listen/smooth_jazz_boulevard/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "1st Greek Jazz FLAC Radio",
+"url": "https://stream.newageradio.gr/listen/jazz/radio.flac",
+"fallback": "",
+"br": 448,
+"listeners": 0,
+"genres": [
+"Jazz",
+"Classic",
+"Jazz",
+"Vocal",
+"Jazz",
+"Fusion",
+"Swing",
+"Blues"
+],
+"detail": true,
+"rb": {
+"cc": "GR",
+"state": "Kozani",
+"lang": "english,greek",
+"home": "https://newageradio.gr/",
+"favicon": "https://newageradio.gr/jazz_1024x1024.png"
+}
+},
+{
+"page": "",
+"name": "440Music Indie Jazz Music Radio",
+"url": "http://radio.440music.net:8000/jazz",
+"fallback": "",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Indie",
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Klara Jazz",
+"url": "https://icecast.err.ee/klarajazz.mp3",
+"fallback": "http://icecast.err.ee:80/klarajazz.mp3",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true,
+"rb": {
+"cc": "EE",
+"state": "",
+"lang": "",
+"home": "https://klara.err.ee/jazz",
+"favicon": ""
+}
+},
+{
+"page": "",
+"name": "Raadio Tallinn",
+"url": "https://icecast.err.ee/raadiotallinn.opus",
+"fallback": "http://icecast.err.ee:80/raadiotallinn.opus",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Klara Jazz",
+"url": "https://icecast.err.ee/klarajazz.opus",
+"fallback": "http://icecast.err.ee:80/klarajazz.opus",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz Music Radio",
+"url": "https://serv2657.doscast.com/listen/smooth_jazz__music_radio/radio.mp3",
+"fallback": "",
+"br": 192,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Raadio Tallinn",
+"url": "https://icecast.err.ee/raadiotallinn.mp3",
+"fallback": "http://icecast.err.ee:80/raadiotallinn.mp3",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Radio 27 Vibes",
+"url": "https://cast3.prosandoval.com/listen/radio_27_vibes/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"jazz",
+"ambiental",
+"rnb",
+"guitarra",
+"piano",
+"relax",
+"vibe",
+"soul",
+"funk",
+"soul",
+"bossa"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Gypsy Jazz",
+"url": "https://radio.hearme.fm:9670/stream",
+"fallback": "http://radio.hearme.fm:9670/stream",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Gypsy",
+"Jazz",
+"Swing",
+"Acoustic",
+"Virtuosic",
+"Django-Inspired",
+"Upbeat",
+"Rhythmic",
+"Parisian Vibes",
+"Lively",
+"I"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "WKM Records Radio",
+"url": "https://serv2657.doscast.com/listen/smooth_jazz__music_radio_-_copy/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Smooth Jazz DeLuxe Radio",
+"url": "https://serv2657.doscast.com/listen/smooth_jazz_lux_radio/radio.mp3",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Smooth Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "shabazzradio",
+"url": "http://www.ophanim.net:8900/stream;",
+"fallback": "",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Jazz"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Cafe de Paris",
+"url": "https://radio.hearme.fm:8880/stream",
+"fallback": "http://radio.hearme.fm:8880/stream",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Cafe de Paris",
+"French",
+"Jazz",
+"Accordion",
+"Romantic",
+"Parisian Vibes",
+"Chanson",
+"Nostalgic",
+"Laid Back",
+"Eleg"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Straight Ahead",
+"url": "https://radio.hearme.fm:8436/stream",
+"fallback": "http://radio.hearme.fm:8436/stream",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Straight Ahead",
+"Jazz",
+"Traditional",
+"Swing",
+"Bebop",
+"Classic",
+"Acoustic",
+"Tight",
+"Energetic",
+"Expressive",
+"Im"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Dave Koz Radio Show",
+"url": "https://radio.hearme.fm:9640/stream",
+"fallback": "http://radio.hearme.fm:9640/stream",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Dave Koz",
+"Smooth Jazz",
+"Saxophone",
+"Melodic",
+"Romantic",
+"Polished",
+"Contemporary",
+"Feel-Good",
+"Relaxed",
+"Gro"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Fusion Lounge",
+"url": "https://radio.hearme.fm:9660/stream",
+"fallback": "http://radio.hearme.fm:9660/stream",
+"br": 0,
+"listeners": 0,
+"genres": [
+"Fusion",
+"Lounge",
+"Chill",
+"Jazz",
+"Fusion",
+"Electronic",
+"Downtempo",
+"Smooth",
+"Atmospheric",
+"Ambient",
+"Sophisticate"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Sabor Boricua Radio",
+"url": "https://usa19.fastcast4u.com:6170/;",
+"fallback": "http://usa19.fastcast4u.com:6170/;",
+"br": 128,
+"listeners": 0,
+"genres": [
+"Salsa",
+"Mambo",
+"Latin",
+"Jazz",
+"Timba"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Default Stream",
+"url": "http://74.50.122.103:8032/;",
+"fallback": "",
+"br": 24,
+"listeners": 8,
+"genres": [
+"Jazz",
+"from Hawaii and beyond"
+],
+"detail": true
+},
+{
+"page": "",
+"name": "Unknown",
+"url": "http://62.210.24.124:8399/stream;",
+"fallback": "",
+"br": 64,
+"listeners": 0,
+"genres": [
+"SmootJazz"
+],
+"detail": true
+}
+]

@@ -1,0 +1,5133 @@
+[
+{
+"section": "General",
+"listed": "104.1 Territory FM – Darwin, Northern Territory, Australia",
+"name": "104.1 Territory FM",
+"wiki": "https://en.wikipedia.org/wiki/104.1_Territory_FM",
+"pass2": true,
+"rb": {
+"name": "104.1 Territory FM - Darwin - 104.1 FM (MP3)",
+"url": "https://streaming.territoryfm.com:8443/TerritoryFM",
+"codec": "MP3",
+"br": 185,
+"cc": "AU",
+"state": "Darwin NT",
+"lang": "english",
+"tags": "adult contemporary,full service,news,talk",
+"home": "https://territoryfm.com/",
+"favicon": "https://territoryfm.com/wp-content/uploads/2018/09/TFM-DGH-rectangle-2018.jpg",
+"votes": 11,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "3KND – Australia",
+"name": "3KND",
+"wiki": "https://en.wikipedia.org/wiki/3KND",
+"pass2": true,
+"rb": {
+"name": "3KND Kool 'N' Deadly - 1503 AM",
+"url": "https://28853.live.streamtheworld.com/3KNDAAC.aac",
+"codec": "AAC+",
+"br": 128,
+"cc": "AU",
+"state": "Melbourne VIC",
+"lang": "english",
+"tags": "",
+"home": "https://www.3knd.org.au/",
+"favicon": "https://static.wixstatic.com/media/dd7fa8_a4500b7de9ea4d55a9b2bea6bb24f0f2~mv2.jpg/v1/fill/w_1332,h_768,al_c/dd7fa8_a4500b7de9ea4d55a9b2bea6bb24f0f2~mv2.jpg",
+"votes": 0,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "ABC NewsRadio – Australia",
+"name": "ABC NewsRadio",
+"wiki": "https://en.wikipedia.org/wiki/ABC_NewsRadio",
+"rb": {
+"name": "ABC NewsRadio",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038311/newsradio/index.m3u8",
+"codec": "AAC",
+"br": 115,
+"cc": "AU",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "https://www.abc.net.au/",
+"favicon": "https://www.abc.net.au/favicon.ico",
+"votes": 45
+},
+"alts": [
+"https://streaming.abc-cdn.net.au/audio/hls/newsradio.m3u8?source=web"
+]
+},
+{
+"section": "General",
+"listed": "AME Info – Business Features/Music",
+"name": "AME Info",
+"wiki": "https://en.wikipedia.org/wiki/AME_Info",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "General",
+"listed": "Ananova",
+"name": "Ananova",
+"wiki": "https://en.wikipedia.org/wiki/Ananova",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "General",
+"listed": "Arutz Sheva – Israel National Radio",
+"name": "Arutz Sheva",
+"wiki": "https://en.wikipedia.org/wiki/Arutz_Sheva",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.israelnationalnews.com/"
+},
+{
+"section": "General",
+"listed": "Canadian Broadcasting Corporation/Television Radio Canada",
+"name": "Canadian Broadcasting Corporation/Television Radio Canada",
+"wiki": "https://en.wikipedia.org/wiki/Canadian_Broadcasting_Corporation",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://cbc.radio-canada.ca"
+},
+{
+"section": "General",
+"listed": "China Radio International",
+"name": "China Radio International",
+"wiki": "https://en.wikipedia.org/wiki/China_Radio_International",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "General",
+"listed": "CKUA Radio Network – Canada",
+"name": "CKUA Radio Network",
+"wiki": "https://en.wikipedia.org/wiki/CKUA_Radio_Network",
+"rb": {
+"name": "CKUA Radio Network",
+"url": "https://ais-sa1.streamon.fm/7000_48k.aac",
+"codec": "AAC",
+"br": 96,
+"cc": "CA",
+"state": "Alberta",
+"lang": "english",
+"tags": "community radio,eclectic programming",
+"home": "https://ckua.com/",
+"favicon": "https://ckua.com/wp-content/themes/ckua/assets/img/browser-icons/apple-icon-120x120.png",
+"votes": 158
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "CityPulse 24 – Canada",
+"name": "CityPulse 24",
+"wiki": "https://en.wikipedia.org/wiki/CP24",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://cp24.com"
+},
+{
+"section": "General",
+"listed": "CTV – Canada",
+"name": "CTV",
+"wiki": "https://en.wikipedia.org/wiki/CTV_Television_Network",
+"pass2": true,
+"rb": {
+"name": "CTV News Audio Channel",
+"url": "http://26103.live.streamtheworld.com/TV_CTV_NEWSAAC_SC",
+"codec": "AAC+",
+"br": 40,
+"cc": "CA",
+"state": "Ontario",
+"lang": "english",
+"tags": "news",
+"home": "http://www.ctvnews.ca/",
+"favicon": "http://www.ctvnews.ca/pf/resources/images/ctvnews/favicon.ico?d=111",
+"votes": 3541,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "Danmarks Radio – Denmark",
+"name": "Danmarks Radio",
+"wiki": "https://en.wikipedia.org/wiki/Danmarks_Radio",
+"pass2": true,
+"rb": {
+"name": "Danmarks Radio P6",
+"url": "https://live-icy.dr.dk/A/A29H.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "DK",
+"state": "",
+"lang": "danish",
+"tags": "danish,music,talk",
+"home": "https://www.dr.dk/radio/oversigt",
+"favicon": "https://www.dr.dk/favicon.ico",
+"votes": 143,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://live-icy.dr.dk/A/A13H.mp3",
+"https://live-icy.dr.dk/A/A27L.mp3"
+]
+},
+{
+"section": "General",
+"listed": "Deutsche Welle – Germany",
+"name": "Deutsche Welle",
+"wiki": "https://en.wikipedia.org/wiki/Deutsche_Welle",
+"pass2": true,
+"rb": {
+"name": "0nlineradio NEUE DEUTSCHE WELLE",
+"url": "https://stream.0nlineradio.com/neuedeutschewelle?ref=radiobrowser",
+"codec": "MP3",
+"br": 192,
+"cc": "DE",
+"state": "North Rhine-Westphalia",
+"lang": "german",
+"tags": "deutsch,deutsch pop,deutschrock,ndw,neue deutsche härte",
+"home": "https://0nlineradio.com/",
+"favicon": "",
+"votes": 255,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://streams.rpr1.de/rpr-ndw-128-mp3",
+"http://streams.rpr1.de/rpr-ndw-64-aac"
+]
+},
+{
+"section": "General",
+"listed": "ERT – Greece",
+"name": "ERT",
+"wiki": "https://en.wikipedia.org/wiki/Ellinikí_Radiofonía_Tileórasi",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "General",
+"listed": "FBi Radio – Sydney, Australia",
+"name": "FBi Radio",
+"wiki": "https://en.wikipedia.org/wiki/FBi_Radio",
+"pass2": true,
+"rb": {
+"name": "FBi Radio - Sydney - 94.5 FM (MP3)",
+"url": "https://streamer.fbiradio.com/stream",
+"codec": "MP3",
+"br": 0,
+"cc": "AU",
+"state": "Sydney NSW",
+"lang": "english",
+"tags": "arts,australian music,community radio,culture",
+"home": "https://fbiradio.com/",
+"favicon": "https://i.ibb.co/h18GrQd/FBI-HEADER-Large-smaller.jpg",
+"votes": 51,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "FOX FM (Melbourne), Australia",
+"name": "FOX FM (Melbourne)",
+"wiki": "https://en.wikipedia.org/wiki/FOX_FM_(Melbourne)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://fox.com.au"
+},
+{
+"section": "General",
+"listed": "France Télévisions – France",
+"name": "France Télévisions",
+"wiki": "https://en.wikipedia.org/wiki/France_Télévisions",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "General",
+"listed": "Fresh FM – Adelaide, Australia",
+"name": "Fresh FM",
+"wiki": "https://en.wikipedia.org/wiki/Fresh_FM_(Australia)",
+"rb": {
+"name": "Fresh FM 1043",
+"url": "http://www.coolaruba.com:8006/stream/;",
+"codec": "MP3",
+"br": 128,
+"cc": "AW",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "http://www.fresharuba.com/",
+"favicon": "https://webradiodirectory.com/wp-content/uploads/2021/01/5b5c664d518942fc7bdfdff0ed74de52.jpg",
+"votes": 118
+},
+"alts": [
+"https://edge.iono.fm/xice/192_medium.aac",
+"https://radio12.shoutcast.net.au:2020/stream/8044/stream"
+]
+},
+{
+"section": "General",
+"listed": "Galgalatz – (Israeli music and entertainment network, operated by the Israel Defense Forces)",
+"name": "Galgalatz",
+"wiki": "https://en.wikipedia.org/wiki/Galgalatz",
+"rb": {
+"name": "Galgalatz 91.8 FM",
+"url": "https://glzicylv01.bynetcdn.com/glglz_mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "IL",
+"state": "",
+"lang": "hebrew",
+"tags": "hits,pop,world",
+"home": "https://glz.co.il/%D7%92%D7%9C%D7%92%D7%9C%D7%A6",
+"favicon": "",
+"votes": 831
+},
+"alts": [
+"https://glzwizzlv.bynetcdn.com/glglz_mp3?awCollectionId=misc&awEpisodeId=glglz"
+]
+},
+{
+"section": "General",
+"listed": "HMWN – Canada",
+"name": "HMWN",
+"wiki": "https://en.wikipedia.org/wiki/HMWN",
+"pass2": true,
+"rb": {
+"name": "RADIO MARIA CANADA - HMWN",
+"url": "http://dreamsiteradiocp.com:8016/stream",
+"codec": "MP3",
+"br": 128,
+"cc": "CA",
+"state": "",
+"lang": "english",
+"tags": "catholic,christian,talk",
+"home": "https://www.radiomaria.ca/",
+"favicon": "",
+"votes": 103,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "Israel Broadcasting Authority",
+"name": "Israel Broadcasting Authority",
+"wiki": "https://en.wikipedia.org/wiki/Israel_Broadcasting_Authority",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "General",
+"listed": "Israel Defense Forces Radio",
+"name": "Israel Defense Forces Radio",
+"wiki": "https://en.wikipedia.org/wiki/Israel_Defense_Forces_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://glz.co.il/%D7%92%D7%9C%D7%A6"
+},
+{
+"section": "General",
+"listed": "Jerusalem Post Radio",
+"name": "Jerusalem Post Radio",
+"wiki": "https://en.wikipedia.org/wiki/Jerusalem_Post_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://jpost.com/"
+},
+{
+"section": "General",
+"listed": "Radio Maria (USA)",
+"name": "Radio Maria (USA)",
+"wiki": "https://en.wikipedia.org/wiki/KJMJ",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://radiomaria.us/"
+},
+{
+"section": "General",
+"listed": "Life FM – Adelaide, Australia",
+"name": "Life FM",
+"wiki": "https://en.wikipedia.org/wiki/Life_FM_(Adelaide)",
+"rb": {
+"name": "88.3 Life FM",
+"url": "https://das-edge11-live365-dal03.cdnstream.com/a30859",
+"codec": "MP3",
+"br": 192,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "christian",
+"home": "https://www.883lifefm.com/",
+"favicon": "https://www.883lifefm.com/wp-content/uploads/2020/06/cropped-circle-graphic500x500-192x192.png",
+"votes": 3
+},
+"alts": [
+"https://s41.myradiostream.com:39496/listen.mp3",
+"https://https.nvradios.com/radio/9496//radio.mp3"
+]
+},
+{
+"section": "General",
+"listed": "LRA Radio Nacional – Argentina",
+"name": "LRA Radio Nacional",
+"wiki": "https://en.wikipedia.org/wiki/LRA_Radio_Nacional",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "General",
+"listed": "Metropolitana FM – Brazil",
+"name": "Metropolitana FM",
+"wiki": "https://en.wikipedia.org/wiki/Metropolitana_FM",
+"rb": {
+"name": "Metropolitana FM 95.3",
+"url": "https://masservidor.net:7176/",
+"codec": "AAC+",
+"br": 96,
+"cc": "AR",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "https://radioarg.net/metropolitana-fm-953",
+"favicon": "https://radioarg.net/storage/radios/7998/10120/conversions/metropolitana-fm-953-lg.webp",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "National Public Radio – United States",
+"name": "National Public Radio",
+"wiki": "https://en.wikipedia.org/wiki/National_Public_Radio",
+"rb": {
+"name": "National Public Radio",
+"url": "https://npr-ice.streamguys1.com/live.mp3",
+"codec": "MP3",
+"br": 96,
+"cc": "AS",
+"state": "",
+"lang": "",
+"tags": "classical",
+"home": "",
+"favicon": "",
+"votes": 1132
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "Oui FM – France",
+"name": "Oui FM",
+"wiki": "https://en.wikipedia.org/wiki/Oui_FM",
+"rb": {
+"name": "OUI FM",
+"url": "https://ouifm.ice.infomaniak.ch/ouifm-high.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "FR",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "https://www.ouifm.fr/",
+"favicon": "https://images.lesindesradios.fr/fit-in/300x2000/filters:format(webp)/filters:quality(100)/radios/oui-fm/images/logo_KoooUByHla.png",
+"votes": 90
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "Radio Disney – United States",
+"name": "Radio Disney",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Disney",
+"pass2": true,
+"rb": {
+"name": "MRadio Disney",
+"url": "http://mfmwr-002.ice.infomaniak.ch/mfmwr-002.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "FR",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "https://mradio.fr/radio/webradio/22/m-radio-disney",
+"favicon": "https://mradio.fr/apple-touch-icon-120x120.png",
+"votes": 1218,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://allzic52.ice.infomaniak.ch/allzic52.mp3",
+"https://playerservices.streamtheworld.com/api/livestream-redirect/DISNEY_ARG_BA_ADP.aac"
+]
+},
+{
+"section": "General",
+"listed": "RFI – France\nRadio France – France",
+"name": "RFI",
+"wiki": "https://en.wikipedia.org/wiki/Radio_France_Internationale",
+"rb": {
+"name": "RFI 102.1 FM",
+"url": "http://167.114.131.90:5908/",
+"codec": "MP3",
+"br": 128,
+"cc": "LC",
+"state": "Soufrière",
+"lang": "english",
+"tags": "",
+"home": "http://www.rfi1021slu.com/",
+"favicon": "http://img.sedoparking.com/templates/logos/sedo_logo.png",
+"votes": 841
+},
+"alts": [
+"http://live02.rfi.fr/rfirusse-96k.mp3",
+"https://rfimonde-96k.ice.infomaniak.ch/rfimonde-96k.mp3"
+]
+},
+{
+"section": "General",
+"listed": "Radio Nacional de España – Spain",
+"name": "Radio Nacional de España",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Nacional_de_España",
+"pass2": true,
+"rb": {
+"name": "Radio Nacional de España - Radio 5 Todo noticias",
+"url": "https://d131.rndfnk.com/star/crtve/rne5/main/mp3/128/stream.mp3?aggregator=tunein&cid=01GEP4MW5CAHPYP1EXHVKWFJ8W&sid=2OeE42hivuba6dTGvjnMGjKByQe&token=cdczXcnimVx4AY4iamqYbTMdu3cK7oBxmS2UQN9cWc0&tvf=pdPcDBxuVxdkMTMxLnJuZGZuay5jb20",
+"codec": "MP3",
+"br": 128,
+"cc": "ES",
+"state": "",
+"lang": "castellano. español,español internacional,spanish",
+"tags": "news,talk",
+"home": "https://www.rtve.es/play/radio/radio-5/",
+"favicon": "https://img2.rtve.es/css//rtve.2021/i/rtve-logos/logos_cadenas/radio-5_color.svg",
+"votes": 2051,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://dispatcher.rndfnk.com/crtve/rne1/mad/mp3/high"
+]
+},
+{
+"section": "General",
+"listed": "Radio Netherlands",
+"name": "Radio Netherlands",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Netherlands",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "General",
+"listed": "Radio New Zealand",
+"name": "Radio New Zealand",
+"wiki": "https://en.wikipedia.org/wiki/Radio_New_Zealand",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://www.rnz.co.nz",
+"site_urls": [
+"https://on-demand.radionz.co.nz/news/20261203-0900-064.mp3",
+"https://rnz.streamguys1.com/national/national/playlist.m3u",
+"https://rnz.streamguys1.com/concert/concert/playlist.m3u",
+"https://rnz.streamguys1.com/pacific/pacific/playlist.m3u"
+]
+},
+{
+"section": "General",
+"listed": "Radio Nova (France)",
+"name": "Radio Nova (France)",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Nova_(France)",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://www.nova.fr/",
+"site_urls": [
+"https://novazz.ice.infomaniak.ch/novazz-128.mp3",
+"https://nova-vnt.ice.infomaniak.ch/nova-vnt-128.mp3",
+"https://nova-world.nova-infra.fr/nova-world-128.mp3",
+"https://novasanta.ice.infomaniak.ch/novasanta-128.mp3"
+]
+},
+{
+"section": "General",
+"listed": "Radio Popolare – Italy",
+"name": "Radio Popolare",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Popolare",
+"rb": {
+"name": "Radio Popolare",
+"url": "http://livex.radiopopolare.it/radiopop",
+"codec": "MP3",
+"br": 64,
+"cc": "IT",
+"state": "",
+"lang": "italian",
+"tags": "independent,milano,news,non-commercial,popolare network",
+"home": "http://www.radiopopolare.it/",
+"favicon": "",
+"votes": 3003
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "Radio Television Hong Kong",
+"name": "Radio Television Hong Kong",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Television_Hong_Kong",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "General",
+"listed": "Rai News 24 – Italy",
+"name": "Rai News 24",
+"wiki": "https://en.wikipedia.org/wiki/Rai_News_24",
+"rb": {
+"name": "Rai News 24",
+"url": "https://streamcdnb3-8e7439fdb1694c8da3a0fd63e4dda518.msvdn.net/rainews1/hls/rainews_2400/chunklist.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "IT",
+"state": "",
+"lang": "italian",
+"tags": "news",
+"home": "https://www.rainews.it/notiziari/rainews24",
+"favicon": "https://is1-ssl.mzstatic.com/image/thumb/Purple112/v4/0d/50/65/0d5065ff-33dc-b8e1-0bb5-468c9ec29fc5/AppIcon-0-0-1x_U007emarketing-0-0-0-7-0-0-sRGB-0-0-0-GLES2_U002c0-512MB-85-220-0-0.png/1200x630wa.png",
+"votes": 127
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "Radio RAI – Italy",
+"name": "Radio RAI",
+"wiki": "https://en.wikipedia.org/wiki/RAI",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.rai.it"
+},
+{
+"section": "General",
+"listed": "RTRFM – Perth, Australia",
+"name": "RTRFM",
+"wiki": "https://en.wikipedia.org/wiki/RTRFM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://rtrfm.com.au/"
+},
+{
+"section": "General",
+"listed": "SA FM – Adelaide, South Australia",
+"name": "SA FM",
+"wiki": "https://en.wikipedia.org/wiki/SAFM_(Adelaide)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.hit.com.au/adelaide/"
+},
+{
+"section": "General",
+"listed": "Saint FM Community Radio – Saint Helena",
+"name": "Saint FM Community Radio",
+"wiki": "https://en.wikipedia.org/wiki/Saint_FM_Community_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "General",
+"listed": "Shonan Beach FM – Tokyo, Japan",
+"name": "Shonan Beach FM",
+"wiki": "https://en.wikipedia.org/wiki/Shonan_Beach_FM",
+"rb": {
+"name": "Shonan Beach FM 78.9",
+"url": "http://shonanbeachfm.out.airtime.pro:8000/shonanbeachfm_a",
+"codec": "MP3",
+"br": 128,
+"cc": "JP",
+"state": "Kanagawa",
+"lang": "english,japanese",
+"tags": "classic jazz,hawaiian music,pop,smooth jazz",
+"home": "https://www.beachfm.co.jp/",
+"favicon": "https://www.beachfm.co.jp/favicon.ico",
+"votes": 1765
+},
+"alts": [
+"https://shonanbeachfm.out.airtime.pro/shonanbeachfm_a"
+]
+},
+{
+"section": "General",
+"listed": "Slam!FM – Netherlands",
+"name": "Slam!FM",
+"wiki": "https://en.wikipedia.org/wiki/Slam!FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.slam.nl/"
+},
+{
+"section": "General",
+"listed": "SomaFM – San Francisco, United States",
+"name": "SomaFM",
+"wiki": "https://en.wikipedia.org/wiki/SomaFM",
+"pass2": true,
+"rb": {
+"name": "SomaFM Groove Salad (128k MP3)",
+"url": "https://ice4.somafm.com/groovesalad-128-mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "ambient,chillout,downtempo,groove,lounge,sleep",
+"home": "https://somafm.com/groovesalad/",
+"favicon": "https://somafm.com/img3/groovesalad-400.jpg",
+"votes": 47942,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://ice4.somafm.com/secretagent-128-mp3",
+"https://ice2.somafm.com/u80s-128-mp3"
+]
+},
+{
+"section": "General",
+"listed": "Star Ray TV – Canada",
+"name": "Star Ray TV",
+"wiki": "https://en.wikipedia.org/wiki/Star_Ray_TV",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.srtv.ca"
+},
+{
+"section": "General",
+"listed": "Sveriges Radio – Sweden",
+"name": "Sveriges Radio",
+"wiki": "https://en.wikipedia.org/wiki/Sveriges_Radio",
+"pass2": true,
+"rb": {
+"name": "Sveriges Radio - P1",
+"url": "https://live1.sr.se/p1-aac-320",
+"codec": "AAC",
+"br": 312,
+"cc": "SE",
+"state": "",
+"lang": "swedish",
+"tags": "news,public radio,sveriges radio",
+"home": "https://sverigesradio.se/",
+"favicon": "https://sverigesradio.se/dist/images/apple-touch-icon-default.png",
+"votes": 3453,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://live1.sr.se/p3-aac-320",
+"https://live1.sr.se/p4plus-aac-320"
+]
+},
+{
+"section": "General",
+"listed": "Triple J – Australia",
+"name": "Triple J",
+"wiki": "https://en.wikipedia.org/wiki/Triple_J",
+"rb": {
+"name": "Triple J",
+"url": "http://abc.streamguys1.com/live/triplejnsw/icecast.audio",
+"codec": "AAC+",
+"br": 56,
+"cc": "AU",
+"state": "",
+"lang": "english",
+"tags": "",
+"home": "http://www.abc.net.au/triplej/",
+"favicon": "http://www.abc.net.au/core-assets/triplej/favicon-32x32.png",
+"votes": 935
+},
+"alts": [
+"http://abc.streamguys1.com/live/triplejnsw/icecast.audio",
+"https://mediaserviceslive.akamaized.net/hls/live/2038308/triplejnsw/master.m3u8"
+]
+},
+{
+"section": "General",
+"listed": "Voice of America",
+"name": "Voice of America",
+"wiki": "https://en.wikipedia.org/wiki/Voice_of_America",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.voanews.com/"
+},
+{
+"section": "General",
+"listed": "Voice of Indonesia – Indonesia",
+"name": "Voice of Indonesia",
+"wiki": "https://en.wikipedia.org/wiki/Voice_of_Indonesia",
+"pass2": true,
+"rb": {
+"name": "Voice of Indonesia RRI world service",
+"url": "https://stream-node0.rri.co.id/streaming/25/9125/voi.mp3",
+"codec": "AAC",
+"br": 128,
+"cc": "ID",
+"state": "Jakarta",
+"lang": "",
+"tags": "culture,musik,news talk",
+"home": "https://voinews.id/",
+"favicon": "https://voinews.id/img/logo-voi.png",
+"votes": 25,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "WMMT (FM) – United States",
+"name": "WMMT",
+"wiki": "https://en.wikipedia.org/wiki/WMMT_(FM)",
+"rb": {
+"name": "WMMT",
+"url": "https://aurora.shoutca.st/radio/8200/radio.mp3?",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Kentucky",
+"lang": "english",
+"tags": "freeform,kentucky",
+"home": "https://www.wmmt.org/",
+"favicon": "https://www.wmmt.org/apple-touch-icon.png",
+"votes": 18
+},
+"alts": []
+},
+{
+"section": "General",
+"listed": "WRocK Online – Philippines",
+"name": "WRocK Online",
+"wiki": "https://en.wikipedia.org/wiki/WRocK_Online",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://www.963wrock.com",
+"site_urls": [
+"https://963wrock.exodusbroadcasting.com/wp-content/plugins/cm-pop-up-banners/shared/assets/media/default_popup_sound.mp3"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 1",
+"name": "BBC Radio 1",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_1",
+"rb": {
+"name": "BBC Radio 1 (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "pop",
+"home": "https://www.bbc.co.uk/radio1",
+"favicon": "https://cdn-radiotime-logos.tunein.com/s24939q.png",
+"votes": 568
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8",
+"http://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/nonuk/pc_hd_abr_v2/ak/bbc_radio_one.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 2",
+"name": "BBC Radio 2",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_2",
+"rb": {
+"name": "BBC Radio 2 (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "adult contemporary",
+"home": "https://www.bbc.co.uk/radio2",
+"favicon": "https://cdn-radiotime-logos.tunein.com/s24940q.png",
+"votes": 4027
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d96000.m3u8",
+"http://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio=320000.norewind.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 3",
+"name": "BBC Radio 3",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_3",
+"rb": {
+"name": "BBC Radio 3 (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_23461179/live/ww/bbc_radio_three/bbc_radio_three.isml/bbc_radio_three-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "classical",
+"home": "https://www.bbc.co.uk/radio3",
+"favicon": "https://cdn-radiotime-logos.tunein.com/s24941q.png",
+"votes": 2701
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_23461179/live/ww/bbc_radio_three/bbc_radio_three.isml/bbc_radio_three-audio=320000.norewind.m3u8",
+"http://as-hls-ww-live.akamaized.net/pool_23461179/live/ww/bbc_radio_three/bbc_radio_three.isml/bbc_radio_three-audio%3d96000.norewind.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 4",
+"name": "BBC Radio 4",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_4",
+"rb": {
+"name": "BBC Radio 4",
+"url": "http://as-hls-ww-live.akamaized.net/pool_55057080/live/ww/bbc_radio_fourfm/bbc_radio_fourfm.isml/bbc_radio_fourfm-audio=320000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "",
+"tags": "comedy,drama,news,talk",
+"home": "https://www.bbc.co.uk/sounds/play/live:bbc_radio_fourfm",
+"favicon": "https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_radio_four/colour_default.svg",
+"votes": 1110
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_55057080/live/ww/bbc_radio_fourfm/bbc_radio_fourfm.isml/bbc_radio_fourfm-audio=128000.norewind.m3u8",
+"http://as-hls-ww-live.akamaized.net/pool_55057080/live/ww/bbc_radio_fourfm/bbc_radio_fourfm.isml/bbc_radio_fourfm-audio%3d128000.norewind.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 5 Live",
+"name": "BBC Radio 5 Live",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_5_Live",
+"rb": {
+"name": "BBC Radio 5 Live (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_89021708/live/ww/bbc_radio_five_live/bbc_radio_five_live.isml/bbc_radio_five_live-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "news,sports,talk",
+"home": "https://www.bbc.co.uk/5live",
+"favicon": "https://cdn-radiotime-logos.tunein.com/s24943q.png",
+"votes": 3955
+},
+"alts": [
+"http://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/uk/audio_syndication_high_sbr_v1/ak/bbc_radio_five_live.m3u8",
+"https://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/uk/audio_syndication_med_sbr_v1/aks/bbc_radio_five_live.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 6 Music",
+"name": "BBC Radio 6 Music",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_6_Music",
+"rb": {
+"name": "BBC Radio 6 Music",
+"url": "http://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "alternative,blues,dance,eclectic,electronic,experimental,funk,grime,hip hop,house,indie,jazz,metal,pop,punk,r&b,reggae,rock,ska,soul,techno,world",
+"home": "https://www.bbc.co.uk/sounds/play/live:bbc_6music",
+"favicon": "https://de8as167a043l.cloudfront.net/styles/images/logosplus/120x120xBBCR6.png",
+"votes": 3697
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d128000.norewind.m3u8",
+"http://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio=320000.norewind.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 1Xtra",
+"name": "BBC Radio 1Xtra",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_1Xtra",
+"rb": {
+"name": "BBC Radio 1Xtra (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "black music,pop",
+"home": "https://www.bbc.co.uk/1xtra",
+"favicon": "https://cdn-radiotime-logos.tunein.com/s20277q.png",
+"votes": 1081
+},
+"alts": []
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 4 Extra",
+"name": "BBC Radio 4 Extra",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_4_Extra",
+"rb": {
+"name": "BBC Radio 4 Extra (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_26173715/live/ww/bbc_radio_four_extra/bbc_radio_four_extra.isml/bbc_radio_four_extra-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "comedy,drama,entertainment",
+"home": "https://www.bbc.co.uk/radio4extra",
+"favicon": "https://cdn-radiotime-logos.tunein.com/s6839q.png",
+"votes": 2713
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_26173715/live/ww/bbc_radio_four_extra/bbc_radio_four_extra.isml/bbc_radio_four_extra-audio=320000.norewind.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio 5 Sports Extra",
+"name": "BBC Radio 5 Sports Extra",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_5_Sports_Extra",
+"rb": {
+"name": "BBC Radio 5 Sports Extra (UK only)",
+"url": "https://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/uk/audio_syndication_med_sbr_v1/aks/bbc_radio_five_live_sports_extra.m3u8",
+"codec": "AAC",
+"br": 135,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "sports",
+"home": "https://www.bbc.co.uk/sounds/play/live/bbc_radio_five_live_sports_extra",
+"favicon": "https://ichef.bbci.co.uk/images/ic/raw/p0mw75dn.png.webp",
+"votes": 14
+},
+"alts": [
+"https://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/uk/audio_syndication_med_sbr_v1/aks/bbc_radio_five_sports_extra_2.m3u8",
+"https://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/uk/audio_syndication_med_sbr_v1/aks/bbc_radio_five_sports_extra_3.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Asian Network",
+"name": "BBC Asian Network",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Asian_Network",
+"rb": {
+"name": "BBC Asian Network (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_22108647/live/ww/bbc_asian_network/bbc_asian_network.isml/bbc_asian_network-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "bhangra,bollywood,pop,south asian music",
+"home": "https://www.bbc.co.uk/asiannetwork",
+"favicon": "https://cdn-radiotime-logos.tunein.com/s44490q.png",
+"votes": 606
+},
+"alts": []
+},
+{
+"section": "BBC",
+"listed": "BBC Local Radio – England and the Channel Islands",
+"name": "BBC Local Radio",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Local_Radio",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://bbc.co.uk/radio",
+"site_urls": [
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0pr2yyb.mp3",
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0pr1dl5.mp3",
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0pqw3h6.mp3",
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0pr1zyd.mp3"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio Foyle – Northern Ireland",
+"name": "BBC Radio Foyle",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_Foyle",
+"rb": {
+"name": "BBC Radio Foyle (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_43178797/live/ww/bbc_radio_foyle/bbc_radio_foyle.isml/bbc_radio_foyle-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "Northern Ireland",
+"lang": "english",
+"tags": "music,news,sports,talk",
+"home": "https://www.bbc.co.uk/radiofoyle",
+"favicon": "https://static.files.bbci.co.uk/sounds/web/sounds-web/img/sounds-apple-touch-icon.ead169771d.png",
+"votes": 68
+},
+"alts": []
+},
+{
+"section": "BBC",
+"listed": "BBC Radio Ulster – Northern Ireland",
+"name": "BBC Radio Ulster",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_Ulster",
+"rb": {
+"name": "BBC Radio Ulster",
+"url": "https://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/nonuk/audio_syndication_low_sbr_v1/aks/bbc_radio_ulster.m3u8",
+"codec": "AAC+",
+"br": 101,
+"cc": "GB",
+"state": "Northern Ireland",
+"lang": "british english",
+"tags": "",
+"home": "https://www.bbc.co.uk/radioulster/on-air",
+"favicon": "https://sounds.files.bbci.co.uk/3.5.0/networks/bbc_radio_ulster/colour_default.svg",
+"votes": 267
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_31244774/live/ww/bbc_radio_ulster/bbc_radio_ulster.isml/bbc_radio_ulster-audio%3d128000.norewind.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio Nan Gaidheal – Scottish Gaelic",
+"name": "BBC Radio Nan Gaidheal",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_Nan_Gaidheal",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://www.bbc.co.uk/sounds/play/live/bbc_radio_nan_gaidheal",
+"site_urls": [
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0pp0txr.mp3"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio Scotland",
+"name": "BBC Radio Scotland",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_Scotland",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://bbc.co.uk/radioscotland",
+"site_urls": [
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0ppntnf.mp3",
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0pq7htl.mp3",
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p0p7z82d.mp3"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio Cymru – Welsh",
+"name": "BBC Radio Cymru",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_Cymru",
+"rb": {
+"name": "BBC Radio Cymru (128k)",
+"url": "http://as-hls-ww-live.akamaized.net/pool_24792333/live/ww/bbc_radio_cymru/bbc_radio_cymru.isml/bbc_radio_cymru-audio%3d128000.norewind.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "GB",
+"state": "Wales",
+"lang": "welsh",
+"tags": "entertainment,music,news,sports,talk",
+"home": "https://www.bbc.co.uk/radiocymru",
+"favicon": "https://static.files.bbci.co.uk/sounds/web/sounds-web/img/sounds-apple-touch-icon.ead169771d.png",
+"votes": 67
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_98610936/live/ww/bbc_radio_cymru_2/bbc_radio_cymru_2.isml/bbc_radio_cymru_2-audio%3d128000.norewind.m3u8",
+"http://as-hls-ww-live.akamaized.net/pool_98610936/live/ww/bbc_radio_cymru_2/bbc_radio_cymru_2.isml/bbc_radio_cymru_2-audio%3d96000.norewind.m3u8"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC Radio Wales",
+"name": "BBC Radio Wales",
+"wiki": "https://en.wikipedia.org/wiki/BBC_Radio_Wales",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://www.bbc.co.uk/sounds/play/live:bbc_radio_wales_fm",
+"site_urls": [
+"https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download/proto/https/vpid/p09mz84q.mp3"
+]
+},
+{
+"section": "BBC",
+"listed": "BBC World Service",
+"name": "BBC World Service",
+"wiki": "https://en.wikipedia.org/wiki/BBC_World_Service",
+"rb": {
+"name": "BBC World Service",
+"url": "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
+"codec": "MP3",
+"br": 56,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "bbc",
+"home": "https://www.bbc.co.uk/sounds/play/live:bbc_world_service",
+"favicon": "https://rmp.files.bbci.co.uk/rmp-shared-assets/1.4.0/img/network-logos/national/bbc_world_service_colour.svg",
+"votes": 17921
+},
+"alts": [
+"http://as-hls-ww-live.akamaized.net/pool_87948813/live/ww/bbc_world_service/bbc_world_service.isml/bbc_world_service-audio%3d128000.norewind.m3u8",
+"http://a.files.bbci.co.uk/media/live/manifesto/audio/simulcast/hls/nonuk/sbr_low/ak/bbc_world_service.m3u8"
+]
+},
+{
+"section": "Radio France",
+"listed": "FIP",
+"name": "FIP",
+"wiki": "https://en.wikipedia.org/wiki/FIP_(radio_station)",
+"rb": {
+"name": "FIP",
+"url": "http://icecast.radiofrance.fr/fip-midfi.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "",
+"state": "paris",
+"lang": "french",
+"tags": "fip",
+"home": "https://www.fip.fr/",
+"favicon": "https://www.fip.fr/dist/favicons/logo-120.png",
+"votes": 754
+},
+"alts": [
+"https://stream.radiofrance.fr/fip/fip.m3u8",
+"https://icecast.radiofrance.fr/fip-hifi.aac"
+]
+},
+{
+"section": "Radio France",
+"listed": "France Inter",
+"name": "France Inter",
+"wiki": "https://en.wikipedia.org/wiki/France_Inter",
+"rb": {
+"name": "France Inter",
+"url": "http://direct.franceinter.fr/live/franceinter-midfi.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "FR",
+"state": "",
+"lang": "french",
+"tags": "debate,music,news",
+"home": "https://www.radiofrance.fr/franceinter",
+"favicon": "https://www.radiofrance.fr/dist/favicons/logo-120.png",
+"votes": 1129
+},
+"alts": [
+"https://stream.radiofrance.fr/franceinter/franceinter_hifi.m3u8?id=radiofrance",
+"https://icecast.radiofrance.fr/franceinter-hifi.aac"
+]
+},
+{
+"section": "Radio France",
+"listed": "France Info",
+"name": "France Info",
+"wiki": "https://en.wikipedia.org/wiki/France_Info",
+"rb": {
+"name": "France Info",
+"url": "http://icecast.radiofrance.fr/franceinfo-hifi.aac",
+"codec": "AAC",
+"br": 192,
+"cc": "FR",
+"state": "",
+"lang": "french",
+"tags": "aac,information,public radio,radio france",
+"home": "https://www.franceinfo.fr/",
+"favicon": "https://www.francetvinfo.fr/assets/common/images/pwa/ios/120-0cfbd6d4.png",
+"votes": 62875
+},
+"alts": [
+"http://direct.franceinfo.fr/live/franceinfo-lofi.mp3",
+"https://stream.radiofrance.fr/franceinfo/franceinfo_hifi.m3u8"
+]
+},
+{
+"section": "Radio France",
+"listed": "France Culture",
+"name": "France Culture",
+"wiki": "https://en.wikipedia.org/wiki/France_Culture",
+"rb": {
+"name": "France Culture",
+"url": "http://icecast.radiofrance.fr/franceculture-hifi.aac",
+"codec": "AAC",
+"br": 192,
+"cc": "FR",
+"state": "",
+"lang": "french",
+"tags": "aac,culture,public radio,radio france",
+"home": "https://www.radiofrance.fr/franceculture",
+"favicon": "https://www.radiofrance.fr/external/favicons/franceculture/favicon.png",
+"votes": 56434
+},
+"alts": [
+"http://direct.franceculture.fr/live/franceculture-lofi.mp3",
+"http://icecast.radiofrance.fr/franceculture-midfi.mp3"
+]
+},
+{
+"section": "Radio France",
+"listed": "Le Mouv'",
+"name": "Le Mouv'",
+"wiki": "https://en.wikipedia.org/wiki/Le_Mouv'",
+"rb": {
+"name": "Le Mouv'",
+"url": "http://direct.mouv.fr/live/mouv-midfi.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "FR",
+"state": "",
+"lang": "french",
+"tags": "rap",
+"home": "https://www.mouv.fr/",
+"favicon": "https://www.mouv.fr/dist/favicons/logo-120.png",
+"votes": 227
+},
+"alts": [
+"https://stream.radiofrance.fr/mouv/mouv.m3u8"
+]
+},
+{
+"section": "Radio France",
+"listed": "France Bleu",
+"name": "France Bleu",
+"wiki": "https://en.wikipedia.org/wiki/France_Bleu",
+"pass2": true,
+"rb": {
+"name": "France Bleu Roussillon",
+"url": "http://direct.francebleu.fr/live/fbroussillon-midfi.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "FR",
+"state": "Occitanie",
+"lang": "french",
+"tags": "",
+"home": "https://www.francebleu.fr/roussillon",
+"favicon": "https://www.francebleu.fr/favicons/apple-touch-icon-180x180.png",
+"votes": 2325,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://direct.francebleu.fr/live/fb1071-midfi.mp3",
+"http://direct.francebleu.fr/live/fbnord-midfi.mp3"
+]
+},
+{
+"section": "Radio France",
+"listed": "France Musique",
+"name": "France Musique",
+"wiki": "https://en.wikipedia.org/wiki/France_Musique",
+"rb": {
+"name": "France Musique",
+"url": "http://direct.francemusique.fr/live/francemusique-midfi.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "FR",
+"state": "",
+"lang": "french",
+"tags": "classical,jazz,music,public radio,radio france",
+"home": "https://www.francemusique.fr/",
+"favicon": "",
+"votes": 22794
+},
+"alts": [
+"http://icecast.radiofrance.fr/francemusique-hifi.aac",
+"http://direct.francemusique.fr/live/francemusique-hifi.aac?ID=radiofrance"
+]
+},
+{
+"section": "Radio Netherlands",
+"listed": "NPO Radio 1",
+"name": "NPO Radio 1",
+"wiki": "https://en.wikipedia.org/wiki/NPO_Radio_1",
+"rb": {
+"name": "NPO Radio 1",
+"url": "http://icecast.omroep.nl/radio1-sb-aac",
+"codec": "AAC",
+"br": 32,
+"cc": "NL",
+"state": "",
+"lang": "dutch",
+"tags": "local news,news",
+"home": "http://radio1.nl/",
+"favicon": "http://radio1.nl/apple-touch-icon.png",
+"votes": 1661
+},
+"alts": [
+"https://icecast.omroep.nl/radio1-bb-aac",
+"http://icecast.omroep.nl/radio1-bb-mp3"
+]
+},
+{
+"section": "Radio Netherlands",
+"listed": "NPO Radio 2",
+"name": "NPO Radio 2",
+"wiki": "https://en.wikipedia.org/wiki/NPO_Radio_2",
+"rb": {
+"name": "NPO Radio 2",
+"url": "http://icecast.omroep.nl/radio2-sb-aac",
+"codec": "AAC",
+"br": 32,
+"cc": "NL",
+"state": "",
+"lang": "dutch",
+"tags": "",
+"home": "http://www.nporadio2.nl/",
+"favicon": "http://www.nporadio2.nl/apple-touch-icon.png",
+"votes": 499
+},
+"alts": []
+},
+{
+"section": "Radio Netherlands",
+"listed": "NPO 3FM",
+"name": "NPO 3FM",
+"wiki": "https://en.wikipedia.org/wiki/NPO_3FM",
+"rb": {
+"name": "NPO 3FM",
+"url": "https://icecast.omroep.nl/3fm-bb-mp3",
+"codec": "MP3",
+"br": 192,
+"cc": "NL",
+"state": "",
+"lang": "",
+"tags": "pop",
+"home": "https://www.npo3fm.nl/",
+"favicon": "https://www.npo3fm.nl/apple-touch-icon.png",
+"votes": 839
+},
+"alts": [
+"http://icecast.omroep.nl/3fm-sb-aac",
+"http://icecast.omroep.nl/3fm-bb-aac"
+]
+},
+{
+"section": "Radio Netherlands",
+"listed": "NPO  Klassiek",
+"name": "NPO  Klassiek",
+"wiki": "https://en.wikipedia.org/wiki/NPO_Klassiek",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.npoklassiek.nl"
+},
+{
+"section": "Radio Netherlands",
+"listed": "NPO Radio 5",
+"name": "NPO Radio 5",
+"wiki": "https://en.wikipedia.org/wiki/NPO_Radio_5",
+"rb": {
+"name": "NPO Radio 5",
+"url": "http://icecast.omroep.nl/radio5-bb-mp3",
+"codec": "MP3",
+"br": 192,
+"cc": "NL",
+"state": "",
+"lang": "dutch",
+"tags": "evergreens,nostalgia,oldies",
+"home": "http://www.radio5.nl/",
+"favicon": "http://www.radio5.nl/apple-touch-icon.png",
+"votes": 1155
+},
+"alts": [
+"https://icecast.omroep.nl/radio5-sb-aac",
+"https://icecast.omroep.nl/radio5-bb-aac"
+]
+},
+{
+"section": "Radio Netherlands",
+"listed": "NPO Soul & Jazz",
+"name": "NPO Soul & Jazz",
+"wiki": "https://en.wikipedia.org/wiki/NPO_Soul_&amp;_Jazz",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ Radio 1 (current affairs and speech based broadcasting)",
+"name": "RTÉ Radio 1 (current affairs and speech based broadcasting)",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_Radio_1",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ 2fm (rock and pop music)",
+"name": "RTÉ 2fm (rock and pop music)",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_2fm",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ lyric fm (classical music plus jazz, world music and arts)",
+"name": "RTÉ lyric fm (classical music plus jazz",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_lyric_fm",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ Raidió na Gaeltachta (the Irish language station targeted at the Gaeltacht, and the Irish language-speaking community of Ireland)",
+"name": "RTÉ Raidió na Gaeltachta (the Irish language station targeted at the Gaeltacht",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_Raidió_na_Gaeltachta",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ 2XM (youth-orientated music)",
+"name": "RTÉ 2XM (youth-orientated music)",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_2XM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ Chill (chillout/ambient music)",
+"name": "RTÉ Chill (chillout/ambient music)",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_Chill",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ Choice (comedy, documentaries, vintage, factual programming, and international music)",
+"name": "RTÉ Choice (comedy",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_Choice",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ Gold (classic hits music)",
+"name": "RTÉ Gold (classic hits music)",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_Gold",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉjr and TRTÉ (children's music)",
+"name": "RTÉjr and TRTÉ (children's music)",
+"wiki": "https://en.wikipedia.org/wiki/RTÉjr",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Raidió Teilifís Éireann",
+"listed": "RTÉ Pulse (dance music)",
+"name": "RTÉ Pulse (dance music)",
+"wiki": "https://en.wikipedia.org/wiki/RTÉ_Pulse",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "andHow.FM",
+"name": "andHow.FM",
+"wiki": "https://en.wikipedia.org/wiki/AndHow.FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://ANDHOW.RADIO.FM"
+},
+{
+"section": "Music",
+"listed": "Blast 1386AM",
+"name": "Blast 1386AM",
+"wiki": "https://en.wikipedia.org/wiki/Blast_1386AM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "Blast Radio",
+"name": "Blast Radio",
+"wiki": "https://en.wikipedia.org/wiki/Blast_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.uwlblastmedia.com/"
+},
+{
+"section": "Music",
+"listed": "CHSR-FM",
+"name": "CHSR-FM",
+"wiki": "https://en.wikipedia.org/wiki/CHSR-FM",
+"pass2": true,
+"rb": {
+"name": "CHSR-FM 97.9",
+"url": "http://usa6.fastcast4u.com/proxy/chsrbroa?mp=/stream",
+"codec": "MP3",
+"br": 128,
+"cc": "CA",
+"state": "New Brunswick",
+"lang": "english",
+"tags": "campus radio,college radio,community radio",
+"home": "http://chsrfm.ca/",
+"favicon": "https://chsrfm.ca/blog/wp-content/uploads/2012/10/favicon1.ico",
+"votes": 29,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "CIUT-FM",
+"name": "CIUT-FM",
+"wiki": "https://en.wikipedia.org/wiki/CIUT-FM",
+"pass2": true,
+"rb": {
+"name": "CIUT 89.5 University of Toronto",
+"url": "http://128.100.197.46/",
+"codec": "MP3",
+"br": 320,
+"cc": "CA",
+"state": "Ontario",
+"lang": "english",
+"tags": "community radio,university radio",
+"home": "http://www.ciut.fm/",
+"favicon": "",
+"votes": 281,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://ice23.securenetsystems.net/CIUT"
+]
+},
+{
+"section": "Music",
+"listed": "CJRU The Scope at Ryerson",
+"name": "CJRU The Scope at Ryerson",
+"wiki": "https://en.wikipedia.org/wiki/CJRU",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://metradio.ca"
+},
+{
+"section": "Music",
+"listed": "CJRT-FM",
+"name": "CJRT-FM",
+"wiki": "https://en.wikipedia.org/wiki/CJRT-FM",
+"pass2": true,
+"rb": {
+"name": "Jazz FM CJRT",
+"url": "https://jazzfm91.streamb.live/SB00009?args=web_02&player_type=popup&uid=503beb0b-556c-4002-9ed8-cb847eb6402c&user_hash=9dctTbLqKqhACbI8GuosOLT2EbVMS0Oi&gdpr=true&aw_0_req.gdpr=true&listenerid=3f1526922470a8b11f0ebcf5ed4a4b03&awparams=companionAds%3Atrue",
+"codec": "MP3",
+"br": 128,
+"cc": "CA",
+"state": "Ontario",
+"lang": "",
+"tags": "",
+"home": "https://jazz.fm/",
+"favicon": "",
+"votes": 224,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "CJSF-FM",
+"name": "CJSF-FM",
+"wiki": "https://en.wikipedia.org/wiki/CJSF-FM",
+"pass2": true,
+"rb": {
+"name": "CJSF",
+"url": "https://www.cjsf.ca/streaming",
+"codec": "MP3",
+"br": 128,
+"cc": "CA",
+"state": "British Columbia",
+"lang": "english",
+"tags": "college radio,current affairs,environment,ethnic,first nations,indie,lgbt,local news,soundtracks,underground,world music",
+"home": "https://www.cjsf.ca/",
+"favicon": "",
+"votes": 4,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "CJSR-FM",
+"name": "CJSR-FM",
+"wiki": "https://en.wikipedia.org/wiki/CJSR-FM",
+"pass2": true,
+"rb": {
+"name": "CJSR 88.5 University of Alberta, Edmonton, AB",
+"url": "http://cjsr.streamon.fm:8000/CJSR-24k.aac",
+"codec": "AAC",
+"br": 96,
+"cc": "CA",
+"state": "Alberta",
+"lang": "english",
+"tags": "community radio,low bandwidth,university radio",
+"home": "http://cjsr.com/",
+"favicon": "",
+"votes": 101,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://cjsr.streamon.fm/CJSR-24k.aac?type="
+]
+},
+{
+"section": "Music",
+"listed": "Claremorris community radio",
+"name": "Claremorris community radio",
+"wiki": "https://en.wikipedia.org/wiki/Claremorris_community_radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "Coast FM",
+"name": "Coast FM",
+"wiki": "https://en.wikipedia.org/wiki/Coast_FM_(West_Cornwall)",
+"rb": {
+"name": "Coast FM",
+"url": "http://streaming1.coastfm.com.au:8000/broadwavehigh.mp3",
+"codec": "MP3",
+"br": 0,
+"cc": "AU",
+"state": "South Australia",
+"lang": "",
+"tags": "community radio",
+"home": "http://www.coastfm.com.au/",
+"favicon": "",
+"votes": 108
+},
+"alts": [
+"https://playerservices.streamtheworld.com/api/livestream-redirect/NZME_07AAC.m3u8?aw_0_1st.playerid=iHeartRadioWebPlayer&aw_0_1st.skey=9774168307&clientType=web&companionAds=false&deviceName=web-desktop&dist=iheart&host=webapp.NZ&listenerId=&playedFrom=157&pname=live_profile&profileId=9774168307&stationid=6193&terminalId=162&territory=NZ",
+"http://213.175.217.198:8000/tenerife"
+]
+},
+{
+"section": "Music",
+"listed": "Fresh Air (Edinburgh)",
+"name": "Fresh Air (Edinburgh)",
+"wiki": "https://en.wikipedia.org/wiki/Fresh_Air_(Edinburgh)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://freshair.radio/"
+},
+{
+"section": "Music",
+"listed": "KBAQ",
+"name": "KBAQ",
+"wiki": "https://en.wikipedia.org/wiki/KBAQ",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://kbaq.org"
+},
+{
+"section": "Music",
+"listed": "KCMP",
+"name": "KCMP",
+"wiki": "https://en.wikipedia.org/wiki/KCMP",
+"pass2": true,
+"rb": {
+"name": "KCMP 89.3 \"The Local Current\" Northfield, MN",
+"url": "http://localcurrent.stream.publicradio.org/localcurrent.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Minnesota",
+"lang": "english",
+"tags": "adult album alternative,eclectic,indie,local music,minneapolis,minnesota public radio,npr,st. paul",
+"home": "http://www.thecurrent.org/",
+"favicon": "http://www.thecurrent.org/favicon.ico",
+"votes": 95,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://radioheartland.stream.publicradio.org/radioheartland.mp3",
+"http://rockthecradle.stream.publicradio.org/rockthecradle.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "KCRW",
+"name": "KCRW",
+"wiki": "https://en.wikipedia.org/wiki/KCRW",
+"rb": {
+"name": "KCRW Live 89.9 FM (AAC)",
+"url": "https://streams.kcrw.com/kcrw_aac",
+"codec": "AAC",
+"br": 256,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "culture,los angeles,music,news,npr",
+"home": "https://www.kcrw.com/",
+"favicon": "https://www.kcrw.com/++theme++kcrw.theme/icons/apple-touch-icon.png",
+"votes": 83
+},
+"alts": [
+"https://streams.kcrw.com/kcrw_mp3?aw_0_1st.playerid=radio-browser.info"
+]
+},
+{
+"section": "Music",
+"listed": "KDVS",
+"name": "KDVS",
+"wiki": "https://en.wikipedia.org/wiki/KDVS",
+"rb": {
+"name": "KDVS 90.3 FM (UC Davis)",
+"url": "https://listen.kdvs.org/stream",
+"codec": "AAC",
+"br": 128,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "alternative,college radio,community radio,eclectic,indie,uc davis",
+"home": "https://kdvs.org/",
+"favicon": "https://kdvs.org/favicon.ico",
+"votes": 6
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KEXP",
+"name": "KEXP",
+"wiki": "https://en.wikipedia.org/wiki/KEXP",
+"rb": {
+"name": "KEXP",
+"url": "https://kexp.streamguys1.com/kexp160.aac?listenerid=f4bcb5c771d830fbdd4195088a946ea6&awparams=companionAds%3Atrue",
+"codec": "AAC",
+"br": 162,
+"cc": "US",
+"state": "Washington",
+"lang": "english",
+"tags": "afrobeats,alternative,alternative rock,ambient,dj mixes,dj remix,djs,electronic,folk,highlife,hip hop,indie,indie rock,jazz,live sessions,local music,mrcrosby,music,punk,rock,talk",
+"home": "https://www.kexp.org/",
+"favicon": "https://www.kexp.org/static/assets/img/logo-header.svg",
+"votes": 75
+},
+"alts": [
+"https://kexp-mp3-128.streamguys1.com/kexp128.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "KFAI",
+"name": "KFAI",
+"wiki": "https://en.wikipedia.org/wiki/KFAI",
+"rb": {
+"name": "KFAI",
+"url": "https://kfai.broadcasttool.stream/kfai-1",
+"codec": "MP3",
+"br": 192,
+"cc": "US",
+"state": "Minnesota",
+"lang": "english",
+"tags": "community,fresh air,minneapolis,music,public,st paul,talk",
+"home": "https://www.kfai.org/",
+"favicon": "",
+"votes": 21
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KFJC",
+"name": "KFJC",
+"wiki": "https://en.wikipedia.org/wiki/KFJC",
+"rb": {
+"name": "KFJC",
+"url": "http://netcast.kfjc.org/kfjc-128k-mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "",
+"state": "California",
+"lang": "english",
+"tags": "",
+"home": "https://kfjc.org/",
+"favicon": "",
+"votes": 54
+},
+"alts": [
+"http://netcast.kfjc.org/kfjc-320k-aac",
+"http://aac.kfjc.org/listen.pls"
+]
+},
+{
+"section": "Music",
+"listed": "KGNU",
+"name": "KGNU",
+"wiki": "https://en.wikipedia.org/wiki/KGNU",
+"rb": {
+"name": "KGNU",
+"url": "https://kgnu.streamguys1.com/kgnu",
+"codec": "AAC",
+"br": 96,
+"cc": "US",
+"state": "Colorado",
+"lang": "english",
+"tags": "community radio,music,news,variety",
+"home": "https://www.kgnu.org/",
+"favicon": "https://kgnu.org/wp-content/uploads/2023/03/cropped-favicon-180x180.png",
+"votes": 44
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KKJZ",
+"name": "KKJZ",
+"wiki": "https://en.wikipedia.org/wiki/KKJZ",
+"rb": {
+"name": "KKJZ-HD3",
+"url": "http://playerservices.streamtheworld.com/api/livestream-redirect/22WESTFMAAC.aac",
+"codec": "AAC+",
+"br": 64,
+"cc": "US",
+"state": "",
+"lang": "",
+"tags": "rock",
+"home": "https://www.22westmedia.com/",
+"favicon": "https://www.22westmedia.com/favicon.ico",
+"votes": 21
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KNAU",
+"name": "KNAU",
+"wiki": "https://en.wikipedia.org/wiki/KNAU",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.knau.org"
+},
+{
+"section": "Music",
+"listed": "KNHC",
+"name": "KNHC",
+"wiki": "https://en.wikipedia.org/wiki/KNHC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.dance895.org"
+},
+{
+"section": "Music",
+"listed": "KJHK",
+"name": "KJHK",
+"wiki": "https://en.wikipedia.org/wiki/KJHK",
+"rb": {
+"name": "KJHK 90.7 FM",
+"url": "https://edge.mixlr.com/channel/ofifl",
+"codec": "MP3",
+"br": 0,
+"cc": "US",
+"state": "Kansas",
+"lang": "english",
+"tags": "",
+"home": "https://kjhk.org/web/",
+"favicon": "https://a.favicon.im/kjhk.org",
+"votes": 1
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KSDT Radio",
+"name": "KSDT Radio",
+"wiki": "https://en.wikipedia.org/wiki/KSDT_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.ksdtradio.com/"
+},
+{
+"section": "Music",
+"listed": "KMST",
+"name": "KMST",
+"wiki": "https://en.wikipedia.org/wiki/KMST_(FM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "KOSC",
+"name": "KOSC",
+"wiki": "https://en.wikipedia.org/wiki/KOSC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.classicalcalifornia.org/"
+},
+{
+"section": "Music",
+"listed": "KTEQ-FM",
+"name": "KTEQ-FM",
+"wiki": "https://en.wikipedia.org/wiki/KTEQ-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.kteq.org/"
+},
+{
+"section": "Music",
+"listed": "KTRU Rice Radio",
+"name": "KTRU Rice Radio",
+"wiki": "https://en.wikipedia.org/wiki/KTRU_Rice_Radio",
+"rb": {
+"name": "KTRU Rice Radio",
+"url": "https://stream.rcs.revma.com/uevdenv2ss8uv/hls.m3u8",
+"codec": "AAC",
+"br": 48,
+"cc": "US",
+"state": "Texas",
+"lang": "english",
+"tags": "texas,tx,united states,usa",
+"home": "https://rcs.revma.com/",
+"favicon": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE%2CSIZE%2CURL&url=http%3A%2F%2Frcs.revma.com&size=128",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KTU radio Gaudeamus",
+"name": "KTU radio Gaudeamus",
+"wiki": "https://en.wikipedia.org/wiki/KTU_radio_Gaudeamus",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "KTUH",
+"name": "KTUH",
+"wiki": "https://en.wikipedia.org/wiki/KTUH",
+"pass2": true,
+"rb": {
+"name": "KTUH.org",
+"url": "https://stream.ktuh.org:8001/stream",
+"codec": "AAC",
+"br": 96,
+"cc": "US",
+"state": "Hawaii",
+"lang": "",
+"tags": "",
+"home": "https://ktuh.org/",
+"favicon": "",
+"votes": 7,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "Kube Radio",
+"name": "Kube Radio",
+"wiki": "https://en.wikipedia.org/wiki/Kube_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://keele.ac.uk"
+},
+{
+"section": "Music",
+"listed": "KUMM",
+"name": "KUMM",
+"wiki": "https://en.wikipedia.org/wiki/KUMM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "KUOM",
+"name": "KUOM",
+"wiki": "https://en.wikipedia.org/wiki/KUOM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://radiok.org"
+},
+{
+"section": "Music",
+"listed": "KUVO",
+"name": "KUVO",
+"wiki": "https://en.wikipedia.org/wiki/KUVO",
+"rb": {
+"name": "KUVO 89.3 FM",
+"url": "https://kuvo-ice.streamguys1.com/kuvo-mp3-128",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Colorado",
+"lang": "english",
+"tags": "co,colorado,united states,usa",
+"home": "",
+"favicon": "https://ui-avatars.com/api/?name=KUVO+89.3+FM&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KVSC",
+"name": "KVSC",
+"wiki": "https://en.wikipedia.org/wiki/KVSC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://kvsc.org"
+},
+{
+"section": "Music",
+"listed": "KVMR-FM",
+"name": "KVMR-FM",
+"wiki": "https://en.wikipedia.org/wiki/KVMR-FM",
+"pass2": true,
+"rb": {
+"name": "KVMR Nevada City",
+"url": "https://sslstream.kvmr.org:9433/aac96#.mp3",
+"codec": "AAC",
+"br": 96,
+"cc": "US",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "https://www.kvmr.org/",
+"favicon": "https://www.kvmr.org/wp-content/uploads/2019/09/KVMR-barebones-01.png",
+"votes": 21,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://live.kvmr.org:8000/aac96"
+]
+},
+{
+"section": "Music",
+"listed": "KWUR",
+"name": "KWUR",
+"wiki": "https://en.wikipedia.org/wiki/KWUR",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://kwur.wustl.edu"
+},
+{
+"section": "Music",
+"listed": "KZSC",
+"name": "KZSC",
+"wiki": "https://en.wikipedia.org/wiki/KZSC",
+"pass2": true,
+"rb": {
+"name": "KZSC 88.1 Santa Cruz, CA",
+"url": "https://kzscfms1-geckohost.radioca.st/kzschigh?type=.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "college radio,santa cruz",
+"home": "https://www.kzsc.org/",
+"favicon": "",
+"votes": 130,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://kzscfms1-geckohost.radioca.st/kzschigh"
+]
+},
+{
+"section": "Music",
+"listed": "LSRfm.com",
+"name": "LSRfm.com",
+"wiki": "https://en.wikipedia.org/wiki/LSRfm.com",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.thisislsr.com"
+},
+{
+"section": "Music",
+"listed": "Smoke Radio",
+"name": "Smoke Radio",
+"wiki": "https://en.wikipedia.org/wiki/Smoke_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://westminster.ac.uk"
+},
+{
+"section": "Music",
+"listed": "Surge",
+"name": "Surge",
+"wiki": "https://en.wikipedia.org/wiki/Surge_(radio_station)",
+"rb": {
+"name": "Surge 105",
+"url": "https://ais-sa1.streamon.fm/7737_128k.aac",
+"codec": "AAC",
+"br": 128,
+"cc": "CA",
+"state": "Halifax, Nova Scotia",
+"lang": "",
+"tags": "",
+"home": "https://surge105.ca/",
+"favicon": "https://media-cdn.socastsrm.com/wordpress/wp-content/blogs.dir/2908/files/2021/07/surge-1051-colour5.png",
+"votes": 5
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "Subcity Radio",
+"name": "Subcity Radio",
+"wiki": "https://en.wikipedia.org/wiki/Subcity_Radio",
+"rb": {
+"name": "Subcity Radio",
+"url": "https://stream.subcity.org/listen",
+"codec": "MP3",
+"br": 320,
+"cc": "GB",
+"state": "Glasgow",
+"lang": "english",
+"tags": "freeform,independent,university",
+"home": "https://www.subcity.org/",
+"favicon": "https://f4.bcbits.com/img/a1309017338_10.jpg",
+"votes": 8
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WBUL (AM), now Bulls Media",
+"name": "WBUL (AM)",
+"wiki": "https://en.wikipedia.org/wiki/Bulls_Media",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://bullsmedia.org/"
+},
+{
+"section": "Music",
+"listed": "WCPE-FM",
+"name": "WCPE-FM",
+"wiki": "https://en.wikipedia.org/wiki/WCPE-FM",
+"pass2": true,
+"rb": {
+"name": "WCPE TheClassicalStation",
+"url": "http://audio-ice1.ibiblio.org:8000/wcpe128.aac",
+"codec": "AAC+",
+"br": 128,
+"cc": "US",
+"state": "Raleigh NC",
+"lang": "english",
+"tags": "classical",
+"home": "https://theclassicalstation.org/",
+"favicon": "https://theclassicalstation.org/wp-content/themes/nmc_classicalstation/favicon.png",
+"votes": 581,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://audio-ice1.ibiblio.org:8000/wcpe48.aac",
+"http://audio-ogg.ibiblio.org:8000/wcpe.ogg"
+]
+},
+{
+"section": "Music",
+"listed": "WDSE-FM",
+"name": "WDSE-FM",
+"wiki": "https://en.wikipedia.org/wiki/WDSE-FM",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://www.thenorth1033.org/",
+"site_urls": [
+"https://cpa.ds.npr.org/s1059/audio/2026/12/gv-20261202web.mp3",
+"https://cpa.ds.npr.org/s1059/audio/2026/12/hyp-20261202amberstoreslashstoreweb.mp3",
+"https://cpa.ds.npr.org/s1059/audio/2026/12/soundcheck-20261202.mp3",
+"https://cpa.ds.npr.org/s1059/audio/2026/12/tfhg-20261201web.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "WEFT",
+"name": "WEFT",
+"wiki": "https://en.wikipedia.org/wiki/WEFT",
+"pass2": true,
+"rb": {
+"name": "WEFT 90.1 East Central Illinois Community Radio",
+"url": "https://weft.broadcasttool.stream/stream",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Champaign-Urbana, Illinois",
+"lang": "english",
+"tags": "",
+"home": "https://weft.org/",
+"favicon": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEi3p2k8g7KbRt6PCt_RyBZhfevKfIfCAUEGt42hhhfv9jYOQ9ePuSBi_KBHlsx_2MrFRtHhNGxA4VlTaod-pvOoeAywdQZUIvGVnRSV6F8T6ejzn-lx7eF27CarsamiPq5VVmVR_8TTmvL1UVTnoErHtg9B2BzD7hGja8HQohanJSXZA3bewx94WwDD/w400-h391/weft.jpg",
+"votes": 10,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WERS",
+"name": "WERS",
+"wiki": "https://en.wikipedia.org/wiki/WERS",
+"rb": {
+"name": "WERS",
+"url": "http://marconi.emerson.edu:8000/wers",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "",
+"lang": "english",
+"tags": "alternative,college",
+"home": "https://wers.org/",
+"favicon": "",
+"votes": 133
+},
+"alts": [
+"https://playerservices.streamtheworld.com/api/livestream-redirect/WERSFMAAC_SC"
+]
+},
+{
+"section": "Music",
+"listed": "WESU",
+"name": "WESU",
+"wiki": "https://en.wikipedia.org/wiki/WESU",
+"rb": {
+"name": "WESU 88.1 FM",
+"url": "https://listen.wesufm.org/stream",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Middletown, CT",
+"lang": "",
+"tags": "",
+"home": "https://www.wesufm.org/",
+"favicon": "",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WETS-FM",
+"name": "WETS-FM",
+"wiki": "https://en.wikipedia.org/wiki/WETS-FM",
+"pass2": true,
+"rb": {
+"name": "WETS 89.5 Johnson City, TN",
+"url": "https://wets-fm.streamguys1.com/live-1",
+"codec": "MP3",
+"br": 90,
+"cc": "US",
+"state": "Tennessee",
+"lang": "english",
+"tags": "local news,news,npr,public radio",
+"home": "http://www.etsu.edu/wets/",
+"favicon": "",
+"votes": 139,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://wets-fm.streamguys1.com/live-2",
+"http://wets-fm.streamguys1.com/live-3"
+]
+},
+{
+"section": "Music",
+"listed": "WFMU",
+"name": "WFMU",
+"wiki": "https://en.wikipedia.org/wiki/WFMU",
+"rb": {
+"name": "WFMU",
+"url": "http://stream0.wfmu.org/freeform-high.aac",
+"codec": "AAC+",
+"br": 128,
+"cc": "US",
+"state": "New Jersey",
+"lang": "english",
+"tags": "freeform",
+"home": "https://wfmu.org/",
+"favicon": "https://wfmu.org/images/wfmu_logo_94.gif",
+"votes": 101
+},
+"alts": [
+"https://stream0.wfmu.org/freeform-extrahigh-primary.aac",
+"https://stream0.wfmu.org/freeform-128k.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "WFUV",
+"name": "WFUV",
+"wiki": "https://en.wikipedia.org/wiki/WFUV",
+"rb": {
+"name": "90.7 WFUV",
+"url": "https://onair.wfuv.org/onair-aacplus",
+"codec": "AAC+",
+"br": 64,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "adult album alternative,adult contemporary",
+"home": "https://wfuv.org/",
+"favicon": "https://wfuv.org/themes/custom/wfuv/favicon.ico",
+"votes": 48
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WGDR and sister WGDH",
+"name": "WGDR",
+"wiki": "https://en.wikipedia.org/wiki/WGDR",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.wgdr.org"
+},
+{
+"section": "Music",
+"listed": "WHPC",
+"name": "WHPC",
+"wiki": "https://en.wikipedia.org/wiki/WHPC",
+"rb": {
+"name": "WHPC 90.3 FM",
+"url": "https://whpc.streamguys1.com/whpc",
+"codec": "AAC+",
+"br": 128,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "new york,ny,united states,usa",
+"home": "",
+"favicon": "https://ui-avatars.com/api/?name=WHPC+90.3+FM&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WHRW",
+"name": "WHRW",
+"wiki": "https://en.wikipedia.org/wiki/WHRW",
+"pass2": true,
+"rb": {
+"name": "WHRW Binghamton 90.5 FM",
+"url": "http://stream.whrwfm.org/new",
+"codec": "MP3",
+"br": 320,
+"cc": "US",
+"state": "New York",
+"lang": "chinese,english,korean,spanish",
+"tags": "classical,experimental,folk,hip-hop,jazz,moe loogham,public affairs,punk,space,trivia",
+"home": "https://whrw.fm/",
+"favicon": "https://whrw.fm/wp-content/uploads/2019/09/WHRW_logo.png",
+"votes": 24,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WHUS",
+"name": "WHUS",
+"wiki": "https://en.wikipedia.org/wiki/WHUS",
+"pass2": true,
+"rb": {
+"name": "WHUS 91.7 UCONN",
+"url": "https://live.whus.org/fm",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Storrs, Connecticut ",
+"lang": "",
+"tags": "",
+"home": "https://live.whus.org/fm.m3u",
+"favicon": "",
+"votes": 1,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WKCR-FM",
+"name": "WKCR-FM",
+"wiki": "https://en.wikipedia.org/wiki/WKCR-FM",
+"pass2": true,
+"rb": {
+"name": "WKCR 89.9 Columbia University - New York, NY",
+"url": "http://wkcr.streamguys1.com/live",
+"codec": "MP3",
+"br": 160,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "alternative,art music,jazz,new york city,spoken art",
+"home": "https://www.cc-seas.columbia.edu/wkcr/",
+"favicon": "",
+"votes": 735,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://wkcr.streamguys1.com/live",
+"http://wkcr.streamguys1.com/live"
+]
+},
+{
+"section": "Music",
+"listed": "WKNC-FM",
+"name": "WKNC-FM",
+"wiki": "https://en.wikipedia.org/wiki/WKNC-FM",
+"pass2": true,
+"rb": {
+"name": "WKNC 88.1 HD2",
+"url": "https://streaming.live365.com/a30009",
+"codec": "MP3",
+"br": 192,
+"cc": "US",
+"state": "North Carolina",
+"lang": "american english,english",
+"tags": "college radio,indie,local music,variety",
+"home": "https://wknc.org/",
+"favicon": "https://wknc.org/wp-content/uploads/2020/05/wknc881inline-w-1980x596.png",
+"votes": 67,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://streaming.live365.com/a45877"
+]
+},
+{
+"section": "Music",
+"listed": "WKSU",
+"name": "WKSU",
+"wiki": "https://en.wikipedia.org/wiki/WKSU",
+"rb": {
+"name": "WKSU FM",
+"url": "https://stream.wksu.org/wksu1.mp3.128",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Ohio",
+"lang": "english",
+"tags": "oh,ohio,united states,usa",
+"home": "https://wksu.org/",
+"favicon": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE%2CSIZE%2CURL&url=http%3A%2F%2Fwksu.org&size=128",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WKDU",
+"name": "WKDU",
+"wiki": "https://en.wikipedia.org/wiki/WKDU",
+"rb": {
+"name": "WKDU 91.7 FM",
+"url": "https://streams.wkdu.org/listen.aac",
+"codec": "AAC",
+"br": 128,
+"cc": "US",
+"state": "Pennsylvania",
+"lang": "english",
+"tags": "pa,pennsylvania,united states,usa",
+"home": "https://wkdu.org/",
+"favicon": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE%2CSIZE%2CURL&url=http%3A%2F%2Fwkdu.org&size=128",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WKUF-LP",
+"name": "WKUF-LP",
+"wiki": "https://en.wikipedia.org/wiki/WKUF-LP",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.wkuf.fm"
+},
+{
+"section": "Music",
+"listed": "WMBI-FM",
+"name": "WMBI-FM",
+"wiki": "https://en.wikipedia.org/wiki/WMBI-FM",
+"pass2": true,
+"rb": {
+"name": "Moody Radio WMBI 90.1 FM",
+"url": "https://14123.live.streamtheworld.com/WMBIFM.mp3",
+"codec": "MP3",
+"br": 96,
+"cc": "US",
+"state": "Chicago, Illinois",
+"lang": "american english,english",
+"tags": "",
+"home": "https://www.moodyradio.org/stations/chicago/",
+"favicon": "https://impact.moodybible.org/contentassets/a6a563d3318a44e783d8810875b5ad06/moody-radio-chicago_230px.png",
+"votes": 274,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WMHB",
+"name": "WMHB",
+"wiki": "https://en.wikipedia.org/wiki/WMHB",
+"rb": {
+"name": "WMHB 89.7 FM",
+"url": "https://streaming.live365.com/a46702",
+"codec": "MP3",
+"br": 192,
+"cc": "US",
+"state": "Maine",
+"lang": "american english,english",
+"tags": "alternative,college,college radio,freeform,talk",
+"home": "https://wmhbradio.org/",
+"favicon": "https://wmhbradio.org/favicon.ico",
+"votes": 27
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WNYC",
+"name": "WNYC",
+"wiki": "https://en.wikipedia.org/wiki/WNYC",
+"rb": {
+"name": "WNYC 93.9 FM",
+"url": "http://fm939.wnyc.org/wnycfm.aac",
+"codec": "AAC+",
+"br": 31,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "news",
+"home": "https://www.wnyc.org/",
+"favicon": "https://media.wnyc.org/i/300/300/c/80/1/wnyc_square_logo.png",
+"votes": 1359
+},
+"alts": [
+"https://fm939.wnyc.org/wnycfm-tunein.aac"
+]
+},
+{
+"section": "Music",
+"listed": "WOMM-LP",
+"name": "WOMM-LP",
+"wiki": "https://en.wikipedia.org/wiki/WOMM-LP",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "WORT",
+"name": "WORT",
+"wiki": "https://en.wikipedia.org/wiki/WORT",
+"pass2": true,
+"rb": {
+"name": "WORT 89.9 Madison, WI",
+"url": "http://stream.wort-fm.org:8000/high.mp3",
+"codec": "MP3",
+"br": 192,
+"cc": "US",
+"state": "Wisconsin",
+"lang": "english",
+"tags": "bbc,commentary,country,madison,music,pacifica,talk",
+"home": "http://www.wort-fm.org/",
+"favicon": "https://www.wortfm.org/wp-content/themes/wort/images/apple-touch-icon-120x120.png",
+"votes": 266,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://stream.wortfm.org:8443/high.mp3",
+"https://wortcast01.wortfm.org:8443/high.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "WQXR-FM",
+"name": "WQXR-FM",
+"wiki": "https://en.wikipedia.org/wiki/WQXR-FM",
+"pass2": true,
+"rb": {
+"name": "WQXR New York Public Radio \"Operavore\" Stream",
+"url": "http://opera-stream.wqxr.org/operavore-tunein",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "classical,new york public radio,opera",
+"home": "http://www.wqxr.org/#!/blogs/operavore/",
+"favicon": "",
+"votes": 1019,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://q2stream.wqxr.org/q2",
+"http://stream.wqxr.org/wqxr"
+]
+},
+{
+"section": "Music",
+"listed": "WREK",
+"name": "WREK",
+"wiki": "https://en.wikipedia.org/wiki/WREK",
+"rb": {
+"name": "WREK",
+"url": "https://streaming.wrek.org/main/128kb.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Georgia",
+"lang": "english",
+"tags": "ga,georgia,united states,usa",
+"home": "https://streaming.wrek.org/",
+"favicon": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE%2CSIZE%2CURL&url=http%3A%2F%2Fstreaming.wrek.org&size=128",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WRHU",
+"name": "WRHU",
+"wiki": "https://en.wikipedia.org/wiki/WRHU",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.hofstra.edu/wrhu/"
+},
+{
+"section": "Music",
+"listed": "WRPI",
+"name": "WRPI",
+"wiki": "https://en.wikipedia.org/wiki/WRPI",
+"pass2": true,
+"rb": {
+"name": "WRPI Troy, 91.5 FM - The Upstate Underground",
+"url": "https://stream.wrpi.org/mp3-256.mp3",
+"codec": "MP3",
+"br": 256,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "Alternative",
+"home": "https://wrpi.org",
+"favicon": "https://wrpi.org/resources/favicon.ico",
+"votes": 13,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://stream.wrpi.org/mp3-320.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "WUSB",
+"name": "WUSB",
+"wiki": "https://en.wikipedia.org/wiki/WUSB_(FM)",
+"rb": {
+"name": "WUSB 90.1 (Lo-Fi)",
+"url": "http://stream.wusb.stonybrook.edu:8080/;",
+"codec": "MP3",
+"br": 32,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "freeform,long island,stony brook,university radio",
+"home": "http://www.wusb.fm/",
+"favicon": "",
+"votes": 40
+},
+"alts": [
+"https://stream.wusb.stonybrook.edu:8092/listen.pl/relay"
+]
+},
+{
+"section": "Music",
+"listed": "WVYC",
+"name": "WVYC",
+"wiki": "https://en.wikipedia.org/wiki/WVYC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://wvyc.ycp.edu"
+},
+{
+"section": "Music",
+"listed": "WXPN",
+"name": "WXPN",
+"wiki": "https://en.wikipedia.org/wiki/WXPN",
+"pass2": true,
+"rb": {
+"name": "WXPN 88.5 Philadelphia, PA",
+"url": "https://wxpnhi.xpn.org/xpnhi",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Pennsylvania",
+"lang": "english",
+"tags": "blues,folk,public radio,rock",
+"home": "http://www.xpn.org/",
+"favicon": "http://www.xpn.org/favicon.ico",
+"votes": 527,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://wxpn.xpn.org/xpn2mp3hi",
+"https://wxpn.xpn.org/xpnmp3hi"
+]
+},
+{
+"section": "Music",
+"listed": "WZBC",
+"name": "WZBC",
+"wiki": "https://en.wikipedia.org/wiki/WZBC",
+"rb": {
+"name": "WZBC",
+"url": "https://stream.wzbc.org/wzbc",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "",
+"lang": "american english",
+"tags": "arts,chicago,community,politics",
+"home": "https://www.wzbc.org/",
+"favicon": "https://firebasestorage.googleapis.com/v0/b/radiogalaxy-580f4.appspot.com/o/images%2FIMG_20240419_134421735.jpg?alt=media&token=c7e2e30c-0343-4307-a85b-1870370d2286",
+"votes": 45
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "CFOX-FM",
+"name": "CFOX-FM",
+"wiki": "https://en.wikipedia.org/wiki/CFOX-FM",
+"pass2": true,
+"rb": {
+"name": "CFOX Radio",
+"url": "https://corus.leanstream.co/CFOXFM",
+"codec": "AAC+",
+"br": 57,
+"cc": "CA",
+"state": "British Columbia",
+"lang": "english",
+"tags": "",
+"home": "https://cfox.com/",
+"favicon": "https://cfox.com/wp-content/uploads/sites/24/2021/03/cfox-nav.png",
+"votes": 0,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KDFC",
+"name": "KDFC",
+"wiki": "https://en.wikipedia.org/wiki/KDFC",
+"pass2": true,
+"rb": {
+"name": "KDFC Classical California Ultimate Playlist",
+"url": "https://19273.live.streamtheworld.com/CC1_S01AAC_96_SC",
+"codec": "AAC+",
+"br": 96,
+"cc": "US",
+"state": "",
+"lang": "english",
+"tags": "classical",
+"home": "https://classicalcalifornia.org/kdfc/streams/classicalcaliforniaultimateplaylist",
+"favicon": "",
+"votes": 642,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://18243.live.streamtheworld.com/KDFCFMAAC96_SC",
+"http://15233.live.streamtheworld.com:3690/KDFCFM5_SC"
+]
+},
+{
+"section": "Music",
+"listed": "KNBR-FM",
+"name": "KNBR-FM",
+"wiki": "https://en.wikipedia.org/wiki/KNBR-FM",
+"pass2": true,
+"rb": {
+"name": "KNBR 680 AM San Francisco, CA",
+"url": "http://18433.live.streamtheworld.com:3690/KNBRAM_SC",
+"codec": "MP3",
+"br": 80,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "news,san francisco,sport,talk",
+"home": "http://www.knbr.com/",
+"favicon": "",
+"votes": 290,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://playerservices.streamtheworld.com/api/livestream-redirect/KNBRAMAAC_SC"
+]
+},
+{
+"section": "Music",
+"listed": "KPIG",
+"name": "KPIG",
+"wiki": "https://en.wikipedia.org/wiki/KPIG",
+"rb": {
+"name": "KPIG-FM",
+"url": "https://stream.kpig.com/listen/877hg4r8-3642-8abb-258c-86147627ab14-64.aac",
+"codec": "AAC+",
+"br": 64,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "ricj",
+"home": "https://www.kpig.com/",
+"favicon": "",
+"votes": 11
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KXXR",
+"name": "KXXR",
+"wiki": "https://en.wikipedia.org/wiki/KXXR",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.93x.com/"
+},
+{
+"section": "Music",
+"listed": "WBLK",
+"name": "WBLK",
+"wiki": "https://en.wikipedia.org/wiki/WBLK",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://wblk.com/"
+},
+{
+"section": "Music",
+"listed": "WKBF",
+"name": "WKBF",
+"wiki": "https://en.wikipedia.org/wiki/WKBF_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "WMMQ",
+"name": "WMMQ",
+"wiki": "https://en.wikipedia.org/wiki/WMMQ",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://wmmq.com/"
+},
+{
+"section": "Music",
+"listed": "WMEZ",
+"name": "WMEZ",
+"wiki": "https://en.wikipedia.org/wiki/WMEZ",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.hot941pensacola.com/"
+},
+{
+"section": "Music",
+"listed": "WSM (AM)",
+"name": "WSM",
+"wiki": "https://en.wikipedia.org/wiki/WSM_(AM)",
+"rb": {
+"name": "WSM Radio",
+"url": "https://ais-sa8.cdnstream1.com/3666_96.aac",
+"codec": "AAC",
+"br": 96,
+"cc": "US",
+"state": "",
+"lang": "english",
+"tags": "classic country,country",
+"home": "https://wsmradio.com/",
+"favicon": "https://wsmradio.com/wp-content/uploads/sites/10/2025/05/WSM-MediaPlayer-Streams-01.jpg",
+"votes": 13
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WTAM",
+"name": "WTAM",
+"wiki": "https://en.wikipedia.org/wiki/WTAM",
+"pass2": true,
+"rb": {
+"name": "WTAM 1100 - Cleveland, Ohio",
+"url": "https://stream.revma.ihrhls.com/zc1749",
+"codec": "AAC",
+"br": 0,
+"cc": "US",
+"state": "Ohio",
+"lang": "english",
+"tags": "local news,local talk,news,news talk,talk,talk radio",
+"home": "https://wtam.iheart.com/",
+"favicon": "https://i.iheart.com/v3/re/assets.brands/5be5a5068788fad5368c18e9?ops=new(),flood(%22white%22),swap(),merge(%22over%22),gravity(%22center%22),contain(167,167),quality(80),format(%22png%22)",
+"votes": 209,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WXBM",
+"name": "WXBM",
+"wiki": "https://en.wikipedia.org/wiki/WXBM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.wxbm.com"
+},
+{
+"section": "Music",
+"listed": "Virgin Radio",
+"name": "Virgin Radio",
+"wiki": "https://en.wikipedia.org/wiki/Virgin_Radio",
+"rb": {
+"name": "Virgin Radio",
+"url": "https://radio.virginradio.co.uk/stream?aw_0_1st.platform=vr-web",
+"codec": "MP3",
+"br": 0,
+"cc": "GB",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "",
+"favicon": "",
+"votes": 441
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "CSTV XXL",
+"name": "CSTV XXL",
+"wiki": "https://en.wikipedia.org/wiki/CBS_College_Sports_Network",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.cbssportsnetwork.com"
+},
+{
+"section": "Music",
+"listed": "KALV-FM",
+"name": "KALV-FM",
+"wiki": "https://en.wikipedia.org/wiki/KALV-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/live1015phoenix"
+},
+{
+"section": "Music",
+"listed": "KCBS",
+"name": "KCBS",
+"wiki": "https://en.wikipedia.org/wiki/KCBS_(AM)",
+"rb": {
+"name": "KCBS 조선중앙방송",
+"url": "https://stream.intchoson.com/kcbs/main_stream.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "KP",
+"state": "Pyongyang",
+"lang": "korean",
+"tags": "information",
+"home": "http://www.kcna.kp/en",
+"favicon": "https://bkimg.cdn.bcebos.com/pic/7acb0a46f21fbe096b637856f5311b338744ebf8076d?x-bce-process=image/format,f_auto/watermark,image_d2F0ZXIvYmFpa2UyNzI,g_7,xp_5,yp_5,P_20",
+"votes": 16
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KCBS-FM",
+"name": "KCBS-FM",
+"wiki": "https://en.wikipedia.org/wiki/KCBS-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/931jackfm"
+},
+{
+"section": "Music",
+"listed": "KDKA",
+"name": "KDKA",
+"wiki": "https://en.wikipedia.org/wiki/KDKA_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kdkaradio"
+},
+{
+"section": "Music",
+"listed": "KEZK",
+"name": "KEZK",
+"wiki": "https://en.wikipedia.org/wiki/KEZK",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "KFRC-FM",
+"name": "KFRC-FM",
+"wiki": "https://en.wikipedia.org/wiki/KFRC-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kcbsradio"
+},
+{
+"section": "Music",
+"listed": "KFRG",
+"name": "KFRG",
+"wiki": "https://en.wikipedia.org/wiki/KFRG",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/kfrog"
+},
+{
+"section": "Music",
+"listed": "KFWB",
+"name": "KFWB",
+"wiki": "https://en.wikipedia.org/wiki/KFWB",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://980lameramera.com/",
+"site_urls": [
+"https://playerservices.streamtheworld.com/api/livestream-redirect/KFWBAM.mp3",
+"https://playerservices.streamtheworld.com/api/livestream-redirect/KFWBAMAAC.aac"
+]
+},
+{
+"section": "Music",
+"listed": "KHTK",
+"name": "KHTK",
+"wiki": "https://en.wikipedia.org/wiki/KHTK",
+"pass2": true,
+"rb": {
+"name": "Sports 1140 KHTK",
+"url": "https://bonneville.cdnstream1.com/2616_48.aac",
+"codec": "AAC+",
+"br": 47,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "sports,sports news",
+"home": "https://sactownsports.com/",
+"favicon": "https://cdn.sactownsports.com/khtk2/wp-content/uploads/2022/06/cropped-square-512-180x180.png",
+"votes": 51,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KILT",
+"name": "KILT",
+"wiki": "https://en.wikipedia.org/wiki/KILT_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/thebethouston"
+},
+{
+"section": "Music",
+"listed": "KILT-FM",
+"name": "KILT-FM",
+"wiki": "https://en.wikipedia.org/wiki/KILT-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/thebull"
+},
+{
+"section": "Music",
+"listed": "KIMN",
+"name": "KIMN",
+"wiki": "https://en.wikipedia.org/wiki/KIMN",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.mix100.com/"
+},
+{
+"section": "Music",
+"listed": "KINK",
+"name": "KINK",
+"wiki": "https://en.wikipedia.org/wiki/KINK",
+"rb": {
+"name": "KINK",
+"url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KINK.mp3",
+"codec": "MP3",
+"br": 192,
+"cc": "NL",
+"state": "",
+"lang": "dutch",
+"tags": "",
+"home": "https://kink.nl/",
+"favicon": "https://kink.nl/static/apple-touch-icon.png",
+"votes": 22
+},
+"alts": [
+"https://live.amperwave.net/direct/alphacorporate-kinkfmmp3-ibc4",
+"https://playerservices.streamtheworld.com/api/livestream-redirect/KINKAAC2.aac?sbmid=860963b4-6223-4be2-908c-1933bde320e6"
+]
+},
+{
+"section": "Music",
+"listed": "KITS",
+"name": "KITS",
+"wiki": "https://en.wikipedia.org/wiki/KITS",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/live105"
+},
+{
+"section": "Music",
+"listed": "KJAQ",
+"name": "KJAQ",
+"wiki": "https://en.wikipedia.org/wiki/KJAQ",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://jackseattle.iheart.com/",
+"site_urls": [
+"http://127.0.0.1:8000/api/v4"
+]
+},
+{
+"section": "Music",
+"listed": "KJKK",
+"name": "KJKK",
+"wiki": "https://en.wikipedia.org/wiki/KJKK",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/jackontheweb"
+},
+{
+"section": "Music",
+"listed": "KKHH",
+"name": "KKHH",
+"wiki": "https://en.wikipedia.org/wiki/KKHH",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/957thefan"
+},
+{
+"section": "Music",
+"listed": "KLLC",
+"name": "KLLC",
+"wiki": "https://en.wikipedia.org/wiki/KLLC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/radioalice"
+},
+{
+"section": "Music",
+"listed": "KLTH",
+"name": "KLTH",
+"wiki": "https://en.wikipedia.org/wiki/KLTH",
+"rb": {
+"name": "KLTH",
+"url": "http://stream.revma.ihrhls.com/zc4315",
+"codec": "AAC",
+"br": 0,
+"cc": "US",
+"state": "Oregon",
+"lang": "english",
+"tags": "",
+"home": "https://1067theeagle.iheart.com/",
+"favicon": "",
+"votes": 2
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KLUC",
+"name": "KLUC",
+"wiki": "https://en.wikipedia.org/wiki/KLUC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kluc"
+},
+{
+"section": "Music",
+"listed": "KMLE",
+"name": "KMLE",
+"wiki": "https://en.wikipedia.org/wiki/KMLE",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kmle1079"
+},
+{
+"section": "Music",
+"listed": "KMNB",
+"name": "KMNB",
+"wiki": "https://en.wikipedia.org/wiki/KMNB",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/1029thewolf"
+},
+{
+"section": "Music",
+"listed": "KMOX",
+"name": "KMOX",
+"wiki": "https://en.wikipedia.org/wiki/KMOX",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "KMVK",
+"name": "KMVK",
+"wiki": "https://en.wikipedia.org/wiki/KMVK",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/lagrande1075"
+},
+{
+"section": "Music",
+"listed": "KMXB",
+"name": "KMXB",
+"wiki": "https://en.wikipedia.org/wiki/KMXB",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/mix941fm"
+},
+{
+"section": "Music",
+"listed": "KNCI",
+"name": "KNCI",
+"wiki": "https://en.wikipedia.org/wiki/KNCI",
+"rb": {
+"name": "105.1 KNCI",
+"url": "https://bonneville.cdnstream1.com/2617_48.aac?aw_0_1st.playerid=Tuner",
+"codec": "AAC+",
+"br": 48,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "country,rock",
+"home": "https://kncifm.com/",
+"favicon": "",
+"votes": 21
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KNX",
+"name": "KNX",
+"wiki": "https://en.wikipedia.org/wiki/KNX_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/knxnews"
+},
+{
+"section": "Music",
+"listed": "KNX-FM",
+"name": "KNX-FM",
+"wiki": "https://en.wikipedia.org/wiki/KNX-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/thefanla"
+},
+{
+"section": "Music",
+"listed": "KOOL",
+"name": "KOOL",
+"wiki": "https://en.wikipedia.org/wiki/KOOL-FM",
+"rb": {
+"name": "KOOL FM 90.3",
+"url": "https://streaming.softnep.net:10944/;stream.nsv&type=mp3&volume=70",
+"codec": "MP3",
+"br": 96,
+"cc": "NP",
+"state": "Kathmandu",
+"lang": "",
+"tags": "",
+"home": "https://www.kool903.com/",
+"favicon": "https://www.kool903.com/themes/kool903/images/logo.png?v=1.1",
+"votes": 187
+},
+"alts": [
+"https://stream.zeno.fm/we0agoxeeojvv",
+"https://crystalout.surfernetwork.com:8001/WPUB-FM_MP3"
+]
+},
+{
+"section": "Music",
+"listed": "KPTR",
+"name": "KPTR",
+"wiki": "https://en.wikipedia.org/wiki/KPTR_(AM)",
+"pass2": true,
+"rb": {
+"name": "KPTR Party Train Radio",
+"url": "https://streaming.live365.com/a32054",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Florida",
+"lang": "english",
+"tags": "florida,usa",
+"home": "",
+"favicon": "",
+"votes": 0,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KQKS",
+"name": "KQKS",
+"wiki": "https://en.wikipedia.org/wiki/KQKS",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/ks1075"
+},
+{
+"section": "Music",
+"listed": "KRLD",
+"name": "KRLD",
+"wiki": "https://en.wikipedia.org/wiki/KRLD_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/krld"
+},
+{
+"section": "Music",
+"listed": "KRLD-FM",
+"name": "KRLD-FM",
+"wiki": "https://en.wikipedia.org/wiki/KRLD-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/1053thefan"
+},
+{
+"section": "Music",
+"listed": "KROQ-FM",
+"name": "KROQ-FM",
+"wiki": "https://en.wikipedia.org/wiki/KROQ-FM",
+"pass2": true,
+"rb": {
+"name": "Kroq 106.7",
+"url": "http://live.amperwave.net/direct/audacy-kroqfmaac-imc",
+"codec": "AAC+",
+"br": 128,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "alternative rock",
+"home": "https://www.audacy.com/kroq",
+"favicon": "https://pbs.twimg.com/profile_images/1512574390189236225/qg9itx7O_400x400.jpg",
+"votes": 50,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://live.amperwave.net/manifest/audacy-kroqfmaac-imc"
+]
+},
+{
+"section": "Music",
+"listed": "KRTH",
+"name": "KRTH",
+"wiki": "https://en.wikipedia.org/wiki/KRTH",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/kearth101"
+},
+{
+"section": "Music",
+"listed": "KSFM",
+"name": "KSFM",
+"wiki": "https://en.wikipedia.org/wiki/KSFM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/ksfm"
+},
+{
+"section": "Music",
+"listed": "KSON",
+"name": "KSON",
+"wiki": "https://en.wikipedia.org/wiki/KSON_(FM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kson"
+},
+{
+"section": "Music",
+"listed": "KSPF",
+"name": "KSPF",
+"wiki": "https://en.wikipedia.org/wiki/KSPF",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/987thespot"
+},
+{
+"section": "Music",
+"listed": "KSWD",
+"name": "KSWD",
+"wiki": "https://en.wikipedia.org/wiki/KSWD_(FM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/emma941seattle"
+},
+{
+"section": "Music",
+"listed": "KTWV",
+"name": "KTWV",
+"wiki": "https://en.wikipedia.org/wiki/KTWV",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/947thewave"
+},
+{
+"section": "Music",
+"listed": "KUFO",
+"name": "KUFO",
+"wiki": "https://en.wikipedia.org/wiki/KUFO_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.freedom970.com"
+},
+{
+"section": "Music",
+"listed": "KUPL",
+"name": "KUPL",
+"wiki": "https://en.wikipedia.org/wiki/KUPL",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.987thebull.com/"
+},
+{
+"section": "Music",
+"listed": "KVIL",
+"name": "KVIL",
+"wiki": "https://en.wikipedia.org/wiki/KVIL",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/alt1037dfw"
+},
+{
+"section": "Music",
+"listed": "KWLI",
+"name": "KWLI",
+"wiki": "https://en.wikipedia.org/wiki/KWLI",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.altitudesportsradio.com"
+},
+{
+"section": "Music",
+"listed": "KXFG",
+"name": "KXFG",
+"wiki": "https://en.wikipedia.org/wiki/KXFG",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/kfrog"
+},
+{
+"section": "Music",
+"listed": "KXJM",
+"name": "KXJM",
+"wiki": "https://en.wikipedia.org/wiki/KXJM",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://jamn1075.iheart.com/",
+"site_urls": [
+"http://127.0.0.1:8000/api/v4"
+]
+},
+{
+"section": "Music",
+"listed": "KXKL",
+"name": "KXKL",
+"wiki": "https://en.wikipedia.org/wiki/KXKL",
+"pass2": true,
+"rb": {
+"name": "KXKL 105.1 \"Kool 105\" Denver, CO",
+"url": "http://23263.live.streamtheworld.com:3690/KXKLFMAAC_SC",
+"codec": "AAC+",
+"br": 32,
+"cc": "US",
+"state": "Colorado",
+"lang": "english",
+"tags": "classic hits,commercial,denver",
+"home": "http://www.kool105.com/",
+"favicon": "",
+"votes": 93,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KXL-FM",
+"name": "KXL-FM",
+"wiki": "https://en.wikipedia.org/wiki/KXL-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.kxl.com/"
+},
+{
+"section": "Music",
+"listed": "KXNT",
+"name": "KXNT",
+"wiki": "https://en.wikipedia.org/wiki/KXNT_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kxnt"
+},
+{
+"section": "Music",
+"listed": "KXTE",
+"name": "KXTE",
+"wiki": "https://en.wikipedia.org/wiki/KXTE",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://klove.com"
+},
+{
+"section": "Music",
+"listed": "KXVV",
+"name": "KXVV",
+"wiki": "https://en.wikipedia.org/wiki/KXVV",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://lax1031.com"
+},
+{
+"section": "Music",
+"listed": "KYKY",
+"name": "KYKY",
+"wiki": "https://en.wikipedia.org/wiki/KYKY",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "KYMX",
+"name": "KYMX",
+"wiki": "https://en.wikipedia.org/wiki/KYMX",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.mix96sac.com"
+},
+{
+"section": "Music",
+"listed": "KYRV",
+"name": "KYRV",
+"wiki": "https://en.wikipedia.org/wiki/KYRV",
+"pass2": true,
+"rb": {
+"name": "93.7 The River Sacramento KYRV",
+"url": "https://stream.revma.ihrhls.com/zc4314",
+"codec": "AAC",
+"br": 0,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "classic hits,greatest hits,oldies,sacramento",
+"home": "https://937theriver.iheart.com/",
+"favicon": "https://i.iheart.com/v3/re/assets.streams/6abec98607c647f54a8e7e11",
+"votes": 6,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KYW",
+"name": "KYW",
+"wiki": "https://en.wikipedia.org/wiki/KYW_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kywnewsradio"
+},
+{
+"section": "Music",
+"listed": "KYXY",
+"name": "KYXY",
+"wiki": "https://en.wikipedia.org/wiki/KYXY",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/kyxy"
+},
+{
+"section": "Music",
+"listed": "KZDG",
+"name": "KZDG",
+"wiki": "https://en.wikipedia.org/wiki/KZDG",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://radiozindagi.com/sanfrancisco/",
+"site_urls": [
+"https://radiozindagi.com/sanfrancisco/wp-content/uploads/2017/04/Rubaru-Zakir-Hussein.mp3",
+"https://radiozindagi.com/sanfrancisco/wp-content/uploads/2017/04/SandhyaPatel1.mp3",
+"https://radiozindagi.com/sanfrancisco/wp-content/uploads/2017/04/Vidhya-Vox.mp3",
+"https://radiozindagi.com/sanfrancisco/wp-content/uploads/2017/04/pradeep1.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "KZJK",
+"name": "KZJK",
+"wiki": "https://en.wikipedia.org/wiki/KZJK",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/1041jackfm"
+},
+{
+"section": "Music",
+"listed": "KZOK",
+"name": "KZOK",
+"wiki": "https://en.wikipedia.org/wiki/KZOK",
+"rb": {
+"name": "102.5 KZOK",
+"url": "https://stream.revma.ihrhls.com/zc7787",
+"codec": "AAC",
+"br": 0,
+"cc": "US",
+"state": "Seattle WA",
+"lang": "english",
+"tags": "classic rock",
+"home": "https://kzok.iheart.com/",
+"favicon": "https://i.iheart.com/v3/re/assets.brands/5e3b423a10b101a0ff3406d6?ops=new(),flood(%22white%22),swap(),merge(%22over%22),gravity(%22center%22),contain(167,167),quality(80),format(%22png%22)",
+"votes": 147
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "KZZO",
+"name": "KZZO",
+"wiki": "https://en.wikipedia.org/wiki/KZZO",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://now100fm.com"
+},
+{
+"section": "Music",
+"listed": "WAOK",
+"name": "WAOK",
+"wiki": "https://en.wikipedia.org/wiki/WAOK",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/waok"
+},
+{
+"section": "Music",
+"listed": "WBBM",
+"name": "WBBM",
+"wiki": "https://en.wikipedia.org/wiki/WBBM_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wbbm780"
+},
+{
+"section": "Music",
+"listed": "WBBM-FM",
+"name": "WBBM-FM",
+"wiki": "https://en.wikipedia.org/wiki/WBBM-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/b96"
+},
+{
+"section": "Music",
+"listed": "WBCN",
+"name": "WBCN",
+"wiki": "https://en.wikipedia.org/wiki/WBCN_(FM)",
+"pass2": true,
+"rb": {
+"name": "WBCN-LP \"The Coast\" 101.3 Scituate, Massachusetts",
+"url": "https://streaming.live365.com/a81287",
+"codec": "MP3",
+"br": 192,
+"cc": "US",
+"state": "Massachusetts",
+"lang": "english",
+"tags": "classic rock,community radio,deep cuts,modern rock",
+"home": "https://scituateradio.org/",
+"favicon": "https://mmo.aiircdn.com/2218/684578441a821.png",
+"votes": 2,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WBGB",
+"name": "WBGB",
+"wiki": "https://en.wikipedia.org/wiki/WBGB_(FM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/big103boston"
+},
+{
+"section": "Music",
+"listed": "WBMX",
+"name": "WBMX",
+"wiki": "https://en.wikipedia.org/wiki/WBMX_(FM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/mix1041"
+},
+{
+"section": "Music",
+"listed": "WBZ",
+"name": "WBZ",
+"wiki": "https://en.wikipedia.org/wiki/WBZ_(AM)",
+"pass2": true,
+"rb": {
+"name": "WBZ News Radio 1030",
+"url": "https://stream.revma.ihrhls.com/zc7729",
+"codec": "AAC",
+"br": 0,
+"cc": "US",
+"state": "Boston MA",
+"lang": "",
+"tags": "",
+"home": "https://wbznewsradio.iheart.com/",
+"favicon": "https://i.iheart.com/v3/re/assets.brands/622f5be7b4c3b4cfaf1dc63d?ops=new(),flood(%22white%22),swap(),merge(%22over%22),gravity(%22center%22),contain(167,167),quality(80),format(%22png%22)",
+"votes": 319,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WBZZ",
+"name": "WBZZ",
+"wiki": "https://en.wikipedia.org/wiki/WBZZ",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/starpittsburgh"
+},
+{
+"section": "Music",
+"listed": "WCBS",
+"name": "WCBS",
+"wiki": "https://en.wikipedia.org/wiki/WCBS_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://goodkarmabrands.com/espn-new-york/"
+},
+{
+"section": "Music",
+"listed": "WCBS-FM",
+"name": "WCBS-FM",
+"wiki": "https://en.wikipedia.org/wiki/WCBS-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wcbsfm"
+},
+{
+"section": "Music",
+"listed": "WCCO",
+"name": "WCCO",
+"wiki": "https://en.wikipedia.org/wiki/WCCO_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wccoradio"
+},
+{
+"section": "Music",
+"listed": "WCFS-FM",
+"name": "WCFS-FM",
+"wiki": "https://en.wikipedia.org/wiki/WCFS-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "WDOK",
+"name": "WDOK",
+"wiki": "https://en.wikipedia.org/wiki/WDOK",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/star102cleveland"
+},
+{
+"section": "Music",
+"listed": "WDSY",
+"name": "WDSY",
+"wiki": "https://en.wikipedia.org/wiki/WDSY",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/y108"
+},
+{
+"section": "Music",
+"listed": "WDZH",
+"name": "WDZH",
+"wiki": "https://en.wikipedia.org/wiki/WDZH",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/alt987detroit"
+},
+{
+"section": "Music",
+"listed": "WFAN",
+"name": "WFAN",
+"wiki": "https://en.wikipedia.org/wiki/WFAN_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wfan"
+},
+{
+"section": "Music",
+"listed": "WFNZ",
+"name": "WFNZ",
+"wiki": "https://en.wikipedia.org/wiki/WFNZ_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://praisecharlotte.com"
+},
+{
+"section": "Music",
+"listed": "WINS",
+"name": "WINS",
+"wiki": "https://en.wikipedia.org/wiki/WINS_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/1010wins"
+},
+{
+"section": "Music",
+"listed": "WINS-FM",
+"name": "WINS-FM",
+"wiki": "https://en.wikipedia.org/wiki/WINS-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/1010wins"
+},
+{
+"section": "Music",
+"listed": "WJBR",
+"name": "WJBR",
+"wiki": "https://en.wikipedia.org/wiki/WJBR_(AM)",
+"rb": {
+"name": "WJBR Internet Radio",
+"url": "https://streaming.live365.com/a81358",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "New Jersey",
+"lang": "english",
+"tags": "new jersey,nj,united states,usa",
+"home": "https://streaming.live365.com/",
+"favicon": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE%2CSIZE%2CURL&url=http%3A%2F%2Fstreaming.live365.com&size=128",
+"votes": 0
+},
+"alts": []
+},
+{
+"section": "Music",
+"listed": "WJFK",
+"name": "WJFK",
+"wiki": "https://en.wikipedia.org/wiki/WJFK_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/thebetwashington"
+},
+{
+"section": "Music",
+"listed": "WJFK-FM",
+"name": "WJFK-FM",
+"wiki": "https://en.wikipedia.org/wiki/WJFK-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/thefandc"
+},
+{
+"section": "Music",
+"listed": "WJMH",
+"name": "WJMH",
+"wiki": "https://en.wikipedia.org/wiki/WJMH",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/102jamz"
+},
+{
+"section": "Music",
+"listed": "WJZ",
+"name": "WJZ",
+"wiki": "https://en.wikipedia.org/wiki/WJZ_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/thebetbaltimore"
+},
+{
+"section": "Music",
+"listed": "WKQC",
+"name": "WKQC",
+"wiki": "https://en.wikipedia.org/wiki/WKQC",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://k1047.com/",
+"site_urls": [
+"https://rss.art19.com/episodes/842988fc-a6b7-427d-93fe-3076d5cb8172.mp3",
+"https://rss.art19.com/episodes/cbc247f8-a3c7-43ce-af10-496aaf0e934d.mp3",
+"https://rss.art19.com/episodes/bb4dfbee-5511-45a3-9f0a-1bb3ed8f1925.mp3",
+"https://rss.art19.com/episodes/8cc8cbee-440c-463c-b24c-f385b5c6a430.mp3"
+]
+},
+{
+"section": "Music",
+"listed": "WKRK-FM",
+"name": "WKRK-FM",
+"wiki": "https://en.wikipedia.org/wiki/WKRK-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/923thefan"
+},
+{
+"section": "Music",
+"listed": "WKVZ",
+"name": "WKVZ",
+"wiki": "https://en.wikipedia.org/wiki/WKVZ",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.klove.com"
+},
+{
+"section": "Music",
+"listed": "WLIF",
+"name": "WLIF",
+"wiki": "https://en.wikipedia.org/wiki/WLIF",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/todays1019"
+},
+{
+"section": "Music",
+"listed": "WLLD",
+"name": "WLLD",
+"wiki": "https://en.wikipedia.org/wiki/WLLD",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://wild941.com"
+},
+{
+"section": "Music",
+"listed": "WLZL",
+"name": "WLZL",
+"wiki": "https://en.wikipedia.org/wiki/WLZL",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/elzolradio"
+},
+{
+"section": "Music",
+"listed": "WNCX",
+"name": "WNCX",
+"wiki": "https://en.wikipedia.org/wiki/WNCX",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/wncx"
+},
+{
+"section": "Music",
+"listed": "WNEW-FM",
+"name": "WNEW-FM",
+"wiki": "https://en.wikipedia.org/wiki/WNEW-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/new1027"
+},
+{
+"section": "Music",
+"listed": "WNLV",
+"name": "WNLV",
+"wiki": "https://en.wikipedia.org/wiki/WNLV",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://klove.com"
+},
+{
+"section": "Music",
+"listed": "WOGL",
+"name": "WOGL",
+"wiki": "https://en.wikipedia.org/wiki/WOGL",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/big981"
+},
+{
+"section": "Music",
+"listed": "WOMC",
+"name": "WOMC",
+"wiki": "https://en.wikipedia.org/wiki/WOMC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/womc"
+},
+{
+"section": "Music",
+"listed": "WPGC-FM",
+"name": "WPGC-FM",
+"wiki": "https://en.wikipedia.org/wiki/WPGC-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wpgc"
+},
+{
+"section": "Music",
+"listed": "WPHT",
+"name": "WPHT",
+"wiki": "https://en.wikipedia.org/wiki/WPHT",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/1210wpht"
+},
+{
+"section": "Music",
+"listed": "WQAL",
+"name": "WQAL",
+"wiki": "https://en.wikipedia.org/wiki/WQAL",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://audacy.com/q104"
+},
+{
+"section": "Music",
+"listed": "WQSR",
+"name": "WQSR",
+"wiki": "https://en.wikipedia.org/wiki/WQSR",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://1027jackfm.iheart.com/",
+"site_urls": [
+"http://127.0.0.1:8000/api/v4"
+]
+},
+{
+"section": "Music",
+"listed": "WQYK-FM",
+"name": "WQYK-FM",
+"wiki": "https://en.wikipedia.org/wiki/WQYK-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://995qyk.com"
+},
+{
+"section": "Music",
+"listed": "WRBQ-FM",
+"name": "WRBQ-FM",
+"wiki": "https://en.wikipedia.org/wiki/WRBQ-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://myq105.com"
+},
+{
+"section": "Music",
+"listed": "WRCH",
+"name": "WRCH",
+"wiki": "https://en.wikipedia.org/wiki/WRCH_(FM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wrch"
+},
+{
+"section": "Music",
+"listed": "WSCR",
+"name": "WSCR",
+"wiki": "https://en.wikipedia.org/wiki/WSCR",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/thescorechicago"
+},
+{
+"section": "Music",
+"listed": "WSOC-FM",
+"name": "WSOC-FM",
+"wiki": "https://en.wikipedia.org/wiki/WSOC-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://country1037fm.com"
+},
+{
+"section": "Music",
+"listed": "WTEL",
+"name": "WTEL",
+"wiki": "https://en.wikipedia.org/wiki/WTEL_(AM)",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://philadelphia.binnews.com/",
+"site_urls": [
+"http://127.0.0.1:8000/api/v4"
+]
+},
+{
+"section": "Music",
+"listed": "WTIC",
+"name": "WTIC",
+"wiki": "https://en.wikipedia.org/wiki/WTIC_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wtic"
+},
+{
+"section": "Music",
+"listed": "WTIC-FM",
+"name": "WTIC-FM",
+"wiki": "https://en.wikipedia.org/wiki/WTIC-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/965tic"
+},
+{
+"section": "Music",
+"listed": "WUSN",
+"name": "WUSN",
+"wiki": "https://en.wikipedia.org/wiki/WUSN",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/us99"
+},
+{
+"section": "Music",
+"listed": "WVEE",
+"name": "WVEE",
+"wiki": "https://en.wikipedia.org/wiki/WVEE",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://audacy.com/v103"
+},
+{
+"section": "Music",
+"listed": "WWJ",
+"name": "WWJ",
+"wiki": "https://en.wikipedia.org/wiki/WWJ_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wwjnewsradio"
+},
+{
+"section": "Music",
+"listed": "WWMX",
+"name": "WWMX",
+"wiki": "https://en.wikipedia.org/wiki/WWMX",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/mix1065baltimore"
+},
+{
+"section": "Music",
+"listed": "WXRT",
+"name": "WXRT",
+"wiki": "https://en.wikipedia.org/wiki/WXRT",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wxrt"
+},
+{
+"section": "Music",
+"listed": "WXYT",
+"name": "WXYT",
+"wiki": "https://en.wikipedia.org/wiki/WXYT_(AM)",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Music",
+"listed": "WXYT-FM",
+"name": "WXYT-FM",
+"wiki": "https://en.wikipedia.org/wiki/WXYT-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/971theticket"
+},
+{
+"section": "Music",
+"listed": "WYCD",
+"name": "WYCD",
+"wiki": "https://en.wikipedia.org/wiki/WYCD",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/wycd"
+},
+{
+"section": "Music",
+"listed": "WYSP",
+"name": "WYSP",
+"wiki": "https://en.wikipedia.org/wiki/WIP-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/94wip"
+},
+{
+"section": "Music",
+"listed": "WYUU",
+"name": "WYUU",
+"wiki": "https://en.wikipedia.org/wiki/WYUU",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://925maxima.com/"
+},
+{
+"section": "Music",
+"listed": "WZGC",
+"name": "WZGC",
+"wiki": "https://en.wikipedia.org/wiki/WZGC",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.audacy.com/929thegame"
+},
+{
+"section": "Music",
+"listed": "WZLX",
+"name": "WZLX",
+"wiki": "https://en.wikipedia.org/wiki/WZLX",
+"rb": {
+"name": "100.7 WZLX",
+"url": "https://stream.revma.ihrhls.com/zc7730",
+"codec": "AAC",
+"br": 0,
+"cc": "US",
+"state": "Boston MA",
+"lang": "english",
+"tags": "classic rock",
+"home": "https://wzlx.iheart.com/",
+"favicon": "https://i.iheart.com/v3/re/new_assets/5e4febcf88989f180366cffc?ops=gravity(%22center%22),contain(32,32),quality(65)",
+"votes": 224
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "8tracks.com",
+"name": "8tracks.com",
+"wiki": "https://en.wikipedia.org/wiki/8tracks.com",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://8tracks.com/"
+},
+{
+"section": "Internet-only",
+"listed": "AccuRadio",
+"name": "AccuRadio",
+"wiki": "https://en.wikipedia.org/wiki/AccuRadio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.accuradio.com"
+},
+{
+"section": "Internet-only",
+"listed": "Amazing Radio",
+"name": "Amazing Radio",
+"wiki": "https://en.wikipedia.org/wiki/Amazing_Radio",
+"rb": {
+"name": "Amazing Radio",
+"url": "http://stream.laut.fm/amazingradio",
+"codec": "MP3",
+"br": 128,
+"cc": "",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "",
+"favicon": "",
+"votes": 61
+},
+"alts": [
+"http://amazingradio.stream.laut.fm/amazingradio?t302=2023-11-01_18-04-38&uuid=9dc21e5d-5102-400a-b0a3-acf860947777"
+]
+},
+{
+"section": "Internet-only",
+"listed": "Amazon Music",
+"name": "Amazon Music",
+"wiki": "https://en.wikipedia.org/wiki/Amazon_Music",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "AOL Radio",
+"name": "AOL Radio",
+"wiki": "https://en.wikipedia.org/wiki/AOL_Radio",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Apple Music",
+"name": "Apple Music",
+"wiki": "https://en.wikipedia.org/wiki/Apple_Music",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Apple Music 1",
+"name": "Apple Music 1",
+"wiki": "https://en.wikipedia.org/wiki/Apple_Music_1",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Bloodstock Radio",
+"name": "Bloodstock Radio",
+"wiki": "https://en.wikipedia.org/wiki/TotalRock",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://totalrock.com"
+},
+{
+"section": "Internet-only",
+"listed": "BlowUpRadio",
+"name": "BlowUpRadio",
+"wiki": "https://en.wikipedia.org/wiki/BlowUpRadio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.blowupradio.com"
+},
+{
+"section": "Internet-only",
+"listed": "Campus Radio Online",
+"name": "Campus Radio Online",
+"wiki": "https://en.wikipedia.org/wiki/Campus_Radio_Online",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "ChristianRock.Net",
+"name": "ChristianRock.Net",
+"wiki": "https://en.wikipedia.org/wiki/ChristianRock.Net",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://christianrock.net"
+},
+{
+"section": "Internet-only",
+"listed": "Dandelion Radio",
+"name": "Dandelion Radio",
+"wiki": "https://en.wikipedia.org/wiki/Dandelion_Radio",
+"rb": {
+"name": "Dandelion Radio",
+"url": "https://solid41.streamupsolutions.com/proxy/bqbyzdhi?mp=/stream",
+"codec": "MP3",
+"br": 128,
+"cc": "GB",
+"state": "",
+"lang": "english",
+"tags": "alternative,indie,eclectic,john peel",
+"home": "http://www.dandelionradio.com/",
+"favicon": "http://www.dandelionradio.com/favicon.ico",
+"votes": 293
+},
+"alts": [
+"http://stream.dandelionradio.com:9414/;"
+]
+},
+{
+"section": "Internet-only",
+"listed": "Dare FM (WLIR)",
+"name": "Dare FM (WLIR)",
+"wiki": "https://en.wikipedia.org/wiki/WLIR",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://wdarefm.com/"
+},
+{
+"section": "Internet-only",
+"listed": "Deezer",
+"name": "Deezer",
+"wiki": "https://en.wikipedia.org/wiki/Deezer",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "DI.FM",
+"name": "DI.FM",
+"wiki": "https://en.wikipedia.org/wiki/DI.FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.di.fm"
+},
+{
+"section": "Internet-only",
+"listed": "Double J",
+"name": "Double J",
+"wiki": "https://en.wikipedia.org/wiki/Double_J_(radio)",
+"rb": {
+"name": "Double J",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2108567/doublejnsw/v0-221.m3u8",
+"codec": "UNKNOWN",
+"br": 0,
+"cc": "AU",
+"state": "NSW/ACT/VIC",
+"lang": "",
+"tags": "",
+"home": "https://www.abc.net.au/listen/doublej",
+"favicon": "",
+"votes": 18
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "DWXB-FM",
+"name": "DWXB-FM",
+"wiki": "https://en.wikipedia.org/wiki/DWXB-FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://mixlr.com/wxb102/chat"
+},
+{
+"section": "Internet-only",
+"listed": "East Village Radio",
+"name": "East Village Radio",
+"wiki": "https://en.wikipedia.org/wiki/East_Village_Radio",
+"rb": {
+"name": "East Village Radio",
+"url": "https://east-village-radio.radiocult.fm/stream",
+"codec": "MP3",
+"br": 320,
+"cc": "US",
+"state": "New York City, New York",
+"lang": "",
+"tags": "",
+"home": "https://eastvillageradio.com/indexevr/",
+"favicon": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.30808-6/298771159_536298024894746_8884550088666782519_n.jpg?_nc_cat=104&ccb=1-7&_nc_sid=6ee11a&_nc_ohc=vnnoLlxvOXwQ7kNvgENlHiN&_nc_zt=23&_nc_ht=scontent-ord5-2.xx&_nc_gid=A_lBTrHizmxJ13JV9qwCnWO&oh=00_AYBUZuMvG-l2vPnfbGHQnsVBvWidIejB8_7keDKxq4zOLw&oe=6790CACD",
+"votes": 17
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "Forge Radio",
+"name": "Forge Radio",
+"wiki": "https://en.wikipedia.org/wiki/Forge_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.youtube.com/@ForgeTelevision"
+},
+{
+"section": "Internet-only",
+"listed": "Fréquence3",
+"name": "Fréquence3",
+"wiki": "https://en.wikipedia.org/wiki/Fréquence3",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "Google Play Music",
+"name": "Google Play Music",
+"wiki": "https://en.wikipedia.org/wiki/Google_Play_Music",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Goom Radio",
+"name": "Goom Radio",
+"wiki": "https://en.wikipedia.org/wiki/Goom_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.goomradio.us"
+},
+{
+"section": "Internet-only",
+"listed": "Groovera",
+"name": "Groovera",
+"wiki": "https://en.wikipedia.org/wiki/Groovera",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Hitz Radio",
+"name": "Hitz Radio",
+"wiki": "https://en.wikipedia.org/wiki/Hitz_Radio",
+"pass2": true,
+"rb": {
+"name": "Only Hitz Radio",
+"url": "https://classichitzradio-jakeradiomasterserver.radioca.st/stream",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "ca,california,united states,usa",
+"home": "",
+"favicon": "https://ui-avatars.com/api/?name=Only+Hitz+Radio&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true",
+"votes": 0,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "Kichwa Hatari",
+"name": "Kichwa Hatari",
+"wiki": "https://en.wikipedia.org/wiki/Kichwa_Hatari",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "KNAC",
+"name": "KNAC",
+"wiki": "https://en.wikipedia.org/wiki/KNAC",
+"pass2": true,
+"rb": {
+"name": "Pure Rock KNAC.COM",
+"url": "https://stream.rcast.net/71987",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "Los Angeles, California",
+"lang": "american english",
+"tags": "hard rock,heavy metal,rock",
+"home": "https://knac.com/",
+"favicon": "https://knac.com/",
+"votes": 12,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "Kube Radio",
+"name": "Kube Radio",
+"wiki": "https://en.wikipedia.org/wiki/Kube_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://keele.ac.uk"
+},
+{
+"section": "Internet-only",
+"listed": "Last.fm",
+"name": "Last.fm",
+"wiki": "https://en.wikipedia.org/wiki/Last.fm",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://www.last.fm"
+},
+{
+"section": "Internet-only",
+"listed": "Libre.fm",
+"name": "Libre.fm",
+"wiki": "https://en.wikipedia.org/wiki/Libre.fm",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://libre.fm/"
+},
+{
+"section": "Internet-only",
+"listed": "Live365",
+"name": "Live365",
+"wiki": "https://en.wikipedia.org/wiki/Live365",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "LiveXLive",
+"name": "LiveXLive",
+"wiki": "https://en.wikipedia.org/wiki/LiveXLive",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Lutheran Radio UK",
+"name": "Lutheran Radio UK",
+"wiki": "",
+"skip": "no confident match in the radio-browser directory",
+"pass2": true
+},
+{
+"section": "Internet-only",
+"listed": "MeeMix",
+"name": "MeeMix",
+"wiki": "https://en.wikipedia.org/wiki/MeeMix",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Musicovery",
+"name": "Musicovery",
+"wiki": "https://en.wikipedia.org/wiki/Musicovery",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Mutiny Radio",
+"name": "Mutiny Radio",
+"wiki": "https://en.wikipedia.org/wiki/Mutiny_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://mutinyradio.fm/"
+},
+{
+"section": "Internet-only",
+"listed": "New Normal Music",
+"name": "New Normal Music",
+"wiki": "https://en.wikipedia.org/wiki/New_Normal_Music",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://newnormalrock.com/"
+},
+{
+"section": "Internet-only",
+"listed": "oWOW Radio",
+"name": "oWOW Radio",
+"wiki": "https://en.wikipedia.org/wiki/OWOW_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "Pandora Radio",
+"name": "Pandora Radio",
+"wiki": "https://en.wikipedia.org/wiki/Pandora_Radio",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Playlist.com",
+"name": "Playlist.com",
+"wiki": "https://en.wikipedia.org/wiki/Playlist.com",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.playlist.com/"
+},
+{
+"section": "Internet-only",
+"listed": "Pulse 87",
+"name": "Pulse 87",
+"wiki": "https://en.wikipedia.org/wiki/Pulse_87",
+"pass2": true,
+"rb": {
+"name": "PULSE 87 NY",
+"url": "https://s2.yesstreaming.net:17039/PULSE-87",
+"codec": "MP3",
+"br": 128,
+"cc": "",
+"state": "New York",
+"lang": "english",
+"tags": "electro,pop",
+"home": "https://www.pulse87ny.com/",
+"favicon": "",
+"votes": 99,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "radioio",
+"name": "radioio",
+"wiki": "https://en.wikipedia.org/wiki/Radioio",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Radionomy",
+"name": "Radionomy",
+"wiki": "https://en.wikipedia.org/wiki/Radionomy",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Radio23",
+"name": "Radio23",
+"wiki": "https://en.wikipedia.org/wiki/Radio23",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "Radio Disney",
+"name": "Radio Disney",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Disney",
+"pass2": true,
+"rb": {
+"name": "MRadio Disney",
+"url": "http://mfmwr-002.ice.infomaniak.ch/mfmwr-002.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "FR",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "https://mradio.fr/radio/webradio/22/m-radio-disney",
+"favicon": "https://mradio.fr/apple-touch-icon-120x120.png",
+"votes": 1218,
+"how": "directory, relaxed match"
+},
+"alts": [
+"http://allzic52.ice.infomaniak.ch/allzic52.mp3",
+"https://playerservices.streamtheworld.com/api/livestream-redirect/DISNEY_ARG_BA_ADP.aac"
+]
+},
+{
+"section": "Internet-only",
+"listed": "Radio Free Brooklyn",
+"name": "Radio Free Brooklyn",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Free_Brooklyn",
+"rb": {
+"name": "Radio Free Brooklyn",
+"url": "https://patmos.cdnstream.com/proxy/ttenney1/?mp=/listen&esPlayer&cb=239941.mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "New York",
+"lang": "english",
+"tags": "",
+"home": "https://radiofreebrooklyn.com/",
+"favicon": "",
+"votes": 35
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "Radio Garden",
+"name": "Radio Garden",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Garden",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Radio MAQAM",
+"name": "Radio MAQAM",
+"wiki": "https://en.wikipedia.org/wiki/MAQAM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "Radio Neshat",
+"name": "Radio Neshat",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Neshat",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.radioneshat.com"
+},
+{
+"section": "Internet-only",
+"listed": "Radio Paradise",
+"name": "Radio Paradise",
+"wiki": "https://en.wikipedia.org/wiki/Radio_Paradise",
+"pass2": true,
+"rb": {
+"name": "Radio Paradise Rock Mix FLAC",
+"url": "https://stream.radioparadise.com/rock-flac",
+"codec": "OGG",
+"br": 1441,
+"cc": "US",
+"state": "California",
+"lang": "american english,english",
+"tags": "california,alternative,eclectic,rock,free,internet,non-commercial",
+"home": "https://radioparadise.com/",
+"favicon": "https://radioparadise.com/apple-touch-icon.png",
+"votes": 3086,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://stream.radioparadise.com/mellow-flac",
+"http://stream-dc1.radioparadise.com/rp_192m.ogg"
+]
+},
+{
+"section": "Internet-only",
+"listed": "Radio Regent",
+"name": "Radio Regent",
+"wiki": "https://en.wikipedia.org/wiki/Regent_Park_Focus_Youth_Media_Arts_Centre",
+"pass2": true,
+"rb": {
+"name": "Radio Regent.com Toronto, ON",
+"url": "https://streamer.radio.co/se3e1e3815/low",
+"codec": "AAC",
+"br": 64,
+"cc": "CA",
+"state": "Ontario",
+"lang": "english",
+"tags": "community radio,hip hop,reggae,toronto",
+"home": "https://www.radioregent.com/",
+"favicon": "https://www.radioregent.com/images/radioregent_web.png",
+"votes": 27,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "RadioVeRVe",
+"name": "RadioVeRVe",
+"wiki": "https://en.wikipedia.org/wiki/RadioVeRVe",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "Radioseven",
+"name": "Radioseven",
+"wiki": "https://en.wikipedia.org/wiki/Radioseven",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://radioseven.se"
+},
+{
+"section": "Internet-only",
+"listed": "rara.com",
+"name": "rara.com",
+"wiki": "https://en.wikipedia.org/wiki/Rara.com",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://web.archive.org/web/20120103110159/https://rara.com/"
+},
+{
+"section": "Internet-only",
+"listed": "RauteMusik.FM",
+"name": "RauteMusik.FM",
+"wiki": "https://en.wikipedia.org/wiki/RauteMusik.FM",
+"pass2": true,
+"rb": {
+"name": "__TECHNO__ by rautemusik.fm",
+"url": "https://streams.rautemusik.fm/techno/mp3-192/?ref=radiobrowser",
+"codec": "MP3",
+"br": 192,
+"cc": "DE",
+"state": "North Rhine-Westphalia",
+"lang": "deutsch fränkisch,english,german",
+"tags": "ambient techno,deep techno,dub techno,hard techno,house techno,minimal techno,techno",
+"home": "https://rm.fm/techno",
+"favicon": "https://rm.fm/favicon.ico",
+"votes": 490,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "Rhapsody",
+"name": "Rhapsody",
+"wiki": "https://en.wikipedia.org/wiki/Rhapsody_(online_music_service)",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "The Scope (CJRU 1280)",
+"name": "The Scope (CJRU 1280)",
+"wiki": "https://en.wikipedia.org/wiki/CJRU",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://metradio.ca"
+},
+{
+"section": "Internet-only",
+"listed": "SHOUTcast",
+"name": "SHOUTcast",
+"wiki": "https://en.wikipedia.org/wiki/SHOUTcast",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "SomaFM",
+"name": "SomaFM",
+"wiki": "https://en.wikipedia.org/wiki/SomaFM",
+"pass2": true,
+"rb": {
+"name": "SomaFM Groove Salad (128k MP3)",
+"url": "https://ice4.somafm.com/groovesalad-128-mp3",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "California",
+"lang": "english",
+"tags": "ambient,chillout,downtempo,groove,lounge,sleep",
+"home": "https://somafm.com/groovesalad/",
+"favicon": "https://somafm.com/img3/groovesalad-400.jpg",
+"votes": 47942,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://ice4.somafm.com/secretagent-128-mp3",
+"https://ice2.somafm.com/u80s-128-mp3"
+]
+},
+{
+"section": "Internet-only",
+"listed": "Spotify",
+"name": "Spotify",
+"wiki": "https://en.wikipedia.org/wiki/Spotify",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Stitcher Radio",
+"name": "Stitcher Radio",
+"wiki": "https://en.wikipedia.org/wiki/Stitcher_Radio",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Subcity Radio",
+"name": "Subcity Radio",
+"wiki": "https://en.wikipedia.org/wiki/Subcity_Radio",
+"rb": {
+"name": "Subcity Radio",
+"url": "https://stream.subcity.org/listen",
+"codec": "MP3",
+"br": 320,
+"cc": "GB",
+"state": "Glasgow",
+"lang": "english",
+"tags": "freeform,independent,university",
+"home": "https://www.subcity.org/",
+"favicon": "https://f4.bcbits.com/img/a1309017338_10.jpg",
+"votes": 8
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "TLV1",
+"name": "TLV1",
+"wiki": "https://en.wikipedia.org/wiki/TLV1",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://tlv1.fm/",
+"site_urls": [
+"https://traffic.libsyn.com/telavivreview/TAR_30-11-26.mp3?_=1",
+"https://traffic.libsyn.com/telavivreview/TAR_30-11-26.mp3",
+"https://traffic.libsyn.com/kolcambridge/KC_29-11-26.mp3?_=2",
+"https://traffic.libsyn.com/kolcambridge/KC_29-11-26.mp3"
+]
+},
+{
+"section": "Internet-only",
+"listed": "Traxx Radio",
+"name": "Traxx Radio",
+"wiki": "https://en.wikipedia.org/wiki/Traxx_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "http://www.traxxradio.com/"
+},
+{
+"section": "Internet-only",
+"listed": "VirtualDJ Radio",
+"name": "VirtualDJ Radio",
+"wiki": "https://en.wikipedia.org/wiki/VirtualDJ_Radio",
+"skip": "not a single live station (service, app, directory or defunct)"
+},
+{
+"section": "Internet-only",
+"listed": "Yahoo! Music Radio",
+"name": "Yahoo! Music Radio",
+"wiki": "https://en.wikipedia.org/wiki/Yahoo!_Music_Radio",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "WBRU",
+"name": "WBRU",
+"wiki": "https://en.wikipedia.org/wiki/WBRU",
+"pass2": true,
+"rb": {
+"name": "WBRU Brown University",
+"url": "https://s3.radio.co/s115121de1/listen",
+"codec": "MP3",
+"br": 192,
+"cc": "US",
+"state": "",
+"lang": "",
+"tags": "alternative,alternative rock,student radio,university radio",
+"home": "https://www.wbru.com/",
+"favicon": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/Brown_Coat_of_Arms.svg/960px-Brown_Coat_of_Arms.svg.png",
+"votes": 4,
+"how": "directory, relaxed match"
+},
+"alts": []
+},
+{
+"section": "Internet-only",
+"listed": "Whole Wheat Radio",
+"name": "Whole Wheat Radio",
+"wiki": "https://en.wikipedia.org/wiki/Whole_Wheat_Radio",
+"skip": "stream found on the station's own website (to be probed)",
+"pass2": true,
+"site": "https://web.archive.org/web/20100619031124/http://wholewheatradio.org/wiki/index.php/Main_Page",
+"site_urls": [
+"https://web.archive.org/web/20100619031124/http://wholewheatradio.org:8200/listen.pls",
+"http://wholewheatradio.org:8200/listen.pls",
+"https://web.archive.org/web/20100619031124/http://wholewheatradio.org:8100/listen.pls",
+"http://wholewheatradio.org:8100/listen.pls"
+]
+},
+{
+"section": "Internet-only",
+"listed": "WOXY.com",
+"name": "WOXY.com",
+"wiki": "https://en.wikipedia.org/wiki/WOXY.com",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": ""
+},
+{
+"section": "Internet-only",
+"listed": "WRJQ",
+"name": "WRJQ",
+"wiki": "https://en.wikipedia.org/wiki/WRJQ",
+"pass2": true,
+"rb": {
+"name": "WRJQ Goodtime Radio",
+"url": "http://178.159.3.19:8665/stream",
+"codec": "MP3",
+"br": 128,
+"cc": "US",
+"state": "",
+"lang": "",
+"tags": "",
+"home": "https://www.wrjqradio.com/",
+"favicon": "https://static.wixstatic.com/media/542f1c_566bef961c3d4d318cd94e334418a9c9~mv2.png/v1/fill/w_490,h_175,al_c,lg_1,q_85,enc_auto/logo%20shadow.png",
+"votes": 11,
+"how": "directory, relaxed match"
+},
+"alts": [
+"https://carol.epichosts.co.uk:8532/live.mp3"
+]
+},
+{
+"section": "Internet-only",
+"listed": "AKTINA FM",
+"name": "AKTINA FM",
+"wiki": "https://en.wikipedia.org/wiki/AKTINA_FM",
+"skip": "no direct stream in the directory or on the station's website",
+"pass2": true,
+"site": "https://aktinafm.com/"
+}
+]

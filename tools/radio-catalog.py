@@ -24,6 +24,9 @@ import sys
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import radio_notes as notes  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "rust/crates/tbased/web/data/radio-stations.json")
 WORK = os.environ.get("RADIO_WORK", "/tmp/radio-catalog")
@@ -32,14 +35,16 @@ UA = "trillium-base-radio-catalog/1"
 GROUPS = [
     ("ambient", "Ambient & drone"),
     ("electronic", "Electronic & chill"),
-    ("eclectic", "Eclectic & indie"),
+    ("eclectic", "Freeform & eclectic"),
+    ("community", "Community & college"),
     ("lab", "Experimental & sound art"),
     ("jazz", "Jazz & soul"),
     ("classical", "Classical"),
     ("rock", "Rock, folk & oldies"),
-    ("world", "World & lounge"),
+    ("pop", "Pop, hits & country"),
+    ("world", "World & regional"),
     ("talk", "News & talk"),
-    ("tools", "Noise & test tones"),
+    ("noise", "Noise & sleep"),
 ]
 
 ST = []
@@ -48,12 +53,12 @@ ST = []
 NO_LOGO = {"fip", "francemusique", "noise-brown", "noise-pink", "noise-white"}
 
 
-def S(id, name, group, tags, place, cc, ads, home, desc, urls, lang="en", br=0, logo=None, source=None):
+def S(id, name, group, tags, place, cc, ads, home, desc, urls, lang="en", br=0, logo=None, source=None, fmt=None, auto=False):
     """ads: 'none' = no advertising at all; 'pledge' = listener-supported, with pledge drives and
     sponsor credits; None = not stated."""
     ST.append(dict(id=id, name=name, group=group, tags=tags, place=place, cc=cc, lang=lang, ads=ads,
                    home=home, desc=desc, urls=[urls] if isinstance(urls, str) else urls, br=br, logo=logo,
-                   source=source))
+                   source=source, fmt=fmt, auto=auto))
 
 
 # ---------------------------------------------------------------- SomaFM (listener-supported, no ads)
@@ -436,21 +441,197 @@ S("hirsch-psy", "Hirschmilch Psytrance", "electronic", ["psytrance"], "Germany",
 S("flux-chillhop", "FluxFM Chillhop", "electronic", ["chillhop", "lo-fi", "beats"], "Berlin, DE", "DE", None, "https://www.fluxfm.de/",
   "Chillhop and lo-fi beats from Berlin's FluxFM.", ["https://streams.fluxfm.de/Chillhop/mp3-320", "http://streams.fluxfm.de/Chillhop/mp3-320"], br=320)
 
-S("noise-brown", "Brown Noise Radio", "tools", ["brown noise", "masking", "focus"], "UK", "GB", None, "https://uk1.internet-radio.com/",
+S("noise-brown", "Brown Noise Radio", "noise", ["brown noise", "masking", "focus"], "UK", "GB", None, "https://uk1.internet-radio.com/",
   "Continuous brown noise for masking and focus. A low-bitrate stream, so it's not suitable for measurements.",
   ["https://uk1.internet-radio.com/proxy/brownnoise?mp=/stream", "http://uk1.internet-radio.com:8280/stream"], br=64)
-S("noise-pink", "Pink Noise Radio", "tools", ["pink noise", "masking"], "UK", "GB", None, "https://uk1.internet-radio.com/",
+S("noise-pink", "Pink Noise Radio", "noise", ["pink noise", "masking"], "UK", "GB", None, "https://uk1.internet-radio.com/",
   "Continuous pink noise for masking and quick room checks by ear. A low-bitrate stream, so it's not suitable for measurements.",
   ["https://uk1.internet-radio.com/proxy/pinknoise?mp=/stream", "http://uk1.internet-radio.com:8004/"], br=64)
-S("noise-white", "White Noise Radio", "tools", ["white noise", "masking"], "UK", "GB", None, "https://uk1.internet-radio.com/",
+S("noise-white", "White Noise Radio", "noise", ["white noise", "masking"], "UK", "GB", None, "https://uk1.internet-radio.com/",
   "Continuous white noise for masking and sleep. A low-bitrate stream, so it's not suitable for measurements.",
   ["https://uk1.internet-radio.com/proxy/whitenoise?mp=/stream", "http://uk1.internet-radio.com:8280/stream"], br=64)
+
+
+# ---------------------------------------------------------------- imported sources
+SRC = os.path.join(ROOT, "tools/radio-sources")
+COUNTRY = {"US": "United States", "GB": "United Kingdom", "CA": "Canada", "AU": "Australia", "NZ": "New Zealand", "IE": "Ireland", "DE": "Germany",
+           "FR": "France", "NL": "Netherlands", "BE": "Belgium", "CH": "Switzerland", "AT": "Austria", "IT": "Italy", "ES": "Spain", "PT": "Portugal",
+           "SE": "Sweden", "NO": "Norway", "DK": "Denmark", "FI": "Finland", "PL": "Poland", "CZ": "Czechia", "GR": "Greece", "RU": "Russia",
+           "UA": "Ukraine", "EE": "Estonia", "JP": "Japan", "KR": "South Korea", "CN": "China", "IN": "India", "BR": "Brazil", "AR": "Argentina",
+           "MX": "Mexico", "CO": "Colombia", "ZA": "South Africa", "IL": "Israel", "TR": "Turkey", "IR": "Iran", "PH": "Philippines", "SG": "Singapore",
+           "HK": "Hong Kong", "TW": "Taiwan", "EG": "Egypt", "NG": "Nigeria", "GH": "Ghana", "KE": "Kenya", "PS": "Palestine", "LB": "Lebanon"}
+LANG = {"english": "en", "german": "de", "french": "fr", "spanish": "es", "italian": "it", "dutch": "nl", "portuguese": "pt", "russian": "ru",
+        "greek": "el", "japanese": "ja", "polish": "pl", "swedish": "sv", "norwegian": "no", "danish": "da", "finnish": "fi", "czech": "cs",
+        "ukrainian": "uk", "arabic": "ar", "persian": "fa", "hebrew": "he", "turkish": "tr", "irish": "ga", "chinese": "zh", "korean": "ko"}
+TLD = {"de": "DE", "fr": "FR", "nl": "NL", "uk": "GB", "it": "IT", "es": "ES", "ch": "CH", "at": "AT", "se": "SE", "no": "NO", "dk": "DK",
+       "fi": "FI", "pl": "PL", "ru": "RU", "jp": "JP", "au": "AU", "nz": "NZ", "ca": "CA", "br": "BR", "gr": "GR", "pt": "PT", "ie": "IE", "ua": "UA"}
+
+
+def urlkey(u):
+    u = re.sub(r"^https?://", "", u.strip().lower())
+    return re.sub(r"[;/]+$", "", u)
+
+
+def basename(name):
+    """Station name without bitrate and 'low bandwidth' suffixes, for spotting the same station at several rates."""
+    n = name.lower()
+    n = re.sub(r"[-–(\[]?\s*\b\d{2,3}\s*k(?:bit|bps|b)?s?\b\)?\]?", " ", n)
+    n = re.sub(r"\b(?:low bandwidth|high quality|hq|lq|mp3|aac|flac|stream|hd)\b", " ", n)
+    return re.sub(r"[^a-z0-9]+", "", n)
+
+
+def slug(s):
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "x"
+
+
+def cc_from_home(home):
+    m = re.search(r"\.([a-z]{2})(?:[/:]|$)", re.sub(r"^https?://", "", home or "").split("/")[0] + "/")
+    return TLD.get(m.group(1), "") if m else ""
+
+
+def place_for(cc, state=""):
+    c = COUNTRY.get(cc or "", "")
+    return ", ".join(x for x in (state, c) if x)
+
+
+STOPW = {"fm", "am", "radio", "hd", "hd2", "hd3", "live", "stream", "online", "the", "mhz", "net", "com", "internet", "station"}
+
+
+def _words(s):
+    return [w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in STOPW and not re.fullmatch(r"\d+(\.\d+)?", w)]
+
+
+def relaxed_ok(listed, rbname):
+    """A relaxed directory match counts only when the directory name starts with the listed name
+    (or, for a callsign, carries it as one of its first two words)."""
+    a, b = _words(listed), _words(rbname)
+    if not a or not b:
+        return False
+    if re.fullmatch(r"[A-Za-z]{3,4}(-fm|-am)?", listed.strip(), re.I) or re.fullmatch(r"D[WZ][A-Za-z]{2}(-FM)?", listed.strip(), re.I):
+        return a[0] in b[:2]
+    return b[:len(a)] == a
+
+
+def clean_name(n):
+    n = re.split(r"\s+[-\u2013|]\s+", n.strip())[0]
+    return re.sub(r"\s*\((?:MP3|AAC|HD)\)\s*$", "", n).strip()
+
+
+IMPORT_STATS = {}
+
+
+def load_imports():
+    have_urls = {urlkey(u) for s in ST for u in s["urls"]}
+    have_names = {basename(s["name"]) for s in ST}
+    curated_names = set(have_names)
+    ids = {s["id"] for s in ST}
+    stats = {"jazz": dict(rows=0, added=0, dup_url=0, dup_name=0, lower_rate=0), "wiki": dict(rows=0, added=0, dup=0, hls=0, nostream=0, notstation=0)}
+
+    # ---- internet-radio.com jazz
+    jp = os.path.join(SRC, "internet-radio-jazz.json")
+    if os.path.exists(jp):
+        rows = json.load(open(jp))
+        by = {}
+        for r in rows:
+            stats["jazz"]["rows"] += 1
+            by.setdefault(basename(r["name"]), []).append(r)
+        for b, grp in by.items():
+            grp.sort(key=lambda r: -(r.get("br") or 0))
+            if b in have_names or any(urlkey(u) in have_urls for r in grp for u in (r["url"], r.get("fallback") or "") if u):
+                stats["jazz"]["dup_name" if b in have_names else "dup_url"] += len(grp)
+                continue
+            stats["jazz"]["lower_rate"] += len(grp) - 1
+            r = grp[0]
+            urls = []
+            for g in grp:
+                for u in (g["url"], g.get("fallback") or ""):
+                    if u and u not in urls and urlkey(u) not in have_urls:
+                        urls.append(u)
+            for g in grp:
+                for u in (g["url"], g.get("fallback") or ""):
+                    have_urls.add(urlkey(u)) if u else None
+            have_names.add(b)
+            rbd = r.get("rb") or {}
+            home = r.get("home") or (rbd.get("home") or "")
+            cc = rbd.get("cc") or cc_from_home(home)
+            i = "ir-" + (r.get("page") or slug(r["name"]))
+            while i in ids:
+                i += "x"
+            ids.add(i)
+            tags = [g.lower() for g in r.get("genres", [])][:5] or ["jazz"]
+            lang = LANG.get((rbd.get("lang") or "").split(",")[0].strip().lower(), "")
+            S(i, r["name"].strip(), "jazz", tags, place_for(cc, rbd.get("state") or ""), cc, None,
+              home or (f"https://www.internet-radio.com/station/{r['page']}/" if r.get("page") else "https://www.internet-radio.com/stations/jazz/"),
+              None, urls[:4], lang=lang, br=r.get("br") or 0, logo=(rbd.get("favicon") or None), source="via internet-radio.com",
+              fmt="Internet-only stream", auto=True)
+            stats["jazz"]["added"] += 1
+
+    # ---- Wikipedia list of internet radio stations
+    wp = os.path.join(SRC, "wikipedia-list.json")
+    if os.path.exists(wp):
+        for r in json.load(open(wp)):
+            stats["wiki"]["rows"] += 1
+            if str(r.get("skip", "")).startswith("not a single"):
+                stats["wiki"]["notstation"] += 1
+                continue
+            rbd = r.get("rb") or {}
+            if rbd.get("how", "").startswith("directory, relaxed") and not relaxed_ok(r["name"], rbd.get("name") or ""):
+                stats["wiki"]["nostream"] += 1
+                continue
+            r["listed"] = r["listed"].split("\n")[0].strip()
+            lead = r["name"].strip().upper()[:1]
+            if rbd and re.fullmatch(r"[KW][A-Z]{2,3}(-FM|-AM)?", r["name"].strip().upper()) and rbd.get("cc") != "US":
+                stats["wiki"]["nostream"] += 1  # a US callsign matched to a station elsewhere
+                continue
+            urls = []
+            # a station's own page also links podcasts and clips: keep only addresses shaped like live streams
+            live = lambda u: bool(re.search(r":\d{4,5}/|stream|listen|live|icecast|shout|/radio", u, re.I)) and not re.search(r"wp-content|episode|libsyn|art19|on-demand|/audio/\d{4}|\d{8}|podcast", u, re.I)
+            for u in [rbd.get("url")] + list(r.get("alts") or []) + [x for x in (r.get("site_urls") or []) if live(x)]:
+                if u and u not in urls:
+                    urls.append(u)
+            hls = [u for u in urls if ".m3u8" in u.lower()]
+            urls = [u for u in urls if ".m3u8" not in u.lower()]
+            if not urls:
+                stats["wiki"]["hls" if hls else "nostream"] += 1
+                continue
+            b = basename(r["name"])
+            if b in have_names or any(urlkey(u) in have_urls for u in urls) or (len(b) >= 6 and any(h.startswith(b) for h in curated_names)):
+                stats["wiki"]["dup"] += 1
+                continue
+            have_names.add(b)
+            for u in urls:
+                have_urls.add(urlkey(u))
+            i = "wp-" + slug(r["name"])
+            while i in ids:
+                i += "x"
+            ids.add(i)
+            cc = rbd.get("cc") or cc_from_home(rbd.get("home") or r.get("site") or "")
+            suffix = re.split(r"\s+[\u2013-]\s+", r["listed"], maxsplit=1)
+            place = place_for(cc, rbd.get("state") or "") or (suffix[1].strip() if len(suffix) > 1 and len(suffix[1]) < 60 and not re.search(r"[()]", suffix[1]) else "")
+            tags = [x.strip().lower() for x in (rbd.get("tags") or "").split(",") if x.strip() and len(x.strip()) < 24][:5]
+            home = rbd.get("home") or r.get("site") or r.get("wiki") or ""
+            grp = None
+            probe = dict(id=i, tags=tags, group="", lang="", ads=None)
+            cs = notes.cats_for(probe)
+            inv = {v: k for k, v in notes.GROUP_CAT.items()}
+            grp = inv.get(cs[0]) if cs and cs[0] in inv else None
+            if not grp:
+                grp = {"Music": "pop", "General": "eclectic", "Internet-only": "eclectic"}.get(r["section"], "talk")
+            lang = LANG.get((rbd.get("lang") or "").split(",")[0].strip().lower(), "")
+            fmt = "Internet-only stream" if r["section"] == "Internet-only" else "Radio station with an online stream"
+            S(i, clean_name(rbd.get("name") or r["name"]), grp, tags or [r["section"].lower()], place, cc, None, home, None, urls[:4],
+              lang=lang, br=int(rbd.get("br") or 0), logo=(rbd.get("favicon") or None), source="via Wikipedia list", fmt=fmt, auto=True)
+            stats["wiki"]["added"] += 1
+    global IMPORT_STATS
+    IMPORT_STATS = stats
+    return stats
 
 
 # ---------------------------------------------------------------- tooling
 def build_table():
     if not any(s["id"].startswith("soma-") for s in ST):
         soma()
+        return load_imports()
 
 
 def _probe(url):
@@ -518,32 +699,63 @@ def sniff(b):
     return ""
 
 
+def judge(buf):
+    """(ok, code, content type, note) from what `curl -i` printed: every redirect's header block, then the body."""
+    if not buf:
+        return False, "", "", "no answer"
+    rest, code, ct = buf, "", ""
+    while True:
+        i = rest.find(b"\r\n\r\n")
+        if i < 0:
+            return False, code, ct, "no answer"
+        head = rest[:i].decode("latin-1").split("\r\n")
+        parts = head[0].split()
+        code = parts[1] if len(parts) > 1 else ""
+        ct = next((h.split(":", 1)[1].strip().lower() for h in head[1:] if h.lower().startswith("content-type:")), "")
+        rest = rest[i + 4:]
+        if not (rest.startswith(b"HTTP/") or rest.startswith(b"ICY ")):
+            break
+    if not code.startswith("2"):
+        return False, code, ct, "answered " + code
+    if ct.startswith("text/html"):
+        return False, code, ct, "a web page"
+    if rest.startswith(b"[playlist]") or rest.startswith(b"#EXTM3U"):
+        return False, code, ct, "a playlist, not a stream"
+    kind = sniff(rest[:4096]) or next((sniff(rest[k:k + 4]) for k in range(1, 2000) if sniff(rest[k:k + 4])), "")
+    ok = len(rest) >= 2048 and (ct.startswith("audio/") or ct.startswith("application/ogg") or "mpeg" in ct or "aac" in ct or kind != "")
+    return ok, code, ct, "" if ok else ("sent too little audio" if len(rest) < 2048 else "not audio")
+
+
 def cmd_pi_check(urls_file):
-    """Run on the unit: stdlib only. Opens each URL with curl for a few seconds and checks that
-    audio bytes arrive. Writes JSON {id: {url: {ok, ct, bytes, kind}}} to stdout."""
-    import tempfile
+    """Run on the unit, under `taskset -c 0-2 nice -n 19`: stdlib only. Opens each URL with curl, reads
+    about 14 KB and closes it, at low concurrency. Writes JSON {id: {url: {ok, code, ct, bytes, kind, err}}}
+    to stdout; progress goes to stderr."""
     urls = json.load(open(urls_file))
-    tmp = tempfile.mkdtemp()
+    done = [0]
 
     def one(job):
         i, n, u = job
-        f = os.path.join(tmp, f"{i}-{n}")
-        r = subprocess.run(["curl", "-sSL", "-m", "7", "--max-redirs", "5", "-A", UA, "-o", f, "-w", "%{http_code}|%{content_type}|%{size_download}", u],
-                           capture_output=True, text=True)
-        parts = (r.stdout or "").split("|")
-        code, ct, size = (parts + ["", "", "0"])[:3]
+        p = subprocess.Popen(["curl", "-sS", "-i", "-L", "-m", "8", "--connect-timeout", "5", "--max-redirs", "5", "-A", UA, "-H", "Icy-MetaData: 0", u],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        buf = b""
         try:
-            head = open(f, "rb").read(4096)
-        except OSError:
-            head = b""
-        kind = sniff(head)
-        # the first bytes of an Icecast/Shoutcast stream may be an ID3 tag or a metadata block
-        ok = code == "200" and int(size or 0) >= 6000 and (ct.lower().startswith("audio/") or ct.lower().startswith("application/ogg") or kind != "")
-        return i, u, dict(ok=ok, code=code, ct=ct, bytes=int(size or 0), kind=kind, err=(r.stderr or "").strip()[:80])
+            while len(buf) < 14000:
+                c = p.stdout.read(4096)
+                if not c:
+                    break
+                buf += c
+        finally:
+            p.kill()
+            p.wait()
+        ok, code, ct, note = judge(buf)
+        done[0] += 1
+        if done[0] % 50 == 0:
+            print(done[0], file=sys.stderr, flush=True)
+        return i, u, dict(ok=ok, code=code, ct=ct, bytes=len(buf), kind=sniff(buf[buf.find(b"\r\n\r\n") + 4:][:4096]) if ok else "", err=note)
 
     jobs = [(i, n, u) for i, us in urls.items() for n, u in enumerate(us)]
     res = {}
-    with cf.ThreadPoolExecutor(4) as ex:
+    with cf.ThreadPoolExecutor(int(os.environ.get("RADIO_WORKERS", "3"))) as ex:
         for i, u, d in ex.map(one, jobs):
             res.setdefault(i, {})[u] = d
     json.dump(res, sys.stdout, indent=0)
@@ -574,7 +786,9 @@ def find_logo(st):
         if d and good_logo(d):
             return st["id"], st["logo"]
     cands = []
-    html = curl(st["home"], maxsize=600_000) if st.get("home") else b""
+    # a directory's own page is not the station's site: its icon would be the directory's
+    own = bool(re.search(r"internet-radio\.com|wikipedia\.org", st.get("home") or ""))
+    html = curl(st["home"], maxsize=600_000) if st.get("home") and not own else b""
     h = html.decode("utf-8", "replace")
     base = st["home"]
     for m in re.finditer(r"<link[^>]+>", h, re.I):
@@ -619,6 +833,23 @@ def cmd_logos():
     json.dump(old, open(path, "w"), indent=1)
 
 
+def auto_desc(s, codec, br):
+    """Descriptions of imported stations are assembled from facts only (type, tags, place, stream)."""
+    tags = ", ".join(s["tags"][:4])
+    where = f" from {s['place']}" if s.get("place") else ""
+    kind = {"Internet-only stream": "an internet-only station", "Radio station with an online stream": "a radio station with an online stream"}.get(s.get("fmt"), "a station")
+    genre = "jazz" if s["group"] == "jazz" else tags.split(",")[0] if tags else "mixed programming"
+    out = f"{s['name']} is {kind}{where}, playing {genre}."
+    if tags and s["group"] != "jazz":
+        out += f" Directory tags: {tags}."
+    elif tags:
+        out += f" Styles listed: {tags}."
+    if not s.get("place"):
+        out += " Its home country is not stated in the directory."
+    out += f" This unit's stream is {codec}" + (f" at {br} kbit/s." if br else ".")
+    return out
+
+
 def cmd_write(pi_file):
     build_table()
     pr = json.load(open(os.path.join(WORK, "probe.json")))
@@ -638,8 +869,18 @@ def cmd_write(pi_file):
             logos[s["id"]] = logos.get("wgxc")
     for i in NO_LOGO:
         logos[i] = None
+    # one image shared by several unrelated imported stations is a host's or directory's icon, not theirs
+    shared = {}
+    for s in ST:
+        if s.get("auto") and logos.get(s["id"]):
+            shared.setdefault(logos[s["id"]], []).append(s["id"])
+    for u, who in shared.items():
+        if len(who) >= 3 or "internet-radio.com/apple-touch" in u:
+            for i in who:
+                logos[i] = None
     out, dropped = [], []
     for s in ST:
+        s["group"] = notes.GROUP_MOVE.get(s["id"], s["group"])
         pick = None
         for u in candidates(s):
             c = pi.get(s["id"], {}).get(u)
@@ -657,17 +898,28 @@ def cmd_write(pi_file):
             ct = c["ct"].lower()
             codec = "AAC" if "aac" in ct or c["kind"] == "adts" else "FLAC" if "flac" in ct or c["kind"] == "flac" else "Ogg" if "ogg" in ct or c["kind"] == "ogg" else "MP3"
             br = s["br"]
-        rec = dict(id=s["id"], name=s["name"], group=s["group"], tags=s["tags"], place=s["place"], cc=s["cc"], lang=s["lang"],
-                   ads=s["ads"], home=s["home"], desc=s["desc"], url=pick, codec=codec, br=br, logo=logos.get(s["id"]))
+        s["br"] = br
+        if s.get("auto"):
+            s["desc"] = auto_desc(s, codec, br)
+        else:
+            s["desc"] = notes.describe(s)
+        rec = dict(id=s["id"], name=s["name"], group=s["group"], cats=notes.cats_for(s), tags=s["tags"], place=s["place"], cc=s["cc"], lang=s["lang"],
+                   ads=s["ads"], fmt=notes.fmt_for(s), home=s["home"], desc=s["desc"], url=pick, codec=codec, br=br, logo=logos.get(s["id"]))
         if s.get("source"):
             rec["source"] = s["source"]
         out.append(rec)
-    doc = dict(groups=[dict(id=i, name=n) for i, n in GROUPS if any(o["group"] == i for o in out)], stations=out)
+    doc = dict(groups=[dict(id=i, name=n) for i, n in GROUPS if any(o["group"] == i for o in out)],
+               cats=[dict(id=i, name=n) for i, n in notes.CATS if any(i in o["cats"] for o in out)], stations=out)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:
         json.dump(doc, f, ensure_ascii=False, indent=0, separators=(",", ":"))
         f.write("\n")
     print(f"wrote {len(out)} stations to {OUT}; dropped {len(dropped)}: {', '.join(dropped)}")
+    print("import stats:", json.dumps(IMPORT_STATS))
+    for src in ("via internet-radio.com", "via Wikipedia list", "via Instead of Doomscrolling"):
+        tot = [s for s in ST if s.get("source") == src]
+        dead = [s for s in tot if s["id"] in dropped]
+        print(f"{src}: {len(tot)} candidates, {len(tot) - len(dead)} working and added, {len(dead)} dead on the unit")
 
 
 if __name__ == "__main__":
