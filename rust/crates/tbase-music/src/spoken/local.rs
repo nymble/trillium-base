@@ -4,9 +4,12 @@
 //! with the NAS away and without network load.
 //!
 //! - Copies go one way only, remote to local. The remote library is read, never written.
-//! - Every file is copied to a staging folder, checked by size and sha256 against the source's
-//!   `files.tsv` (or the source file itself when the sidecar does not list it), and only then
-//!   moved into place. A partial copy is never visible to the scanner (staging is a dot-folder).
+//! - Every file is copied to a staging folder (`<dir>/staging/from-nas/<item_id>`), checked by
+//!   size and sha256 against the source's `files.tsv` (or the source file itself when the sidecar
+//!   does not list it), and only then moved into place. A partial copy is never visible to the
+//!   scanner. The drive may be exFAT (no symlinks or POSIX permissions); copies use `cp` and
+//!   `rename` on the same volume, and names that exFAT rejects are sanitized, with the mapping
+//!   recorded in the manifest.
 //! - A manifest (`<dir>/manifest.json`) records each copy: tier, files, sizes, digests, times.
 //!   Tier `temp` is a cache that may be evicted (oldest use first) to stay under the cap;
 //!   `pinned` is the archive copy and is never evicted.
@@ -30,8 +33,12 @@ pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct FileRec {
-    /// Relative to the local library root.
+    /// Relative to the local library root (exFAT-safe).
     pub rel: String,
+    /// The archive path of this file, relative to the local library root, when it differs from
+    /// `rel` (a character exFAT does not allow was replaced).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub src: String,
     pub size: u64,
     pub sha256: String,
 }
@@ -60,6 +67,10 @@ pub struct Entry {
     /// (computed from the archive file during the pull).
     #[serde(default)]
     pub sha_from: String,
+    /// True when a file or folder name was changed to one exFAT accepts (the original is
+    /// `source_path`; the on-disk name is `local_path` / `files[].rel`).
+    #[serde(default)]
+    pub path_mapped: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -175,6 +186,7 @@ fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
     if !out.status.success() {
         return Err(format!("copy {}: {}", src.display(), String::from_utf8_lossy(&out.stderr).trim()));
     }
+    // exFAT has no POSIX permissions; ignore failure on the library drive.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -231,6 +243,56 @@ fn files_tsv(text: &str) -> BTreeMap<String, (u64, String)> {
 
 fn safe_rel(rel: &str) -> bool {
     !rel.is_empty() && !rel.starts_with('/') && !rel.split('/').any(|c| c == ".." || c == ".")
+}
+
+/// Characters a file or folder name cannot have on exFAT (and thus on the Pi library drive).
+const EXFAT_FORBIDDEN: &[char] = &[':', '?', '"', '*', '<', '>', '|', '\\'];
+
+/// One path component that exFAT will accept: forbidden characters become `_`, trailing dots
+/// and spaces are dropped, and `.` / `..` become `_`.
+pub fn sanitize_component(name: &str) -> String {
+    let mut s: String = name
+        .chars()
+        .map(|c| if EXFAT_FORBIDDEN.contains(&c) || c.is_control() { '_' } else { c })
+        .collect();
+    while s.ends_with('.') || s.ends_with(' ') {
+        s.pop();
+    }
+    if s.is_empty() || s == "." || s == ".." {
+        "_".into()
+    } else {
+        s
+    }
+}
+
+/// A unique name in a folder on a case-insensitive volume. `used` holds the lower-cased names
+/// already taken (on disk or already assigned).
+pub fn unique_name(used: &mut BTreeSet<String>, name: &str) -> String {
+    let base = sanitize_component(name);
+    let mut cand = base.clone();
+    let mut n = 2u32;
+    loop {
+        let key = cand.to_ascii_lowercase();
+        if used.insert(key) {
+            return cand;
+        }
+        cand = format!("{base}_{n}");
+        n += 1;
+    }
+}
+
+/// Sanitize a relative path for exFAT, component by component. The second value is true when
+/// any component changed.
+pub fn sanitize_rel(rel: &str) -> (String, bool) {
+    let out: Vec<String> = rel.split('/').filter(|c| !c.is_empty()).map(sanitize_component).collect();
+    let s = out.join("/");
+    (s.clone(), s != rel)
+}
+
+fn names_in(dir: &Path) -> BTreeSet<String> {
+    std::fs::read_dir(dir)
+        .map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok().map(|n| n.to_ascii_lowercase())).collect())
+        .unwrap_or_default()
 }
 
 // ------------------------------------------------------------------------------- plan
@@ -368,9 +430,31 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     }
     let local = cfg.local_library().ok_or("no local library")?;
     let lroot = super::scan::expand(&local.root);
-    let lrel = local_rel(&rlib, &rcopy.path);
+    let want = local_rel(&rlib, &rcopy.path);
+    if !safe_rel(&want) {
+        return Err(format!("unsafe path {want}"));
+    }
+    // exFAT-safe names; a case-only clash with a different folder gets a suffix. If the
+    // intended folder is already there, we stop (never overwrite).
+    let (mut lrel, mut path_mapped) = sanitize_rel(&want);
     if !safe_rel(&lrel) {
         return Err(format!("unsafe path {lrel}"));
+    }
+    let dest = lroot.join(&lrel);
+    if dest.exists() {
+        return Err(format!("{} already exists on the drive; not overwriting it", dest.display()));
+    }
+    let parent_dir = dest.parent().unwrap_or(&lroot).to_path_buf();
+    let leaf = dest.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| lrel.clone());
+    let used = names_in(&parent_dir);
+    if used.contains(&leaf.to_ascii_lowercase()) {
+        let mut used = used;
+        let leaf_s = unique_name(&mut used, &leaf);
+        lrel = match dest.parent().and_then(|p| p.strip_prefix(&lroot).ok()) {
+            Some(p) if !p.as_os_str().is_empty() => format!("{}/{leaf_s}", p.to_string_lossy()),
+            _ => leaf_s,
+        };
+        path_mapped = true;
     }
     let dest = lroot.join(&lrel);
     if dest.exists() {
@@ -386,7 +470,11 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     let total: u64 = srcs.iter().map(|s| s.size).sum();
     // Series art travels with the item (one small file shared by the series).
     let art = ix.series.iter().find(|g| g.members.contains(&it.id) && !g.cover.is_empty() && g.library == rlib.id).map(|g| g.cover.clone());
-    let art_src = art.as_ref().map(|r| (rroot.join(r), local_rel(&rlib, r))).filter(|(p, r)| p.is_file() && safe_rel(r));
+    let art_src = art.as_ref().map(|r| {
+        let orig = local_rel(&rlib, r);
+        let (safe, _) = sanitize_rel(&orig);
+        (rroot.join(r), orig, safe)
+    }).filter(|(p, _, safe)| p.is_file() && safe_rel(safe));
     let (free, tot) = super::super::cache::disk_space(&l.dir_path())?;
     if free < total + floor_bytes(l, tot) {
         return Err(format!("needs {} but only {} is free above the {} floor", human(total), human(free.saturating_sub(floor_bytes(l, tot))), human(floor_bytes(l, tot))));
@@ -395,7 +483,7 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         return Err(format!("{} is bigger than the {} cache cap", human(total), human((l.cap_gb * GIB) as u64)));
     }
     let tsv = std::fs::read_to_string(src_dir.join("files.tsv")).map(|t| files_tsv(&t)).unwrap_or_default();
-    let stage = lroot.join(".pull").join(id);
+    let stage = l.staging().join(id);
     if stage.exists() {
         let _ = std::fs::remove_dir_all(&stage);
     }
@@ -406,7 +494,6 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     let mut from_tsv = 0usize;
     let fail = |stage: &Path, e: String| -> String {
         let _ = std::fs::remove_dir_all(stage);
-        let _ = std::fs::remove_dir(lroot.join(".pull"));
         e
     };
     for s in &srcs {
@@ -426,7 +513,11 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
             }
             None => sha256_of(&s.abs).map_err(|e| fail(&stage, e))?,
         };
-        let dst = stage_item.join(&s.rel);
+        let safe_inner = sanitize_rel(&s.rel).0;
+        if !safe_rel(&safe_inner) && !safe_inner.is_empty() {
+            return Err(fail(&stage, format!("unsafe path {safe_inner}")));
+        }
+        let dst = stage_item.join(&safe_inner);
         copy_file(&s.abs, &dst).map_err(|e| fail(&stage, e))?;
         pr.phase = "verifying".into();
         progress(&pr);
@@ -438,14 +529,20 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         if got != expect {
             return Err(fail(&stage, format!("{}: sha256 mismatch after copy (expected {expect}, got {got})", s.rel)));
         }
-        recs.push(FileRec { rel: format!("{lrel}/{}", s.rel), size: s.size, sha256: got });
+        let orig = format!("{lrel}/{}", s.rel);
+        let safe = format!("{lrel}/{safe_inner}");
+        let mapped = safe != orig;
+        if mapped {
+            path_mapped = true;
+        }
+        recs.push(FileRec { rel: safe, src: if mapped { orig } else { String::new() }, size: s.size, sha256: got });
         pr.files_done += 1;
         pr.bytes_done += s.size;
         progress(&pr);
     }
     let mut shared: Vec<FileRec> = vec![];
     let mut art_stage: Option<(PathBuf, PathBuf)> = None;
-    if let Some((asrc, arel)) = art_src {
+    if let Some((asrc, orig, arel)) = art_src {
         let adst = lroot.join(&arel);
         if !adst.exists() {
             let stg = stage.join("art").join(&arel);
@@ -455,11 +552,11 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
                 return Err(fail(&stage, format!("{arel}: sha256 mismatch after copy")));
             }
             let size = std::fs::metadata(&stg).map(|m| m.len()).unwrap_or(0);
-            shared.push(FileRec { rel: arel.clone(), size, sha256: h });
+            shared.push(FileRec { rel: arel.clone(), src: if arel != orig { orig } else { String::new() }, size, sha256: h });
             art_stage = Some((stg, adst));
         } else if let Ok(md) = std::fs::metadata(&adst) {
             if let Ok(h) = sha256_of(&adst) {
-                shared.push(FileRec { rel: arel.clone(), size: md.len(), sha256: h });
+                shared.push(FileRec { rel: arel.clone(), src: if arel != orig { orig } else { String::new() }, size: md.len(), sha256: h });
             }
         }
     }
@@ -476,7 +573,6 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         let _ = std::fs::rename(from, to);
     }
     let _ = std::fs::remove_dir_all(&stage);
-    let _ = std::fs::remove_dir(lroot.join(".pull"));
     let t = now();
     Ok(Entry {
         item_id: id.into(),
@@ -493,6 +589,7 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         verified_at: t,
         last_used: t,
         sha_from: if from_tsv == srcs.len() { "files.tsv".into() } else if from_tsv == 0 { "source".into() } else { "files.tsv+source".into() },
+        path_mapped,
     })
 }
 
@@ -610,8 +707,13 @@ pub fn locate(cfg: &Config, it: &Item, rel: &str) -> (String, String) {
         let r = it.rel_in(c, rel);
         if c.kind == "local" {
             if let Some(l) = cfg.libraries().iter().find(|l| l.id == c.library) {
-                if super::scan::expand(&l.root).join(&r).is_file() {
+                let root = super::scan::expand(&l.root);
+                if root.join(&r).is_file() {
                     return (c.library.clone(), r);
+                }
+                let (safe, changed) = sanitize_rel(&r);
+                if changed && root.join(&safe).is_file() {
+                    return (c.library.clone(), safe);
                 }
             }
         } else {
@@ -695,7 +797,7 @@ mod tests {
         assert_eq!(e.files.len(), 6); // 2 audio + cover + chapters.tsv + files.tsv + item.yaml
         let root = cfg.local.root();
         assert_eq!(std::fs::read(root.join("Some Creator/Some Title (2001)/01.mp3")).unwrap().len(), 5000);
-        assert!(!root.join(".pull").exists());
+        assert!(!cfg.local.staging().join(&id).exists());
         let mut mf = Manifest::default();
         mf.items.insert(id.clone(), e.clone());
         mf.save(&cfg.local.manifest_path()).unwrap();
@@ -730,7 +832,7 @@ mod tests {
         let err = pull_item(&cfg, &ix, &id, "pinned", &AtomicBool::new(false), &mut |_| {}).unwrap_err();
         assert!(err.contains("sha256 mismatch"), "{err}");
         assert!(!cfg.local.root().join("Some Creator").exists());
-        assert!(!cfg.local.root().join(".pull").join(&id).exists());
+        assert!(!cfg.local.staging().join(&id).exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -758,7 +860,7 @@ mod tests {
         for (id, tier, used, rel) in [("a", "temp", 10u64, "A/x"), ("b", "temp", 20, "B/x"), ("c", "pinned", 5, "C/x")] {
             std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
             std::fs::write(root.join(rel), vec![0u8; 80]).unwrap();
-            mf.items.insert(id.into(), Entry { item_id: id.into(), tier: tier.into(), bytes: 80, last_used: used, files: vec![FileRec { rel: rel.into(), size: 80, sha256: String::new() }], ..Default::default() });
+            mf.items.insert(id.into(), Entry { item_id: id.into(), tier: tier.into(), bytes: 80, last_used: used, files: vec![FileRec { rel: rel.into(), size: 80, sha256: String::new(), ..Default::default() }], ..Default::default() });
         }
         let gone = evict(&cfg.local, &mut mf, &["b".into()]);
         assert_eq!(gone, vec!["a".to_string()]);
@@ -772,4 +874,17 @@ mod tests {
         assert!(!safe_rel("/etc/passwd"));
         assert!(safe_rel("A/B (1)/01.mp3"));
     }
+    #[test]
+    fn exfat_names_are_sanitized_and_kept_unique() {
+        assert_eq!(sanitize_component("Lecture 8: Dune"), "Lecture 8_ Dune");
+        assert_eq!(sanitize_component("a?.mp3"), "a_.mp3");
+        assert_eq!(sanitize_component("ends."), "ends");
+        assert_eq!(sanitize_rel("A:B/c*|d.mp3").0, "A_B/c__d.mp3");
+        let (p, ch) = sanitize_rel("Isaac Asimov/Foundation and Empire (1952)");
+        assert!(!ch && p.contains("Asimov"));
+        let mut used = BTreeSet::from(["foo".into()]);
+        assert_eq!(unique_name(&mut used, "Foo"), "Foo_2");
+        assert_eq!(unique_name(&mut used, "bar"), "bar");
+    }
+
 }

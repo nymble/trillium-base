@@ -58,6 +58,10 @@ impl Local {
     pub fn manifest_path(&self) -> std::path::PathBuf {
         self.dir_path().join("manifest.json")
     }
+    /// Pull staging (never scanned). On the drive, not a hidden folder under the library.
+    pub fn staging(&self) -> std::path::PathBuf {
+        self.dir_path().join("staging/from-nas")
+    }
     /// The drive's data folder exists (it is never created here).
     pub fn available(&self) -> bool {
         self.dir_path().is_dir()
