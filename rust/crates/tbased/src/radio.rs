@@ -6,7 +6,7 @@
 //! `/music/play`). These two endpoints serve the page around it:
 //!
 //! - `GET /radio/art?u=<image url>`: a station logo. The unit fetches it once with `curl`, keeps
-//!   it under `<data>/radio-art/`, and serves it from disk from then on, so a page view never
+//!   it under `<radio dir>/art/` (the data drive when mounted, else `<data>/radio/`), and serves it from disk from then on, so a page view never
 //!   reaches out to a station's website and a logo still shows when the network is down. A
 //!   failed fetch is remembered for six hours so a dead logo is not retried on every view.
 //! - `GET /radio/search`: a proxy for the public radio-browser.info directory (no key, no
@@ -39,7 +39,7 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
 
 const UA: &str = "trillium-base-radio/1";
 const MAX_IMG: usize = 1_500_000;
-const MAX_CACHED: usize = 800;
+const MAX_CACHED: usize = 3000;
 const MISS_TTL: Duration = Duration::from_secs(6 * 3600);
 const SEARCH_TTL: Duration = Duration::from_secs(600);
 const DIRECTORY: &[&str] = &["de1", "de2", "fi1", "nl1", "at1"];
@@ -64,7 +64,7 @@ fn curl(args: &[&str]) -> Option<Vec<u8>> {
     out.status.success().then_some(out.stdout)
 }
 
-fn net_slots() -> &'static tokio::sync::Semaphore {
+pub fn net_slots() -> &'static tokio::sync::Semaphore {
     static S: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
     S.get_or_init(|| tokio::sync::Semaphore::new(3))
 }
@@ -125,8 +125,9 @@ pub fn sniff(b: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// Logo cache: `<radio dir>/art` (on the data drive when it is mounted).
 fn dir(app: &App) -> PathBuf {
-    app.paths.data.join("radio-art")
+    crate::radio_state::radio_dir(app).join("art")
 }
 
 fn image_response(ct: &'static str, bytes: Vec<u8>) -> Response {

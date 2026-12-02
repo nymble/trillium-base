@@ -1,0 +1,638 @@
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+//! Radio "My stations": the personal list kept on the unit, the stream health checks, and the
+//! pre-play probe.
+//!
+//! What is stored, and where:
+//!
+//! - `<config>/radio.json`: the personal list (an ordered list of station keys), the built-in
+//!   stations the user hid, when each station was last played, and replacement stream URLs the
+//!   user picked with "Find new stream". Small, edited by hand-sized operations, and kept with the
+//!   rest of the configuration.
+//! - `<radio dir>/health.json`: the last check of every station (when, whether it answered, since
+//!   when it has not). The radio dir is `/data/tbase/radio` when the data drive is mounted and
+//!   `<data>/radio` otherwise. It is a cache: losing it only means every station is checked again.
+//!
+//! A station key is the catalog id for a built-in station and `u:<stream url>` for a stream the
+//! user added (the console's `streams.m3u`); the URL form survives a library rescan.
+//!
+//! A check opens the stream with `curl` (under `taskset -c 0-2 nice -n 19`, never the audio
+//! CPU), reads the first few kilobytes, and closes it. The background pass spreads one check at a
+//! time evenly over six hours, so every station is looked at about every six hours without a
+//! burst. Playback is never started or touched by a check.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::radio::public_url;
+use crate::state::App;
+
+pub const ENDPOINTS: &[(&str, &str, &str)] = &[
+    ("GET", "/api/v1/radio/state", "My stations: {mine:[key], hidden:[id], played:{key:unix}, overrides:{key:{url,codec,br}}, health:{key:{checked, ok, ok_at, fail_at, since, fails, note}}, now, check_hours, offline_days}"),
+    ("PUT", "/api/v1/radio/mine", "{keys:[key]} replace the ordered personal list (reorder, remove from the list; nothing is deleted)"),
+    ("POST", "/api/v1/radio/mine", "{add:[key], remove:[key], front:bool} change the personal list"),
+    ("PUT", "/api/v1/radio/hidden", "{ids:[id]} replace the set of built-in stations hidden from the lists"),
+    ("POST", "/api/v1/radio/played", "{key} record that a station was just played (for the Recently played sort)"),
+    ("PUT", "/api/v1/radio/override", "{key, url, codec, br} use another stream for a built-in station; an empty url goes back to the built-in one"),
+    ("POST", "/api/v1/radio/migrate", "{favs:[key]} one-time import of the browser's old starred list; ignored once done"),
+    ("POST", "/api/v1/radio/check", "{url, key?} probe a stream now (a few seconds): {ok, note, checked}; recorded when the key is a listed station"),
+];
+
+const CHECK_EVERY: u64 = 6 * 3600;
+const OFFLINE_AFTER: u64 = 3 * 86400;
+const MAX_KEYS: usize = 3000;
+
+pub fn routes() -> Router<Arc<App>> {
+    Router::new()
+        .route("/radio/state", get(state))
+        .route("/radio/mine", put(mine_put).post(mine_post))
+        .route("/radio/hidden", put(hidden_put))
+        .route("/radio/played", post(played))
+        .route("/radio/override", put(override_put))
+        .route("/radio/migrate", post(migrate))
+        .route("/radio/check", post(check))
+}
+
+type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
+
+fn bad(msg: &str) -> (StatusCode, Json<Value>) {
+    (StatusCode::BAD_REQUEST, Json(json!({ "error": msg })))
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Over {
+    url: String,
+    #[serde(default)]
+    codec: String,
+    #[serde(default)]
+    br: i64,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Saved {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    mine: Vec<String>,
+    #[serde(default)]
+    hidden: Vec<String>,
+    #[serde(default)]
+    played: HashMap<String, u64>,
+    #[serde(default)]
+    overrides: HashMap<String, Over>,
+    #[serde(default)]
+    migrated: bool,
+}
+
+/// The outcome of the latest check of one station.
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
+pub struct Health {
+    /// Unix seconds of the latest check (0 = never).
+    pub checked: u64,
+    pub ok: bool,
+    /// Latest time it answered with audio (0 = never seen working by this unit).
+    pub ok_at: u64,
+    pub fail_at: u64,
+    /// When the current run of failures began (0 while it answers).
+    pub since: u64,
+    pub fails: u32,
+    pub note: String,
+}
+
+impl Health {
+    /// Fold one result in. `since` keeps the start of an unbroken run of failures.
+    pub fn record(&mut self, ok: bool, note: &str, at: u64) {
+        self.checked = at;
+        self.ok = ok;
+        self.note = note.to_string();
+        if ok {
+            self.ok_at = at;
+            self.since = 0;
+            self.fails = 0;
+        } else {
+            self.fail_at = at;
+            if self.since == 0 {
+                self.since = at;
+            }
+            self.fails = self.fails.saturating_add(1);
+        }
+    }
+}
+
+struct Store {
+    saved_path: PathBuf,
+    health_path: PathBuf,
+    saved: Mutex<Saved>,
+    health: Mutex<HashMap<String, Health>>,
+}
+
+static STORE: OnceLock<Store> = OnceLock::new();
+
+fn store() -> Option<&'static Store> {
+    STORE.get()
+}
+
+/// `/data/tbase/radio` when the data drive is mounted there (a separate filesystem from the SD
+/// card, and writable); else `<data>/radio`.
+pub fn radio_dir(app: &App) -> PathBuf {
+    static D: OnceLock<PathBuf> = OnceLock::new();
+    D.get_or_init(|| {
+        if let (Ok(m), Ok(root)) = (std::fs::metadata("/data/tbase"), std::fs::metadata("/")) {
+            if m.is_dir() && m.dev() != root.dev() {
+                let p = PathBuf::from("/data/tbase/radio");
+                if std::fs::create_dir_all(&p).is_ok() {
+                    return p;
+                }
+            }
+        }
+        app.paths.data.join("radio")
+    })
+    .clone()
+}
+
+fn load<T: for<'a> Deserialize<'a> + Default>(p: &Path) -> T {
+    match std::fs::read(p) {
+        Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|_| {
+            let _ = crate::paths::keep_bad_copy(p);
+            T::default()
+        }),
+        Err(_) => T::default(),
+    }
+}
+
+fn write_json<T: Serialize>(p: &Path, v: &T) {
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if let Ok(b) = serde_json::to_vec(v) {
+        let _ = crate::paths::write_atomic(p, &b);
+    }
+}
+
+/// Valid station keys: a catalog id, or `u:` plus a public stream URL.
+pub fn valid_key(k: &str) -> bool {
+    match k.strip_prefix("u:") {
+        Some(u) => public_url(u),
+        None => !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+    }
+}
+
+fn clean_keys(v: &[String]) -> Result<Vec<String>, (StatusCode, Json<Value>)> {
+    if v.len() > MAX_KEYS {
+        return Err(bad("too many stations in the list"));
+    }
+    let mut seen = HashSet::new();
+    let mut out = vec![];
+    for k in v {
+        let k = k.trim();
+        if !valid_key(k) {
+            return Err(bad("a station key is not valid"));
+        }
+        if seen.insert(k.to_string()) {
+            out.push(k.to_string());
+        }
+    }
+    Ok(out)
+}
+
+impl Store {
+    fn save(&self) {
+        write_json(&self.saved_path, &*self.saved.lock().unwrap());
+    }
+    fn save_health(&self) {
+        write_json(&self.health_path, &*self.health.lock().unwrap());
+    }
+}
+
+fn st() -> Result<&'static Store, (StatusCode, Json<Value>)> {
+    store().ok_or_else(|| (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "radio is still starting" }))))
+}
+
+// ---- probe ----------------------------------------------------------------------------------
+
+#[derive(Debug, PartialEq)]
+pub struct Probe {
+    pub ok: bool,
+    pub note: String,
+}
+
+fn looks_like_audio(b: &[u8]) -> bool {
+    b.starts_with(b"ID3")
+        || b.starts_with(b"OggS")
+        || b.starts_with(b"fLaC")
+        || b.starts_with(b"RIFF")
+        || b.windows(4).take(4096).any(|w| w[0] == 0xFF && (w[1] & 0xE0) == 0xE0 && (w[1] & 0x06) != 0x00 && w[2] != 0xFF)
+        || b.get(4..8) == Some(b"ftyp")
+}
+
+/// Judge the bytes curl printed with `-i` (every redirect's header block, then the body).
+pub fn judge(buf: &[u8]) -> Probe {
+    let fail = |n: &str| Probe { ok: false, note: n.to_string() };
+    if buf.is_empty() {
+        return fail("no answer");
+    }
+    let mut rest = buf;
+    let (status, ctype);
+    loop {
+        let Some(i) = rest.windows(4).position(|w| w == b"\r\n\r\n") else {
+            return fail("no answer");
+        };
+        let head = String::from_utf8_lossy(&rest[..i]).to_string();
+        let mut lines = head.lines();
+        let st = lines.next().and_then(|l| l.split_whitespace().nth(1)).and_then(|c| c.parse().ok()).unwrap_or(0u16);
+        let ct = lines.filter_map(|l| l.split_once(':')).find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.trim().to_ascii_lowercase()).unwrap_or_default();
+        rest = &rest[i + 4..];
+        if !(rest.starts_with(b"HTTP/") || rest.starts_with(b"ICY ")) {
+            (status, ctype) = (st, ct);
+            break;
+        }
+    }
+    if !(200..300).contains(&status) {
+        return fail(&format!("answered {status}"));
+    }
+    if ctype.starts_with("text/html") {
+        return fail("a web page, not audio");
+    }
+    if rest.starts_with(b"[playlist]") || rest.starts_with(b"#EXTM3U") {
+        return Probe { ok: true, note: "playlist".into() };
+    }
+    if rest.len() < 2048 {
+        return fail("sent too little audio");
+    }
+    let audio_ct = ctype.contains("audio") || ctype.contains("ogg") || ctype.contains("mpeg") || ctype.contains("aac");
+    if audio_ct || looks_like_audio(rest) {
+        Probe { ok: true, note: String::new() }
+    } else {
+        fail("not audio")
+    }
+}
+
+/// Open the stream, read about 12 KB, close. Blocks for at most ~10 s.
+pub fn probe(url: &str) -> Probe {
+    if !public_url(url) {
+        return Probe { ok: false, note: "not a public address".into() };
+    }
+    let mut child = match Command::new("taskset")
+        .args(["-c", "0-2", "nice", "-n", "19", "curl", "-sS", "-i", "-L", "-m", "9", "--connect-timeout", "5", "--max-redirs", "5", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", "trillium-base-radio/1", "-H", "Icy-MetaData: 0", url])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(_) => return Probe { ok: false, note: "could not run the check".into() },
+    };
+    let mut buf = Vec::with_capacity(16384);
+    if let Some(mut out) = child.stdout.take() {
+        let mut chunk = [0u8; 4096];
+        while buf.len() < 14000 {
+            match out.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    judge(&buf)
+}
+
+// ---- background pass ------------------------------------------------------------------------
+
+/// Every station the unit knows how to reach: (key, url, built-in). Overrides win.
+fn targets() -> Vec<(String, String)> {
+    static CAT: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    let cat = CAT.get_or_init(|| {
+        let v: Value = crate::assets::get("/data/radio-stations.json").and_then(|(_, b)| serde_json::from_slice(b).ok()).unwrap_or_default();
+        v["stations"].as_array().map(|a| a.iter().filter_map(|s| Some((s["id"].as_str()?.to_string(), s["url"].as_str()?.to_string()))).collect()).unwrap_or_default()
+    });
+    let Some(s) = store() else { return vec![] };
+    let saved = s.saved.lock().unwrap().clone();
+    let mut out: Vec<(String, String)> = cat.iter().map(|(k, u)| (k.clone(), saved.overrides.get(k).map(|o| o.url.clone()).unwrap_or_else(|| u.clone()))).collect();
+    let mut have: HashSet<String> = out.iter().map(|(k, _)| k.clone()).collect();
+    let streams = s.saved_path.parent().map(|d| d.join("music/streams.m3u")).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| tbase_music::m3u::parse(&t)).unwrap_or_default();
+    for e in streams {
+        let k = format!("u:{}", e.url);
+        if have.insert(k.clone()) {
+            out.push((k, e.url));
+        }
+    }
+    for k in &saved.mine {
+        if k.starts_with("u:") && have.insert(k.clone()) {
+            out.push((k.clone(), k[2..].to_string()));
+        }
+    }
+    out
+}
+
+/// Pick the target checked longest ago; a listed station goes first once it is a full period old.
+fn pick(t: &[(String, String)], health: &HashMap<String, Health>, mine: &[String], at: u64) -> Option<(String, String)> {
+    let age = |k: &String| health.get(k).map(|h| h.checked).unwrap_or(0);
+    let listed: HashSet<&String> = mine.iter().collect();
+    let due = t.iter().filter(|(k, _)| listed.contains(k) && at.saturating_sub(age(k)) >= CHECK_EVERY).min_by_key(|(k, _)| age(k));
+    due.or_else(|| t.iter().min_by_key(|(k, _)| age(k))).cloned()
+}
+
+pub fn start(app: Arc<App>) {
+    let dir = radio_dir(&app);
+    let s = Store { saved_path: app.paths.config.join("radio.json"), health_path: dir.join("health.json"), saved: Mutex::new(Saved::default()), health: Mutex::new(HashMap::new()) };
+    *s.saved.lock().unwrap() = load(&s.saved_path);
+    *s.health.lock().unwrap() = load(&s.health_path);
+    if STORE.set(s).is_err() {
+        return;
+    }
+    // Logos cached by an earlier build under <data>/radio-art move to the radio dir.
+    let old = app.paths.data.join("radio-art");
+    let new = dir.join("art");
+    if old != new && old.is_dir() {
+        std::thread::spawn(move || {
+            let _ = std::fs::create_dir_all(&new);
+            if let Ok(rd) = std::fs::read_dir(&old) {
+                for e in rd.flatten() {
+                    let to = new.join(e.file_name());
+                    if !to.exists() {
+                        let _ = std::fs::copy(e.path(), &to);
+                    }
+                    if to.exists() {
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            }
+            let _ = std::fs::remove_dir(&old);
+        });
+    }
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        let mut since_save = 0u32;
+        loop {
+            let s = store().expect("store set");
+            let t = targets();
+            if t.is_empty() {
+                tokio::time::sleep(Duration::from_secs(600)).await;
+                continue;
+            }
+            let (health, mine) = (s.health.lock().unwrap().clone(), s.saved.lock().unwrap().mine.clone());
+            if let Some((k, u)) = pick(&t, &health, &mine, now()) {
+                let _slot = crate::radio::net_slots().acquire().await;
+                let r = tokio::task::spawn_blocking(move || probe(&u)).await.unwrap_or(Probe { ok: false, note: "check failed".into() });
+                s.health.lock().unwrap().entry(k).or_default().record(r.ok, &r.note, now());
+                since_save += 1;
+                if since_save >= 20 {
+                    s.save_health();
+                    since_save = 0;
+                }
+            }
+            let gap = (CHECK_EVERY / t.len() as u64).clamp(3, 90);
+            tokio::time::sleep(Duration::from_secs(gap)).await;
+        }
+    });
+}
+
+// ---- handlers -------------------------------------------------------------------------------
+
+async fn state() -> R {
+    let s = st()?;
+    let saved = s.saved.lock().unwrap().clone();
+    let health = s.health.lock().unwrap().clone();
+    Ok(Json(json!({
+        "mine": saved.mine, "hidden": saved.hidden, "played": saved.played, "overrides": saved.overrides, "migrated": saved.migrated,
+        "health": health, "now": now(), "check_hours": CHECK_EVERY / 3600, "offline_days": OFFLINE_AFTER / 86400,
+    })))
+}
+
+#[derive(Deserialize)]
+struct KeysBody {
+    keys: Vec<String>,
+}
+
+async fn mine_put(Json(b): Json<KeysBody>) -> R {
+    let s = st()?;
+    let keys = clean_keys(&b.keys)?;
+    s.saved.lock().unwrap().mine = keys.clone();
+    s.save();
+    Ok(Json(json!({ "ok": true, "mine": keys })))
+}
+
+#[derive(Deserialize)]
+struct EditBody {
+    #[serde(default)]
+    add: Vec<String>,
+    #[serde(default)]
+    remove: Vec<String>,
+    #[serde(default)]
+    front: bool,
+}
+
+async fn mine_post(Json(b): Json<EditBody>) -> R {
+    let s = st()?;
+    let add = clean_keys(&b.add)?;
+    let remove: HashSet<String> = clean_keys(&b.remove)?.into_iter().collect();
+    let mut g = s.saved.lock().unwrap();
+    g.mine.retain(|k| !remove.contains(k));
+    for k in add.iter().rev().filter(|k| !g.mine.contains(k)).cloned().collect::<Vec<_>>() {
+        if b.front {
+            g.mine.insert(0, k);
+        }
+    }
+    if !b.front {
+        for k in add {
+            if !g.mine.contains(&k) {
+                g.mine.push(k);
+            }
+        }
+    }
+    let mine = g.mine.clone();
+    drop(g);
+    s.save();
+    Ok(Json(json!({ "ok": true, "mine": mine })))
+}
+
+#[derive(Deserialize)]
+struct IdsBody {
+    ids: Vec<String>,
+}
+
+async fn hidden_put(Json(b): Json<IdsBody>) -> R {
+    let s = st()?;
+    let ids: Vec<String> = clean_keys(&b.ids)?.into_iter().filter(|k| !k.starts_with("u:")).collect();
+    s.saved.lock().unwrap().hidden = ids.clone();
+    s.save();
+    Ok(Json(json!({ "ok": true, "hidden": ids })))
+}
+
+#[derive(Deserialize)]
+struct KeyBody {
+    key: String,
+}
+
+async fn played(Json(b): Json<KeyBody>) -> R {
+    let s = st()?;
+    if !valid_key(&b.key) {
+        return Err(bad("a station key is not valid"));
+    }
+    let mut g = s.saved.lock().unwrap();
+    g.played.insert(b.key, now());
+    if g.played.len() > 400 {
+        let mut v: Vec<(String, u64)> = g.played.drain().collect();
+        v.sort_by_key(|(_, t)| std::cmp::Reverse(*t));
+        v.truncate(300);
+        g.played = v.into_iter().collect();
+    }
+    drop(g);
+    s.save();
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct OverBody {
+    key: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    codec: String,
+    #[serde(default)]
+    br: i64,
+}
+
+async fn override_put(Json(b): Json<OverBody>) -> R {
+    let s = st()?;
+    if !valid_key(&b.key) || b.key.starts_with("u:") {
+        return Err(bad("only a built-in station can use another stream"));
+    }
+    let url = b.url.trim().to_string();
+    if !url.is_empty() && !public_url(&url) {
+        return Err(bad("the stream address is not a public http(s) address"));
+    }
+    {
+        let mut g = s.saved.lock().unwrap();
+        if url.is_empty() {
+            g.overrides.remove(&b.key);
+        } else {
+            g.overrides.insert(b.key.clone(), Over { url, codec: b.codec.chars().take(12).collect(), br: b.br.clamp(0, 5000) });
+        }
+    }
+    s.health.lock().unwrap().remove(&b.key);
+    s.save();
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct FavsBody {
+    favs: Vec<String>,
+}
+
+async fn migrate(Json(b): Json<FavsBody>) -> R {
+    let s = st()?;
+    let favs: Vec<String> = b.favs.into_iter().filter(|k| valid_key(k)).take(500).collect();
+    let mut g = s.saved.lock().unwrap();
+    if !g.migrated {
+        for k in favs {
+            if !g.mine.contains(&k) {
+                g.mine.push(k);
+            }
+        }
+        g.migrated = true;
+    }
+    let mine = g.mine.clone();
+    drop(g);
+    s.save();
+    Ok(Json(json!({ "ok": true, "mine": mine })))
+}
+
+#[derive(Deserialize)]
+struct CheckBody {
+    url: String,
+    #[serde(default)]
+    key: Option<String>,
+}
+
+async fn check(Json(b): Json<CheckBody>) -> R {
+    let s = st()?;
+    if !public_url(&b.url) {
+        return Err(bad("the stream address is not a public http(s) address"));
+    }
+    let url = b.url.clone();
+    let _slot = crate::radio::net_slots().acquire().await.map_err(|_| bad("busy"))?;
+    let r = tokio::task::spawn_blocking(move || probe(&url)).await.map_err(|_| bad("check failed"))?;
+    let at = now();
+    if let Some(k) = b.key.filter(|k| valid_key(k)) {
+        s.health.lock().unwrap().entry(k).or_default().record(r.ok, &r.note, at);
+        s.save_health();
+    }
+    Ok(Json(json!({ "ok": r.ok, "note": r.note, "checked": at })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resp(head: &str, body: &[u8]) -> Vec<u8> {
+        let mut v = head.replace('\n', "\r\n").into_bytes();
+        v.extend_from_slice(b"\r\n\r\n");
+        v.extend_from_slice(body);
+        v
+    }
+
+    #[test]
+    fn judging_streams() {
+        let mp3: Vec<u8> = [&b"ID3"[..], &[0u8; 4000]].concat();
+        assert!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/mpeg", &mp3)).ok);
+        assert!(judge(&resp("ICY 200 OK\nicy-name: x", &mp3)).ok);
+        // a redirect's header block comes first
+        let two = [resp("HTTP/1.1 302 Found\nLocation: http://x/", b"").as_slice(), &resp("HTTP/2 200\ncontent-type: application/ogg", &[b'O', b'g', b'g', b'S'].iter().chain([0u8; 3000].iter()).copied().collect::<Vec<u8>>())].concat();
+        assert!(judge(&two).ok);
+        assert_eq!(judge(&resp("HTTP/1.1 404 Not Found", b"x")).note, "answered 404");
+        assert_eq!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: text/html", &[b'a'; 5000])).note, "a web page, not audio");
+        assert_eq!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/mpeg", b"short")).note, "sent too little audio");
+        assert_eq!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: application/octet-stream", &[7u8; 5000])).note, "not audio");
+        assert!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/x-scpls", b"[playlist]\nFile1=http://x")).ok);
+        assert_eq!(judge(b"").note, "no answer");
+    }
+
+    #[test]
+    fn health_runs() {
+        let mut h = Health::default();
+        h.record(false, "no answer", 100);
+        h.record(false, "no answer", 200);
+        assert_eq!((h.since, h.fails, h.fail_at), (100, 2, 200));
+        h.record(true, "", 300);
+        assert_eq!((h.since, h.fails, h.ok_at, h.ok), (0, 0, 300, true));
+        h.record(false, "x", 400);
+        assert_eq!(h.since, 400);
+    }
+
+    #[test]
+    fn keys() {
+        assert!(valid_key("nts1") && valid_key("u:https://example.org/stream") && valid_key("a.b-c_d"));
+        for k in ["", "a b", "u:http://127.0.0.1/x", "u:ftp://x.org/a", "../x", "a/b"] {
+            assert!(!valid_key(k), "{k}");
+        }
+    }
+
+    #[test]
+    fn picks_oldest_and_due_listed_first() {
+        let t: Vec<(String, String)> = ["a", "b", "c"].iter().map(|k| (k.to_string(), format!("http://x.org/{k}"))).collect();
+        let mut h = HashMap::new();
+        h.insert("a".to_string(), Health { checked: 900, ..Default::default() });
+        h.insert("b".to_string(), Health { checked: 500, ..Default::default() });
+        h.insert("c".to_string(), Health { checked: 800, ..Default::default() });
+        assert_eq!(pick(&t, &h, &[], 1000).unwrap().0, "b");
+        let now = CHECK_EVERY + 850;
+        assert_eq!(pick(&t, &h, &["c".to_string()], now).unwrap().0, "c");
+        assert_eq!(pick(&t, &HashMap::new(), &[], 1000).unwrap().1.starts_with("http"), true);
+    }
+}

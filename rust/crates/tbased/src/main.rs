@@ -27,6 +27,7 @@ mod music;
 mod music_out;
 mod music_trash;
 mod radio;
+mod radio_state;
 mod paths;
 mod pwgraph;
 mod samples;
@@ -275,6 +276,7 @@ async fn main() {
     state::spawn_loops(app.clone());
     pwgraph::start();
     music::init(app.clone());
+    radio_state::start(app.clone());
     console_apps::init(&app);
     spoken::init(app.clone());
 

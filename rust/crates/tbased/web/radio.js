@@ -1,14 +1,16 @@
 // Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-// Trillium Console: Radio page. Stations, favourites, live ICY title, play/stop
-// (no seek or queue). Playback is on the unit (MPD stream URLs) through the same
+// Trillium Console: Radio page. Stations, My stations (an ordered personal list kept on the unit),
+// stream health, live ICY title, play/stop (no seek or queue). Playback is on the unit (MPD stream URLs) through the same
 // output picker and volume as Music. Loaded after music.js; uses its helpers.
 "use strict";
 
 const RA = {
   poll: 0, volBound: false,
-  catalog: [], groups: [], groupName: {}, mine: [], dir: [], dirLast: null,
-  file: "", filter: "all", q: "", adfree: false, logoCache: new Map(), obs: null,
+  catalog: [], groups: [], groupName: {}, cats: [], catName: {}, added: [], dir: [], dirLast: null,
+  my: [], hidden: new Set(), played: {}, over: {}, health: {}, skew: 0, offlineDays: 3, checkHours: 6, migrated: true,
+  file: "", filter: "all", cat: "", q: "", adfree: false, showHidden: false, sort: "default", shown: 48, offOpen: false,
+  logoCache: new Map(), obs: null, moreObs: null, hl: 0, drag: "",
 };
 const RA_FAV_KEY = "tbase.radio.favs";
 const RA_RECENT_KEY = "tbase.radio.recent";
@@ -50,44 +52,64 @@ function raLoadList(key, fallback) {
 function raSaveList(key, v) {
   try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* storage unavailable */ }
 }
+// The browser's old starred list: read once to move it into the unit's My stations list.
 function raFavs() { return raLoadList(RA_FAV_KEY, []).map(String); }
-function raIsFav(id) { return raFavs().includes(String(id)); }
-function raToggleFav(id) {
-  const k = String(id);
-  const cur = raFavs();
-  const next = cur.includes(k) ? cur.filter((x) => x !== k) : [k, ...cur];
-  raSaveList(RA_FAV_KEY, next);
-  return next.includes(k);
-}
 function raRecent() { return raLoadList(RA_RECENT_KEY, []); }
 function raRemember(s) {
   if (!s) return;
   const at = Date.now();
-  const rec = { id: String(s.key != null ? s.key : s.id), name: s.name, url: s.url, at };
+  const rec = { id: String(s.key), name: s.name, url: s.url, at };
   const rest = raRecent().filter((x) => x.id !== rec.id && x.url !== rec.url);
   raSaveList(RA_RECENT_KEY, [rec, ...rest].slice(0, RA_RECENT_MAX));
 }
 
 
 // ------------------------------------------------------------------ station sources
-// Three kinds of card share one shape {key, name, url, place, tags, desc, codec, br, ads, home, logo, kind}:
-//   catalog   the built-in list (data/radio-stations.json), checked to play from this unit
-//   mine      streams saved on this unit (streams.m3u): added by URL or saved from the directory
-//   directory results of a radio-browser.info search; not saved until you press Save
+// Three kinds of card share one shape {key, name, url, place, tags, cats, desc, fmt, codec, br, ads, home, logo, kind}:
+//   catalog   the built-in list (data/radio-stations.json); key = its id
+//   added     streams you added by URL or from the directory (streams.m3u); key = "u:" + URL
+//   directory results of a radio-browser.info search; key = "d:" + URL; not kept until you add it
+// "My stations" is a separate, ordered list of keys kept on the unit (/radio/mine), so any kind
+// of station can be in it. Remove only takes a key off that list.
 function raCard(s, kind) {
-  if (kind === "catalog") return { ...s, key: s.id, kind, tags: s.tags || [] };
-  if (kind === "mine") return { key: String(s.id), id: s.id, name: s.name, url: s.url, place: "", tags: [], desc: "", codec: "", br: 0, ads: null, home: "", logo: "", kind, group: "mine" };
-  return { key: "d:" + s.url, name: s.name, url: s.url, place: s.place || "", tags: s.tags || [], desc: "", codec: raCodec(s.codec), br: s.br || 0, ads: null, home: s.home || "", logo: s.logo || "", kind, group: "directory", cc: s.cc, votes: s.votes };
+  if (kind === "catalog") return { ...s, key: s.id, kind, tags: s.tags || [], cats: s.cats || [], baseUrl: s.url, baseCodec: s.codec, baseBr: s.br };
+  if (kind === "added") return { key: "u:" + s.url, id: s.id, name: s.name, url: s.url, place: "", tags: [], cats: [], desc: "", fmt: "", codec: "", br: 0, ads: null, home: "", logo: "", kind, group: "added" };
+  return { key: "d:" + s.url, name: s.name, url: s.url, place: s.place || "", tags: s.tags || [], cats: [], desc: "", fmt: "", codec: raCodec(s.codec), br: s.br || 0, ads: null, home: s.home || "", logo: s.logo || "", kind, group: "directory", cc: s.cc, votes: s.votes };
 }
 function raCodec(c) {
   const k = String(c || "").toLowerCase();
   return k.startsWith("aac") ? "AAC" : k === "mp3" || k === "mpeg" ? "MP3" : k.startsWith("ogg") ? "Ogg" : k === "flac" ? "FLAC" : k.toUpperCase();
 }
 function raAll() {
-  return [...RA.catalog, ...RA.mine, ...RA.dir];
+  return [...RA.catalog, ...RA.added, ...RA.dir];
 }
 function raFind(key) { return raAll().find((s) => s.key === String(key)); }
 function raSameUrl(a, b) { return String(a).replace(/^https?:\/\//, "") === String(b).replace(/^https?:\/\//, ""); }
+// The key the unit tracks health and play times under (not for directory results).
+function raHKey(s) { return s && (s.kind === "catalog" || s.kind === "added") ? s.key : ""; }
+function raIsMine(key) { return RA.my.includes(String(key)); }
+
+// Time as the unit sees it (the unit's clock, not this browser's).
+function raNow() { return Date.now() / 1000 + RA.skew; }
+function raAgo(t) {
+  const s = Math.max(0, raNow() - t);
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400 * 1.5) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+function raWhen(t) {
+  const d = new Date(t * 1000);
+  return (raNow() - t) < 6 * 86400
+    ? d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+function raHealth(s) { const k = raHKey(s); return k ? RA.health[k] || null : null; }
+function raDown(s) { const h = raHealth(s); return !!(h && h.since); }
+function raOffline(s) { const h = raHealth(s); return !!(h && h.since && raNow() - h.since >= RA.offlineDays * 86400); }
+function raLangName(code) {
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code; } catch (e) { return code; }
+}
 
 function raCurrent() {
   const p = MU.st && MU.st.player;
@@ -101,7 +123,7 @@ function raPlayingStation() {
   const all = raAll();
   const url = c.cur.url || "";
   const ref = c.cur.ref != null ? String(c.cur.ref) : "";
-  return (ref && all.find((s) => s.kind === "mine" && s.key === ref)) || (url && all.find((s) => raSameUrl(s.url, url))) || null;
+  return (ref && all.find((s) => s.kind === "added" && String(s.id) === ref)) || (url && all.find((s) => raSameUrl(s.url, url))) || null;
 }
 function raPlayingId() {
   const s = raPlayingStation();
@@ -244,58 +266,123 @@ const RA_ADS = {
   none: ["No ads", "No advertising on this stream"],
   pledge: ["Pledge drives", "Listener-supported: no commercials, but it asks for donations on air and credits sponsors"],
 };
-function raCardHtml(s) {
-  const fav = raIsFav(s.key);
+const RA_PAGE = 48;
+function raHealthHtml(s) {
+  if (s.kind === "directory") return "";
+  const h = raHealth(s);
+  if (!h || !h.checked) return `<div class="ra-health" data-h="new"><span class="ra-dot" aria-hidden="true"></span>Not checked yet</div>`;
+  if (h.since) {
+    const off = raOffline(s);
+    return `<div class="ra-health bad" data-h="down" title="${esc(h.note || "No audio")}. It is checked again about every ${RA.checkHours} hours."><span class="ra-dot" aria-hidden="true"></span>${off ? "Offline" : "Unreachable"} since ${esc(raWhen(h.since))}<span class="ra-h2"> · checked ${esc(raAgo(h.checked))}</span></div>`;
+  }
+  return `<div class="ra-health ok" data-h="ok" title="Opened from this unit and delivered audio"><span class="ra-dot" aria-hidden="true"></span>Checked ${esc(raAgo(h.checked))}</div>`;
+}
+function raReorderOn() {
+  return RA.filter === "mine" && RA.sort === "default" && !RA.q.trim() && !RA.cat && !RA.adfree;
+}
+function raCardHtml(s, pos) {
+  const mine = raIsMine(s.key);
   const now = raPlayingId() === s.key;
   const live = now && raIsLive();
   const fmt = [s.codec, s.br ? `${s.br} kbps` : ""].filter(Boolean).join(" ");
   const ads = RA_ADS[s.ads];
-  const saved = s.kind === "directory" && RA.mine.some((m) => raSameUrl(m.url, s.url));
-  const tags = (s.tags || []).slice(0, 4).map((t) => `<button type="button" class="ra-tag" data-tag="${esc(t)}" title="Find more ${esc(t)}">${esc(t)}</button>`).join("");
-  const sub = [s.place, s.kind === "mine" ? "Saved on this unit" : ""].filter(Boolean).join(" · ");
-  return `<article class="ra-card${now ? " now" : ""}" data-k="${esc(s.key)}">
+  const hidden = s.kind === "catalog" && RA.hidden.has(s.key);
+  const tags = (s.tags || []).slice(0, 4).map((t) => `<button type="button" class="ra-tag" data-act="tag" data-v="${esc(t)}" title="Find more ${esc(t)}">${esc(t)}</button>`).join("");
+  const lang = s.lang && s.lang !== "en" ? raLangName(s.lang) : "";
+  const sub = [s.place, lang, s.kind === "added" ? "Added by you" : ""].filter(Boolean).join(" · ");
+  const reorder = raReorderOn() && pos != null;
+  const k = esc(s.key);
+  const star = s.kind === "directory"
+    ? `<button type="button" class="btn ghost" data-act="save" data-k="${k}" title="Keep this stream on this unit and put it in My stations">Add to My stations</button>`
+    : `<button type="button" class="btn ghost ra-star${RA.filter === "mine" && mine ? " rm" : ""}" data-act="star" data-k="${k}" aria-pressed="${mine}" title="${mine ? (RA.filter === "mine" ? "Take it off this list. The station itself is kept." : "In My stations. Press to take it off the list.") : "Put it in My stations"}">${RA.filter === "mine" && mine ? "Remove from list" : mine ? "★ In My stations" : "☆ My stations"}</button>`;
+  const extra = [];
+  if (reorder) extra.push(`<button type="button" class="btn ghost small ra-mv" data-act="up" data-k="${k}" aria-label="Move ${esc(s.name)} up" title="Move earlier in My stations">↑</button><button type="button" class="btn ghost small ra-mv" data-act="down" data-k="${k}" aria-label="Move ${esc(s.name)} down" title="Move later in My stations">↓</button>`);
+  if (s.kind !== "directory" && (raDown(s) || s.replaced)) extra.push(`<button type="button" class="btn ghost small" data-act="find" data-k="${k}" title="Search the directory for a working address for this station">Find new stream</button>`);
+  if (s.kind === "catalog" && hidden) extra.push(`<button type="button" class="btn ghost small" data-act="unhide" data-k="${k}">Unhide</button>`);
+  else if (s.kind === "catalog" && !mine) extra.push(`<button type="button" class="btn ghost small" data-act="hide" data-k="${k}" title="Hide this built-in station from the lists (Show hidden brings it back)">Hide</button>`);
+  if (s.kind === "added") extra.push(`<button type="button" class="btn ghost small ra-del" data-act="del" data-k="${k}" aria-label="Delete ${esc(s.name)}" title="Delete this stream you added, from this unit">Delete…</button>`);
+  const catNames = (s.cats || []).map((c) => RA.catName[c] || c);
+  return `<article class="ra-card${now ? " now" : ""}${hidden ? " is-hidden" : ""}${raDown(s) ? " is-down" : ""}${reorder ? " can-drag" : ""}" data-k="${k}" ${reorder ? 'draggable="true"' : ""}>
     <div class="ra-top">
       <div class="mu-art ra-logo" ${s.logo ? `data-logo="${esc(s.logo)}"` : ""} aria-hidden="true"><span>${esc(raInitials(s.name))}</span></div>
-      <div class="ra-id"><h4 class="ra-name" title="${esc(s.name)}">${esc(s.name)}</h4>${sub ? `<div class="ra-place">${esc(sub)}</div>` : ""}</div>
+      <div class="ra-id"><h4 class="ra-name" title="${esc(s.name)}">${esc(s.name)}</h4>${sub ? `<div class="ra-place" title="${esc(sub)}">${esc(sub)}</div>` : ""}</div>
+      ${reorder ? `<span class="ra-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>` : ""}
     </div>
-    ${s.desc ? `<p class="ra-desc">${esc(s.desc)}</p>` : (s.kind === "mine" ? `<p class="ra-desc ra-url mono">${esc(s.url)}</p>` : "")}
+    ${s.desc ? `<p class="ra-desc" title="Press to read it all">${esc(s.desc)}</p>` : (s.kind === "added" ? `<p class="ra-desc ra-url mono">${esc(s.url)}</p>` : "")}
+    ${s.fmt && s.kind === "catalog" ? `<div class="ra-fmt"><span class="muted">Format</span> ${esc(s.fmt)}</div>` : ""}
     ${s.source ? `<div class="ra-source">${esc(s.source)}</div>` : ""}
-    ${tags ? `<div class="ra-tags">${tags}</div>` : ""}
+    ${catNames.length || tags ? `<div class="ra-tags">${catNames.map((n, i) => `<button type="button" class="ra-tag ra-cat" data-act="cat" data-v="${esc(s.cats[i])}" title="Show ${esc(n)}">${esc(n)}</button>`).join("")}${tags}</div>` : ""}
     <div class="ra-meta">
       ${fmt ? `<span class="badge mono" title="Stream format">${esc(fmt)}</span>` : ""}
       ${ads ? `<span class="badge ${s.ads === "none" ? "ok" : "info"}" title="${esc(ads[1])}">${esc(ads[0])}</span>` : ""}
-      ${s.kind === "catalog" ? `<span class="badge info" title="This stream was opened from this unit's network and delivered audio">Checked</span>` : ""}
+      ${s.replaced ? `<span class="badge info" title="You picked another stream address for this station">Your stream</span>` : ""}
     </div>
+    ${raHealthHtml(s)}
     <div class="ra-act">
-      <button type="button" class="btn ${live ? "ghost" : "primary"} ra-play" data-play="${esc(s.key)}" aria-label="${live ? "Stop" : "Play"} ${esc(s.name)}">${live ? "Stop" : "Play"}</button>
-      ${s.kind === "directory"
-        ? `<button type="button" class="btn ghost" data-save="${esc(s.key)}" ${saved ? "disabled" : ""} title="Keep this station in My stations on this unit">${saved ? "Saved" : "Save"}</button>`
-        : `<button type="button" class="btn ghost ra-star" data-fav="${esc(s.key)}" aria-pressed="${fav}" aria-label="${fav ? "Remove from favourites" : "Add to favourites"}" title="Favourite">${fav ? "★" : "☆"}</button>`}
+      <button type="button" class="btn ${live ? "ghost" : "primary"} ra-play" data-act="play" data-k="${k}" aria-label="${live ? "Stop" : "Play"} ${esc(s.name)}">${live ? "Stop" : "Play"}</button>
+      ${star}
       ${s.home ? `<a class="btn ghost ra-home" href="${esc(s.home)}" target="_blank" rel="noopener noreferrer" title="Open the station's website" aria-label="Website for ${esc(s.name)}">Website ↗</a>` : ""}
-      ${s.kind === "mine" ? `<button type="button" class="btn ghost" data-srm="${esc(s.key)}" aria-label="Remove ${esc(s.name)}" title="Remove from this unit's list">Remove</button>` : ""}
     </div>
+    ${extra.length ? `<div class="ra-act ra-sub">${extra.join("")}</div>` : ""}
   </article>`;
 }
 
 // ------------------------------------------------------------------ filters
-const RA_QUICK = [["all", "All"], ["fav", "Favourites"], ["mine", "My stations"]];
+const RA_QUICK = [["all", "All"], ["mine", "My stations"], ["added", "Added by you"]];
+const RA_SORTS = [["default", "Featured"], ["name", "Name"], ["genre", "Genre"], ["recent", "Recently played"]];
 function raMatches(s, q) {
   if (!q) return true;
-  const hay = [s.name, s.place, s.desc, s.source, (s.tags || []).join(" "), RA.groupName[s.group] || "", s.codec].join(" ").toLowerCase();
-  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+  if (!s._h) s._h = [s.name, s.place, s.desc, s.fmt, s.source, s.lang ? raLangName(s.lang) : "", (s.tags || []).join(" "), (s.cats || []).map((c) => RA.catName[c] || c).join(" "), RA.groupName[s.group] || "", s.codec].join(" ").toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => s._h.includes(w));
 }
-function raFiltered() {
+function raPlayedAt(s) {
+  const t = RA.played[s.key] || 0;
+  const r = raRecent().find((x) => x.id === s.key);
+  return Math.max(t, r ? r.at / 1000 : 0);
+}
+function raSortList(list) {
+  const f = RA.filter;
+  let l = list.slice();
+  if (RA.sort === "name") l.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  else if (RA.sort === "genre") l.sort((a, b) => (RA.groupName[a.group] || "~").localeCompare(RA.groupName[b.group] || "~") || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  else if (RA.sort === "recent") l.sort((a, b) => raPlayedAt(b) - raPlayedAt(a));
+  // Stations that are not answering sink to the end of the list. In My stations, "My order" is
+  // exactly the order you set (the card still says it is unreachable).
+  if (f === "mine" && RA.sort === "default") return l;
+  return [...l.filter((s) => !raDown(s)), ...l.filter(raDown)];
+}
+function raView() {
   const f = RA.filter, q = RA.q.trim();
-  let list = f === "mine" ? RA.mine : f === "fav" ? [...RA.catalog, ...RA.mine].filter((s) => raIsFav(s.key)) : [...RA.catalog, ...RA.mine];
-  if (!["all", "fav", "mine"].includes(f)) list = list.filter((s) => s.group === f);
+  let list = f === "mine" ? RA.my.map(raFind).filter(Boolean) : f === "added" ? RA.added.slice() : [...RA.catalog, ...RA.added];
+  if (f === "offline") list = list.filter(raOffline);
+  else if (!["all", "mine", "added"].includes(f)) list = list.filter((s) => s.group === f);
+  if (f !== "mine" && f !== "added") list = list.filter((s) => RA.showHidden || !RA.hidden.has(s.key));
+  if (RA.cat) list = list.filter((s) => (s.cats || []).includes(RA.cat));
   if (RA.adfree) list = list.filter((s) => s.ads === "none");
-  return list.filter((s) => raMatches(s, q));
+  list = list.filter((s) => raMatches(s, q));
+  const off = f === "offline" ? [] : list.filter(raOffline);
+  const main = f === "offline" ? list : list.filter((s) => !raOffline(s));
+  return { main: raSortList(main), off: raSortList(off) };
 }
+function raVisible(s) { return !RA.hidden.has(s.key); }
 function raChipsHtml() {
-  const n = (id) => id === "fav" ? raFavs().filter((k) => RA.catalog.some((s) => s.key === k) || RA.mine.some((s) => s.key === k)).length : id === "mine" ? RA.mine.length : RA.catalog.length;
-  const quick = RA_QUICK.map(([id, name]) => `<button type="button" class="ra-chip${RA.filter === id ? " on" : ""}" data-f="${id}" aria-pressed="${RA.filter === id}">${esc(name)}<span class="ra-n">${n(id)}</span></button>`).join("");
-  const groups = RA.groups.map((g) => `<button type="button" class="ra-chip${RA.filter === g.id ? " on" : ""}" data-f="${esc(g.id)}" aria-pressed="${RA.filter === g.id}">${esc(g.name)}<span class="ra-n">${RA.catalog.filter((s) => s.group === g.id).length}</span></button>`).join("");
-  return `${quick}<span class="ra-sep" aria-hidden="true"></span>${groups}<span class="ra-sep" aria-hidden="true"></span><button type="button" class="ra-chip${RA.adfree ? " on" : ""}" data-adfree="1" aria-pressed="${RA.adfree}" title="Only stations with no advertising at all">No ads</button>`;
+  const offN = [...RA.catalog, ...RA.added].filter(raOffline).length;
+  const n = (id) => id === "mine" ? RA.my.map(raFind).filter(Boolean).length : id === "added" ? RA.added.length : RA.catalog.filter(raVisible).length + RA.added.length;
+  const quick = RA_QUICK.map(([id, name]) => `<button type="button" class="ra-chip${RA.filter === id ? " on" : ""}" data-f="${id}" aria-pressed="${RA.filter === id}">${esc(name)}<span class="ra-n">${n(id)}</span></button>`).join("")
+    + (offN || RA.filter === "offline" ? `<button type="button" class="ra-chip${RA.filter === "offline" ? " on" : ""}" data-f="offline" aria-pressed="${RA.filter === "offline"}" title="Not answering for ${RA.offlineDays} days or more">Offline<span class="ra-n">${offN}</span></button>` : "");
+  const groups = RA.groups.map((g) => `<button type="button" class="ra-chip${RA.filter === g.id ? " on" : ""}" data-f="${esc(g.id)}" aria-pressed="${RA.filter === g.id}">${esc(g.name)}<span class="ra-n">${RA.catalog.filter((s) => s.group === g.id && raVisible(s)).length}</span></button>`).join("");
+  return `${quick}<span class="ra-sep" aria-hidden="true"></span>${groups}`;
+}
+function raCatsHtml() {
+  const cnt = {};
+  RA.catalog.filter(raVisible).forEach((s) => (s.cats || []).forEach((c) => { cnt[c] = (cnt[c] || 0) + 1; }));
+  return `<span class="ra-lbl">Tags</span>` + RA.cats.filter((c) => cnt[c.id]).map((c) => `<button type="button" class="ra-chip ra-chip-s${RA.cat === c.id ? " on" : ""}" data-c="${esc(c.id)}" aria-pressed="${RA.cat === c.id}">${esc(c.name)}<span class="ra-n">${cnt[c.id]}</span></button>`).join("");
+}
+function raToolsExtraHtml() {
+  const opts = RA_SORTS.map(([id, name]) => `<option value="${id}"${RA.sort === id ? " selected" : ""}>${esc(id === "default" && RA.filter === "mine" ? "My order" : name)}</option>`).join("");
+  return `<label class="ra-sort">Sort <select id="ra-sort" aria-label="Sort stations">${opts}</select></label>
+    <button type="button" class="ra-chip${RA.adfree ? " on" : ""}" data-adfree="1" aria-pressed="${RA.adfree}" title="Only stations with no advertising at all">No ads</button>
+    ${RA.hidden.size ? `<button type="button" class="ra-chip${RA.showHidden ? " on" : ""}" data-showhidden="1" aria-pressed="${RA.showHidden}" title="Hidden built-in stations">Show hidden<span class="ra-n">${RA.hidden.size}</span></button>` : ""}`;
 }
 
 async function raBody() {
@@ -305,61 +392,314 @@ async function raBody() {
   if (!$("#ra-body")) return;
   el.innerHTML = `
     <div class="ra-tools">
-      <input class="input ra-search" id="ra-q" type="search" placeholder="Search stations by name, place or genre" aria-label="Search stations" autocomplete="off" value="${esc(RA.q)}">
+      <input class="input ra-search" id="ra-q" type="search" placeholder="Search stations by name, place, genre or language" aria-label="Search stations" autocomplete="off" value="${esc(RA.q)}">
       <div class="ra-dsearch">
         <select id="ra-dmode" aria-label="Search the directory by"><option value="name">name</option><option value="tag">genre</option></select>
         <button type="button" class="btn ghost" id="ra-dgo" title="Search the public radio-browser.info directory for more stations">Search directory</button>
       </div>
     </div>
     <div class="ra-chips" id="ra-chips" role="group" aria-label="Genre filters"></div>
+    <div class="ra-chips ra-cats" id="ra-cats" role="group" aria-label="Tag filters"></div>
+    <div class="ra-tools ra-tools2" id="ra-tools2"></div>
     <div id="ra-grid"></div>
     <div id="ra-dir"></div>
     <form class="mu-add" id="ra-add"><h3 class="mu-h">Add a station by URL</h3>
       <input class="input" name="name" placeholder="Name" aria-label="Station name" autocomplete="off">
       <input class="input mono" name="url" placeholder="https://…" aria-label="Stream URL" inputmode="url" autocomplete="off" required>
       <button class="btn primary" type="submit">Add</button></form>
-    <div class="muted small mu-note">${RA.catalog.length} built-in stations, each opened from this unit when the list was made. Free, public streams with no login. Internet radio plays on this unit only while you choose to. Saved stations are kept in ${esc(RA.file)}. Logos are fetched once by this unit and kept on it. The directory is radio-browser.info; its stations are community-listed and not checked here.</div>`;
+    <div class="muted small mu-note">${RA.catalog.length} built-in stations: free, public streams with no login. Every station is opened from this unit about every ${RA.checkHours} hours (one at a time, a few seconds of audio) and again just before you press Play, so the cards show whether it still works. A station that has not answered for ${RA.offlineDays} days moves to Offline; it stays listed and is checked again. Internet radio plays on this unit only while you choose to. Streams you add are kept in ${esc(RA.file)}, and your list in My stations is kept on this unit. Logos are fetched once by this unit and kept on its data drive. The directory is radio-browser.info; its stations are community-listed and not checked here.</div>`;
   const q = $("#ra-q", el);
-  q.oninput = () => { RA.q = q.value; raGrid(); };
+  q.oninput = () => { RA.q = q.value; raGrid(true); };
   q.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); raDirSearch(); } };
   $("#ra-dgo", el).onclick = raDirSearch;
   const form = $("#ra-add", el);
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await post("/music/streams", { name: form.name.value, url: form.url.value });
-      toast("Station added");
+      const url = form.url.value.trim();
+      await post("/music/streams", { name: form.name.value, url });
+      await raLoadAdded();
+      await raStar("u:" + url, true);
+      toast("Station added to My stations");
       form.reset();
-      await raLoad(true);
       raChips();
-      raGrid();
+      raGrid(true);
     } catch (er) { fail(er); }
   };
+  el.onclick = raClick;
+  el.onchange = (e) => { if (e.target.id === "ra-sort") { RA.sort = e.target.value; raGrid(true); } };
+  raDragBind(el);
   raChips();
-  raGrid();
+  raGrid(true);
   if (RA.dirLast) raDirPaint();
+  raHealthTimer();
 }
 
 function raChips() {
   const el = $("#ra-chips");
   if (!el) return;
   el.innerHTML = raChipsHtml();
-  $$("[data-f]", el).forEach((b) => b.onclick = () => { RA.filter = b.dataset.f; raChips(); raGrid(); });
-  const a = $("[data-adfree]", el);
-  if (a) a.onclick = () => { RA.adfree = !RA.adfree; raChips(); raGrid(); };
+  const c = $("#ra-cats");
+  if (c) c.innerHTML = raCatsHtml();
+  const t = $("#ra-tools2");
+  if (t) t.innerHTML = raToolsExtraHtml();
 }
 
-function raGrid() {
+function raSectionNote() {
+  const f = RA.filter;
+  if (f === "mine") return `<p class="muted small ra-help">Your own list, in your own order. Press ☆ on any station (built-in, from the directory, or one you added) to put it here. “Remove from list” only takes it off this list; the station is kept. Choose Sort → My order, then drag a card or use ↑ ↓ to rearrange.</p>`;
+  if (f === "added") return `<p class="muted small ra-help">Streams you added by URL or from a directory search. They are new stations on this unit, so you can delete them here; deleting does not touch anything else.</p>`;
+  if (f === "offline") return `<p class="muted small ra-help">Stations that have not delivered audio from this unit for ${RA.offlineDays} days or more. They stay listed and are checked again every ${RA.checkHours} hours; one that answers moves back by itself. “Find new stream” looks for another address for the same station.</p>`;
+  return "";
+}
+function raGrid(reset) {
   const el = $("#ra-grid");
   if (!el) return;
-  const list = raFiltered();
+  if (reset) RA.shown = RA.filter === "mine" ? 1e9 : RA_PAGE;
+  const { main, off } = raView();
   const f = RA.filter;
-  const title = f === "fav" ? "Favourites" : f === "mine" ? "My stations" : f === "all" ? "Stations" : (RA.groupName[f] || "Stations");
-  el.innerHTML = `<h3 class="mu-h">${esc(title)} <span class="muted small">${list.length}</span></h3>` + (list.length
-    ? `<div class="ra-grid">${list.map(raCardHtml).join("")}</div>`
-    : `<div class="empty-state ra-empty">${f === "fav" ? "No favourites yet. Press ☆ on a station to keep it here." : f === "mine" ? "Nothing saved yet. Add a stream by URL below, or save a station from the directory search." : RA.q ? "No built-in station matches. Try “Search directory” for more." : "No stations."}</div>`);
-  raBindCards(el);
+  const title = f === "mine" ? "My stations" : f === "added" ? "Added by you" : f === "offline" ? "Offline" : f === "all" ? "Stations" : (RA.groupName[f] || "Stations");
+  const shown = main.slice(0, RA.shown);
+  const left = main.length - shown.length;
+  const empty = f === "mine" && !RA.q ? "Nothing here yet. Press ☆ on any station to keep it in My stations, in the order you like."
+    : f === "added" ? "Nothing added yet. Add a stream by URL below, or add a station from the directory search."
+    : f === "offline" ? "Nothing is offline. Every station has answered within the last 3 days."
+    : RA.q || RA.cat ? "No built-in station matches. Try “Search directory” for more." : "No stations.";
+  const pos = (s, i) => (raReorderOn() ? i : null);
+  el.innerHTML = `<h3 class="mu-h">${esc(title)} <span class="muted small">${main.length}</span></h3>${raSectionNote()}`
+    + (main.length ? `<div class="ra-grid" id="ra-cards">${shown.map((s, i) => raCardHtml(s, pos(s, i))).join("")}</div>` : `<div class="empty-state ra-empty">${esc(empty)}</div>`)
+    + (left > 0 ? `<div class="ra-more"><button type="button" class="btn ghost" data-act="more" id="ra-more">Show ${Math.min(left, RA_PAGE)} more <span class="muted">(${left} left)</span></button></div>` : "")
+    + (off.length ? `<details class="ra-offline" id="ra-offline"${RA.offOpen ? " open" : ""}><summary><h3 class="mu-h">Offline <span class="muted small">${off.length}</span></h3></summary>
+        <p class="muted small ra-help">Not answering from this unit for ${RA.offlineDays} days or more. Still listed, still checked every ${RA.checkHours} hours.</p>
+        <div class="ra-grid">${off.map((s) => raCardHtml(s, null)).join("")}</div></details>` : "");
+  const od = $("#ra-offline", el);
+  if (od) od.ontoggle = () => { RA.offOpen = od.open; };
   raHydrateLogos(el);
+  raMoreWatch();
+  raMarkPlaying();
+}
+// More cards load as the end of the list scrolls into view (and by button).
+function raMoreWatch() {
+  const b = $("#ra-more");
+  if (!b) return;
+  if (RA.moreObs) RA.moreObs.disconnect();
+  RA.moreObs = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { RA.moreObs.disconnect(); raShowMore(); } }, { rootMargin: "400px" });
+  RA.moreObs.observe(b);
+}
+function raShowMore() {
+  RA.shown += RA_PAGE;
+  const { main } = raView();
+  const grid = $("#ra-cards");
+  if (!grid) { raGrid(); return; }
+  const from = grid.children.length;
+  grid.insertAdjacentHTML("beforeend", main.slice(from, RA.shown).map((s) => raCardHtml(s, null)).join(""));
+  const left = main.length - Math.min(main.length, RA.shown);
+  const b = $("#ra-more");
+  if (b) {
+    if (left > 0) { b.innerHTML = `Show ${Math.min(left, RA_PAGE)} more <span class="muted">(${left} left)</span>`; raMoreWatch(); } else b.parentElement.remove();
+  }
+  raHydrateLogos(grid);
+  raMarkPlaying();
+}
+
+// ------------------------------------------------------------------ actions
+async function raClick(e) {
+  const dsc = e.target.closest(".ra-desc");
+  if (dsc) { dsc.classList.toggle("open"); return; }
+  const t = e.target.closest("[data-act],[data-f],[data-c],[data-adfree],[data-showhidden]");
+  if (!t) return;
+  if (t.dataset.f) { RA.filter = t.dataset.f; raChips(); raGrid(true); return; }
+  if (t.dataset.c) { RA.cat = RA.cat === t.dataset.c ? "" : t.dataset.c; raChips(); raGrid(true); return; }
+  if (t.dataset.adfree) { RA.adfree = !RA.adfree; raChips(); raGrid(true); return; }
+  if (t.dataset.showhidden) { RA.showHidden = !RA.showHidden; raChips(); raGrid(true); return; }
+  const k = t.dataset.k, act = t.dataset.act;
+  try {
+    if (act === "play") await raPlay(k);
+    else if (act === "star") { await (raIsMine(k) ? raUnstar(k) : raStar(k)); }
+    else if (act === "save") await raSaveDir(k);
+    else if (act === "up" || act === "down") await raMove(k, act === "up" ? -1 : 1);
+    else if (act === "hide" || act === "unhide") await raHide(k, act === "hide");
+    else if (act === "del") await raDelete(k);
+    else if (act === "find") raFindDialog(k);
+    else if (act === "more") raShowMore();
+    else if (act === "tag") { RA.q = t.dataset.v; RA.filter = "all"; const q = $("#ra-q"); if (q) q.value = RA.q; raChips(); raGrid(true); if (q) q.scrollIntoView({ block: "center" }); }
+    else if (act === "cat") { RA.cat = t.dataset.v; raChips(); raGrid(true); }
+  } catch (er) { fail(er); }
+}
+async function raStar(key, quiet) {
+  if (!raIsMine(key)) {
+    RA.my = [...RA.my, key];
+    try { await post("/radio/mine", { add: [key] }); } catch (e) { await raLoadState(); throw e; }
+  }
+  if (!quiet) { raChips(); raGrid(); const s = raFind(key); toast(`“${s ? s.name : "Station"}” is in My stations`); }
+}
+async function raUnstar(key) {
+  const s = raFind(key);
+  RA.my = RA.my.filter((x) => x !== key);
+  try { await post("/radio/mine", { remove: [key] }); } catch (e) { await raLoadState(); throw e; }
+  raChips(); raGrid();
+  toast(`Removed “${s ? s.name : "station"}” from My stations. The station itself is kept${s && s.kind === "added" ? " under Added by you" : ""}.`);
+}
+async function raMove(key, dir) {
+  const online = RA.my.filter((k) => { const s = raFind(k); return s && !raOffline(s); });
+  const i = online.indexOf(key), j = i + dir;
+  if (i < 0 || j < 0 || j >= online.length) return;
+  const a = RA.my.indexOf(key), b = RA.my.indexOf(online[j]);
+  const next = RA.my.slice();
+  next.splice(a, 1);
+  next.splice(b, 0, key);
+  await raSetOrder(next);
+}
+async function raSetOrder(next) {
+  RA.my = next;
+  raGrid();
+  try { await put("/radio/mine", { keys: next }); } catch (e) { await raLoadState(); raGrid(); throw e; }
+}
+async function raHide(key, on) {
+  if (on) RA.hidden.add(key); else RA.hidden.delete(key);
+  try { await put("/radio/hidden", { ids: [...RA.hidden] }); } catch (e) { await raLoadState(); throw e; }
+  raChips(); raGrid(true);
+  const s = raFind(key);
+  toast(on ? `Hid “${s ? s.name : "station"}”. “Show hidden” (next to Sort) brings it back.` : `“${s ? s.name : "Station"}” is back in the lists`);
+}
+async function raDelete(key) {
+  const s = raFind(key);
+  if (!s) return;
+  if (!(await ask(`Delete “${s.name}”?`, "This deletes the stream you added from this unit, and takes it off My stations. It cannot be undone, but you can add the same address again.", "Delete"))) return;
+  await api("DELETE", `/music/streams/${s.id}`);
+  RA.my = RA.my.filter((x) => x !== key);
+  try { await post("/radio/mine", { remove: [key] }); } catch (e) { /* the list is reconciled on the next load */ }
+  raSaveList(RA_RECENT_KEY, raRecent().filter((x) => x.id !== key));
+  await raLoadAdded();
+  raChips(); raGrid();
+  toast("Station deleted");
+}
+async function raSaveDir(key) {
+  const s = raFind(key);
+  if (!s) return;
+  await post("/music/streams", { name: s.name, url: s.url });
+  await raLoadAdded();
+  await raStar("u:" + s.url, true);
+  toast(`Added “${s.name}” to My stations`);
+  raChips(); raGrid(); raDirPaint();
+}
+
+// Drag a card onto another to move it (My stations, Sort → My order). ↑ ↓ do the same without a pointer.
+function raDragBind(root) {
+  root.addEventListener("dragstart", (e) => {
+    const c = e.target.closest && e.target.closest(".ra-card.can-drag");
+    if (!c) return;
+    RA.drag = c.dataset.k;
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", RA.drag); } catch (er) { /* ignore */ }
+    c.classList.add("dragging");
+  });
+  root.addEventListener("dragover", (e) => {
+    const c = e.target.closest && e.target.closest(".ra-card.can-drag");
+    if (!c || !RA.drag) return;
+    e.preventDefault();
+    $$(".ra-card.drop", root).forEach((x) => x !== c && x.classList.remove("drop"));
+    if (c.dataset.k !== RA.drag) c.classList.add("drop");
+  });
+  root.addEventListener("drop", async (e) => {
+    const c = e.target.closest && e.target.closest(".ra-card.can-drag");
+    if (!c || !RA.drag) return;
+    e.preventDefault();
+    const from = RA.drag, to = c.dataset.k;
+    RA.drag = "";
+    if (from === to) { raGrid(); return; }
+    const next = RA.my.filter((k) => k !== from);
+    const at = next.indexOf(to);
+    const before = RA.my.indexOf(from) > RA.my.indexOf(to);
+    next.splice(before ? at : at + 1, 0, from);
+    try { await raSetOrder(next); } catch (er) { fail(er); }
+  });
+  root.addEventListener("dragend", () => { RA.drag = ""; $$(".ra-card.dragging,.ra-card.drop", root).forEach((x) => x.classList.remove("dragging", "drop")); });
+}
+
+// ------------------------------------------------------------------ health on the page
+function raHealthTimer() {
+  clearInterval(RA.hl);
+  RA.hl = setInterval(async () => {
+    if (S.view !== "radio" || !$("#ra-grid")) { clearInterval(RA.hl); return; }
+    const before = JSON.stringify([...RA.catalog, ...RA.added].filter(raOffline).map((s) => s.key));
+    try { await raLoadState(true); } catch (e) { return; }
+    const after = JSON.stringify([...RA.catalog, ...RA.added].filter(raOffline).map((s) => s.key));
+    if (before !== after) { raChips(); raGrid(); } else raHealthPaint();
+  }, 120000);
+}
+function raHealthPaint() {
+  $$("#ra-grid .ra-card[data-k]").forEach((card) => {
+    const s = raFind(card.dataset.k);
+    if (!s || s.kind === "directory") return;
+    const h = $(".ra-health", card);
+    if (!h) return;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = raHealthHtml(s);
+    if (tmp.firstElementChild) h.replaceWith(tmp.firstElementChild);
+    card.classList.toggle("is-down", raDown(s));
+  });
+}
+
+// ------------------------------------------------------------------ Find new stream
+function raFindDialog(key) {
+  const s = raFind(key);
+  if (!s) return;
+  const d = document.createElement("dialog");
+  d.className = "dlg ra-find";
+  const h = raHealth(s);
+  const status = h && h.since ? `It has not answered from this unit since ${raWhen(h.since)}.` : "It answers from this unit now.";
+  d.innerHTML = `<h3>Find a new stream</h3>
+    <div class="dlg-body"><p>${esc(s.name)}: ${esc(status)} Search the public directory (radio-browser.info) for another address. Each stream you pick is tested from this unit before it replaces the old one.</p></div>
+    <form class="ra-fq" id="ra-fqf"><input class="input" id="ra-fq" value="${esc(s.name)}" aria-label="Station name to search for" autocomplete="off"><button class="btn primary" type="submit">Search</button></form>
+    <div class="ra-fres" id="ra-fres" aria-live="polite"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">${s.replaced ? `<button class="btn ghost" type="button" data-x="reset">Use the built-in stream again</button>` : ""}<button class="btn ghost" type="button" data-x="close">Close</button></div>`;
+  document.body.appendChild(d);
+  const done = () => { d.close(); d.remove(); };
+  $('[data-x="close"]', d).onclick = done;
+  d.addEventListener("cancel", () => { d.remove(); });
+  const rs = $('[data-x="reset"]', d);
+  if (rs) rs.onclick = async () => {
+    try {
+      await put("/radio/override", { key: s.key, url: "" });
+      await raLoadState(); raApplyOver(); done(); raChips(); raGrid(); toast(`“${s.name}” uses its built-in stream again`);
+    } catch (er) { fail(er); }
+  };
+  const run = async () => {
+    const q = $("#ra-fq", d).value.trim();
+    const box = $("#ra-fres", d);
+    if (q.length < 2) return;
+    box.innerHTML = `<div class="muted small">Searching…</div>`;
+    let list = [];
+    try { list = (await get(`/radio/search?q=${encodeURIComponent(q)}&limit=30`)).stations || []; } catch (er) { box.innerHTML = `<div class="muted small">${esc(er.message || er)}</div>`; return; }
+    list = list.filter((x) => !raSameUrl(x.url, s.url));
+    box.innerHTML = list.length ? list.map((x, i) => `<div class="ra-fr" role="listitem"><div class="ra-fr-t"><b>${esc(x.name)}</b><span class="muted small">${esc([x.place, raCodec(x.codec), x.br ? x.br + " kbps" : ""].filter(Boolean).join(" · "))}</span></div><button type="button" class="btn ghost small" data-use="${i}">Use this stream</button></div>`).join("")
+      : `<div class="muted small">No other working stream found for that name. Try a shorter name.</div>`;
+    $$("[data-use]", box).forEach((b) => b.onclick = async () => {
+      const x = list[+b.dataset.use];
+      b.disabled = true; b.textContent = "Testing…";
+      try {
+        const r = await post("/radio/check", { url: x.url });
+        if (!r.ok) { toast(`That stream did not deliver audio from this unit (${r.note || "no answer"})`, true); b.disabled = false; b.textContent = "Use this stream"; return; }
+        if (s.kind === "catalog") {
+          await put("/radio/override", { key: s.key, url: x.url, codec: raCodec(x.codec), br: x.br || 0 });
+        } else {
+          await post("/music/streams", { name: s.name, url: x.url });
+          const next = RA.my.slice();
+          const i = next.indexOf(s.key);
+          const nk = "u:" + x.url;
+          if (i >= 0) { next.splice(i, 1, nk); await put("/radio/mine", { keys: next }); }
+          await api("DELETE", `/music/streams/${s.id}`);
+          await raLoadAdded();
+        }
+        await raLoadState(); raApplyOver(); done(); raChips(); raGrid();
+        toast(`“${s.name}” now uses the new stream`);
+      } catch (er) { fail(er); b.disabled = false; b.textContent = "Use this stream"; }
+    });
+  };
+  $("#ra-fqf", d).onsubmit = (e) => { e.preventDefault(); run(); };
+  d.showModal();
+  run();
 }
 
 // ------------------------------------------------------------------ directory (radio-browser.info)
@@ -387,82 +727,65 @@ function raDirPaint(scroll) {
   el.innerHTML = `<h3 class="mu-h">Directory results for “${esc(d.q)}” <span class="muted small">${RA.dir.length} · radio-browser.info</span>
       <button type="button" class="btn ghost small" id="ra-dclear" style="margin-left:8px">Clear</button></h3>`
     + (d.error ? `<div class="empty-state ra-empty">${esc(d.error)}</div>`
-      : RA.dir.length ? `<div class="muted small mu-note">Community-listed stations that answered the directory's last check. Press Play to try one, Save to keep it in My stations.</div><div class="ra-grid">${RA.dir.map(raCardHtml).join("")}</div>`
+      : RA.dir.length ? `<div class="muted small mu-note">Community-listed stations that answered the directory's last check. Press Play to try one, or Add to My stations to keep it.</div><div class="ra-grid">${RA.dir.map((s) => raCardHtml(s, null)).join("")}</div>`
       : `<div class="empty-state ra-empty">No working stations found for that.</div>`);
   $("#ra-dclear", el).onclick = () => { RA.dir = []; RA.dirLast = null; el.innerHTML = ""; };
-  raBindCards(el);
   raHydrateLogos(el);
+  raMarkPlaying();
   if (scroll) el.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // ------------------------------------------------------------------ data
-async function raLoad(streamsOnly) {
-  if (!RA.catalog.length && !streamsOnly) {
+async function raLoadState() {
+  const st = await get("/radio/state");
+  RA.my = st.mine || [];
+  RA.hidden = new Set(st.hidden || []);
+  RA.played = st.played || {};
+  RA.over = st.overrides || {};
+  RA.health = st.health || {};
+  RA.skew = (st.now || 0) - Date.now() / 1000;
+  RA.offlineDays = st.offline_days || 3;
+  RA.checkHours = st.check_hours || 6;
+  RA.migrated = !!st.migrated;
+}
+// A replacement stream picked with "Find new stream" is applied over the built-in address.
+function raApplyOver() {
+  RA.catalog.forEach((s) => {
+    const o = RA.over[s.key];
+    s.replaced = !!o;
+    s.url = o ? o.url : s.baseUrl;
+    s.codec = o && o.codec ? o.codec : s.baseCodec;
+    s.br = o && o.br ? o.br : s.baseBr;
+  });
+}
+async function raLoadAdded() {
+  const r = await get("/music/streams");
+  RA.file = r.file || "streams.m3u";
+  RA.added = (r.streams || []).map((s) => raCard(s, "added"));
+}
+async function raLoad(addedOnly) {
+  if (!RA.catalog.length && !addedOnly) {
     try {
       const c = await (await fetch("/data/radio-stations.json")).json();
       RA.groups = c.groups || [];
       RA.groupName = Object.fromEntries(RA.groups.map((g) => [g.id, g.name]));
+      RA.groupName.added = "Added by you";
+      RA.cats = c.cats || [];
+      RA.catName = Object.fromEntries(RA.cats.map((g) => [g.id, g.name]));
       RA.catalog = (c.stations || []).map((s) => raCard(s, "catalog"));
-    } catch (e) { /* the saved stations still load */ }
+    } catch (e) { /* the added stations still load */ }
   }
-  const r = await get("/music/streams");
-  RA.file = r.file || "streams.m3u";
-  RA.mine = (r.streams || []).map((s) => raCard(s, "mine"));
-}
-
-function raBindCards(root) {
-  $$("[data-play]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); raPlay(b.dataset.play); });
-  $$("[data-fav]", root).forEach((b) => b.onclick = (e) => {
-    e.stopPropagation();
-    raToggleFav(b.dataset.fav);
-    raChips();
-    if (RA.filter === "fav") raGrid(); else {
-      const on = raIsFav(b.dataset.fav);
-      b.setAttribute("aria-pressed", on);
-      b.textContent = on ? "★" : "☆";
-      b.setAttribute("aria-label", on ? "Remove from favourites" : "Add to favourites");
-    }
-  });
-  $$("[data-tag]", root).forEach((b) => b.onclick = (e) => {
-    e.stopPropagation();
-    RA.q = b.dataset.tag;
-    RA.filter = "all";
-    const q = $("#ra-q");
-    if (q) q.value = RA.q;
-    raChips();
-    raGrid();
-    if (q) q.scrollIntoView({ block: "center" });
-  });
-  $$("[data-save]", root).forEach((b) => b.onclick = async (e) => {
-    e.stopPropagation();
-    const s = raFind(b.dataset.save);
-    if (!s) return;
+  await raLoadAdded();
+  await raLoadState();
+  // First visit with the new list: the browser's old stars and every stream added before become My stations.
+  if (!RA.migrated) {
+    const favs = raFavs().map((k) => (RA.catalog.some((s) => s.key === k) ? k : (RA.added.find((a) => String(a.id) === k) || {}).key)).filter(Boolean);
     try {
-      await post("/music/streams", { name: s.name, url: s.url });
-      toast(`Saved “${s.name}” to My stations`);
-      await raLoad(true);
-      raChips();
-      raGrid();
-      raDirPaint();
-    } catch (er) { fail(er); }
-  });
-  $$("[data-srm]", root).forEach((b) => b.onclick = async (e) => {
-    e.stopPropagation();
-    const s = raFind(b.dataset.srm);
-    const name = s ? s.name : "this station";
-    if (!(await ask(`Remove “${name}”?`, "It is removed from the station list on this unit.", "Remove"))) return;
-    try {
-      await api("DELETE", `/music/streams/${b.dataset.srm}`);
-      const id = String(b.dataset.srm);
-      raSaveList(RA_FAV_KEY, raFavs().filter((x) => x !== id));
-      raSaveList(RA_RECENT_KEY, raRecent().filter((x) => x.id !== id));
-      toast("Station removed");
-      await raLoad(true);
-      raChips();
-      raGrid();
-      raDirPaint();
-    } catch (er) { fail(er); }
-  });
+      await post("/radio/migrate", { favs: [...favs, ...RA.added.map((a) => a.key)] });
+      await raLoadState();
+    } catch (e) { /* tried again on the next visit */ }
+  }
+  raApplyOver();
 }
 
 async function raPlay(key) {
@@ -471,7 +794,22 @@ async function raPlay(key) {
   const on = raPlayingId() === s.key && raIsLive();
   if (on) { muCtl("stop"); return; }
   raRemember(s);
-  await muPlay(s.kind === "mine" ? { kind: "stream", id: s.id } : { kind: "url", id: s.url, title: s.name }, false);
+  // A short probe from the unit first, so a dead stream says so instead of hanging on "Play".
+  const btns = $$(`.ra-card[data-k="${CSS.escape(s.key)}"] .ra-play`);
+  btns.forEach((b) => { b.disabled = true; b.textContent = "Checking…"; });
+  const hk = raHKey(s);
+  try {
+    const r = await post("/radio/check", hk ? { url: s.url, key: hk } : { url: s.url });
+    if (hk) {
+      const h = RA.health[hk] || { checked: 0, ok: false, ok_at: 0, fail_at: 0, since: 0, fails: 0, note: "" };
+      RA.health[hk] = { ...h, checked: r.checked, ok: r.ok, note: r.note || "", since: r.ok ? 0 : (h.since || r.checked), ok_at: r.ok ? r.checked : h.ok_at };
+      raHealthPaint();
+    }
+    if (!r.ok) toast(`“${s.name}” is not answering from this unit right now (${r.note || "no audio"}). Trying anyway.`, true);
+  } catch (e) { /* the check itself failed: just play */ }
+  btns.forEach((b) => { b.disabled = false; });
+  await muPlay(s.kind === "added" ? { kind: "stream", id: s.id } : { kind: "url", id: s.url, title: s.name }, false);
+  if (raHKey(s)) { RA.played[s.key] = raNow(); post("/radio/played", { key: s.key }).catch(() => {}); }
   raPaintNow();
 }
 
