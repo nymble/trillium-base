@@ -40,13 +40,13 @@
 .ra-dsearch { display: flex; gap: 6px; align-items: center; }
 .ra-dsearch select { min-height: 40px; border-radius: var(--r-pill); padding: 6px 12px; }
 .ra-dsearch .btn { min-height: 40px; }
-.ra-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.ra-chips::-webkit-scrollbar { display: none; }
+.ra-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0 10px; }
 .ra-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--font-ui); color: var(--text-2); background: var(--panel-deep); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 6px 12px; min-height: 36px; cursor: pointer; white-space: nowrap; }
 .ra-chip .ra-n { font: 400 11px var(--font-mono); color: var(--text-3); }
 .ra-chip.on { color: var(--accent); background: var(--accent-tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .ra-chip:focus-visible, .ra-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ra-sep { flex: none; width: 1px; background: var(--line); margin: 4px 2px; }
+.ra-sep { flex: none; align-self: stretch; width: 1px; background: var(--line); margin: 4px 2px; }
+.ra-chip[hidden] { display: none; }
 @media (hover: hover) { .ra-chip:hover { color: var(--text); } }
 
 .ra-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; min-width: 0; }
@@ -79,7 +79,10 @@
 
 /* My stations, health, sort, tags, paging, Find new stream */
 .ra-tools2 { margin: 0 0 12px; gap: 8px; }
-.ra-cats { padding: 0 0 6px; align-items: center; }
+.ra-cats { padding: 0 0 6px; align-items: center; box-sizing: border-box; }
+.ra-cats:not(.open) { max-height: 74px; overflow: hidden; }
+.ra-tagmore { margin: 0 0 8px; }
+@media (pointer: coarse) { .ra-cats:not(.open) { max-height: 106px; } }
 .ra-lbl { flex: none; font: 500 11px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); padding-right: 4px; }
 .ra-chip-s { min-height: 30px; padding: 3px 10px; font-size: 12px; }
 .ra-sort { display: inline-flex; align-items: center; gap: 8px; font: 500 13px var(--font-ui); color: var(--text-2); }

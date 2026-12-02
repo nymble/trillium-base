@@ -356,20 +356,25 @@ canvas.stack { width: 100%; height: 150px; background: var(--panel-deep); border
 .pp-tools .legend { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-3); }
 .pp-tools .legend .jk { cursor: default; margin-left: 6px; }
 .pp-tools .legend .sep { width: 1px; height: 12px; background: var(--line-strong); margin: 0 4px; }
-.pp { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 168px minmax(0, 1fr); align-items: start; user-select: none; -webkit-user-select: none; }
+/* Keep the panel tight on wide screens (columns stop growing, the panel centers); below ~760px
+   the panel keeps a readable minimum width and scrolls sideways instead of crushing the cards. */
+.pp-wrap { overflow-x: auto; }
+.pp { max-width: 1160px; min-width: 740px; margin-inline: auto; }
+
+.pp { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(96px, 12vw, 168px) minmax(0, 1fr); align-items: start; user-select: none; -webkit-user-select: none; }
 .pp-side { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--panel-deep); }
 .pp-h { display: grid; height: 24px; align-items: center; font: 600 10px/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); border-bottom: 1px solid var(--line-strong); background: var(--panel-deep); }
 .pp-h span { padding: 0 10px; }
 .pp-h .r { text-align: right; }
-.pp-side.src .pp-h, .pg.src { grid-template-columns: minmax(150px, 1.25fr) minmax(76px, 1fr) 9px 24px; }
-.pp-side.dst .pp-h, .pg.dst { grid-template-columns: 24px 9px minmax(76px, 1fr) minmax(150px, 1.25fr); }
+.pp-side.src .pp-h, .pg.src { grid-template-columns: minmax(196px, 1.6fr) minmax(76px, 1fr) 9px 24px; }
+.pp-side.dst .pp-h, .pg.dst { grid-template-columns: 24px 9px minmax(76px, 1fr) minmax(196px, 1.6fr); }
 .pp-side.dst .pp-h .r { grid-column: 4; }
 .pp-side.src .pp-h .r { text-align: right; padding-right: 6px; }
-.pg { display: grid; grid-auto-rows: 23px; position: relative; }
+.pg { display: grid; grid-auto-rows: minmax(23px, auto); position: relative; }
 .pg + .pg { border-top: 1px solid var(--line); }
 .pg:nth-of-type(odd) { background: color-mix(in srgb, var(--tr-graphite) 78%, transparent); }
 .pg:nth-of-type(even) { background: color-mix(in srgb, var(--tr-graphite) 52%, transparent); }
-.pg .dev { padding: 3px 10px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; }
+.pg .dev { padding: 4px 10px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; }
 .pg .dhead { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; }
 .pg.dst .dhead { flex-direction: row-reverse; }
 .pg.src .dev { grid-column: 1; border-right: 1px solid var(--line); }
@@ -419,7 +424,7 @@ canvas.stack { width: 100%; height: 150px; background: var(--panel-deep); border
 .mtr i { display: block; height: 3px; border-radius: 2px; background: var(--meter-dim); position: relative; overflow: hidden; }
 .mtr b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--meter); transition: width 90ms linear; }
 .pg.dst .mtr b { left: auto; right: 0; }
-input[type=range].mini { height: 14px; flex: 1; min-width: 50px; }
+input[type=range].mini { height: 14px; flex: 1 1 auto; min-width: 50px; max-width: 180px; }
 input[type=range].mini::-webkit-slider-runnable-track { height: 3px; }
 input[type=range].mini::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -3.5px; }
 input[type=range].mini::-moz-range-thumb { width: 10px; height: 10px; }
@@ -430,7 +435,7 @@ input[type=range].mini::-moz-range-thumb { width: 10px; height: 10px; }
 .inctl { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; margin-top: 4px; width: 100%; }
 .inctl .fmt { font-size: 10px; color: var(--text-3); flex: 1 1 100%; line-height: 1.3; }
 .inctl label { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-2); }
-.inctl input[type=range].mini { width: 72px; flex: none; }
+.inctl input[type=range].mini { width: 72px; flex: none; max-width: 72px; }
 .inctl .sv { width: 28px; }
 .pg .dtag.music { color: var(--accent); }
 .pp .cb.logical { stroke: color-mix(in srgb, var(--accent) 55%, var(--text)); }

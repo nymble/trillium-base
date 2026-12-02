@@ -1197,7 +1197,14 @@ function rowsOf(ps) {
   }
   return rows;
 }
-const mixNode = (client) => SP.mixer && SP.mixer.nodes.find((n) => n.label === client);
+// A card's mixer node by client label. A USB card has a sink and a source with the same label,
+// so the card's side decides: sources/captures on the left (dir "out"), sinks on the right (dir "in").
+const mixNode = (client, dir) => {
+  const all = SP.mixer ? SP.mixer.nodes.filter((n) => n.label === client) : [];
+  if (all.length < 2 || !dir) return all[0];
+  const want = dir === "in" ? ["sink", "stream"] : ["source", "jack", "stream"];
+  return all.find((n) => want.includes(n.role)) || all[0];
+};
 
 
 function inputKey(inp) {
@@ -1206,7 +1213,7 @@ function inputKey(inp) {
 function isMusicOutput(c) {
   const out = SP.input && SP.input.output;
   if (!out) return false;
-  const n = mixNode(c);
+  const n = mixNode(c, "in");
   if (!n) return false;
   const used = out.used || [], chosen = out.chosen || [];
   if (used.includes(n.name) || chosen.includes(n.name) || (chosen.length === 0 && n.name === out.dac)) return true;
@@ -1273,7 +1280,7 @@ function sigModel() {
     const m = new Map();
     for (const p of all.filter((x) => x.dir === dir && show(x))) { if (!m.has(p.client)) m.set(p.client, []); m.get(p.client).push(p); }
     const rank = (c, ps) => {
-      const n = mixNode(c);
+      const n = mixNode(c, dir);
       if (c === SYN()) return dir === "out" ? 0 : 1;
       if (n && SP.mixer && n.name === SP.mixer.dac_sink) return dir === "in" ? 0 : 5;
       if (ps.every((p) => p.short.startsWith("monitor_"))) return 6;
@@ -1291,12 +1298,13 @@ function sigModel() {
 
 function devTags(c, ps, dir, g) {
   if ((g && g.logical) || c === "Buses") return ["routing"];
-  const n = mixNode(c), t = [];
+  const n = mixNode(c, dir), t = [];
   if (c === SYN()) { t.push("this synth"); if (ps.every((p) => p.kind === "midi")) t.push("MIDI in"); return t; }
   if (n && SP.mixer && n.name === SP.mixer.dac_sink) t.push("DAC");
   if (isMusicOutput(c)) t.push("Music output");
+  if (g && g.input && g.input.absent) t.push("not present");
   if (n && n.airplay) t.push("AirPlay · output only");
-  else if (n && n.role === "sink") t.push("output");
+  else if (n && n.role === "sink") t.push(/^alsa_output\.usb-/.test(n.name) ? "USB output" : "output");
   else if (n && n.role === "source") t.push("capture");
   else if (ps.every((p) => p.short.startsWith("monitor_"))) t.push("monitor");
   else if (ps.some((p) => p.physical)) t.push("hardware");
@@ -1306,7 +1314,7 @@ function devTags(c, ps, dir, g) {
 }
 
 // Level strip: meter (Amber), fader, mute. Synth: its master (capped at -6 dBFS) and fade.
-function stripHtml(c, ps) {
+function stripHtml(c, ps, dir) {
   if (!ps.some((p) => p.kind === "audio")) return "";
   const id = esc(c);
   const meter = `<span class="mtr" data-mtr="${id}"><i><b></b></i><i><b></b></i></span>`;
@@ -1314,7 +1322,7 @@ function stripHtml(c, ps) {
     const db = S.status ? S.status.master_db : -18, on = S.status ? S.status.running : true;
     return `<div class="strip">${meter}<input type="range" class="mini" data-syn-fader min="-60" max="-6" step="0.5" value="${db}" title="Synth master (capped at −6 dBFS)"><button class="mute ${on ? "" : "on"}" data-syn-mute title="Fade the synth out / in">M</button><span class="sv mono">${fmtDb(db).replace(" dB", "")}</span></div>`;
   }
-  const n = mixNode(c);
+  const n = mixNode(c, dir);
   if (!n || n.volume == null) return `<div class="strip">${meter}<span class="muted tiny">${n && n.role === "jack" ? "level set in the app" : "no volume control"}</span></div>`;
   const v = Math.round(n.volume * 100), db = n.volume > 0 ? 60 * Math.log10(n.volume) : -120;
   return `<div class="strip">${meter}<input type="range" class="mini" data-vol="${n.id}" data-name="${esc(n.name)}" min="0" max="${Math.round(SP.mixer.cap * 100)}" value="${v}" title="Volume (WirePlumber scale; capped at 100%, never boosts)"><button class="mute ${n.mute ? "on" : ""}" data-mute="${n.id}" data-name="${esc(n.name)}" title="Mute">M</button><span class="sv mono">${n.volume > 0 ? db.toFixed(1) : "−∞"}</span></div>`;
@@ -1322,7 +1330,7 @@ function stripHtml(c, ps) {
 
 function groupHtml(g, dir, model) {
   const rows = rowsOf(g.ps), n = rows.length, src = dir === "out";
-  const strip = g.logical ? "" : stripHtml(g.c, g.ps);
+  const strip = g.logical ? "" : stripHtml(g.c, g.ps, dir);
   const inctl = g.input ? inCtlHtml(g.input) : "";
   const title = (g.input && g.input.label) ? g.input.label : g.c;
   const tags = devTags(g.c, g.ps, dir, g).map((t) => `<span class="dtag${t === "Music output" ? " music" : ""}">${esc(t)}</span>`).join("");
@@ -1367,12 +1375,12 @@ function renderSignalsNoFetch() {
   const empty = (t) => `<div class="pp-empty muted small">${t}</div>`;
   $("#main").innerHTML = head("Patch panel", `Sources on the left, destinations on the right (PipeWire via JACK, ${esc(SP.graph.backend)}). Input routing uses the route jack on each capture to the Record and Monitor buses — the same state as the Devices picker and Rec. Drag a jack to connect; click a cable to select it, Delete removes it.`, `<button class="btn ghost" id="sig-refresh">Refresh</button>`) + `
   <div class="card pp-card">${tool}
-    <div class="pp" id="pp">
+    <div class="pp-wrap"><div class="pp" id="pp">
       <div class="pp-side src"><div class="pp-h"><span>Source</span><span class="r">Output</span><span></span><span></span></div>${model.L.map((g) => groupHtml(g, "out", model)).join("") || empty("No sources match.")}</div>
       <div class="pp-gut"></div>
       <div class="pp-side dst"><div class="pp-h"><span></span><span></span><span>Input</span><span class="r">Destination</span></div>${model.R.map((g) => groupHtml(g, "in", model)).join("") || empty("No destinations match.")}</div>
       <svg id="pp-svg"></svg>
-    </div>
+    </div></div>
     <div class="muted small pp-foot">Solid jack: has at least one cable. Ring: free. Dimmed while dragging: wrong type or direction. Route jacks on captures go to the Record bus and Monitor/master (logical; kept in sync with Devices). Effects, sidechain and control destinations are coming. A take writes a master WAV plus a stem per armed input. Hardware MIDI sources are connected to <span class="mono">${esc(SYN())}:in_N</span> automatically; other apps can use <span class="mono">${esc(SYN())}:midi_in</span>. The current Music output is tagged on the right. Volumes never go above 100% (no boost), so the synth's −6 dBFS cap and limiter still bound the DAC.</div>
   </div>`;
   SP.model = model;
@@ -1519,11 +1527,11 @@ function bindSignals() {
   // Each fader is one PipeWire node (by name; ids are reused): one wpctl call per send.
   $$("[data-vol]").forEach((f) => bindCtl(f, "vol:" + f.dataset.name, (pos) => {
     const t0 = performance.now();
-    return post(`/mixer/${f.dataset.vol}`, { name: f.dataset.name, volume: pos / 100 }).then((n) => { SP.applyMs = performance.now() - t0; const x = mixNode(n.label); if (x) Object.assign(x, n); });
+    return post(`/mixer/${f.dataset.vol}`, { name: f.dataset.name, volume: pos / 100 }).then((n) => { SP.applyMs = performance.now() - t0; const x = SP.mixer && SP.mixer.nodes.find((m) => m.id === n.id); if (x) Object.assign(x, n); });
   }, (pos, el) => { const v = pos / 100, sv = el.parentElement.querySelector(".sv"); if (sv) sv.textContent = v > 0 ? (60 * Math.log10(v)).toFixed(1) : "−∞"; }));
   $$("[data-mute]").forEach((b) => b.addEventListener("click", async () => {
     const on = !b.classList.contains("on");
-    try { const n = await post(`/mixer/${b.dataset.mute}`, { name: b.dataset.name, mute: on }); b.classList.toggle("on", !!n.mute); const x = mixNode(n.label); if (x) Object.assign(x, n); } catch (e) { fail(e); }
+    try { const n = await post(`/mixer/${b.dataset.mute}`, { name: b.dataset.name, mute: on }); b.classList.toggle("on", !!n.mute); const x = SP.mixer && SP.mixer.nodes.find((m) => m.id === n.id); if (x) Object.assign(x, n); } catch (e) { fail(e); }
   }));
   const sf = $("[data-syn-fader]");
   if (sf) bindSynthCtl(sf, null);

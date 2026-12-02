@@ -368,10 +368,12 @@ function raVisible(s) { return !RA.hidden.has(s.key); }
 function raChipsHtml() {
   const offN = [...RA.catalog, ...RA.added].filter(raOffline).length;
   const n = (id) => id === "mine" ? RA.my.map(raFind).filter(Boolean).length : id === "added" ? RA.added.length : RA.catalog.filter(raVisible).length + RA.added.length;
-  const quick = RA_QUICK.map(([id, name]) => `<button type="button" class="ra-chip${RA.filter === id ? " on" : ""}" data-f="${id}" aria-pressed="${RA.filter === id}">${esc(name)}<span class="ra-n">${n(id)}</span></button>`).join("")
+  // "All" means no filter at all: it is lit only when no view, genre or tag is chosen.
+  const isOn = (id) => id === "all" ? RA.filter === "all" && !RA.cat : RA.filter === id;
+  const quick = RA_QUICK.map(([id, name]) => `<button type="button" class="ra-chip${isOn(id) ? " on" : ""}" data-f="${id}" aria-pressed="${isOn(id)}">${esc(name)}<span class="ra-n">${n(id)}</span></button>`).join("")
     + (offN || RA.filter === "offline" ? `<button type="button" class="ra-chip${RA.filter === "offline" ? " on" : ""}" data-f="offline" aria-pressed="${RA.filter === "offline"}" title="Not answering for ${RA.offlineDays} days or more">Offline<span class="ra-n">${offN}</span></button>` : "");
   const groups = RA.groups.map((g) => `<button type="button" class="ra-chip${RA.filter === g.id ? " on" : ""}" data-f="${esc(g.id)}" aria-pressed="${RA.filter === g.id}">${esc(g.name)}<span class="ra-n">${RA.catalog.filter((s) => s.group === g.id && raVisible(s)).length}</span></button>`).join("");
-  return `${quick}<span class="ra-sep" aria-hidden="true"></span>${groups}`;
+  return `${quick}<span class="ra-sep" aria-hidden="true"></span><span class="ra-lbl">Genre</span>${groups}`;
 }
 function raCatsHtml() {
   const cnt = {};
@@ -400,6 +402,7 @@ async function raBody() {
     </div>
     <div class="ra-chips" id="ra-chips" role="group" aria-label="Genre filters"></div>
     <div class="ra-chips ra-cats" id="ra-cats" role="group" aria-label="Tag filters"></div>
+    <button type="button" class="ra-chip ra-chip-s ra-tagmore" id="ra-tagmore" hidden aria-expanded="false"></button>
     <div class="ra-tools ra-tools2" id="ra-tools2"></div>
     <div id="ra-grid"></div>
     <div id="ra-dir"></div>
@@ -435,12 +438,27 @@ async function raBody() {
   raHealthTimer();
 }
 
+// The Tags row shows two lines; a toggle reveals the rest, so every tag is reachable at any width.
+// It stays open while a tag is chosen so the lit tag is never hidden.
+function raTagsFit() {
+  const c = $("#ra-cats"), b = $("#ra-tagmore");
+  if (!c || !b) return;
+  const forced = !!RA.cat, want = !!RA.tagsOpen || forced;
+  c.classList.remove("open");
+  const clipped = c.scrollHeight > c.clientHeight + 2;
+  c.classList.toggle("open", want);
+  b.hidden = forced || !clipped;
+  b.textContent = want ? "Fewer tags" : "More tags";
+  b.setAttribute("aria-expanded", String(want));
+}
+let raFitTimer = 0;
+window.addEventListener("resize", () => { clearTimeout(raFitTimer); raFitTimer = setTimeout(raTagsFit, 120); });
 function raChips() {
   const el = $("#ra-chips");
   if (!el) return;
   el.innerHTML = raChipsHtml();
   const c = $("#ra-cats");
-  if (c) c.innerHTML = raCatsHtml();
+  if (c) { c.innerHTML = raCatsHtml(); raTagsFit(); }
   const t = $("#ra-tools2");
   if (t) t.innerHTML = raToolsExtraHtml();
 }
@@ -506,10 +524,16 @@ function raShowMore() {
 async function raClick(e) {
   const dsc = e.target.closest(".ra-desc");
   if (dsc) { dsc.classList.toggle("open"); return; }
-  const t = e.target.closest("[data-act],[data-f],[data-c],[data-adfree],[data-showhidden]");
+  const t = e.target.closest("[data-act],[data-f],[data-c],[data-adfree],[data-showhidden],#ra-tagmore");
   if (!t) return;
-  if (t.dataset.f) { RA.filter = t.dataset.f; raChips(); raGrid(true); return; }
+  if (t.dataset.f) {
+    const f = t.dataset.f;
+    // All clears every filter; picking the lit genre or view again turns it off, which is All again.
+    if (f === "all") { RA.filter = "all"; RA.cat = ""; } else RA.filter = RA.filter === f ? "all" : f;
+    raChips(); raGrid(true); return;
+  }
   if (t.dataset.c) { RA.cat = RA.cat === t.dataset.c ? "" : t.dataset.c; raChips(); raGrid(true); return; }
+  if (t.id === "ra-tagmore") { RA.tagsOpen = !RA.tagsOpen; raTagsFit(); return; }
   if (t.dataset.adfree) { RA.adfree = !RA.adfree; raChips(); raGrid(true); return; }
   if (t.dataset.showhidden) { RA.showHidden = !RA.showHidden; raChips(); raGrid(true); return; }
   const k = t.dataset.k, act = t.dataset.act;
