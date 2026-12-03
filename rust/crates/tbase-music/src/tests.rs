@@ -1213,6 +1213,14 @@ fn albums_list_is_batched_and_pageable() {
             .any(|l| l["id"] == "nas" && l["name"] == "NAS-Music"),
         "{dlocs:?}"
     );
+    // Grid payload stays lean: no MusicBrainz / catalog fields, compact locations.
+    for v in [&alpha, &delta] {
+        assert!(v.get("mbid").is_none(), "{v}");
+        assert!(v.get("album_group").is_none(), "{v}");
+        assert!(v.get("catalog_id").is_none(), "{v}");
+        assert!(v.get("group_id").is_none(), "{v}");
+    }
+    assert!(locs.iter().all(|l| l.get("kind").is_none() && l.get("state").is_none()), "{locs:?}");
 
     let local_only = ix.albums_list("title", Some("local"), None, 0).unwrap();
     let local_titles: Vec<_> = local_only

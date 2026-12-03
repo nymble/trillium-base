@@ -243,6 +243,99 @@ fn location_json(l: &LocationRow) -> serde_json::Value {
     })
 }
 
+/// Compact album-grid JSON: the fields the tile (and `tbasectl music albums`) needs,
+/// without MusicBrainz ids, catalog ids, or a full copy of every edition.
+fn album_grid_json(a: &Album, av: &str, locs: &[LocationRow]) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    m.insert("id".into(), serde_json::json!(a.id));
+    m.insert("title".into(), serde_json::json!(a.title));
+    m.insert("artist".into(), serde_json::json!(a.artist));
+    if a.year != 0 {
+        m.insert("year".into(), serde_json::json!(a.year));
+    }
+    if a.tracks != 0 {
+        m.insert("tracks".into(), serde_json::json!(a.tracks));
+    }
+    if a.duration > 0.0 {
+        m.insert(
+            "duration".into(),
+            serde_json::json!((a.duration * 1000.0).round() / 1000.0),
+        );
+    }
+    if !a.art.is_empty() {
+        m.insert("art".into(), serde_json::json!(a.art));
+    }
+    if !a.format.is_empty() {
+        m.insert("format".into(), serde_json::json!(a.format));
+    }
+    if !av.is_empty() {
+        m.insert("availability".into(), serde_json::json!(av));
+    }
+    if a.match_kind == "title" {
+        m.insert("match_kind".into(), serde_json::json!("title"));
+    }
+    if !locs.is_empty() {
+        m.insert(
+            "locations".into(),
+            serde_json::json!(locs
+                .iter()
+                .map(|l| serde_json::json!({
+                    "id": l.id,
+                    "name": l.name,
+                    "format": l.format,
+                }))
+                .collect::<Vec<_>>()),
+        );
+    }
+    if a.editions.len() > 1 {
+        m.insert(
+            "editions".into(),
+            serde_json::json!(a
+                .editions
+                .iter()
+                .map(|e| {
+                    let mut em = serde_json::Map::new();
+                    em.insert("id".into(), serde_json::json!(e.id));
+                    if e.year != 0 {
+                        em.insert("year".into(), serde_json::json!(e.year));
+                    }
+                    if !e.edition.is_empty() {
+                        em.insert("edition".into(), serde_json::json!(e.edition));
+                    }
+                    if !e.format.is_empty() {
+                        em.insert("format".into(), serde_json::json!(e.format));
+                    }
+                    serde_json::Value::Object(em)
+                })
+                .collect::<Vec<_>>()),
+        );
+    } else {
+        let label = if !a.edition.is_empty() {
+            a.edition.clone()
+        } else if let Some(e) = a.editions.first() {
+            [
+                if e.year != 0 {
+                    e.year.to_string()
+                } else {
+                    String::new()
+                },
+                e.edition.clone(),
+                e.format.clone(),
+            ]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+        } else {
+            String::new()
+        };
+        if !label.is_empty() {
+            m.insert("edition".into(), serde_json::json!(label));
+        }
+    }
+    serde_json::Value::Object(m)
+}
+
 fn edition_of(a: &Album) -> AlbumEdition {
     AlbumEdition {
         id: a.id,
@@ -698,19 +791,7 @@ impl Index {
                 all_locs = locs.clone();
             }
             let av = availability_from_locs(&all_locs);
-            let mut v = serde_json::to_value(&a).unwrap_or(serde_json::Value::Null);
-            if let serde_json::Value::Object(ref mut m) = v {
-                if !av.is_empty() {
-                    m.insert("availability".into(), serde_json::Value::String(av));
-                }
-                if !all_locs.is_empty() {
-                    m.insert(
-                        "locations".into(),
-                        serde_json::Value::Array(all_locs.iter().map(location_json).collect()),
-                    );
-                }
-            }
-            list.push(v);
+            list.push(album_grid_json(&a, &av, &all_locs));
         }
         Ok(AlbumList {
             albums: list,

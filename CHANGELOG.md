@@ -5,6 +5,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Music
+
+- Album grid on a phone or tablet: the list arrives as a lean page (about 80 albums, then more as you scroll) instead of the whole library at once, cover art loads as ordinary images (Safari can cache them) after pairing sets a cookie, JS and CSS are gzip-compressed, and cover responses carry an ETag. The full list was about 1.1 MB (235 KB gzip) for 1,052 albums and every cover went through JavaScript as a blob, which made the Music page laggy on an iPad over Wi-Fi.
+
 ### Console layout
 
 - **Patch panel**: the panel stops growing at about 1160 px and centers, sliders stop at 180 px, device cards grow to fit their controls (no more titles overlapping the card above), and below about 760 px the panel scrolls sideways instead of crushing. A card's level now follows its side: a USB card with both a capture and a playback node (Yeti Nano) shows the capture level on the left and the headphone output level on the right. A saved input that is not plugged in is tagged "not present".
@@ -12,7 +16,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### Engines
 
-- FluidSynth is only the Trillium unit (`tbase-fluidsynth`). The distro user unit `fluidsynth.service` (a second General MIDI instance started at login) is stopped, disabled and masked when tbased starts, and again when FluidSynth is started or stopped from Sounds & apps. Starting an already-running engine is a no-op, so a tbased restart cannot create a second process. The mask runs only against the user session, with a timeout, so a system-level polkit prompt cannot hang the console.
+- FluidSynth is only the Trillium unit (`tbase-fluidsynth`). The distro user unit `fluidsynth.service` (a second General MIDI instance started at login) is stopped, disabled and masked when tbased starts, and again when FluidSynth is started or stopped from Sounds & apps. Starting an already-running engine is a no-op, so a tbased restart cannot create a second process. The mask runs only against the user session, with a timeout, and is started on a background thread so it cannot delay the console port opening.
 
 ### Firmware
 

@@ -255,11 +255,48 @@ async fn auth(State(app): S, req: Request, next: Next) -> Response {
             okay = q.split('&').filter_map(|kv| kv.strip_prefix("token=")).any(|t| ct_eq(t, &token));
         }
     }
+    if !okay {
+        if let Some(c) = cookie_named(req.headers(), "tbase_token") {
+            okay = ct_eq(c.trim(), &token);
+        }
+    }
     if okay {
         next.run(req).await
     } else {
         (StatusCode::UNAUTHORIZED, Json(json!({ "error": "pairing token required", "hint": "run `tbasectl pair` on the Pi" }))).into_response()
     }
+}
+
+/// Value of a named cookie, percent-decoded. Used so <img> can load cover art
+/// with the pairing cookie instead of an Authorization header.
+fn cookie_named(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    let prefix = format!("{name}=");
+    for part in raw.split(';') {
+        let part = part.trim();
+        if let Some(v) = part.strip_prefix(&prefix) {
+            return Some(percent_decode(v));
+        }
+    }
+    None
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if b[i] == b'+' { b' ' } else { b[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Failed redeem attempts against the current code; five failures burn the code.
@@ -958,10 +995,68 @@ async fn recordings(State(app): S) -> R {
     ok(json!({ "location": app.recordings_dir().display().to_string(), "recordings": record::list(&app.recordings_dir()) }))
 }
 
+fn accept_gzip(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.split(',').any(|t| t.trim().starts_with("gzip")))
+        .unwrap_or(false)
+}
+
+fn gzip_bytes(raw: &[u8]) -> Option<Vec<u8>> {
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+    let mut enc = GzEncoder::new(Vec::with_capacity(raw.len() / 2 + 16), Compression::fast());
+    enc.write_all(raw).ok()?;
+    enc.finish().ok()
+}
+
+/// Cached gzip of an embedded console file (or index.html, keyed by build).
+fn gzip_cached(key: &str, raw: &[u8]) -> Option<std::sync::Arc<[u8]>> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<[u8]>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(g) = cache.lock() {
+        if let Some(v) = g.get(key) {
+            return Some(v.clone());
+        }
+    }
+    let z = gzip_bytes(raw)?;
+    let arc: Arc<[u8]> = z.into();
+    if let Ok(mut g) = cache.lock() {
+        g.insert(key.to_string(), arc.clone());
+    }
+    Some(arc)
+}
+
+fn static_response(
+    mime: &str,
+    cache_control: &str,
+    etag: Option<&str>,
+    body: impl Into<axum::body::Bytes>,
+    gzip: bool,
+) -> Response {
+    let mut resp = axum::http::Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CACHE_CONTROL, cache_control)
+        .header(header::VARY, "Accept-Encoding");
+    if let Some(e) = etag {
+        resp = resp.header(header::ETAG, e);
+    }
+    if gzip {
+        resp = resp.header(header::CONTENT_ENCODING, "gzip");
+    }
+    resp.body(Body::from(body.into())).unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
 /// Caching: index.html and unversioned URLs are `no-cache` with an ETag (the build id), so
 /// browsers revalidate and get a 304 when nothing changed. URLs carrying `?v=<current
 /// build>` (as written into index.html) are immutable for a year. A `?v=` naming another
-/// build gets the current file with `no-cache`.
+/// build gets the current file with `no-cache`. JS, CSS, HTML, JSON, SVG and the
+/// web manifest are gzip-compressed when the client asks for it.
 async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {
     let path = uri.path();
     let p = if path == "/" { "/index.html" } else { path };
@@ -972,19 +1067,46 @@ async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {
     let versioned = p != "/index.html"
         && uri.query().is_some_and(|q| q.split('&').any(|kv| kv.strip_prefix("v=") == Some(build)));
     let etag = format!("\"{build}\"");
-    if versioned {
-        return ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], Body::from(body)).into_response();
-    }
-    let hdrs = [(header::CONTENT_TYPE, mime.to_string()), (header::CACHE_CONTROL, "no-cache".to_string()), (header::ETAG, etag.clone())];
+    let compressible = mime.starts_with("text/")
+        || mime.contains("javascript")
+        || mime.contains("json")
+        || mime == "image/svg+xml"
+        || mime == "application/manifest+json";
+    let want_gzip = compressible && accept_gzip(&headers);
     let matched = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == etag));
-    if matched {
-        return (StatusCode::NOT_MODIFIED, hdrs).into_response();
+    let cache_control = if versioned {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    if !versioned && matched {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::CONTENT_TYPE, mime.to_string()),
+                (header::CACHE_CONTROL, cache_control.to_string()),
+                (header::ETAG, etag.clone()),
+                (header::VARY, "Accept-Encoding".into()),
+            ],
+            "",
+        )
+            .into_response();
     }
-    let body = if p == "/index.html" { Body::from(assets::index_html()) } else { Body::from(body) };
-    (hdrs, body).into_response()
+    let (raw, gz_key): (std::borrow::Cow<'_, [u8]>, String) = if p == "/index.html" {
+        (std::borrow::Cow::Owned(assets::index_html().into_bytes()), format!("index:{build}"))
+    } else {
+        (std::borrow::Cow::Borrowed(body), p.to_string())
+    };
+    let etag_hdr = if versioned { None } else { Some(etag.as_str()) };
+    if want_gzip {
+        if let Some(z) = gzip_cached(&gz_key, &raw) {
+            return static_response(mime, cache_control, etag_hdr, z.to_vec(), true);
+        }
+    }
+    static_response(mime, cache_control, etag_hdr, raw.into_owned(), false)
 }
 
 

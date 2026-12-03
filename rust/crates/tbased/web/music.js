@@ -28,8 +28,6 @@ const MU = {
   q: "",
   st: null,            // last /music/status
   stAt: 0,             // when it arrived (for the moving seek bar)
-  art: new Map(),      // art key -> object URL
-  artWait: new Map(),
   queueOpen: false,
   sourcesOpen: false,
   poll: 0,
@@ -104,42 +102,31 @@ const muTime = (s) => {
 const muTotal = (s) => { const m = Math.round((s || 0) / 60); return m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`; };
 const muInitials = (t) => esc(String(t || "?").replace(/^the /i, "").split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "♪");
 
-// ------------------------------------------------------------------ cover art (fetched with the token)
+// ------------------------------------------------------------------ cover art
+// Ordinary <img> tags, authenticated by the tbase_token cookie (set at pair/boot).
+// Safari can cache these; the old Authorization+blob path could not, and felt laggy on Wi-Fi.
 function muArt(key, title, cls = "") {
-  return `<div class="mu-art ${cls}" ${key ? `data-art="${esc(key)}"` : ""} aria-hidden="true"><span>${muInitials(title)}</span></div>`;
+  const size = (cls || "").includes("lg") ? 600 : 300;
+  const img = key ? `<img alt="" decoding="async" loading="lazy" src="/api/v1/music/art/${encodeURIComponent(key)}?size=${size}">` : "";
+  return `<div class="mu-art ${cls}" ${key ? `data-art="${esc(key)}"` : ""} aria-hidden="true"><span>${muInitials(title)}</span>${img}</div>`;
 }
-let muArtObs = null;
-function muHydrateArt(root) {
-  if (!muArtObs) {
-    muArtObs = new IntersectionObserver((ents) => ents.forEach((e) => { if (e.isIntersecting) { muArtObs.unobserve(e.target); muLoadArt(e.target); } }), { rootMargin: "300px" });
-  }
-  $$(".mu-art[data-art]", root).forEach((el) => {
-    const k = el.dataset.art;
-    if (MU.art.has(k)) muSetArt(el, MU.art.get(k)); else muArtObs.observe(el);
-  });
-}
-function muSetArt(el, url) {
-  if (!url || el.querySelector("img")) return;
-  const img = new Image(); img.alt = ""; img.decoding = "async"; img.loading = "lazy"; img.src = url;
-  img.onload = () => {
+function muBindArtImg(img) {
+  if (!img) return;
+  const el = img.closest(".mu-art");
+  if (!el || el.classList.contains("has-img") || img.dataset.bound) return;
+  img.dataset.bound = "1";
+  const done = () => {
     el.classList.add("has-img");
-    const done = () => el.classList.add("settled");
-    img.addEventListener("transitionend", done, { once: true });
-    setTimeout(done, 220);
+    const settle = () => el.classList.add("settled");
+    img.addEventListener("transitionend", settle, { once: true });
+    setTimeout(settle, 220);
   };
-  if (img.complete && img.naturalWidth) img.onload();
-  el.appendChild(img);
+  if (img.complete && img.naturalWidth) done();
+  else img.addEventListener("load", done, { once: true });
 }
-async function muLoadArt(el) {
-  const k = el.dataset.art, size = el.classList.contains("lg") ? 600 : 300;
-  const id = `${k}-${size}`;
-  if (!MU.artWait.has(id)) {
-    MU.artWait.set(id, fetch(`/api/v1/music/art/${encodeURIComponent(k)}?size=${size}`, { headers: { Authorization: `Bearer ${S.token}` }, cache: "force-cache" })
-      .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null));
-  }
-  const url = await MU.artWait.get(id);
-  if (url && size === 300) MU.art.set(k, url);
-  muSetArt(el, url);
+function muHydrateArt(root) {
+  if (root && root.matches && root.matches(".mu-art")) muBindArtImg(root.querySelector("img"));
+  $$(".mu-art[data-art] img", root).forEach(muBindArtImg);
 }
 
 // ------------------------------------------------------------------ player actions
@@ -450,28 +437,75 @@ function muFillGrid(grid, albums) {
   paint();
 }
 
+const MU_PAGE = 80;
+let muMoreObs = null;
+
 async function muAlbums(el) {
   const sort = localStorage.getItem("tbase.music.sort") || "artist";
   const src = muSrcQs();
   const key = `${muLibFilter()}|${sort}`;
-  const cached = MU.data.albums && MU.data.albums.key === key ? MU.data.albums.r : null;
-  const paint = (r) => {
-    const st = MU.st && MU.st.scan;
-    const n = r.total != null ? r.total : (r.albums || []).length;
-    el.innerHTML = `<div class="mu-bar-top"><div class="seg" id="mu-sort">${[["artist", "Artist"], ["title", "Title"], ["year", "Year"], ["added", "Recently added"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="muted small">${n} albums</span></div>
-    ${n ? `<div class="mu-grid" id="mu-grid"></div>` : `<div class="empty-state">${st && st.running ? "Scanning the library…" : "No albums yet. Use Manage to add a folder or a share, then scan."}</div>`}`;
-    $$("#mu-sort [data-s]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.sort", b.dataset.s); MU.data.albums = null; muBody(); });
+  const paint = (st, append) => {
+    const scan = MU.st && MU.st.scan;
+    const n = st.total != null ? st.total : (st.albums || []).length;
+    if (!append) {
+      el.innerHTML = `<div class="mu-bar-top"><div class="seg" id="mu-sort">${[["artist", "Artist"], ["title", "Title"], ["year", "Year"], ["added", "Recently added"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="muted small">${n} albums</span></div>
+      ${n ? `<div class="mu-grid" id="mu-grid"></div><div id="mu-more" class="mu-more" hidden></div>` : `<div class="empty-state">${scan && scan.running ? "Scanning the library…" : "No albums yet. Use Manage to add a folder or a share, then scan."}</div>`}`;
+      $$("#mu-sort [data-s]", el).forEach((b) => b.onclick = () => { localStorage.setItem("tbase.music.sort", b.dataset.s); MU.data.albums = null; muBody(); });
+    }
     const grid = $("#mu-grid", el);
-    if (grid) muFillGrid(grid, r.albums || []);
+    if (grid) {
+      const have = grid.querySelectorAll(".mu-tile").length;
+      const batch = (st.albums || []).slice(have);
+      if (batch.length) muFillGrid(grid, batch);
+    }
+    muWatchMore(el, st);
   };
-  if (cached) {
-    paint(cached);
-    return;
+  const cached = MU.data.albums && MU.data.albums.key === key ? MU.data.albums : null;
+  if (cached && cached.albums) {
+    paint(cached, false);
+    if (cached.complete) return;
   }
-  const r = await get(`/music/albums?sort=${sort}${src ? `&${src}` : ""}`);
+  if (cached && cached.albums && cached.albums.length) return; // more loads via sentinel
+  const r = await get(`/music/albums?sort=${sort}&limit=${MU_PAGE}&offset=0${src ? `&${src}` : ""}`);
   if (MU.tab !== "albums" || MU.detail || MU.q) return;
-  MU.data.albums = { key, r };
-  paint(r);
+  const albums = r.albums || [];
+  const total = r.total != null ? r.total : albums.length;
+  MU.data.albums = { key, albums, total, complete: albums.length >= total };
+  paint(MU.data.albums, false);
+}
+
+async function muLoadMoreAlbums() {
+  const st = MU.data.albums;
+  if (!st || st.loading || st.complete || MU.tab !== "albums" || MU.detail || MU.q) return;
+  st.loading = true;
+  const sort = localStorage.getItem("tbase.music.sort") || "artist";
+  const src = muSrcQs();
+  try {
+    const r = await get(`/music/albums?sort=${sort}&limit=${MU_PAGE}&offset=${st.albums.length}${src ? `&${src}` : ""}`);
+    if (MU.data.albums !== st) return;
+    const more = r.albums || [];
+    st.albums = st.albums.concat(more);
+    st.total = r.total != null ? r.total : st.total;
+    st.complete = st.albums.length >= (st.total || 0) || more.length < MU_PAGE;
+    const el = $("#view-music") || $("#main");
+    const grid = $("#mu-grid", el) || $("#mu-grid");
+    if (grid && more.length) muFillGrid(grid, more);
+    const root = grid && grid.parentElement;
+    if (root) muWatchMore(root, st);
+  } catch (e) { /* keep what is on screen */ }
+  st.loading = false;
+}
+
+function muWatchMore(el, st) {
+  const sen = $("#mu-more", el) || $("#mu-more");
+  if (!sen) return;
+  if (st.complete) { sen.hidden = true; if (muMoreObs) muMoreObs.unobserve(sen); return; }
+  sen.hidden = false;
+  if (muMoreObs) muMoreObs.disconnect();
+  muMoreObs = new IntersectionObserver((ents) => {
+    if (ents.some((e) => e.isIntersecting)) muLoadMoreAlbums();
+  }, { root: $("#main"), rootMargin: "800px" });
+  muMoreObs.observe(sen);
 }
 
 function muTrackRows(tracks, opts = {}) {
@@ -1325,9 +1359,12 @@ function muBar() {
   const art = $(".mu-np .mu-art", el);
   const key = (cur && cur.art) || "";
   if (art.dataset.art !== key) {
-    art.replaceWith(Object.assign(document.createElement("div"), { className: "mu-art sm", innerHTML: `<span>${cur && cur.kind === "stream" ? "≋" : cur && cur.kind === "take" ? "●" : "♪"}</span>` }));
-    const na = $(".mu-np .mu-art", el);
-    if (key) { na.dataset.art = key; muLoadArt(na); } else na.dataset.art = "";
+    const glyph = cur && cur.kind === "stream" ? "≋" : cur && cur.kind === "take" ? "●" : "♪";
+    const box = document.createElement("div");
+    box.innerHTML = muArt(key, glyph, "sm");
+    const na = box.firstElementChild;
+    art.replaceWith(na);
+    muHydrateArt(na);
   }
   $("#mu-np-t").textContent = !p.connected ? "Player not running" : cur ? cur.title : "Nothing playing";
   $("#mu-np-s").textContent = !p.connected ? (p.error || "") : cur ? (cur.live ? `On air: ${cur.live}` : cur.subtitle) : "Choose an album, song, recording or station";

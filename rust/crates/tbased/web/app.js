@@ -104,6 +104,12 @@ function bindOutput(rerender) {
 }
 
 // ------------------------------------------------------------------ pairing
+// Cover art is loaded as ordinary <img> tags, so the token is also kept in a
+// same-site cookie the browser will send without an Authorization header.
+function syncArtCookie() {
+  if (S.token) document.cookie = `tbase_token=${encodeURIComponent(S.token)}; path=/; SameSite=Lax; max-age=31536000`;
+  else document.cookie = "tbase_token=; path=/; max-age=0";
+}
 function showPair(msg) {
   $("#app").classList.add("hidden");
   $("#pair").classList.remove("hidden");
@@ -118,6 +124,7 @@ async function redeemCode(code) {
   if (!j.token) return false;
   S.token = j.token;
   localStorage.setItem("tbase.token", S.token);
+  syncArtCookie();
   return true;
 }
 const looksLikeCode = (v) => v.replace(/[^A-Za-z0-9]/g, "").length === 8;
@@ -135,6 +142,7 @@ $("#pair-form").addEventListener("submit", async (ev) => {
   try {
     await post("/pair/check");
     localStorage.setItem("tbase.token", S.token);
+    syncArtCookie();
     $("#pair").classList.add("hidden");
     start();
   } catch (e) { $("#pair-msg").textContent = "Not accepted. Check the token and try again."; }
@@ -191,6 +199,7 @@ async function inlineIcons() {
 }
 
 async function start() {
+  syncArtCookie();
   $("#app").classList.remove("hidden");
   $("#hostline").textContent = S.info ? `${S.info.hostname} · ${S.info.device_id}` : "";
   inlineIcons();
@@ -1970,7 +1979,7 @@ async function renderSettingsBase() {
   </div>`;
   $("#arc-en").addEventListener("change", (e) => toast(e.target.checked ? "Archival on: copies recordings to the NAS share once it is configured. It is not configured yet, so nothing will be copied." : "Archival off: recordings stay on this device."));
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
-  $("#forget").addEventListener("click", () => { localStorage.removeItem("tbase.token"); S.token = ""; showPair("Token forgotten."); });
+  $("#forget").addEventListener("click", () => { localStorage.removeItem("tbase.token"); S.token = ""; syncArtCookie(); showPair("Token forgotten."); });
   if (st.audio.music_bit_perfect) get("/music/status").then((m) => {
     const bp = m && m.player && m.player.bit_perfect; const el = $("#aud-bp-st");
     if (el && bp) el.textContent = bp.active ? `· now playing at ${bp.rate / 1000} kHz` : `· waiting: ${bp.reason}`;

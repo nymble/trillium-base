@@ -269,7 +269,8 @@ async fn main() {
         });
     }
     app.refresh_midi_inputs(true);
-    crate::engines::silence_stock_fluidsynth();
+    // Do not block listen: systemctl can still take a second or two even with a timeout.
+    std::thread::spawn(|| crate::engines::silence_stock_fluidsynth());
     app.router_refresh(true);
     if app.settings().audio.start_engine {
         let _ = app.engine_run(true);

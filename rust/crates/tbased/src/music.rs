@@ -1350,21 +1350,52 @@ struct ArtQ {
     size: Option<u32>,
 }
 
-async fn art(Path(key): Path<String>, Query(q): Query<ArtQ>) -> Response {
+async fn art(
+    Path(key): Path<String>,
+    Query(q): Query<ArtQ>,
+    headers: axum::http::HeaderMap,
+) -> Response {
     let Ok(m) = svc() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let Some(p) = m.art.best(&key, q.size.unwrap_or(300)) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let etag = match std::fs::metadata(&p) {
+        Ok(md) => {
+            let secs = md
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            format!("\"{}-{secs}\"", md.len())
+        }
+        Err(_) => format!("\"{key}-{}\"", q.size.unwrap_or(300)),
+    };
+    if etag_match(&headers, &etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (
+                    header::CACHE_CONTROL,
+                    "private, max-age=31536000, immutable".into(),
+                ),
+            ],
+            "",
+        )
+            .into_response();
+    }
     match tokio::task::spawn_blocking(move || std::fs::read(&p)).await {
         Ok(Ok(b)) => (
             [
-                (header::CONTENT_TYPE, "image/jpeg"),
+                (header::CONTENT_TYPE, "image/jpeg".into()),
                 (
                     header::CACHE_CONTROL,
-                    "private, max-age=31536000, immutable",
+                    "private, max-age=31536000, immutable".into(),
                 ),
+                (header::ETAG, etag),
             ],
             b,
         )
