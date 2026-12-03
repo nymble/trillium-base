@@ -53,8 +53,12 @@
 .mu-cover { position: relative; }
 .mu-cover .mu-art { width: 100%; border-radius: var(--r-card); }
 .mu-tile .mu-t1 { margin-top: 8px; }
-.mu-tile-play { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); font-size: 15px; cursor: pointer; opacity: 0; transform: translateY(4px); transition: opacity 120ms, transform 120ms; box-shadow: 0 4px 14px color-mix(in srgb, var(--tr-black) 50%, transparent); }
-.mu-tile:hover .mu-tile-play, .mu-tile:focus-within .mu-tile-play { opacity: 1; transform: none; }
+.mu-tile-play { position: absolute; right: 8px; bottom: 8px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--tr-black) 48%, transparent); color: var(--accent); font-size: 15px; cursor: pointer; opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity 120ms, transform 120ms, background 120ms; box-shadow: 0 2px 8px color-mix(in srgb, var(--tr-black) 32%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.mu-tile:focus-visible .mu-tile-play, .mu-tile-play:focus-visible { opacity: 1; pointer-events: auto; transform: none; }
+@media (hover: hover) {
+  .mu-tile:hover .mu-tile-play, .mu-tile:focus-within .mu-tile-play { opacity: 1; pointer-events: auto; transform: none; }
+  .mu-tile-play:hover { background: color-mix(in srgb, var(--tr-black) 64%, transparent); }
+}
 .mu-t1 { font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mu-t2 { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 
@@ -111,7 +115,6 @@
 .mu-q-head h3 { margin: 0; }
 
 @media (pointer: coarse) {
-  .mu-tile-play { opacity: 1; transform: none; }
   .mu-more { width: 44px; height: 44px; }
   .mu-row { min-height: 56px; }
   .mu-tabs button { min-height: 44px; padding: 10px 16px; }
@@ -135,7 +138,7 @@
 
 /* SVG icons in place of text glyphs (iOS draws some as emoji; some fonts lack them). */
 .mu-tile-play { display: grid; place-items: center; padding: 0; }
-.mu-tile-play svg { width: 18px; height: 18px; }
+.mu-tile-play svg { width: 16px; height: 16px; }
 .mu-actions .btn svg { width: 15px; height: 15px; margin-right: 6px; flex: none; }
 .mu-more svg { width: 20px; height: 20px; }
 

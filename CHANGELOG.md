@@ -7,6 +7,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### Music
 
+- Album-grid play buttons stay hidden on a phone or tablet (`hover: none`) so a tap opens the album; they appear on hover on a computer, or when the tile or button is keyboard-focused. Hidden buttons do not catch taps. The control is a 38 px glass disc with an accent play glyph, not a solid orange fill. The same treatment is used on Spoken tiles and list rows.
 - Album grid on a phone or tablet: the list arrives as a lean page (about 80 albums, then more as you scroll) instead of the whole library at once, cover art loads as ordinary images (Safari can cache them) after pairing sets a cookie, JS and CSS are gzip-compressed, and cover responses carry an ETag. The full list was about 1.1 MB (235 KB gzip) for 1,052 albums and every cover went through JavaScript as a blob, which made the Music page laggy on an iPad over Wi-Fi.
 
 ### Console layout
