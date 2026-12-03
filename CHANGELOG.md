@@ -12,7 +12,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### Engines
 
-- FluidSynth is only the Trillium unit (`tbase-fluidsynth`). The distro `fluidsynth.service` (a second General MIDI instance started at login) is stopped, disabled and masked when tbased starts, and again when FluidSynth is started or stopped from Sounds & apps. Starting an already-running engine is a no-op, so a tbased restart cannot create a second process.
+- FluidSynth is only the Trillium unit (`tbase-fluidsynth`). The distro user unit `fluidsynth.service` (a second General MIDI instance started at login) is stopped, disabled and masked when tbased starts, and again when FluidSynth is started or stopped from Sounds & apps. Starting an already-running engine is a no-op, so a tbased restart cannot create a second process. The mask runs only against the user session, with a timeout, so a system-level polkit prompt cannot hang the console.
 
 ### Firmware
 

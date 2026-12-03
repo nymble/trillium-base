@@ -52,24 +52,22 @@ fn systemctl(args: &[&str]) -> Result<String, String> {
 /// tbase-fluidsynth unless it is masked.
 const STOCK_FLUIDSYNTH: &[&str] = &["fluidsynth.service", "fluidsynth.socket"];
 
-fn systemctl_cmd(user: bool, args: &[&str]) {
-    let mut c = Command::new("systemctl");
-    if user {
-        c.arg("--user");
-    }
-    let _ = c.args(args).output();
+/// User-session only, with a hard timeout. Never call system-level systemctl:
+/// as an unprivileged user it can block on a polkit password prompt and hang
+/// tbased at start.
+fn systemctl_user(args: &[&str]) {
+    let mut argv = vec!["3", "systemctl", "--user", "--no-ask-password"];
+    argv.extend(args.iter().copied());
+    let _ = Command::new("timeout").args(&argv).output();
 }
 
-/// Stop, disable and mask the distro FluidSynth so a login or a package update
-/// cannot start a second instance. Best-effort: a missing unit or a system
-/// unit we cannot change is not an error.
+/// Stop, disable and mask the distro FluidSynth user unit so a login or a
+/// package update cannot start a second instance. Best-effort.
 pub fn silence_stock_fluidsynth() {
     for unit in STOCK_FLUIDSYNTH {
-        for user in [true, false] {
-            systemctl_cmd(user, &["stop", unit]);
-            systemctl_cmd(user, &["disable", unit]);
-            systemctl_cmd(user, &["mask", "--now", unit]);
-        }
+        systemctl_user(&["stop", unit]);
+        systemctl_user(&["disable", unit]);
+        systemctl_user(&["mask", "--now", unit]);
     }
 }
 
