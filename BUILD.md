@@ -2,11 +2,16 @@
 
 This is the path that produced the running machine on 2026-11-18, reconstructed from the files and packages that are actually on the Pi. Later this should become an Ansible playbook. Until then, follow the steps in order.
 
-Do not flash a card from this document until that work is approved. This repo does not contain an image.
+Do not flash a card from this document until that work is approved. This repo does not contain an image file; the recipe for the Trillium Base SD card image (rpi-image-gen) is in `image/`, with flashing and first-boot instructions in `docs/image.md`.
 
 The login user is `lab`. SSH is key-only. The Pi is reached as `lab@pilab.local`.
 
 ## 1. Image
+
+The product image recipe (rpi-image-gen) is in `image/`, with flashing and first-boot
+notes in [docs/image.md](docs/image.md). Building, tagging, flashing or releasing that
+image still needs a separate owner approval. The steps below remain the manual path that
+produced the lab unit from Raspberry Pi OS Lite.
 
 Use **Raspberry Pi OS Lite 64-bit, Trixie**, release date 6 Oct 2026:
 
@@ -280,9 +285,10 @@ can run without root, and installs the `tbase-net` helper. Description and the
 owner's-network-only rule: [docs/network-tools.md](docs/network-tools.md). A
 draft egress allowlist (not applied) is in
 [docs/proposals/egress-allowlist.md](docs/proposals/egress-allowlist.md).
-Add the same packages to `image/layer/trillium-base.yaml` when the SD image
-branch is next updated. Do not install Debian's `arping` package; it conflicts
-with `iputils-arping` and would remove `rpi-usb-gadget`.
+They are a lab-unit extra and are not in the base image layer yet (see the
+feature gap list in [docs/architecture/README.md](docs/architecture/README.md)).
+Do not install Debian's `arping` package; it conflicts with `iputils-arping` and
+would remove `rpi-usb-gadget`.
 
 ## 10. What is intentionally not in this repo
 
