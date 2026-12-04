@@ -10,6 +10,10 @@ the first one wins, so they never show up. This helper finds those speakers, loo
 routable address, and runs a second PipeWire client process that loads one raop-sink per
 speaker with that address. Everything else stays with raop-discover.
 
+Address lookups run in a short-lived child process. Doing them in-process with a GLib
+main loop eventually stopped returning LAN addresses (the helper then tore the sinks down
+and never brought them back). A single empty browse does not drop sinks already running.
+
 Runs as the user unit tbase-airplay-lladdr.service (PartOf the sender). It restarts only its
 own PipeWire client, and only when the set of speakers changes, so the main audio graph and the
 sender are never touched.
@@ -21,6 +25,7 @@ import sys
 import time
 
 POLL_SECONDS = 20
+EMPTY_POLLS_BEFORE_DROP = 3  # ~60 s of confirmed absence before tearing sinks down
 NOT_SPEAKERS = ("Mac", "iMac", "iPhone", "iPad", "Watch", "RealityDevice")  # AirPlay receivers on computers and phones
 
 
@@ -63,55 +68,90 @@ def browse():
     return svcs
 
 
-def routable(host):
-    """A non link-local IPv4 address of a .local host.
-
-    Asks Avahi for every A record of the host (a plain name lookup, getent or avahi-resolve,
-    returns only the first one, which is the link-local one here).
-    """
+def lookup_main(hosts):
+    """Print 'host ip' for each host that has a non-link-local IPv4 A record. Fresh process only."""
     try:
         import dbus
         import dbus.mainloop.glib
         from gi.repository import GLib
     except ImportError:
-        return None
-    found = []
+        return 1
+    found = {h: [] for h in hosts}
     try:
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
         bus = dbus.SystemBus()
         server = dbus.Interface(bus.get_object("org.freedesktop.Avahi", "/"), "org.freedesktop.Avahi.Server")
-        path = server.RecordBrowserNew(-1, 0, host, 1, 1, 0)  # any interface, IPv4, class IN, type A
-        browser = dbus.Interface(bus.get_object("org.freedesktop.Avahi", path), "org.freedesktop.Avahi.RecordBrowser")
+        browsers = []
+        for h in hosts:
+            path = server.RecordBrowserNew(-1, 0, h, 1, 1, 0)  # any interface, IPv4, class IN, type A
+            browser = dbus.Interface(bus.get_object("org.freedesktop.Avahi", path), "org.freedesktop.Avahi.RecordBrowser")
 
-        def item(interface, protocol, name, clazz, rtype, rdata, flags):
-            if len(rdata) == 4:
-                found.append(".".join(str(int(b)) for b in rdata))
+            def item(interface, protocol, name, clazz, rtype, rdata, flags, host=h):
+                if len(rdata) == 4:
+                    found[host].append(".".join(str(int(b)) for b in rdata))
 
-        browser.connect_to_signal("ItemNew", item)
+            browser.connect_to_signal("ItemNew", item)
+            browsers.append(browser)
         loop = GLib.MainLoop()
         GLib.timeout_add(1500, loop.quit)
         loop.run()
-        browser.Free()
-    except Exception:  # D-Bus or Avahi not available: try again next pass
+        for b in browsers:
+            b.Free()
+    except Exception:
+        return 1
+    for h in hosts:
+        for ip in found[h]:
+            if not ip.startswith("169.254.") and not ip.startswith("127."):
+                print("%s %s" % (h, ip), flush=True)
+                break
+    return 0
+
+
+def routable_many(hosts):
+    """Host -> non-link-local IPv4, or None if the lookup itself failed."""
+    if not hosts:
+        return {}
+    try:
+        out = subprocess.run(
+            [sys.executable, __file__, "--lookup", *hosts],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError):
         return None
-    for ip in found:
-        if not ip.startswith("169.254.") and not ip.startswith("127."):
-            return ip
-    return None
+    if out.returncode != 0:
+        return None
+    addrs = {}
+    for line in out.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and not parts[1].startswith("169.254.") and not parts[1].startswith("127."):
+            addrs[parts[0]] = parts[1]
+    return addrs
 
 
 def wanted():
+    """Speakers whose first advertised address is link-local, with their LAN address filled in.
+
+    None means the browse or address lookup failed (keep whatever sinks are already running).
+    """
     svcs = browse()
     if svcs is None:
         return None
     me = os.uname().nodename
-    want = {}
+    candidates = {}
     for name, (host, ip, port, txt) in svcs.items():
         if name == me or not ip.startswith("169.254."):
             continue
         if txt.get("am", "").startswith(NOT_SPEAKERS):
             continue
-        real = routable(host)
+        candidates[name] = (host, ip, port, txt)
+    addrs = routable_many([c[0] for c in candidates.values()])
+    if addrs is None:
+        return None
+    want = {}
+    for name, (host, _ip, port, txt) in candidates.items():
+        real = addrs.get(host)
         if real:
             want[name] = (host, real, port, txt)
     return want
@@ -148,6 +188,8 @@ def main():
     rt = os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
     path = os.path.join(rt, "tbase-airplay-lladdr.conf")
     child, current, stop = None, None, False
+    empty = 0
+    last_note = 0
 
     def halt(*_):
         nonlocal stop
@@ -158,23 +200,41 @@ def main():
     while not stop:
         want = wanted()
         key = None if want is None else sorted((n, v[1], v[2]) for n, v in want.items())
-        if want is not None and key != current:
-            if child:
-                child.terminate()
-                child.wait()
-                child = None
-            current = key
-            if want:
+        if want is None:
+            empty = 0
+        elif not want:
+            empty += 1
+            if empty >= EMPTY_POLLS_BEFORE_DROP and key != current:
+                if child:
+                    child.terminate()
+                    child.wait()
+                    child = None
+                current = key
+                print("no link-local-first speakers", flush=True)
+        else:
+            empty = 0
+            if key != current:
+                if child:
+                    child.terminate()
+                    child.wait()
+                    child = None
+                current = key
                 with open(path + ".tmp", "w") as f:
                     f.write(conf_text(want))
                 os.replace(path + ".tmp", path)
                 child = subprocess.Popen(["/usr/bin/pipewire", "-c", path])
                 print("link-local speakers: " + ", ".join("%s (%s)" % (n, v[1]) for n, v in sorted(want.items())), flush=True)
-            else:
-                print("no link-local-first speakers", flush=True)
-        elif child and child.poll() is not None:
-            current = None  # the client died; start it again on the next pass
+        if child and child.poll() is not None:
+            current = None
             child = None
+            print("pipewire client exited; will start it again", flush=True)
+        now = time.monotonic()
+        if now - last_note >= 300:
+            last_note = now
+            if want is None:
+                print("browse or address lookup failed; keeping current sinks", flush=True)
+            elif current:
+                print("still: " + ", ".join(n for n, _, _ in current), flush=True)
         for _ in range(POLL_SECONDS):
             if stop:
                 break
@@ -186,4 +246,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--lookup":
+        sys.exit(lookup_main(sys.argv[2:]))
     sys.exit(main())

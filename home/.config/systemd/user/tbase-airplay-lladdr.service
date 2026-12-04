@@ -8,7 +8,7 @@ PartOf=tbase-airplay-sender.service
 [Service]
 Environment=PIPEWIRE_MODULE_DIR=%h/.local/lib/tbase-pw-modules
 ExecStart=/usr/local/bin/tbase-airplay-lladdr
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 [Install]
