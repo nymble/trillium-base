@@ -70,7 +70,9 @@ The login user is `lab` (key-only SSH, passwordless sudo). Hostname is `pilab` (
 | `scripts/fetch-akwf.sh` | Fetches the CC0 AKWF waveform library onto the Pi (never into git) |
 | [docs/roadmap-base.md](./docs/roadmap-base.md), [kernel/](./kernel/README.md) | Trillium Base roadmap (hardware, kernel, release tooling); captured kernel config and RT tuning |
 | [docs/discovery.md](./docs/discovery.md) | mDNS records, audit, failure modes and fallbacks |
-| [docs/architecture/multi-unit-hub.md](./docs/architecture/multi-unit-hub.md) | Proposal: leaf, hub and grandmaster units, AES67 and PTP, per-zone delay, reproducible provisioning |
+| [docs/architecture/README.md](./docs/architecture/README.md) | Architecture and goals: phylos (distributed core), suites, settings profile, feature gaps for beta testers |
+| [docs/architecture/multi-unit-hub.md](./docs/architecture/multi-unit-hub.md) | Multi-unit plan: leaf, hub and grandmaster, AES67 and PTP, per-zone delay, backup discussion |
+| [docs/image.md](./docs/image.md) | SD image recipe (rpi-image-gen, on `main`); building or flashing still needs approval |
 | [docs/network-tools.md](./docs/network-tools.md), [docs/proposals/egress-allowlist.md](./docs/proposals/egress-allowlist.md) | Packet tools (owner's network only) and a proposed egress allowlist (not applied) |
 | [docs/console-test-plan.md](./docs/console-test-plan.md), [docs/mac-console-requirements.md](./docs/mac-console-requirements.md), [docs/zpod-convergence.md](./docs/zpod-convergence.md) | Test plan, native Mac console requirements, ZPOD reuse and proposed API changes |
 

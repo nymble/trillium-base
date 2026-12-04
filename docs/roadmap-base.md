@@ -314,17 +314,32 @@ shairport-sync) stay separate processes with source offered, as today.
 **Needs the owner's OK:** flashing any card or device with a built image; creating the signing
 key and where it lives; making a release public; the update channel policy.
 
-## Track 4 (proposed): multi-unit audio
+## Track 4 (proposed): distributed units (phylos)
 
-Coordinated units, a hub that receives, mixes and re-sends several streams, and per-zone
-delay over AES67 with PTP clock sync. Plan, OS and reproducibility gaps, phases and owner
-decisions: [docs/architecture/multi-unit-hub.md](./architecture/multi-unit-hub.md).
+The project evolves into a distributed system of Trillium Base units. The distributed
+core is named **phylos**. Application features are known, tunable suites. A beta tester
+should be able to reproduce every intended feature from a fresh setup (the SD image,
+then settings), not only from the lab unit.
+
+Architecture and goals, the settings profile (standalone vs multi-unit), shared
+filesystems, and the per-feature gap list:
+[docs/architecture/README.md](./architecture/README.md).
+
+Multi-unit audio (leaf, hub, grandmaster, AES67, PTP, per-zone delay), OS gaps, and
+the backup discussion (no backup work yet):
+[docs/architecture/multi-unit-hub.md](./architecture/multi-unit-hub.md).
+
+The image recipe is on `main` (`image/`, [docs/image.md](./image.md)). Building,
+tagging, flashing or releasing an image still needs a separate owner approval. Config
+capture (`apply` / backup / restore) is on hold.
 
 ## Decisions for the owner
 
-All eight were answered on 2026-11-20; see "Decisions (2026-11-20)" at the top. Still open:
-the Pi RAM size for the BOM, the release signing key handling, and the image tooling
-recommendation (shared with ZPOD or not).
+All eight were answered on 2026-11-20; see "Decisions (2026-11-20)" at the top. The
+image tooling is now on `main`. Still open: the Pi RAM size for the BOM, the release
+signing key handling, whether that tooling is shared with ZPOD, and the decisions in
+[architecture/README.md](./architecture/README.md) and
+[architecture/multi-unit-hub.md](./architecture/multi-unit-hub.md).
 
 ## Repository name
 

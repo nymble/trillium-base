@@ -2,10 +2,17 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Multi-unit audio: leaf, hub and grandmaster
 
-Status: **proposal, 2026-12-03.** Nothing here is built. The survey of the lab unit was
-read-only (no package, service, network or EEE change). Items marked *unverified* come from
-the reference material the owner supplied or from strings in a binary, and need a test
-before anyone relies on them.
+Status: **proposal, updated 2026-12-03.** Nothing here is applied to a running unit. The
+survey of the lab unit was read-only (no package, service, network or EEE change). Items
+marked *unverified* come from the reference material the owner supplied or from strings
+in a binary, and need a test before anyone relies on them.
+
+Goals, the **phylos** distributed core, application suites, the standalone vs
+multi-unit settings profile, shared filesystems, and the per-feature gap list for
+beta testers live in [README.md](./README.md) in this folder. Config capture
+(`tbase-provision apply`, backup, restore) is **on hold**. The image recipe is on
+`main` ([docs/image.md](../image.md)); building or flashing it still needs a
+separate approval.
 
 ## 1. Use cases
 
@@ -271,6 +278,11 @@ Config version numbers and last-writer-wins by hybrid logical clock are already 
 - AES67 multicast is unauthenticated by design; the answer is a dedicated audio VLAN or
   segment (request in section 10), not a feature.
 
+Units may also share **filesystems** (music libraries, recordings, samples, spoken
+trees). That model — local, publish, or consume, default local, no unexpected
+network writes — is in [README.md](./README.md) section 5 and is part of phylos,
+not a side script.
+
 ## 9. USB versus I2S clock domains
 
 | | I2S HAT (Katana) | USB interface or microphone (Yeti Nano, Scarlett) |
@@ -363,7 +375,17 @@ On NFS and ModemManager (answered earlier question, for the record): `nfs-common
 `nfs-blkmap` is enabled and running but unused. `ModemManager` is running and nothing here uses a cellular
 modem. Neither was changed.
 
-## 13. Reproducibility: what a reflash loses, and the fix
+## 13. Reproducibility: what a reflash loses
+
+The owner's main concern is that every feature can be rebuilt from initial setup,
+for beta testers. The approved path is the SD image recipe, now on `main`, plus
+settings that turn suites and profiles on. See the goal statement and the
+per-feature gap list in [README.md](./README.md).
+
+**On hold:** do not implement `tbase-provision apply`, `backup` or `restore`,
+and do not start backing up config. A later read-only `check` can wait. Backup
+options and open questions are in section 17.
+
 
 **Already in the repo** (diffed against the unit, comments ignored, all identical):
 `boot/config.txt` and `user-data`, `etc/pipewire`, `etc/security/limits.d`,
@@ -396,32 +418,12 @@ lists in `packages/`, kernel config, `scripts/install-*.sh`, and source-build re
 *desired state that can be applied and checked*. There is no single list of enabled
 services, masks, packages-by-role, or unit parameters.
 
-**Fix, concretely:**
-
-1. `provision/` directory with **role profiles** (`profiles/base.toml`, `leaf.toml`,
-   `hub.toml`, `lab.toml`): package set, systemd units to enable or mask (system and user),
-   files to install (sourced from the existing `etc/`, `boot/`, `home/` trees), sysctl and
-   NIC settings (EEE), PipeWire and WirePlumber drop-ins, kernel cmdline.
-2. `provision/tbase-provision`, an **idempotent** script (`apply`, `check`):
-   - `check` is **read-only**: lists every difference between the unit and the profile
-     (missing file, drifted content, wrong unit state, wrong package version). It replaces
-     the ad-hoc diff used for this document and can run from CI against a test unit.
-   - `apply` does only what `check` reports; every step logs and has a rollback copy.
-     Anything that restarts audio is behind an explicit flag.
-3. `units/<id>.toml` per unit for **non-secret** per-unit config (role, zone, delay, PTP
-   priority, hostname). Kept in a private companion repo or ignored directory; the public
-   repo carries a documented example only.
-4. **Secrets** supplied out of band (a sealed file or a prompt at provisioning time),
-   never in git, never in logs.
-5. **User state backup:** `tbase-provision backup` / `restore` for
-   `~/.config/trillium-base` and `/etc/trillium-base` (encrypted), plus an inventory of
-   recordings to copy to the NAS (the owner's decision; no NAS writes without it).
-6. **Pin and verify** built binaries (`nqptp`, `shairport-sync`, raop module patch): the
-   profile records the tag or commit and `check` compares `--version` output.
-7. **Merge the image tooling to `main`** (decision below) so one clone builds, provisions
-   and tests.
-8. A **CI job** runs `check` against the image branch's built rootfs. Building an image
-   or flashing a card stays manual and needs the owner's approval.
+**Direction, when unblocked (not started now):** declarative suite and role profiles
+in the repo; a later read-only `check`; an idempotent `apply` only after the owner
+unblocks config capture; per-unit non-secret config kept outside the public repo;
+secrets out of band; pinned and verified binaries (`nqptp`, `shairport-sync`, the
+RAOP module). The image tooling is already on `main`. Building an image or flashing
+a card stays manual and needs the owner's approval.
 
 ## 14. Build order and sizes
 
@@ -429,14 +431,14 @@ Sizes are engineer-days of work for the described scope, not elapsed time.
 
 | Phase | What | Size | Needs approval or hardware |
 | --- | --- | --- | --- |
-| **0** | This plan; survey; decisions below | done | owner reads and decides |
-| **1** | **`tbase-provision check` + profiles + backup/restore** (read-only `check` first; `apply` after) | M, 3–4 d | none for `check`; `apply` on a spare card or the lab unit with approval |
-| **2** | **PTP spike**: `linuxptp` on two Pi 5 units (or one unit + the Mac mini), EEE off, measure offset and path delay with and without switch hops; resolve `nqptp` coexistence; test DAC-clock resampling to PTP time | M, 3–5 d | a **second Pi 5 + DAC** (or a loaned unit); IT notified of PTP multicast on the LAN; owner approval to install packages and change EEE |
+| **0** | This plan; survey; image tooling merged to `main`; settings profile and backup discussion written | done | owner reads the remaining decisions |
+| **1** | **Close image gaps for beta testers**: irq-affinity, DAC pin, Zero udev rules; then, as approved suites, Music / AirPlay / Spoken so a fresh flash can turn them on from settings. No config apply, backup or restore | M–L | each suite's first enable on a unit needs approval if it installs packages or starts services; no image build until separately approved |
+| **2** | **PTP spike**: `linuxptp` on two Pi 5 units (or one unit + the Mac mini), EEE off as a setting, measure offset and path delay with and without switch hops; resolve `nqptp` coexistence; test DAC-clock resampling to PTP time | M, 3–5 d | a **second Pi 5 + DAC** (or a loaned unit); IT notified of PTP multicast on the LAN; owner approval to install packages and to apply EEE=off |
 | **3** | **AES67 leaf pair**: one unit sends, one receives, 48 k / L24 / 1 ms; interop test against a commercial or software AES67 source; latency and xrun measurements | M, 3–4 d | a Dante/AES67 source (the Mac mini with a driver) for interop |
 | **4** | **Hub graph**: filter-chain mixer, routing matrix in `tbased`, scenes; Hub page | L, 6–8 d | none beyond phase 3 |
 | **5** | **Zones**: delay node, Zones page, calibration wizard | M, 4–5 d | measurement mic |
 | **6** | **Peers**: TXT keys, Units page, pairing, pinned TLS, state push/pull, PTP loss behaviour | L, 6–8 d | none |
-| **7** | **Headless profile, NVMe/read-only root option, image layer**, GPS grandmaster if wanted | M–L, 4–6 d | owner decisions on desktop removal and hardware |
+| **7** | **Headless profile as a setting**, NVMe/read-only root option, remaining image suites, GPS grandmaster if wanted | M–L, 4–6 d | owner decisions on desktop removal and hardware |
 
 Each phase ends with a measured result written into this folder before the next starts.
 
@@ -450,12 +452,14 @@ Each phase ends with a measured result written into this folder before the next 
 5. **AirPlay 2 receive on PTP units:** exclusive per section 4 (c), or drop to AirPlay 1 on
    hubs and leaves?
 6. **Headless profile** (removes lightdm, VNC, cups, ModemManager): approve or not.
-7. **Merge `image/v0.3.0-beta.1` tooling into `main`:** approve (needed for reproducibility).
-8. **Where backups of `~/.config/trillium-base` go:** NAS (write approval needed) or an
-   owner-held location.
+7. **Merge `image/v0.3.0-beta.1` tooling into `main`:** **done.** Building, tagging,
+   flashing or releasing an image still needs a separate approval.
+8. **Backup** is not started. The questions are in section 17.
 9. **Interop target:** is commercial Dante/AES67 gear actually in scope, and which models?
    (Decides how much of the AES67 default profile must match.)
 10. **Kernel deltas** (`nohz_full`, `rcu_nocbs`): decide after the jitter numbers.
+11. **Settings profile** in [README.md](./README.md) section 4: is the standalone vs
+    multi-unit split, and the suite list, the right shape?
 
 ## 16. What the reference material got right, and what to verify
 
@@ -471,3 +475,75 @@ Each phase ends with a measured result written into this folder before the next 
 | US-8-60W lacks PTP and has IGMP quirks | *Unverified*; ask IT for the real switch list |
 | Mac mini runs Dante Virtual Soundcard / AES67 drivers | *Unverified*: DVS is a Dante endpoint and its AES67 mode, and licence, need checking |
 | UniFi "Pro AV" tier as PTP-capable | *Unverified*; vendor claims, not tested |
+
+## 17. Backup: options, trade-offs and open questions
+
+**Do not back up config yet.** This section is a discussion only. Backup is
+complicated; the work starts after the owner answers the questions below.
+
+### What might be backed up
+
+Four different kinds of state, which should not be treated as one bundle:
+
+| Kind | Examples | If lost |
+| --- | --- | --- |
+| **Secrets** | console token, pairing code, peer tokens, NAS credentials, SSH keys | Re-pair and re-enter; or a sealed restore. Never in git, never in chat, never in an unencrypted archive that leaves the unit |
+| **Per-unit settings** | `settings.toml`, MIDI router, radio favourites, device files, hostname, role, zone delay | A tester can re-enter most of this; a lab unit's accumulated settings would take time to rebuild |
+| **Shared / group state** | hub routes, scenes meant to be common, phylos membership, published filesystem declarations | Should be reconstructible from the group, not only from one unit |
+| **Media** | recordings, local library additions, samples that are not in the image, spoken trees | Often large and sometimes unique. Caches (cover art) are rebuildable and should stay out |
+
+### Options
+
+1. **Do nothing for now; start from the image.** First boot creates new tokens; the
+   tester pairs again and sets suites from defaults. Cheapest, safest, already the
+   beta path. Cost: the lab unit's accumulated settings and recordings are not
+   protected.
+2. **Settings export without secrets.** A downloadable, reviewable file (or a small
+   archive of `~/.config/trillium-base` minus `console-token`, `pair-code` and
+   anything under `/etc/trillium-base/secrets`). Good for moving scenes and radio
+   lists to a new card. Restoring it must not overwrite secrets unless the owner
+   says so.
+3. **Encrypted full config bundle.** Settings plus secrets, sealed with a passphrase
+   the owner holds. Needed if the goal is "this exact unit, including pairing, on a
+   new card." Trade-off: key handling, a restore path that can lock the owner out,
+   and a clear rule for what happens to old tokens.
+4. **Media-only copy.** Recordings and one-off library files to an owner-held disk
+   or, if approved, a NAS path. Separate from config. The existing archive settings
+   (`[archive]` in `settings.toml`) already point at a NAS share and are off.
+5. **Peer / phylos replica.** Shared state lives on more than one unit, so a single
+   reflash does not lose the group's routes and membership. Does not protect
+   secrets or unique recordings on the lost unit.
+
+Combinations are likely (2 + 4, or 3 + 4). 5 only helps once multi-unit exists.
+
+### Trade-offs
+
+- **Where it goes:** an owner-held USB or disk; a NAS (any write needs approval);
+  another unit; or a file the owner downloads from the console. NAS is convenient
+  and is already in the archive settings, but credentials and write policy are
+  unresolved.
+- **Per-unit vs shared.** Backing up one unit as a blob mixes secrets, local
+  taste, and group state. Restoring that blob onto a second unit could clone a
+  token or a hostname, or overwrite a shared scene. Exports should label which
+  kind each file is.
+- **Frequency and trigger.** Manual only, before a reflash, or periodic. Periodic
+  to a NAS is the most useful and the easiest to get wrong.
+- **Restore vs first-boot.** A fresh image must still boot usable with no backup
+  present (the beta-tester path). Restore is optional and explicit.
+- **Recordings size and uniqueness.** Config is tiny (about 132 KB on the lab
+  unit). Recordings and `~/.local/share` are hundreds of megabytes and growing.
+  A config backup should not silently include them.
+
+### Open questions for the owner
+
+1. Is the beta-tester path (option 1, plus optional settings export later) enough
+   for now, with media copies handled by hand?
+2. If config is exported, should secrets be left out (option 2) or sealed in
+   (option 3)?
+3. Where may a backup live: owner disk, NAS, another unit, a console download?
+4. May recordings use the already-configured NAS archive, or is that still off?
+5. How should shared phylos state be separated from per-unit taste when both
+   exist?
+6. Who is allowed to restore onto a unit, and should a restore rotate tokens
+   (forcing a re-pair) by default?
+
