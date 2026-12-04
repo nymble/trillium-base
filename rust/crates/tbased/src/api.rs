@@ -192,6 +192,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/graph/connect", post(graph_connect))
         .route("/graph/disconnect", post(graph_disconnect))
         .route("/settings", get(settings_get).put(settings_put))
+        .route("/aoip", get(aoip_get).put(aoip_put))
+        .route("/aoip/off", post(aoip_off))
+        .route("/aoip/discover", post(aoip_discover))
+        .route("/net/ptp", get(net_ptp))
         .route("/record", post(record_toggle))
         .route("/recordings", get(recordings))
         .route("/recordings/{id}/audio", get(recording_audio))
@@ -367,7 +371,7 @@ async fn info(State(app): S) -> Json<Value> {
 }
 
 async fn endpoints() -> Json<Value> {
-    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).chain(crate::radio_state::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
+    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).chain(crate::aoip::ENDPOINTS).chain(crate::radio_state::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
 }
 
 async fn ws(State(app): S, up: WebSocketUpgrade) -> Response {
@@ -968,8 +972,40 @@ async fn settings_get(State(app): S) -> R {
 }
 
 async fn settings_put(State(app): S, Json(s): Json<Settings>) -> R {
+    if !["standalone", "multi-unit"].contains(&s.system.profile.as_str()) || !["UDPv4", "L2"].contains(&s.system.ptp_transport.as_str()) {
+        return Err(bad("system.profile must be standalone or multi-unit; ptp_transport UDPv4 or L2"));
+    }
+    let was = app.settings().system;
     app.put_settings(s).map_err(bad)?;
+    if app.settings().system != was {
+        // systemctl and ethtool can take seconds: never in the request path.
+        let a = app.clone();
+        std::thread::spawn(move || crate::aoip::apply_profile(&a));
+    }
     settings_get(State(app)).await
+}
+
+async fn aoip_get(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::aoip::status_json(&app)).await.map_err(bad)?)
+}
+
+async fn aoip_put(State(app): S, Json(c): Json<crate::aoip::Aoip>) -> R {
+    crate::aoip::put(&app, c).map_err(bad)?;
+    ok(json!({ "ok": true, "config": crate::aoip::config() }))
+}
+
+async fn aoip_off(State(app): S) -> R {
+    crate::aoip::all_off(&app).map_err(bad)?;
+    ok(json!({ "ok": true }))
+}
+
+async fn aoip_discover() -> R {
+    crate::aoip::discover();
+    ok(json!({ "ok": true, "seconds": 60 }))
+}
+
+async fn net_ptp(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::aoip::ptp_json(&app)).await.map_err(bad)?)
 }
 
 async fn record_toggle(State(app): S, Json(b): Json<On>) -> R {

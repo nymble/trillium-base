@@ -1,0 +1,17 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# PTP (IEEE 1588) on eth0 for multi-unit audio. tbased starts one instance only under the
+# multi-unit profile (settings [system]); the instance name is TRANSPORT-PRIORITY1, e.g.
+# tbase-ptp4l@UDPv4-128. Not enabled at boot. UDPv4 needs UDP 319/320, which nqptp (the
+# AirPlay 2 receiver's clock) also holds: see docs/network-audio.md.
+[Unit]
+Description=PTP clock on eth0 for multi-unit audio (%i)
+After=network-online.target
+Wants=network-online.target
+Conflicts=ptp4l@eth0.service timemaster.service
+
+[Service]
+ExecStart=/bin/sh -c 'exec /usr/sbin/ptp4l -f /etc/linuxptp/tbase-ptp4l.conf -i eth0 --network_transport "$${0%%%%-*}" --priority1 "$${0##*-}"' %i
+CPUAffinity=0-2
+Restart=on-failure
+RestartSec=5

@@ -7,6 +7,7 @@
 //! tbased bench [--voices 32] [--seconds 10]
 //! ```
 
+mod aoip;
 mod api;
 mod assets;
 mod audio;
@@ -277,6 +278,7 @@ async fn main() {
     }
     state::spawn_loops(app.clone());
     pwgraph::start();
+    aoip::init(app.clone());
     music::init(app.clone());
     radio_state::start(app.clone());
     console_apps::init(&app);

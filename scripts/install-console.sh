@@ -94,6 +94,14 @@ sudo install -m 755 "$REPO/bin/tbase-airplay" "$REPO/bin/tbase-airplay-lladdr" "
 sudo ln -sf tbase-airplay /usr/local/bin/pilab-airplay   # old names, kept for one release
 sudo ln -sf tbase-bench /usr/local/bin/pilab-bench
 
+# Network audio (docs/network-audio.md). tbased writes the client config and starts
+# tbase-aes67 (user unit, installed above) only while a stream is on. linuxptp serves the
+# multi-unit profile; its units are installed but never enabled, tbased starts them.
+[ -x /usr/sbin/ptp4l ] || sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends linuxptp
+sudo install -D -m 644 "$REPO/etc/linuxptp/tbase-ptp4l.conf" /etc/linuxptp/tbase-ptp4l.conf
+sudo install -m 644 "$REPO/etc/systemd/system/tbase-ptp4l@.service" "$REPO/etc/systemd/system/tbase-phc2sys.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+
 # Trillium Zero serial ports: no ModemManager probing, raw/no-echo, stable names.
 UDEV_RULE="$REPO/etc/udev/rules.d/70-trillium-zero.rules"
 if [ -f "$UDEV_RULE" ] && ! cmp -s "$UDEV_RULE" /etc/udev/rules.d/70-trillium-zero.rules 2>/dev/null; then

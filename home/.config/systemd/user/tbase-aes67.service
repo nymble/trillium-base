@@ -1,0 +1,17 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Network audio client: AES67/RTP sends and receives and the hub buses, in its own PipeWire
+# client process so stream changes never restart the main graph. tbased writes
+# ~/.config/pipewire/tbase-aes67.conf and starts this unit only while a stream or bus is
+# enabled; it has no [Install] section and never starts at boot by itself.
+[Unit]
+Description=Trillium Base network audio (AES67 streams and hub buses)
+After=pipewire.service wireplumber.service
+Requires=pipewire.service
+
+[Service]
+ExecStart=/usr/bin/pipewire -c tbase-aes67.conf
+# Off the isolated audio core.
+CPUAffinity=0-2
+Restart=on-failure
+RestartSec=3

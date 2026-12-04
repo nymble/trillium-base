@@ -18,6 +18,7 @@
 //! tbasectl apps [list | show ID | validate FILE | enable ID | disable ID]   app manifests
 //! tbasectl zero [show | schema | presets | preset ID | set NAME=VALUE... | action A | export | import FILE | save-preset NAME | auto on|off] [--key KEY]
 //! tbasectl firmware [list | images | backups | fetch [--release|--file F] | inspect FILE | flash [IMAGE|latest] [--dry-run|--yes] | restore [BACKUP] [--dry-run|--yes] | job] [--json]
+//! tbasectl net [status | show | ptp | discover | off | set FILE|-]   network audio (AES67 sends, receives, hub buses)
 //! tbasectl music [status | scan | sources | albums | search TEXT | play KIND ID | queue | pause | next | vol N ...]
 //! ```
 
@@ -234,6 +235,15 @@ fn main() {
         ["midi", rest @ ..] => midi_cli(rest),
         ["engines", rest @ ..] => engines_cli(rest),
         ["music", rest @ ..] => music_cli::run(rest, &http),
+        ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
+        ["net", "show"] => out(http("GET", "/aoip", None).map(|b| serde_json::from_str::<serde_json::Value>(&b).map(|v| serde_json::to_string_pretty(&v["config"]).unwrap_or_default()).unwrap_or(b))),
+        ["net", "ptp"] => out(http("GET", "/net/ptp", None)),
+        ["net", "discover"] => out(http("POST", "/aoip/discover", Some("{}".into()))),
+        ["net", "off"] => out(http("POST", "/aoip/off", Some("{}".into()))),
+        ["net", "set", f] => {
+            let body = if *f == "-" { let mut b = String::new(); std::io::Read::read_to_string(&mut std::io::stdin(), &mut b).map(|_| b).map_err(|e| e.to_string()) } else { std::fs::read_to_string(f).map_err(|e| e.to_string()) };
+            out(body.and_then(|b| http("PUT", "/aoip", Some(b))))
+        }
         ["inputs"] => out(http("GET", "/midi/inputs", None)),
         ["input"] => out(http("GET", "/input", None)),
         ["input", "source", glob] => out(http("POST", "/input", Some(format!("{{\"source\":{}}}", json_str(glob))))),

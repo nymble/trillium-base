@@ -1972,6 +1972,18 @@ async function renderSettingsBase() {
       <div class="muted small" style="margin-top:12px">Copyright (C) 2026 Paul Lambert. Trillium, Trillium Base, Trillium Console, Trillium Synth, Ambient Lab and the Rhodonea mark are trademarks of the copyright holder (see NOTICE.md). The licences cover the code, not the names and marks.</div>
     </div>
     <div class="card">
+      <div class="card-head"><h3>Network audio</h3><span class="spacer"></span><span class="badge off" id="na-state">…</span></div>
+      <div class="risk">AES67 streams (48 kHz, 24-bit, 1 ms packets, multicast on this network segment only) and hub mix buses. Everything here is off until you switch it on; it runs in its own audio client, so the main audio keeps playing when streams change.</div>
+      <div class="row" style="margin-top:10px">
+        <div class="field"><label>Unit profile</label><select id="sys-profile"><option value="standalone" ${st.system.profile !== "multi-unit" ? "selected" : ""}>Standalone</option><option value="multi-unit" ${st.system.profile === "multi-unit" ? "selected" : ""}>Multi-unit</option></select></div>
+        <div class="field"><label>PTP transport</label><select id="sys-ptpt"><option ${st.system.ptp_transport !== "L2" ? "selected" : ""}>UDPv4</option><option ${st.system.ptp_transport === "L2" ? "selected" : ""}>L2</option></select></div>
+      </div>
+      <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="sys-ptp" ${st.system.ptp ? "checked" : ""}><span></span></label><span>PTP clock sync on Ethernet (ptp4l, phc2sys)</span></div>
+      <div class="row" style="margin-top:6px"><label class="switch"><input type="checkbox" id="sys-eee" ${st.system.eee_off ? "checked" : ""}><span></span></label><span>Energy-Efficient Ethernet off on eth0</span></div>
+      <div class="muted small" style="margin-top:6px">These two apply only with the Multi-unit profile. Standalone runs neither and leaves Ethernet as it is. Saved with Save settings.</div>
+      <div id="na-body" style="margin-top:12px"><div class="muted small">Loading…</div></div>
+    </div>
+    <div class="card">
       <div class="card-head"><h3>API reference</h3><span class="spacer"></span><span class="muted small mono">GET /api/v1/endpoints</span></div>
       <div class="muted small" style="margin-bottom:8px">Everything this console does goes through this API. Send the pairing token as a Bearer token.</div>
       <div class="api-list">${eps.length ? eps.map((e) => `<div><span class="m">${esc(e.method)}</span><span class="p">${esc(e.path.replace("/api/v1", ""))}</span><span class="d">${esc(e.what)}</span></div>`).join("") : `<div class="empty-state">The endpoint list is not available.</div>`}</div>
@@ -1979,6 +1991,7 @@ async function renderSettingsBase() {
   </div>`;
   $("#arc-en").addEventListener("change", (e) => toast(e.target.checked ? "Archival on: copies recordings to the NAS share once it is configured. It is not configured yet, so nothing will be copied." : "Archival off: recordings stay on this device."));
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
+  renderNetAudio();
   $("#forget").addEventListener("click", () => { localStorage.removeItem("tbase.token"); S.token = ""; syncArtCookie(); showPair("Token forgotten."); });
   if (st.audio.music_bit_perfect) get("/music/status").then((m) => {
     const bp = m && m.player && m.player.bit_perfect; const el = $("#aud-bp-st");
@@ -1990,9 +2003,72 @@ async function renderSettingsBase() {
     n.archive.enabled = $("#arc-en").checked; n.archive.mode = $("#arc-mode").value; n.archive.target = $("#arc-target").value.trim();
     n.audio.output_ports = $("#aud-out").value.split(",").map((s) => s.trim()).filter(Boolean); n.audio.dac_sink = $("#aud-sink").value.trim(); n.audio.start_engine = $("#aud-start").checked; n.audio.music_bit_perfect = $("#aud-bp").checked;
     n.watchdog.enabled = $("#wd-en").checked; n.watchdog.xruns_per_s = +$("#wd-rate").value; n.watchdog.hold_s = +$("#wd-hold").value;
+    n.system.profile = $("#sys-profile").value; n.system.ptp_transport = $("#sys-ptpt").value; n.system.ptp = $("#sys-ptp").checked; n.system.eee_off = $("#sys-eee").checked;
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
   });
+}
+
+// ------------------------------------------------------------------ network audio (Settings card)
+const naMs = (n) => (n / 48).toFixed(n % 48 ? 2 : 0);
+async function renderNetAudio() {
+  const box = $("#na-body"); if (!box) return;
+  let r, ptp, aud;
+  try { [r, ptp, aud] = await Promise.all([get("/aoip"), get("/net/ptp").catch(() => ({})), get("/audio/devices").catch(() => ({ sinks: [] }))]); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message || e)}</div>`; return; }
+  if (!$("#na-body")) return;
+  const c = r.config; S.aoip = c;
+  const st = $("#na-state"); st.textContent = r.client.running ? "on" : "off"; st.className = "badge " + (r.client.running ? "ok" : "off");
+  const srcOpts = ["monitor:dac"].concat(c.receives.map((x) => "recv:" + x.id), c.buses.map((x) => "bus:" + x.id));
+  const outs = ["none", "dac"].concat(c.sends.map((x) => "send:" + x.id), (aud.sinks || []).filter((k) => k.airplay).map((k) => "sink:" + k.name));
+  const sw = (k, on) => `<label class="switch"><input type="checkbox" data-na="${k}" ${on ? "checked" : ""}><span></span></label>`;
+  const num = (k, v, w = 70, step = 1) => `<input class="input mono" data-na="${k}" type="number" step="${step}" value="${v}" style="width:${w}px">`;
+  const stat = (id) => { const x = r.stats[id]; return x ? `${x.packets} pkts · loss ${x.loss_pct.toFixed(2)}% · jitter ${x.jitter_ms.toFixed(3)} ms${x.last_s_ago != null && x.last_s_ago > 2 ? " · silent " + x.last_s_ago + " s" : ""}` : "—"; };
+  const sends = c.sends.map((x, i) => `<tr><td>${sw("s." + i + ".enabled", x.enabled)}</td><td>${esc(x.name || x.id)}</td><td class="mono small">${esc(x.group)}:${x.port}</td><td class="mono small">${esc(x.from || "buses only")}</td><td class="small">${x.announce ? "SAP" : ""}${x.loopback ? " · loop" : ""}</td><td><button class="btn ghost small" data-rm="sends.${i}">Remove</button></td></tr>`).join("") || `<tr><td class="empty" colspan="6">No sends.</td></tr>`;
+  const recvs = c.receives.map((x, i) => `<tr><td>${sw("r." + i + ".enabled", x.enabled)}</td><td>${esc(x.name || x.id)}</td><td class="mono small">${esc(x.group)}:${x.port}</td><td class="small">${x.latency_ms} ms</td><td class="small">${stat(x.id)}</td><td><button class="btn ghost small" data-rm="receives.${i}">Remove</button></td></tr>`).join("") || `<tr><td class="empty" colspan="6">No receives.</td></tr>`;
+  const buses = c.buses.map((b, i) => `<div class="card" style="margin:8px 0;padding:10px">
+      <div class="row">${sw("b." + i + ".enabled", b.enabled)}<b>${esc(b.name || b.id)}</b><span class="spacer"></span>
+        <span class="small">to</span><select class="input" data-na="b.${i}.out">${outs.concat(outs.includes(b.out) ? [] : [b.out]).map((o) => `<option ${o === b.out ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
+        <button class="btn ghost small" data-rm="buses.${i}">Remove</button></div>
+      <div class="row small" style="margin-top:6px"><span>Bus</span>${num("b." + i + ".gain_db", b.gain_db, 64, 0.5)}<span>dB</span>${sw("b." + i + ".mute", b.mute)}<span>mute</span>${num("b." + i + ".delay_samples", b.delay_samples, 80)}<span>samples (${naMs(b.delay_samples)} ms)</span></div>
+      ${b.inputs.map((n, j) => `<div class="row small" style="margin-top:4px"><span class="mono" style="min-width:120px">${esc(n.from)}</span>${num("i." + i + "." + j + ".gain_db", n.gain_db, 64, 0.5)}<span>dB</span>${sw("i." + i + "." + j + ".mute", n.mute)}<span>mute</span>${num("i." + i + "." + j + ".delay_samples", n.delay_samples, 80)}<span>samples (${naMs(n.delay_samples)} ms)</span><button class="btn ghost small" data-rmi="${i}.${j}">×</button></div>`).join("")}
+      <div class="row small" style="margin-top:6px"><input class="input mono" list="na-srcs" id="na-add-in-${i}" placeholder="recv:id, bus:id, node:name, monitor:dac" style="width:220px"><button class="btn ghost small" data-addin="${i}">Add input</button></div>
+    </div>`).join("");
+  const disc = (r.discovered || []).map((d) => `<tr><td>${esc(d.name)}${d.own ? ' <span class="badge info">this unit</span>' : ""}</td><td class="mono small">${esc(d.group)}:${d.port}</td><td class="small">${esc(d.encoding)}/${d.rate}/${d.channels}${d.ptime ? " · " + esc(d.ptime) + " ms" : ""}</td><td class="small">${esc(d.origin)}</td><td><button class="btn ghost small" data-sub="${esc(d.group)}|${d.port}|${esc(d.name)}|${d.channels}">Receive</button></td></tr>`).join("");
+  const off = ptp.offset_ns != null ? `${ptp.port_state || ""} · offset ${ptp.offset_ns} ns · path ${ptp.path_delay_ns ?? "—"} ns` : (ptp.ptp4l ? "running" : ptp.wanted ? "not running" : "off (standalone)");
+  box.innerHTML = `
+    <div class="kv">
+      <span class="k">PTP</span><span class="v small">${esc(off)}${ptp.nqptp_holds_udp_319_320 && ptp.transport !== "L2" && ptp.wanted ? ' · <span class="badge caution">UDP 319/320 held by the AirPlay 2 receiver</span>' : ""}</span>
+      <span class="k">Ethernet EEE</span><span class="v small">${ptp.eee ? (ptp.eee.enabled ? "on" : "off") + (ptp.eee.active ? " (active)" : " (inactive)") + (ptp.eee.off_by_profile ? " · off by profile" : "") : "—"}</span>
+      <span class="k">Dropouts</span><span class="v small">${r.xruns} since start</span>
+      <span class="k">Client</span><span class="v small mono">${esc(r.client.unit)} · ${esc(r.client.state)}</span>
+    </div>${r.error ? `<div class="risk caution" style="margin-top:8px"><b>!</b> ${esc(r.error)}</div>` : ""}
+    <datalist id="na-srcs">${srcOpts.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>
+    <div class="lbl" style="margin:12px 0 4px">Sends</div><table><tbody>${sends}</tbody></table>
+    <div class="row small" style="margin-top:6px"><input class="input mono" id="na-s-id" placeholder="id" style="width:70px"><input class="input mono" id="na-s-g" placeholder="239.69.83.1" style="width:120px"><input class="input mono" id="na-s-p" type="number" value="5004" style="width:80px"><input class="input mono" id="na-s-from" list="na-srcs" placeholder="source (optional)" style="width:150px"><label class="small"><input type="checkbox" id="na-s-loop"> loop to this unit</label><button class="btn ghost small" id="na-add-s">Add send</button></div>
+    <div class="lbl" style="margin:12px 0 4px">Receives</div><table><tbody>${recvs}</tbody></table>
+    <div class="row small" style="margin-top:6px"><input class="input mono" id="na-r-id" placeholder="id" style="width:70px"><input class="input mono" id="na-r-g" placeholder="239.69.83.1" style="width:120px"><input class="input mono" id="na-r-p" type="number" value="5004" style="width:80px"><input class="input mono" id="na-r-l" type="number" value="5" style="width:60px"><span>ms</span><button class="btn ghost small" id="na-add-r">Add receive</button></div>
+    <div class="lbl" style="margin:12px 0 4px">Hub buses</div>${buses || '<div class="muted small">No buses.</div>'}
+    <div class="row small" style="margin-top:6px"><input class="input mono" id="na-b-id" placeholder="id" style="width:70px"><button class="btn ghost small" id="na-add-b">Add bus</button></div>
+    <div class="lbl" style="margin:12px 0 4px">Found on the network${r.discovering ? " · listening" : ""}</div><table><tbody>${disc || '<tr><td class="empty" colspan="5">Nothing announced yet.</td></tr>'}</tbody></table>
+    <div class="row" style="margin-top:10px"><button class="btn ghost small" id="na-disc">Look for streams (60 s)</button><button class="btn ghost small" id="na-off">All off</button><button class="btn ghost small" id="na-ref">Refresh</button></div>
+    <div class="muted small" style="margin-top:6px">CLI: <code>trillium-base net status | show | set FILE | ptp | discover | off</code></div>`;
+  const save = async (n) => { try { await put("/aoip", n); setTimeout(renderNetAudio, 900); } catch (e) { fail(e); renderNetAudio(); } };
+  const n = () => JSON.parse(JSON.stringify(c));
+  $$("[data-na]", box).forEach((el) => el.addEventListener("change", () => {
+    const k = el.dataset.na.split("."), x = n(); const v = el.type === "checkbox" ? el.checked : el.type === "number" ? +el.value : el.value;
+    if (k[0] === "s") x.sends[+k[1]][k[2]] = v; else if (k[0] === "r") x.receives[+k[1]][k[2]] = v; else if (k[0] === "b") x.buses[+k[1]][k[2]] = v; else x.buses[+k[1]].inputs[+k[2]][k[3]] = v;
+    save(x);
+  }));
+  $$("[data-rm]", box).forEach((el) => el.addEventListener("click", () => { const [a, i] = el.dataset.rm.split("."), x = n(); x[a].splice(+i, 1); save(x); }));
+  $$("[data-rmi]", box).forEach((el) => el.addEventListener("click", () => { const [i, j] = el.dataset.rmi.split("."), x = n(); x.buses[+i].inputs.splice(+j, 1); save(x); }));
+  $$("[data-addin]", box).forEach((el) => el.addEventListener("click", () => { const i = +el.dataset.addin, v = $("#na-add-in-" + i).value.trim(); if (!v) return; const x = n(); x.buses[i].inputs.push({ from: v, gain_db: 0, mute: false, delay_samples: 0 }); save(x); }));
+  $$("[data-sub]", box).forEach((el) => el.addEventListener("click", () => { const [g, p, nm, ch] = el.dataset.sub.split("|"), x = n(); let id = "rx" + (x.receives.length + 1); while (x.receives.some((q) => q.id === id)) id += "x"; x.receives.push({ id, name: nm, enabled: false, group: g, port: +p, latency_ms: 5, channels: Math.min(8, Math.max(1, +ch || 2)) }); save(x); }));
+  $("#na-add-s").addEventListener("click", () => { const x = n(); x.sends.push({ id: $("#na-s-id").value.trim(), name: "", enabled: false, group: $("#na-s-g").value.trim() || "239.69.83.1", port: +$("#na-s-p").value, from: $("#na-s-from").value.trim(), announce: true, loopback: $("#na-s-loop").checked }); save(x); });
+  $("#na-add-r").addEventListener("click", () => { const x = n(); x.receives.push({ id: $("#na-r-id").value.trim(), name: "", enabled: false, group: $("#na-r-g").value.trim() || "239.69.83.1", port: +$("#na-r-p").value, latency_ms: +$("#na-r-l").value, channels: 2 }); save(x); });
+  $("#na-add-b").addEventListener("click", () => { const x = n(); x.buses.push({ id: $("#na-b-id").value.trim(), name: "", enabled: false, out: "none", gain_db: 0, mute: false, delay_samples: 0, inputs: [] }); save(x); });
+  $("#na-disc").addEventListener("click", async () => { try { await post("/aoip/discover"); toast("Listening for stream announcements for 60 s"); setTimeout(renderNetAudio, 31000); } catch (e) { fail(e); } });
+  $("#na-off").addEventListener("click", async () => { try { await post("/aoip/off"); toast("Network audio off"); setTimeout(renderNetAudio, 900); } catch (e) { fail(e); } });
+  $("#na-ref").addEventListener("click", renderNetAudio);
 }
 
 // ------------------------------------------------------------------ keyboard

@@ -1,0 +1,15 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Keeps eth0's PTP hardware clock and the system clock together while ptp4l runs. Automatic
+# mode: as grandmaster the PTP clock follows the system clock (NTP); as a follower the system
+# clock follows PTP (systemd-timesyncd then also adjusts it: see docs/network-audio.md).
+# Started and stopped by tbased with ptp4l, under the multi-unit profile only.
+[Unit]
+Description=PTP hardware clock to system clock sync (multi-unit audio)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/sbin/phc2sys -a -rr -z /var/run/ptp4l
+CPUAffinity=0-2
+Restart=on-failure
+RestartSec=5

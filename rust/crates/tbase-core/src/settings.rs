@@ -13,6 +13,7 @@ pub struct Settings {
     pub recording: Recording,
     pub archive: Archive,
     pub watchdog: Watchdog,
+    pub system: System,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -170,6 +171,44 @@ impl Default for Watchdog {
     }
 }
 
+/// How the unit is used: on its own (the default, today's behaviour) or as one of several
+/// units sharing network audio. The toggles below take effect only under `multi-unit`, so a
+/// standalone unit never runs PTP or changes its Ethernet settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct System {
+    /// "standalone" or "multi-unit".
+    pub profile: String,
+    /// Run ptp4l and phc2sys (IEEE 1588 clock sync on eth0).
+    pub ptp: bool,
+    /// PTP transport: "UDPv4" (AES67 and Dante) or "L2" (raw Ethernet; avoids UDP 319/320).
+    pub ptp_transport: String,
+    /// PTP priority1 (lower wins the grandmaster election; 128 is the default).
+    pub ptp_priority1: u8,
+    /// Switch Energy-Efficient Ethernet off on eth0 (wake-up jitter disturbs PTP).
+    pub eee_off: bool,
+}
+
+impl Default for System {
+    fn default() -> Self {
+        System { profile: "standalone".into(), ptp: true, ptp_transport: "UDPv4".into(), ptp_priority1: 128, eee_off: true }
+    }
+}
+
+impl System {
+    pub fn multi_unit(&self) -> bool {
+        self.profile == "multi-unit"
+    }
+    /// PTP wanted now (profile and toggle).
+    pub fn ptp_on(&self) -> bool {
+        self.multi_unit() && self.ptp
+    }
+    /// EEE off wanted now (profile and toggle).
+    pub fn eee_off_on(&self) -> bool {
+        self.multi_unit() && self.eee_off
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -179,6 +218,7 @@ impl Default for Settings {
             recording: Recording::default(),
             archive: Archive::default(),
             watchdog: Watchdog::default(),
+            system: System::default(),
         }
     }
 }

@@ -5,6 +5,11 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Network audio
+
+- AES67/RTP **sends and receives** (48 kHz, 24-bit, 1 ms packets, multicast, TTL 1, SAP announce and discovery) and **hub buses** (mix any received stream, capture or sink monitor with per-input and per-bus gain, mute and delay in whole samples, out to the DAC, an AirPlay speaker or a new send). One separate PipeWire client, `tbase-aes67`, started only while something is on; everything is off by default. Settings → *Network audio*, `/api/v1/aoip`, `trillium-base net`. See docs/network-audio.md.
+- Unit **profile** (`[system]`): *standalone* (default, unchanged behaviour) or *multi-unit*, which runs PTP (`linuxptp`: ptp4l, phc2sys) and switches Energy-Efficient Ethernet off on eth0. PTP state, offset, packet loss, jitter and dropouts in the card and `GET /api/v1/net/ptp`.
+
 ### Music
 
 - Album-grid play buttons stay hidden on a phone or tablet (`hover: none`) so a tap opens the album; they appear on hover on a computer, or when the tile or button is keyboard-focused. Hidden buttons do not catch taps. The control is a 38 px glass disc with an accent play glyph, not a solid orange fill. The same treatment is used on Spoken tiles and list rows.
