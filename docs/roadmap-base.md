@@ -314,6 +314,12 @@ shairport-sync) stay separate processes with source offered, as today.
 **Needs the owner's OK:** flashing any card or device with a built image; creating the signing
 key and where it lives; making a release public; the update channel policy.
 
+## Track 4 (proposed): multi-unit audio
+
+Coordinated units, a hub that receives, mixes and re-sends several streams, and per-zone
+delay over AES67 with PTP clock sync. Plan, OS and reproducibility gaps, phases and owner
+decisions: [docs/architecture/multi-unit-hub.md](./architecture/multi-unit-hub.md).
+
 ## Decisions for the owner
 
 All eight were answered on 2026-11-20; see "Decisions (2026-11-20)" at the top. Still open:
