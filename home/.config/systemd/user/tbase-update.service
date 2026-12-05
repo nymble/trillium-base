@@ -1,0 +1,15 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Trillium Base signed application updates, run by tbase-update.timer. Obeys
+# [updates] in settings.toml: off does nothing, notify checks, automatic installs
+# inside the window (health check on port 8410, automatic rollback). docs/updates.md
+[Unit]
+Description=Trillium Base update check
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'exec "$$(test -x %h/.local/bin/tbasectl && echo %h/.local/bin/tbasectl || echo /usr/local/bin/tbasectl)" update auto'
+CPUAffinity=0-2
+Nice=10
+IOSchedulingClass=idle

@@ -84,6 +84,9 @@ install -m 644 "$REPO/home/.config/systemd/user/tbased.service" "$HOME/.config/s
 for u in "$REPO"/home/.config/systemd/user/tbase-*.service; do
   [ -f "$u" ] && install -m 644 "$u" "$HOME/.config/systemd/user/$(basename "$u")"
 done
+# Update check timer: installed, not enabled. The console enables it when Settings >
+# Updates mode is not "off" (docs/updates.md).
+install -m 644 "$REPO/home/.config/systemd/user/tbase-update.timer" "$HOME/.config/systemd/user/tbase-update.timer"
 systemctl --user daemon-reload
 
 # AirPlay sender: its PipeWire config (the unit starts pipewire with it) and the command-line tools.

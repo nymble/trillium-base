@@ -39,6 +39,7 @@ mod spoken;
 mod state;
 mod sys;
 mod timefmt;
+mod updates;
 
 use std::sync::Arc;
 use std::time::Duration;

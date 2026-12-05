@@ -5,6 +5,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+### Updates
+
+- **Signed application updates.** Units fetch a signed `manifest.json` (minisign, Ed25519; public key compiled in from `keys/update-signing.pub`) from GitHub Releases (pre-release = beta), check each file's size and sha256, refuse downgrades, swap `tbased`, `tbasectl` and `tbase-fw` in atomically with the previous build kept, restart only tbased and roll back automatically if port 8410 does not answer 200 within 10 s. `trillium-base update [status|check|apply|rollback|auto]`, Settings → *Updates* (mode off / notify / automatic, channel, window), `/api/v1/updates`, `tbase-update.timer` (enabled only while the mode is not off). Licensing hook: optional `entitlement` in the manifest, not enforced. `tools/release.sh` builds, signs and (with approval) publishes. Default mode is off; no release is published yet. See docs/updates.md.
+
 ### Network audio
 
 - Unit mode is one choice, **AirPlay** (default, the older name standalone) or **Multi-device** (the older name multi-unit). Multi-device starts PTP over UDP, stops AirPlay 2 receive (nqptp holds the same UDP ports), and switches Energy-Efficient Ethernet off on eth0. AirPlay mode does the reverse. The console warns that an EEE change can drop the link for a few seconds, and shows a short How to use on the Network audio card. The system clock is not changed. `trillium-base net mode [airplay|multi-device]`.

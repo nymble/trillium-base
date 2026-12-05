@@ -13,7 +13,11 @@ pub const MDNS_TYPES: [&str; 2] = ["_pilab._tcp", "_trillium-base._tcp"];
 /// Library-root advertisement (identity is library.yaml id, in TXT `id=` when known).
 pub const MDNS_LIBRARY_TYPE: &str = "_tbase-library._tcp";
 pub const PRODUCT_TAGLINE: &str = "Trillium, an Ambient Lab project";
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// `TBASE_VERSION` at build time overrides the crate version (test releases).
+pub const VERSION: &str = match option_env!("TBASE_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 /// Git commit of the deployed tree (set by scripts/install-console.sh from COMMIT).
 pub const COMMIT: &str = match option_env!("TBASE_COMMIT") {
     Some(c) => c,

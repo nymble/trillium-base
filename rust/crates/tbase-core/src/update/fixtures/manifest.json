@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "product": "trillium-base",
+  "version": "9.9.9-test.1",
+  "channel": "beta",
+  "commit": "0000000",
+  "released": "2026-12-05T00:00:00Z",
+  "min_image": "0.3.0-beta.1",
+  "arch": "aarch64-linux",
+  "notes": "test fixture",
+  "entitlement": { "product": "trillium-base", "tier": "beta", "required": true },
+  "files": [
+    { "name": "tbased", "install": "tbased", "sha256": "e7a6eab67bed7898685f66bf0e83d92480bd7a6e2c68f84d57a6a405fe699d5d", "size": 11 },
+    { "name": "tbasectl", "install": "tbasectl", "sha256": "73702062c62985eb3424ba5f1b0fb986b3b1c883b8c5d06e7806d25c59ed26be", "size": 13 }
+  ]
+}

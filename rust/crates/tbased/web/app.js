@@ -1992,10 +1992,24 @@ async function renderSettingsBase() {
       <div class="muted small" style="margin-bottom:8px">Everything this console does goes through this API. Send the pairing token as a Bearer token.</div>
       <div class="api-list">${eps.length ? eps.map((e) => `<div><span class="m">${esc(e.method)}</span><span class="p">${esc(e.path.replace("/api/v1", ""))}</span><span class="d">${esc(e.what)}</span></div>`).join("") : `<div class="empty-state">The endpoint list is not available.</div>`}</div>
     </div>
+    <div class="card" id="upd-card">
+      <div class="card-head"><h3>Updates</h3><span class="spacer"></span><span class="badge off" id="upd-state">…</span></div>
+      <div class="muted small">New versions of the console and its tools, signed by the Trillium Base release key and checked before anything is installed. The previous build is kept; if the console does not come back within 10 seconds the update is undone automatically.</div>
+      <div id="upd-body" style="margin-top:12px"><div class="muted small">Loading…</div></div>
+      <details class="zraw"><summary class="muted small">How to use</summary>
+        <div class="muted small">
+          <p><b>Mode.</b> Off: nothing is checked. Notify: checks in the window and shows what is available here; you choose when to install. Automatic: installs inside the window.</p>
+          <p><b>Channel.</b> Stable takes full releases only. Beta also takes pre-releases (test builds for beta testers).</p>
+          <p><b>Window.</b> Local time for timed checks and installs, such as 03:00-05:00, so a restart never interrupts playing. Check now and Install ignore it. Installing restarts the console (a few seconds); playback in the music player continues.</p>
+          <p>CLI: <code>trillium-base update status | check | apply | rollback</code>. Log: <code>~/.local/share/trillium-base/updates/update.log</code></p>
+        </div>
+      </details>
+    </div>
   </div>`;
   $("#arc-en").addEventListener("change", (e) => toast(e.target.checked ? "Archival on: copies recordings to the NAS share once it is configured. It is not configured yet, so nothing will be copied." : "Archival off: recordings stay on this device."));
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
   renderNetAudio();
+  renderUpdates();
   const modeHelp = () => { const el = $("#sys-profile-help"); if (el) el.textContent = $("#sys-profile").value === "multi-device" ? "Multi-device: units share a clock over PTP, AirPlay 2 receive stops, and Energy-Efficient Ethernet is switched off on eth0. That can drop the network link for a few seconds." : "AirPlay (default): phones and Macs can play to this unit; the shared clock is off; Energy-Efficient Ethernet is left as negotiated (or turned back on if this unit switched it off)."; };
   modeHelp();
   $("#sys-profile").addEventListener("change", modeHelp);
@@ -2021,6 +2035,61 @@ async function renderSettingsBase() {
     }
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
+  });
+}
+
+// ------------------------------------------------------------------ updates (Settings card)
+async function renderUpdates() {
+  const box = $("#upd-body"); if (!box) return;
+  let u;
+  try { u = await get("/updates"); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message || e)}</div>`; return; }
+  if (!$("#upd-body")) return;
+  const c = u.settings || {}, st = u.state || {}, av = st.available, last = st.last_result;
+  const badge = $("#upd-state");
+  if (badge) {
+    const [cls, txt] = u.running ? ["caution", "working…"] : av ? ["caution", av.version + " available"] : c.mode === "off" ? ["off", "off"] : ["ok", "up to date"];
+    badge.className = "badge " + cls; badge.textContent = txt;
+  }
+  const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? "selected" : ""}>${label}</option>`;
+  box.innerHTML = `
+    <div class="kv">
+      <span class="k">Installed</span><span class="v mono small">${esc(u.version)}${u.commit && u.commit !== "dev" ? " · " + esc(u.commit) : ""}${u.image ? " · image " + esc(u.image) : ""}</span>
+      <span class="k">Available</span><span class="v small">${av ? `<b>${esc(av.version)}</b> (${esc(av.channel)})${av.notes ? " · " + esc(av.notes) : ""}` : "—"}</span>
+      <span class="k">Last check</span><span class="v small">${st.last_check ? esc(new Date(st.last_check).toLocaleString()) : "never"}</span>
+      <span class="k">Last result</span><span class="v small">${last ? `${esc(last.action)}: ${last.ok ? "" : "<b>failed</b> · "}${esc(last.message)}` : "—"}</span>
+      <span class="k">Timer</span><span class="v small">${esc(u.timer)}</span>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px">
+      <div class="field"><label>Mode</label><select id="upd-mode">${opt("off", c.mode, "Off")}${opt("notify", c.mode, "Notify")}${opt("automatic", c.mode, "Automatic")}</select></div>
+      <div class="field"><label>Channel</label><select id="upd-channel">${opt("stable", c.channel, "Stable")}${opt("beta", c.channel, "Beta")}</select></div>
+      <div class="field"><label>Window</label><input id="upd-window" class="mono" style="width:9em" value="${esc(c.window || "")}" placeholder="03:00-05:00"></div>
+    </div>
+    <div class="muted small" style="margin-top:4px">Source: <span class="mono">${esc(c.source || "")}</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn small" id="upd-save">Save update settings</button>
+      <button class="btn small ghost" id="upd-check" ${u.running ? "disabled" : ""}>Check now</button>
+      <button class="btn small primary" id="upd-apply" ${u.running || !av ? "disabled" : ""}>Install ${av ? esc(av.version) : "update"}</button>
+      <button class="btn small ghost" id="upd-rollback" ${u.running ? "disabled" : ""}>Roll back</button>
+    </div>
+    ${u.log && u.log.length ? `<details class="zraw"><summary class="muted small">Update log</summary><pre class="mono small" style="white-space:pre-wrap">${esc(u.log.join("\n"))}</pre></details>` : ""}`;
+  const later = (ms) => setTimeout(renderUpdates, ms);
+  $("#upd-save").addEventListener("click", async () => {
+    try {
+      const cur = (await get("/settings")).settings;
+      const mode = $("#upd-mode").value;
+      if (mode === "automatic" && c.mode !== "automatic" && !confirm("Automatic installs new versions inside the window and restarts the console. Continue?")) return;
+      cur.updates = { ...(cur.updates || {}), mode, channel: $("#upd-channel").value, window: $("#upd-window").value.trim() };
+      await put("/settings", cur); toast("Update settings saved"); later(300);
+    } catch (e) { fail(e); }
+  });
+  $("#upd-check").addEventListener("click", async () => { try { await post("/updates/check"); toast("Checking for updates"); later(1500); later(5000); } catch (e) { fail(e); } });
+  $("#upd-apply").addEventListener("click", async () => {
+    if (!confirm(`Install ${av.version}? The console restarts for a few seconds; if it does not come back, the previous build is put back automatically.`)) return;
+    try { await post("/updates/apply"); toast("Installing; the console will reconnect"); later(15000); } catch (e) { fail(e); }
+  });
+  $("#upd-rollback").addEventListener("click", async () => {
+    if (!confirm("Go back to the previous build? The console restarts for a few seconds.")) return;
+    try { await post("/updates/rollback"); toast("Rolling back; the console will reconnect"); later(15000); } catch (e) { fail(e); }
   });
 }
 

@@ -14,6 +14,7 @@ pub struct Settings {
     pub archive: Archive,
     pub watchdog: Watchdog,
     pub system: System,
+    pub updates: Updates,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -254,6 +255,45 @@ impl System {
     }
 }
 
+/// Application updates (docs/updates.md). Off until the owner turns them on; the
+/// timer (`tbase-update.timer`) is enabled only while `mode` is not "off".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    /// "stable" or "beta" (beta also takes GitHub pre-releases).
+    pub channel: String,
+    /// "off", "notify" (check and show what is available) or "automatic" (install it
+    /// inside the window, with health check and automatic rollback).
+    pub mode: String,
+    /// Local time window for timed checks and installs, "HH:MM-HH:MM"; empty = any time.
+    pub window: String,
+    /// "github:owner/repo" or a direct manifest URL (https).
+    pub source: String,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Updates { channel: "beta".into(), mode: "off".into(), window: "03:00-05:00".into(), source: crate::update::DEFAULT_SOURCE.into() }
+    }
+}
+
+impl Updates {
+    pub fn validate(&self) -> Result<(), String> {
+        if !["stable", "beta"].contains(&self.channel.as_str()) {
+            return Err("updates.channel must be stable or beta".into());
+        }
+        if !["off", "notify", "automatic"].contains(&self.mode.as_str()) {
+            return Err("updates.mode must be off, notify or automatic".into());
+        }
+        crate::update::in_window(&self.window, 0).map_err(|e| format!("updates.window: {e}"))?;
+        let s = self.source.trim();
+        if !(s.starts_with("github:") || s.starts_with("https://")) {
+            return Err("updates.source must be github:owner/repo or an https:// manifest URL".into());
+        }
+        Ok(())
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -264,6 +304,7 @@ impl Default for Settings {
             archive: Archive::default(),
             watchdog: Watchdog::default(),
             system: System::default(),
+            updates: Updates::default(),
         }
     }
 }

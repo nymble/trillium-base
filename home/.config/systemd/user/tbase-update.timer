@@ -1,0 +1,15 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Hourly update check (spread out so many units do not hit the source at once). The
+# console enables this timer only while Settings > Updates mode is not "off".
+[Unit]
+Description=Trillium Base update check (hourly)
+
+[Timer]
+OnBootSec=10min
+OnCalendar=hourly
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

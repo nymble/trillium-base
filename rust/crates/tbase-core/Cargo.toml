@@ -14,3 +14,7 @@ serde_json = { workspace = true }
 tbase-synth.workspace = true
 serde.workspace = true
 toml.workspace = true
+# Signed updates (src/update.rs): minisign signature check, sha256, version order.
+minisign-verify = "0.2"
+sha2 = "0.10"
+semver = "1"

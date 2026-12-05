@@ -90,12 +90,19 @@ RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
 UNIT
-# tbased as a user service of lab, binaries in /usr/local/bin
+# tbased as a user service of lab, binaries in /usr/local/bin. A signed app update
+# (docs/updates.md) installs into ~/.local/bin, so the unit prefers that copy when present;
+# rolling back past the image's build removes it and /usr/local/bin runs again.
+# ($$ is a literal $ for systemd.)
 mkdir -p "$R/etc/systemd/user"
-sed -e 's|%h/.local/bin/tbased|/usr/local/bin/tbased|' \
+sed -e 's|^ExecStart=/usr/bin/pw-jack %h/.local/bin/tbased serve|ExecStart=/bin/sh -c '"'"'exec /usr/bin/pw-jack "$$(test -x %h/.local/bin/tbased \&\& echo %h/.local/bin/tbased \|\| echo /usr/local/bin/tbased)" serve'"'"'|' \
     -e 's|^# Installed by scripts/install-console.sh.*|# Installed by the Trillium Base image; enabled for lab (linger on).|' \
     "$REPO/home/.config/systemd/user/tbased.service" > "$R/etc/systemd/user/tbased.service"
-grep -q '/usr/local/bin/tbased serve' "$R/etc/systemd/user/tbased.service"
+grep -q '/usr/local/bin/tbased)" serve' "$R/etc/systemd/user/tbased.service"
+# Update check timer and its service: installed, not enabled (Settings > Updates turns it on).
+install -m 644 "$REPO/home/.config/systemd/user/tbase-update.service" "$REPO/home/.config/systemd/user/tbase-update.timer" "$R/etc/systemd/user/"
+# The update signing public key (also compiled into tbasectl/tbased), for inspection.
+install -D -m 644 "$REPO/keys/update-signing.pub" "$R/usr/share/trillium-base/update-signing.pub"
 mkdir -p "$R/usr/share/trillium-base/library"
 cp -a "$AKWF" "$R/usr/share/trillium-base/library/akwf"
 rm -rf "$R/usr/share/trillium-base/library/akwf/.git"

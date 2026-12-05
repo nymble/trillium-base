@@ -192,6 +192,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/graph/connect", post(graph_connect))
         .route("/graph/disconnect", post(graph_disconnect))
         .route("/settings", get(settings_get).put(settings_put))
+        .route("/updates", get(updates_get))
+        .route("/updates/check", post(updates_check))
+        .route("/updates/apply", post(updates_apply))
+        .route("/updates/rollback", post(updates_rollback))
         .route("/aoip", get(aoip_get).put(aoip_put))
         .route("/aoip/off", post(aoip_off))
         .route("/aoip/discover", post(aoip_discover))
@@ -371,7 +375,7 @@ async fn info(State(app): S) -> Json<Value> {
 }
 
 async fn endpoints() -> Json<Value> {
-    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).chain(crate::aoip::ENDPOINTS).chain(crate::radio_state::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
+    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).chain(crate::aoip::ENDPOINTS).chain(crate::radio_state::ENDPOINTS).chain(crate::updates::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
 }
 
 async fn ws(State(app): S, up: WebSocketUpgrade) -> Response {
@@ -981,16 +985,44 @@ async fn settings_put(State(app): S, Json(mut s): Json<Settings>) -> R {
     if !["UDPv4", "L2"].contains(&s.system.ptp_transport.as_str()) {
         return Err(bad("system.ptp_transport must be UDPv4 or L2"));
     }
+    s.updates.validate().map_err(bad)?;
     s.system.normalize();
+    let was_updates_mode = app.settings().updates.mode;
     let was = app.settings().system;
     let changed = s.system.profile != was.profile;
+    let updates_mode = s.updates.mode.clone();
     app.put_settings(s).map_err(bad)?;
+    if (updates_mode == "off") != (was_updates_mode == "off") {
+        crate::updates::sync_timer(updates_mode);
+    }
     if app.settings().system != was {
         // systemctl, tbase-airplay and ethtool can take seconds: never in the request path.
         let a = app.clone();
         std::thread::spawn(move || crate::aoip::apply_profile_changed(&a, changed));
     }
     settings_get(State(app)).await
+}
+
+async fn updates_get(State(app): S) -> R {
+    let u = app.settings().updates;
+    ok(tokio::task::spawn_blocking(move || crate::updates::status_json(&u)).await.map_err(bad)?)
+}
+
+async fn updates_check() -> R {
+    crate::updates::start("check").map_err(bad)?;
+    ok(json!({ "ok": true, "started": "check" }))
+}
+
+async fn updates_apply(State(app): S) -> R {
+    crate::updates::start("apply").map_err(bad)?;
+    app.event("info", "update: apply started (the console restarts if a newer build installs)".to_string());
+    ok(json!({ "ok": true, "started": "apply" }))
+}
+
+async fn updates_rollback(State(app): S) -> R {
+    crate::updates::start("rollback").map_err(bad)?;
+    app.event("info", "update: rollback started (the console restarts)".to_string());
+    ok(json!({ "ok": true, "started": "rollback" }))
 }
 
 async fn aoip_get(State(app): S) -> R {

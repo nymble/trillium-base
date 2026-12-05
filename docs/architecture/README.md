@@ -91,6 +91,12 @@ ptp_transport = "UDPv4"   # used in multi-device; L2 remains available
 ptp_priority1 = 128
 # ptp and eee_off are written to match the profile; they are not independent toggles
 
+[updates]                 # signed app updates, see ../updates.md
+channel = "beta"          # stable | beta
+mode = "off"              # off | notify | automatic
+window = "03:00-05:00"    # local time for timed checks and installs
+source = "github:nymble/trillium-base"
+
 # Later, not shipped as separate tables:
 # [system.clock]   source = "sntp" | "chrony" | "ptp-follower" | "ptp-grandmaster"
 # [system.net]     eee, multicast_audio
@@ -202,7 +208,44 @@ and the "lost on reflash" inventory remain in
 trade-offs and open questions are in the backup section of
 [multi-unit-hub.md](./multi-unit-hub.md).
 
-## 8. Documents in this folder
+## 8. Distribution and updates
+
+**Requirement (owner):** future releases are deployed through a distribution mechanism,
+and the base system retrieves updates automatically and securely. Licensing and payment
+may come later; the focus now is easy updates to many installations.
+
+| Layer | Delivered by | Status |
+| --- | --- | --- |
+| **App** (`tbased` with the console, `tbasectl`, `tbase-fw`) | GitHub Releases: signed `manifest.json` + binaries; pre-release = beta channel | Built: updater, timer, Settings → Updates, `tools/release.sh`. No release published yet ([updates.md](../updates.md)) |
+| **OS and system packages** (kernel, PipeWire, helpers in `/usr/local/bin`, units under `/etc`) | The SD image for new units; a signed apt repository for updates in place | Image recipe on `main`; apt repository later. A release names the oldest image it needs (`min_image`) |
+| **Media, objects, files** (sample sets, radio catalogs, scenes, firmware images) | phylos: a signed content catalog that units fetch from a store or from each other, with per-item licence terms | Later. Not GitHub Releases: 2 GB per asset, and some content may not be redistributed |
+
+Security model: one Ed25519 (minisign) release key; the public key is compiled into
+every build and installed by the image. Units verify the manifest signature before using
+anything in it, then each file's size and sha256; they never downgrade unless rolled back
+explicitly; installs keep the previous build and roll back automatically when the
+console fails its health check. Downloads are HTTPS only. The committed key is a
+development key; the production key is kept offline (to be decided with the owner).
+
+Licensing hook: the manifest has an optional `entitlement` (product, tier, required).
+Today it is logged and not enforced; later a unit holds a signed entitlement token and
+the updater checks it before downloading. Payment is out of scope until then.
+
+**Repository visibility:** `nymble/trillium-base` is **public** (checked 2026-12-04), so
+beta testers can download releases without GitHub accounts and the unauthenticated
+release URLs work. If the source repository ever becomes private, releases must move to
+a public release-only repository (for example `nymble/trillium-base-releases`, holding
+only manifests and binaries) or to a static host/CDN; the unit's `updates.source` setting
+already takes `github:owner/repo` or any https manifest URL, so that move is a setting
+change, not new code. Beta checks use the GitHub API (60 requests per hour per public IP
+without a token); many units behind one address should use a static `https://` manifest
+URL instead.
+
+Multi-unit later: a hub can mirror the release for the units behind it (the source is a
+URL), and phylos can carry releases between units. Each unit still verifies the
+signature itself.
+
+## 9. Documents in this folder
 
 | Doc | Contents |
 | --- | --- |
