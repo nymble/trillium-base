@@ -1,9 +1,9 @@
 # Copyright (C) 2026 Paul Lambert
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-# PTP (IEEE 1588) on eth0 for multi-unit audio. tbased starts one instance only under the
-# multi-unit profile (settings [system]); the instance name is TRANSPORT-PRIORITY1, e.g.
-# tbase-ptp4l@UDPv4-128. Not enabled at boot. UDPv4 needs UDP 319/320, which nqptp (the
-# AirPlay 2 receiver's clock) also holds: see docs/network-audio.md.
+# PTP (IEEE 1588) on eth0 for multi-device audio. tbased starts one instance only in
+# multi-device mode (settings [system].profile); the instance name is TRANSPORT-PRIORITY1,
+# e.g. tbase-ptp4l@UDPv4-128. Not enabled at boot. That mode stops the AirPlay 2 receiver
+# (nqptp) first so UDPv4 can use UDP 319/320. See docs/network-audio.md.
 [Unit]
 Description=PTP clock on eth0 for multi-unit audio (%i)
 After=network-online.target

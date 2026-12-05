@@ -19,8 +19,10 @@
 //! after a restart). Anything else rewrites the config and restarts only this client (about
 //! a second of silence on its streams). Nothing here touches MPD, the DAC volume or the synth.
 //!
-//! The multi-unit profile (settings `[system]`) also runs PTP (ptp4l, phc2sys) and switches
-//! Energy-Efficient Ethernet off on eth0; under the default standalone profile neither runs.
+//! The unit mode (settings `[system].profile`) is one of two: `airplay` (the default; PTP
+//! off, AirPlay 2 receive may run, EEE left as negotiated) or `multi-device` (PTP on over
+//! UDP, AirPlay 2 receive and nqptp stopped, EEE off on eth0). They cannot share UDP
+//! 319/320. The system clock is not changed in either mode.
 
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, UdpSocket};
@@ -797,15 +799,67 @@ fn eee_marker() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into())).join("tbase-eee-off")
 }
 
-/// Bring PTP and EEE in line with the profile. Runs on a background thread.
+/// What apply_profile will do. `profile_changed` is true when the user just picked a
+/// new mode (start or stop the AirPlay 2 receiver). On a tbased restart it is false, so
+/// an already-airplay unit leaves the receiver as found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProfilePlan {
+    pub profile: String,
+    pub ptp_unit: String,
+    pub ptp: bool,
+    /// phc2sys would set the system clock on a PTP follower; it is never started.
+    pub phc2sys: bool,
+    pub eee_off: bool,
+    /// Some(false) stop, Some(true) start, None leave as found.
+    pub airplay_rx: Option<bool>,
+}
+
+pub fn plan_profile(s: &tbase_core::settings::System, profile_changed: bool) -> ProfilePlan {
+    let md = s.multi_device();
+    ProfilePlan {
+        profile: if md { "multi-device".into() } else { "airplay".into() },
+        ptp_unit: ptp_instance(s),
+        ptp: md,
+        phc2sys: false,
+        eee_off: md,
+        airplay_rx: if md { Some(false) } else if profile_changed { Some(true) } else { None },
+    }
+}
+
+fn rx_held() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into())).join("tbase-airplay-rx-held")
+}
+
+/// Bring PTP, the AirPlay 2 receiver and EEE in line with the mode. Runs on a background thread.
+/// Never starts phc2sys (the system clock stays with systemd-timesyncd).
 pub fn apply_profile(app: &App) {
+    apply_profile_changed(app, false);
+}
+
+pub fn apply_profile_changed(app: &App, profile_changed: bool) {
     let s = app.settings().system;
+    let plan = plan_profile(&s, profile_changed);
     let mut notes = vec![];
-    // PTP: stop every instance we may have started, then start the wanted one.
-    let want = s.ptp_on().then(|| ptp_instance(&s));
+    // AirPlay 2 receive vs PTP: they cannot share UDP 319/320. Stop the receiver (and nqptp)
+    // before starting ptp4l; stop ptp4l before starting the receiver.
+    if plan.airplay_rx == Some(false) {
+        let on = run("systemctl", &["--user", "is-active", "shairport-sync.service"], 3).map(|o| o.trim() == "active").unwrap_or(false)
+            || run("systemctl", &["is-active", "nqptp.service"], 3).map(|o| o.trim() == "active").unwrap_or(false);
+        if on {
+            match run("tbase-airplay", &["receiver", "off"], 40) {
+                Ok(_) => {
+                    std::fs::write(rx_held(), b"1").ok();
+                    notes.push("AirPlay 2 receive off (UDP 319/320 free for PTP)".into());
+                }
+                Err(e) => notes.push(format!("AirPlay 2 receive did not stop: {e}")),
+            }
+        }
+    }
+    let want = plan.ptp.then(|| plan.ptp_unit.clone());
     let active = run("systemctl", &["list-units", "--plain", "--no-legend", "--state=active", "tbase-ptp4l@*", "tbase-phc2sys.service"], 5).unwrap_or_default();
     for u in active.lines().filter_map(|l| l.split_whitespace().next()) {
-        if Some(u) != want.as_deref() && u != "tbase-phc2sys.service" {
+        // Always stop phc2sys: it would set the system clock on a follower.
+        if Some(u) != want.as_deref() {
             let _ = run("sudo", &["-n", "systemctl", "stop", u], 10);
             notes.push(format!("stopped {u}"));
         }
@@ -813,22 +867,27 @@ pub fn apply_profile(app: &App) {
     match &want {
         Some(u) => {
             if !active.contains(u.as_str()) {
-                match run("sudo", &["-n", "systemctl", "start", u, "tbase-phc2sys.service"], 15) {
-                    Ok(_) => notes.push(format!("started {u} and phc2sys")),
+                match run("sudo", &["-n", "systemctl", "start", u], 15) {
+                    Ok(_) => notes.push(format!("started {u}")),
                     Err(e) => notes.push(format!("PTP did not start: {e}")),
                 }
             }
         }
-        None => {
-            if active.contains("tbase-phc2sys") {
-                let _ = run("sudo", &["-n", "systemctl", "stop", "tbase-phc2sys.service"], 10);
-                notes.push("stopped phc2sys".into());
+        None => {}
+    }
+    if plan.airplay_rx == Some(true) && (profile_changed || rx_held().exists()) {
+        match run("tbase-airplay", &["receiver", "on"], 40) {
+            Ok(_) => {
+                std::fs::remove_file(rx_held()).ok();
+                notes.push("AirPlay 2 receive on".into());
             }
+            Err(e) => notes.push(format!("AirPlay 2 receive did not start: {e}")),
         }
     }
-    // EEE: off only under the profile; put it back only if we turned it off.
+    // EEE: off only in multi-device; put it back only if we turned it off. Changing EEE can
+    // drop the link for a few seconds.
     let marker = eee_marker();
-    if s.eee_off_on() {
+    if plan.eee_off {
         if !marker.exists() && eee_state().map(|v| v.0).unwrap_or(false) {
             match run("sudo", &["-n", "/usr/sbin/ethtool", "--set-eee", "eth0", "eee", "off"], 5) {
                 Ok(_) => { std::fs::write(&marker, b"1").ok(); notes.push("EEE off on eth0".into()); }
@@ -842,7 +901,7 @@ pub fn apply_profile(app: &App) {
         }
     }
     if !notes.is_empty() {
-        app.event("info", format!("profile {}: {}", s.profile, notes.join("; ")));
+        app.event("info", format!("mode {}: {}", plan.profile, notes.join("; ")));
     }
 }
 
@@ -858,9 +917,14 @@ pub fn ptp_json(app: &App) -> Value {
     let unit = ptp_instance(&s);
     let active = |u: &str| run("systemctl", &["is-active", u], 3).map(|o| o.trim() == "active").unwrap_or(false);
     let (p_on, s_on) = (active(&unit), active("tbase-phc2sys.service"));
+    let rx = run("systemctl", &["--user", "is-active", "shairport-sync.service"], 3).map(|o| o.trim() == "active").unwrap_or(false);
     let mut v = json!({
-        "wanted": s.ptp_on(), "ptp4l": p_on, "phc2sys": s_on, "unit": unit, "transport": s.ptp_transport,
+        "mode": if s.multi_device() { "multi-device" } else { "airplay" },
+        "wanted": s.ptp_on(), "ptp4l": p_on, "phc2sys": s_on, "phc2sys_wanted": false,
+        "unit": unit, "transport": s.ptp_transport,
         "nqptp_holds_udp_319_320": active("nqptp.service"),
+        "airplay_rx": rx,
+        "system_clock": "systemd-timesyncd",
     });
     if p_on {
         let me = format!("/tmp/tbase-pmc.{}", std::process::id());
@@ -931,6 +995,32 @@ mod tests {
         let mut c = Aoip::default();
         c.sends.push(Send { id: "x".into(), group: "10.0.0.1".into(), ..Default::default() });
         assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn plan_airplay_leaves_receiver_on_restart() {
+        let mut s = tbase_core::settings::System::default();
+        s.profile = "standalone".into();
+        s.normalize();
+        let p = plan_profile(&s, false);
+        assert_eq!(p.profile, "airplay");
+        assert!(!p.ptp && !p.phc2sys && !p.eee_off && p.airplay_rx.is_none());
+        let p = plan_profile(&s, true);
+        assert_eq!(p.airplay_rx, Some(true));
+    }
+
+    #[test]
+    fn plan_multi_device_stops_receiver_starts_ptp() {
+        let mut s = tbase_core::settings::System::default();
+        s.profile = "multi-unit".into();
+        s.normalize();
+        let p = plan_profile(&s, false);
+        assert_eq!(p.profile, "multi-device");
+        assert!(p.ptp && !p.phc2sys && p.eee_off);
+        assert_eq!(p.airplay_rx, Some(false));
+        assert!(p.ptp_unit.contains("UDPv4"));
+        let p2 = plan_profile(&s, true);
+        assert_eq!(p2.airplay_rx, Some(false));
     }
 
     #[test]

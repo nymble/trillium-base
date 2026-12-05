@@ -71,72 +71,48 @@ OS settings that can affect other services or performance are not applied
 silently. They are either discussed with the owner or exposed in the settings
 profile (section 4).
 
-## 4. Settings profile: standalone vs multi-unit
+## 4. Settings profile: airplay vs multi-device
 
-A unit has a **profile** (how it uses the machine and the network) and a set
-of **suites** (which applications run). Both live in `settings.toml`, with
-defaults equal to today's standalone lab behaviour so a unit that never sets
-them keeps working as it does now.
+A unit has a **profile** (how it uses the machine and the network) and, later,
+a set of **suites** (which applications run). The profile is implemented in
+`settings.toml` as one exclusive mode. Older names `standalone` and
+`multi-unit` are still accepted and stored as the new ones. A unit that never
+sets the profile stays in AirPlay mode, which is today's living-room behaviour.
 
-Proposed shape (not implemented; names can change):
+Shipped shape (`[system]` is flat; the nested tables below are a later
+expansion, not independent toggles yet):
 
 ```toml
 [system]
-# standalone = one unit, today's behaviour (default)
-# multi-unit = this unit is a member of a phylos group
-mode = "standalone"
+# airplay      = living-room player (default). Legacy name: standalone
+# multi-device = shared clock and AES67. Legacy name: multi-unit
+profile = "airplay"
+ptp_transport = "UDPv4"   # used in multi-device; L2 remains available
+ptp_priority1 = 128
+# ptp and eee_off are written to match the profile; they are not independent toggles
 
-# Role is only meaningful in multi-unit mode.
-# leaf | hub | grandmaster  (can be combined, e.g. "hub,leaf")
-role = "leaf"
-
-[system.clock]
-# sntp        systemd-timesyncd only (default, standalone)
-# chrony      chrony for a unit that should track wall time more tightly
-# ptp-follower / ptp-grandmaster   linuxptp (ptp4l + phc2sys)
-source = "sntp"
-
-[system.net]
-# auto = leave the NIC as the OS and link partner negotiate (default)
-# off  = disable Energy-Efficient Ethernet on eth0 (wanted for PTP)
-eee = "auto"
-# Whether this unit joins AES67 / PTP multicast. Off in standalone.
-multicast_audio = false
-
-[system.services]
-# Lab extras. Changing these is an owner decision; the defaults below
-# match the lab unit, not the headless image.
-desktop = true          # lightdm, wayvnc-lab
-cups = true
-modem_manager = true
-
-[suites]
-core = true             # tbased, PipeWire, Katana, mDNS, SSH (always)
-music = true
-spoken = true
-radio = true
-airplay_sender = true
-airplay_receiver = true
-synth_lab = true        # FluidSynth, zynaddsubfx, Cabbage, SuperCollider, …
-desktop = true
-network_tools = true
+# Later, not shipped as separate tables:
+# [system.clock]   source = "sntp" | "chrony" | "ptp-follower" | "ptp-grandmaster"
+# [system.net]     eee, multicast_audio
+# [system.services] desktop, cups, modem_manager
+# [suites]         core, music, spoken, radio, airplay_sender, airplay_receiver, …
 ```
 
-How the contended knobs are resolved, so they can be discussed or tuned
-rather than hard-wired:
+What the mode changes today (see [network-audio.md](../network-audio.md)):
 
-| Knob | Standalone default | Multi-unit (leaf / hub / GM) | Impact | Decision |
-| --- | --- | --- | --- | --- |
-| **PTP vs `nqptp`** | AirPlay 2 receiver may run; `nqptp` binds UDP 319/320 | PTP-participating roles take 319/320; AirPlay 2 receive is off (classic AirPlay 1 may stay). App manager refuses to start both | AirPlay 2 receive vs phase-aligned audio | Setting, with a console warning. Coexistence is unverified; a test is phase 2 of the multi-unit plan |
-| **chrony vs SNTP** | `systemd-timesyncd` | Leaves can stay on SNTP; a grandmaster (or a unit that should track UTC) uses chrony. Never run two servos in opposite directions | Package, time source, possible fight with `phc2sys` | Setting derived from `system.clock` |
-| **EEE on eth0** | leave as negotiated (lab: enabled, inactive) | `off` when `system.clock` is PTP or `multicast_audio` is true | NIC power-save vs PTP jitter | Setting. Applying it needs owner approval the first time, because it is a host NIC change |
-| **CPU and RT budget** | CPU 3 for audio, 0–2 for the rest, quantum 64 | Same isolation. Hub may need a documented cap on stream count and filter-chain load; watchdog already mutes on xruns | Other services on 0–2 (desktop, VNC, mpd) can still steal those cores | Setting for max streams / quantum; desktop off is recommended on a hub, not forced |
-| **Multicast** | off (mDNS only) | on for AES67 and PTP, on a dedicated segment if IT provides one | Switch IGMP/QoS, Wi-Fi, other LAN devices | Setting plus the IT request list |
-| **Desktop, VNC, cups, ModemManager** | on, as on the lab unit | recommended off on a headless leaf or hub | CPU, memory, attack surface, the open question of removing the desktop | Setting. **Not applied until the owner approves.** The image is already headless; this is about the lab unit and about testers who turn the extras on |
+| Knob | AirPlay (default) | Multi-device | Notes |
+| --- | --- | --- | --- |
+| **PTP vs AirPlay 2 receive** | PTP off; the AirPlay 2 receiver may run (nqptp holds UDP 319/320) | PTP on over UDP; the AirPlay 2 receiver and nqptp are stopped. The AirPlay *sender* is left alone | They cannot share UDP 319/320. The console offers one choice, warns before switching, and refuses to start the receiver in multi-device mode |
+| **EEE on eth0** | Left as negotiated, or turned back on if this unit switched it off | Off | Switching EEE can drop the link for a few seconds; the console confirms first |
+| **System clock** | systemd-timesyncd, untouched | systemd-timesyncd, untouched | PTP owning the clock on followers (chrony, or phc2sys instead of timesyncd) comes later. phc2sys is not started |
+| **CPU and RT budget** | CPU 3 for audio, 0–2 for the rest, quantum 64 | Same isolation | A cap on stream count may come later; desktop off is recommended on a hub, not forced |
+| **Multicast** | Streams and buses are off until switched on | Same; PTP and AES67 use multicast when those are on | Switch IGMP/QoS stays with the IT Department |
+| **Desktop, VNC, cups, ModemManager** | as on the lab unit | recommended off on a headless leaf or hub | **Not applied** until the owner approves |
 
-The console Settings page shows the active profile, the derived conflicts
-(for example "AirPlay 2 receive is off because PTP is on"), and the current
-values, but does not restructure the existing views.
+The console Settings page shows the mode, a one-line description, a
+collapsible How to use, and read-only status (PTP, AirPlay 2 receive, EEE,
+system clock). It does not restructure existing views. Role (leaf / hub /
+grandmaster) and the suite list are still later work.
 
 ## 5. Shared filesystems between units
 

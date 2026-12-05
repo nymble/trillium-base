@@ -96,7 +96,7 @@ sudo ln -sf tbase-bench /usr/local/bin/pilab-bench
 
 # Network audio (docs/network-audio.md). tbased writes the client config and starts
 # tbase-aes67 (user unit, installed above) only while a stream is on. linuxptp serves the
-# multi-unit profile; its units are installed but never enabled, tbased starts them.
+# multi-device mode; its units are installed but never enabled, and tbased starts ptp4l only in that mode (not phc2sys).
 [ -x /usr/sbin/ptp4l ] || sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends linuxptp
 sudo install -D -m 644 "$REPO/etc/linuxptp/tbase-ptp4l.conf" /etc/linuxptp/tbase-ptp4l.conf
 sudo install -m 644 "$REPO/etc/systemd/system/tbase-ptp4l@.service" "$REPO/etc/systemd/system/tbase-phc2sys.service" /etc/systemd/system/

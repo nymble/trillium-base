@@ -101,3 +101,17 @@ fn settings_defaults_are_safe() {
     on.archive.enabled = true;
     assert_eq!(on.archive_status().0, "not-configured");
 }
+
+#[test]
+fn system_profile_aliases_and_derived_flags() {
+    let air = Settings::from_toml("[system]\nprofile = \"standalone\"\nptp = true\neee_off = true\n").unwrap();
+    assert_eq!(air.system.profile, "airplay");
+    assert!(!air.system.ptp && !air.system.eee_off && !air.system.ptp_on());
+    let md = Settings::from_toml("[system]\nprofile = \"multi-unit\"\nptp = false\neee_off = false\n").unwrap();
+    assert_eq!(md.system.profile, "multi-device");
+    assert!(md.system.ptp && md.system.eee_off && md.system.ptp_on());
+    assert_eq!(Settings::default().system.profile, "airplay");
+    assert_eq!(tbase_core::settings::System::parse_profile("standalone").unwrap(), "airplay");
+    assert_eq!(tbase_core::settings::System::parse_profile("multi-unit").unwrap(), "multi-device");
+    assert!(tbase_core::settings::System::parse_profile("other").is_err());
+}

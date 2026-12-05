@@ -1973,14 +1973,18 @@ async function renderSettingsBase() {
     </div>
     <div class="card">
       <div class="card-head"><h3>Network audio</h3><span class="spacer"></span><span class="badge off" id="na-state">…</span></div>
-      <div class="risk">AES67 streams (48 kHz, 24-bit, 1 ms packets, multicast on this network segment only) and hub mix buses. Everything here is off until you switch it on; it runs in its own audio client, so the main audio keeps playing when streams change.</div>
-      <div class="row" style="margin-top:10px">
-        <div class="field"><label>Unit profile</label><select id="sys-profile"><option value="standalone" ${st.system.profile !== "multi-unit" ? "selected" : ""}>Standalone</option><option value="multi-unit" ${st.system.profile === "multi-unit" ? "selected" : ""}>Multi-unit</option></select></div>
-        <div class="field"><label>PTP transport</label><select id="sys-ptpt"><option ${st.system.ptp_transport !== "L2" ? "selected" : ""}>UDPv4</option><option ${st.system.ptp_transport === "L2" ? "selected" : ""}>L2</option></select></div>
-      </div>
-      <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="sys-ptp" ${st.system.ptp ? "checked" : ""}><span></span></label><span>PTP clock sync on Ethernet (ptp4l, phc2sys)</span></div>
-      <div class="row" style="margin-top:6px"><label class="switch"><input type="checkbox" id="sys-eee" ${st.system.eee_off ? "checked" : ""}><span></span></label><span>Energy-Efficient Ethernet off on eth0</span></div>
-      <div class="muted small" style="margin-top:6px">These two apply only with the Multi-unit profile. Standalone runs neither and leaves Ethernet as it is. Saved with Save settings.</div>
+      <div class="risk">AES67 streams (48 kHz, 24-bit, 1 ms packets) and hub mix buses, on this network segment only. Everything here is off until you switch it on; it runs in its own audio client, so the main audio keeps playing when streams change.</div>
+      <p class="muted small" style="margin-top:8px">Choose one mode. AirPlay 2 receive and the shared clock cannot run together: they both need UDP ports 319 and 320.</p>
+      <div class="field" style="margin-top:10px"><label>Mode</label><select id="sys-profile"><option value="airplay" ${(st.system.profile !== "multi-device" && st.system.profile !== "multi-unit") ? "selected" : ""}>AirPlay</option><option value="multi-device" ${(st.system.profile === "multi-device" || st.system.profile === "multi-unit") ? "selected" : ""}>Multi-device</option></select></div>
+      <div class="muted small" id="sys-profile-help" style="margin-top:6px"></div>
+      <details class="zraw"><summary class="muted small">How to use</summary>
+        <div class="muted small">
+          <p><b>Receive a stream.</b> Click Look for streams, wait a few seconds, then Receive on a row and switch that receive on. Or add a receive with the multicast group and port you were given.</p>
+          <p><b>Send a stream.</b> Add a send (a short id, a multicast group such as 239.69.83.1, port 5004). Point a bus at it, or set a source. Tick “loop to this unit” only to hear it back here. Switch the send on; other units will see the announcement.</p>
+          <p><b>Build a hub bus.</b> Add a bus, add inputs (recv:id, a capture, or monitor:dac), set gain, mute and delay in whole samples, and choose an output: the DAC, an AirPlay speaker, a send, or none. A bus cannot feed itself.</p>
+          <p>Saved with Save settings. Streams stay as you left them. CLI: <code>trillium-base net status | show | set FILE | mode | ptp | discover | off</code></p>
+        </div>
+      </details>
       <div id="na-body" style="margin-top:12px"><div class="muted small">Loading…</div></div>
     </div>
     <div class="card">
@@ -1992,6 +1996,9 @@ async function renderSettingsBase() {
   $("#arc-en").addEventListener("change", (e) => toast(e.target.checked ? "Archival on: copies recordings to the NAS share once it is configured. It is not configured yet, so nothing will be copied." : "Archival off: recordings stay on this device."));
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
   renderNetAudio();
+  const modeHelp = () => { const el = $("#sys-profile-help"); if (el) el.textContent = $("#sys-profile").value === "multi-device" ? "Multi-device: units share a clock over PTP, AirPlay 2 receive stops, and Energy-Efficient Ethernet is switched off on eth0. That can drop the network link for a few seconds." : "AirPlay (default): phones and Macs can play to this unit; the shared clock is off; Energy-Efficient Ethernet is left as negotiated (or turned back on if this unit switched it off)."; };
+  modeHelp();
+  $("#sys-profile").addEventListener("change", modeHelp);
   $("#forget").addEventListener("click", () => { localStorage.removeItem("tbase.token"); S.token = ""; syncArtCookie(); showPair("Token forgotten."); });
   if (st.audio.music_bit_perfect) get("/music/status").then((m) => {
     const bp = m && m.player && m.player.bit_perfect; const el = $("#aud-bp-st");
@@ -2003,7 +2010,15 @@ async function renderSettingsBase() {
     n.archive.enabled = $("#arc-en").checked; n.archive.mode = $("#arc-mode").value; n.archive.target = $("#arc-target").value.trim();
     n.audio.output_ports = $("#aud-out").value.split(",").map((s) => s.trim()).filter(Boolean); n.audio.dac_sink = $("#aud-sink").value.trim(); n.audio.start_engine = $("#aud-start").checked; n.audio.music_bit_perfect = $("#aud-bp").checked;
     n.watchdog.enabled = $("#wd-en").checked; n.watchdog.xruns_per_s = +$("#wd-rate").value; n.watchdog.hold_s = +$("#wd-hold").value;
-    n.system.profile = $("#sys-profile").value; n.system.ptp_transport = $("#sys-ptpt").value; n.system.ptp = $("#sys-ptp").checked; n.system.eee_off = $("#sys-eee").checked;
+    n.system = n.system || {};
+    const prev = (st.system.profile === "multi-device" || st.system.profile === "multi-unit") ? "multi-device" : "airplay";
+    n.system.profile = $("#sys-profile").value;
+    if (prev !== n.system.profile) {
+      const msg = n.system.profile === "multi-device"
+        ? "Multi-device mode starts the shared clock, stops AirPlay 2 receive (phones and Macs will not be able to play to this unit), and switches Energy-Efficient Ethernet off on eth0. That can drop the network link for a few seconds. Continue?"
+        : "AirPlay mode stops the shared clock, starts AirPlay 2 receive, and turns Energy-Efficient Ethernet back on if this unit switched it off. Turning EEE on can also drop the link for a few seconds. Continue?";
+      if (!confirm(msg)) return;
+    }
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
   });
@@ -2034,11 +2049,13 @@ async function renderNetAudio() {
       <div class="row small" style="margin-top:6px"><input class="input mono" list="na-srcs" id="na-add-in-${i}" placeholder="recv:id, bus:id, node:name, monitor:dac" style="width:220px"><button class="btn ghost small" data-addin="${i}">Add input</button></div>
     </div>`).join("");
   const disc = (r.discovered || []).map((d) => `<tr><td>${esc(d.name)}${d.own ? ' <span class="badge info">this unit</span>' : ""}</td><td class="mono small">${esc(d.group)}:${d.port}</td><td class="small">${esc(d.encoding)}/${d.rate}/${d.channels}${d.ptime ? " · " + esc(d.ptime) + " ms" : ""}</td><td class="small">${esc(d.origin)}</td><td><button class="btn ghost small" data-sub="${esc(d.group)}|${d.port}|${esc(d.name)}|${d.channels}">Receive</button></td></tr>`).join("");
-  const off = ptp.offset_ns != null ? `${ptp.port_state || ""} · offset ${ptp.offset_ns} ns · path ${ptp.path_delay_ns ?? "—"} ns` : (ptp.ptp4l ? "running" : ptp.wanted ? "not running" : "off (standalone)");
+  const off = ptp.offset_ns != null ? `${ptp.port_state || ""} · offset ${ptp.offset_ns} ns · path ${ptp.path_delay_ns ?? "—"} ns` : (ptp.ptp4l ? "running" : ptp.wanted ? "not running" : "off (AirPlay mode)");
   box.innerHTML = `
     <div class="kv">
-      <span class="k">PTP</span><span class="v small">${esc(off)}${ptp.nqptp_holds_udp_319_320 && ptp.transport !== "L2" && ptp.wanted ? ' · <span class="badge caution">UDP 319/320 held by the AirPlay 2 receiver</span>' : ""}</span>
-      <span class="k">Ethernet EEE</span><span class="v small">${ptp.eee ? (ptp.eee.enabled ? "on" : "off") + (ptp.eee.active ? " (active)" : " (inactive)") + (ptp.eee.off_by_profile ? " · off by profile" : "") : "—"}</span>
+      <span class="k">PTP</span><span class="v small">${esc(off)}${ptp.nqptp_holds_udp_319_320 && ptp.wanted ? ' · <span class="badge caution">UDP 319/320 held by the AirPlay 2 receiver</span>' : ""}</span>
+      <span class="k">AirPlay 2 receive</span><span class="v small">${ptp.airplay_rx ? "on" : "off"}${ptp.wanted ? " · stays off in multi-device mode" : ""}</span>
+      <span class="k">Ethernet EEE</span><span class="v small">${ptp.eee ? (ptp.eee.enabled ? "on" : "off") + (ptp.eee.active ? " (active)" : " (inactive)") + (ptp.eee.off_by_profile ? " · off by this unit" : "") : "—"}</span>
+      <span class="k">System clock</span><span class="v small">${esc(ptp.system_clock || "systemd-timesyncd")} · not changed by this mode</span>
       <span class="k">Dropouts</span><span class="v small">${r.xruns} since start</span>
       <span class="k">Client</span><span class="v small mono">${esc(r.client.unit)} · ${esc(r.client.state)}</span>
     </div>${r.error ? `<div class="risk caution" style="margin-top:8px"><b>!</b> ${esc(r.error)}</div>` : ""}
@@ -2051,7 +2068,7 @@ async function renderNetAudio() {
     <div class="row small" style="margin-top:6px"><input class="input mono" id="na-b-id" placeholder="id" style="width:70px"><button class="btn ghost small" id="na-add-b">Add bus</button></div>
     <div class="lbl" style="margin:12px 0 4px">Found on the network${r.discovering ? " · listening" : ""}</div><table><tbody>${disc || '<tr><td class="empty" colspan="5">Nothing announced yet.</td></tr>'}</tbody></table>
     <div class="row" style="margin-top:10px"><button class="btn ghost small" id="na-disc">Look for streams (60 s)</button><button class="btn ghost small" id="na-off">All off</button><button class="btn ghost small" id="na-ref">Refresh</button></div>
-    <div class="muted small" style="margin-top:6px">CLI: <code>trillium-base net status | show | set FILE | ptp | discover | off</code></div>`;
+    <div class="muted small" style="margin-top:6px">CLI: <code>trillium-base net status | show | set FILE | mode | ptp | discover | off</code></div>`;
   const save = async (n) => { try { await put("/aoip", n); setTimeout(renderNetAudio, 900); } catch (e) { fail(e); renderNetAudio(); } };
   const n = () => JSON.parse(JSON.stringify(c));
   $$("[data-na]", box).forEach((el) => el.addEventListener("change", () => {

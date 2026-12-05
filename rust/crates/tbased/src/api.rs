@@ -443,6 +443,9 @@ async fn service_toggle(State(app): S, Path(id): Path<String>, Json(b): Json<Svc
         app.engine_run(b.on).map_err(bad)?;
         return ok(json!({ "id": id, "on": b.on }));
     }
+    if id == "airplay-rx" && b.on && app.settings().system.multi_device() {
+        return Err((StatusCode::CONFLICT, Json(json!({ "error": "AirPlay 2 receive is off in multi-device mode (UDP 319/320 are used by PTP). Switch the unit mode to AirPlay in Settings to start it." }))));
+    }
     let (id2, on, confirm) = (id.clone(), b.on, b.confirm.clone());
     let r = tokio::task::spawn_blocking(move || crate::sys::service_switch(&id2, on, &confirm)).await.map_err(|e| bad(e.to_string()))?;
     match r {
@@ -971,16 +974,21 @@ async fn settings_get(State(app): S) -> R {
     ok(json!({ "settings": s, "archive_state": state, "archive_text": text }))
 }
 
-async fn settings_put(State(app): S, Json(s): Json<Settings>) -> R {
-    if !["standalone", "multi-unit"].contains(&s.system.profile.as_str()) || !["UDPv4", "L2"].contains(&s.system.ptp_transport.as_str()) {
-        return Err(bad("system.profile must be standalone or multi-unit; ptp_transport UDPv4 or L2"));
+async fn settings_put(State(app): S, Json(mut s): Json<Settings>) -> R {
+    if let Err(e) = tbase_core::settings::System::parse_profile(&s.system.profile) {
+        return Err(bad(e));
     }
+    if !["UDPv4", "L2"].contains(&s.system.ptp_transport.as_str()) {
+        return Err(bad("system.ptp_transport must be UDPv4 or L2"));
+    }
+    s.system.normalize();
     let was = app.settings().system;
+    let changed = s.system.profile != was.profile;
     app.put_settings(s).map_err(bad)?;
     if app.settings().system != was {
-        // systemctl and ethtool can take seconds: never in the request path.
+        // systemctl, tbase-airplay and ethtool can take seconds: never in the request path.
         let a = app.clone();
-        std::thread::spawn(move || crate::aoip::apply_profile(&a));
+        std::thread::spawn(move || crate::aoip::apply_profile_changed(&a, changed));
     }
     settings_get(State(app)).await
 }

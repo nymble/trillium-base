@@ -7,6 +7,7 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ### Network audio
 
+- Unit mode is one choice, **AirPlay** (default, the older name standalone) or **Multi-device** (the older name multi-unit). Multi-device starts PTP over UDP, stops AirPlay 2 receive (nqptp holds the same UDP ports), and switches Energy-Efficient Ethernet off on eth0. AirPlay mode does the reverse. The console warns that an EEE change can drop the link for a few seconds, and shows a short How to use on the Network audio card. The system clock is not changed. `trillium-base net mode [airplay|multi-device]`.
 - AES67/RTP **sends and receives** (48 kHz, 24-bit, 1 ms packets, multicast, TTL 1, SAP announce and discovery) and **hub buses** (mix any received stream, capture or sink monitor with per-input and per-bus gain, mute and delay in whole samples, out to the DAC, an AirPlay speaker or a new send). One separate PipeWire client, `tbase-aes67`, started only while something is on; everything is off by default. Settings → *Network audio*, `/api/v1/aoip`, `trillium-base net`. See docs/network-audio.md.
 - Unit **profile** (`[system]`): *standalone* (default, unchanged behaviour) or *multi-unit*, which runs PTP (`linuxptp`: ptp4l, phc2sys) and switches Energy-Efficient Ethernet off on eth0. PTP state, offset, packet loss, jitter and dropouts in the card and `GET /api/v1/net/ptp`.
 

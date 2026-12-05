@@ -3,7 +3,8 @@
 # Keeps eth0's PTP hardware clock and the system clock together while ptp4l runs. Automatic
 # mode: as grandmaster the PTP clock follows the system clock (NTP); as a follower the system
 # clock follows PTP (systemd-timesyncd then also adjusts it: see docs/network-audio.md).
-# Started and stopped by tbased with ptp4l, under the multi-unit profile only.
+# Installed but not started: the system clock stays with systemd-timesyncd until PTP
+# owning the clock on followers is designed. See docs/network-audio.md.
 [Unit]
 Description=PTP hardware clock to system clock sync (multi-unit audio)
 After=network-online.target

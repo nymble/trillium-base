@@ -2,8 +2,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Network audio: AES67 streams, hub buses and the unit profile
 
-First slice of [the multi-unit hub plan](architecture/multi-unit-hub.md). Everything here is
-**off by default**; a fresh or standalone unit behaves exactly as before.
+First slice of [the multi-unit hub plan](architecture/multi-unit-hub.md). Streams and buses
+are **off by default**. A unit in AirPlay mode (the default; also the older name
+`standalone`) behaves as a living-room player: phones and Macs can play to it, and
+the three AirPlay speakers still work as destinations.
 
 ## What it does
 
@@ -23,10 +25,11 @@ streams, buses or inputs restarts only this client (about a second of silence on
 streams; music, the synth and AirPlay are untouched). Nothing here changes MPD, the DAC
 volume or the synth level.
 
-**Console:** Settings → *Network audio* card (profile, PTP and EEE switches, sends,
-receives, buses with per-input gain, mute and delay, streams found on the network).
+**Console:** Settings → *Network audio* card (one mode, status lines, a short How to use,
+sends, receives, buses, streams found on the network).
 **API:** `GET/PUT /api/v1/aoip`, `POST /api/v1/aoip/off`, `POST /api/v1/aoip/discover`,
-`GET /api/v1/net/ptp`. **CLI:** `trillium-base net status | show | set FILE|- | ptp | discover | off`.
+`GET /api/v1/net/ptp`, and the mode in `GET/PUT /api/v1/settings` (`system.profile`).
+**CLI:** `trillium-base net status | show | set FILE|- | mode [airplay|multi-device] | ptp | discover | off`.
 
 Example `aoip.json` (the loopback test below):
 
@@ -36,26 +39,54 @@ Example `aoip.json` (the loopback test below):
   "buses":    [ { "id": "b1", "enabled": true, "out": "none", "inputs": [ { "from": "recv:r1", "gain_db": -6 } ] } ] }
 ```
 
-## Unit profile (`[system]` in settings.toml)
+## Unit mode (`[system].profile` in settings.toml)
+
+One setting, two exclusive modes. The console offers only this choice; PTP, the AirPlay 2
+receiver and Energy-Efficient Ethernet follow from it. Older files that still say
+`standalone` or `multi-unit` are read as `airplay` and `multi-device`.
 
 ```toml
 [system]
-profile = "standalone"      # or "multi-unit"
-ptp = true                  # ptp4l + phc2sys, only under multi-unit
-ptp_transport = "UDPv4"     # or "L2"
+profile = "airplay"         # or "multi-device"
+ptp_transport = "UDPv4"     # used in multi-device; L2 remains available
 ptp_priority1 = 128
-eee_off = true              # Energy-Efficient Ethernet off on eth0, only under multi-unit
+# ptp and eee_off are written to match the profile; they are not independent toggles
 ```
 
-- **standalone** (default): no PTP, Ethernet left as it is. Streams and buses still work
-  (they are off until switched on), timed by the local DAC clock.
-- **multi-unit**: tbased starts `tbase-ptp4l@<transport>-<priority1>.service` and
-  `tbase-phc2sys.service` (system units, installed, never enabled) and switches EEE off on
-  eth0. Back to standalone stops both and puts EEE back on, if tbased was the one that switched
-  it off (a marker in `$XDG_RUNTIME_DIR`, so a reboot, which resets EEE, also resets it).
-  All of this runs on a background thread, never in tbased's startup path.
-- ptp4l config: `/etc/linuxptp/tbase-ptp4l.conf` (AES67 media profile timing, hardware
-  timestamps, DSCP 46, read-only management socket `/var/run/ptp4lro` for the console).
+| | AirPlay (default) | Multi-device |
+| --- | --- | --- |
+| **When to use** | This unit as a living-room player: phones and Macs play to it; it can still send to AirPlay speakers | Several units share AES67 streams and a clock |
+| **PTP** | Off (ptp4l stopped) | On, UDP on eth0 (`tbase-ptp4l@UDPv4-128`, installed, never enabled at boot; tbased starts it) |
+| **AirPlay 2 receive** | May run; started when you switch to this mode | Stopped (shairport-sync and nqptp), so UDP 319/320 are free for PTP. The AirPlay *sender* is left alone |
+| **EEE on eth0** | Left as negotiated, or turned back on if this unit switched it off | Off |
+| **System clock** | systemd-timesyncd, untouched | systemd-timesyncd, untouched. phc2sys is not started; PTP owning the clock on followers comes later |
+
+AirPlay 2 receive and PTP cannot share UDP 319/320, which is why the mode is exclusive. The
+console refuses to start the receiver while the mode is multi-device. Switching modes runs
+on a background thread, never in tbased's startup path.
+
+**EEE warning.** Switching Energy-Efficient Ethernet can renegotiate the link and drop
+connections for a few seconds. The console asks for confirmation before a mode change that
+does this, and `trillium-base net mode` prints the same warning. On this lab network EEE is
+enabled but inactive (the switch port does not advertise it), so a change may still do
+nothing to the link — treat the warning as applying wherever the partner does advertise it.
+
+ptp4l config: `/etc/linuxptp/tbase-ptp4l.conf` (AES67 media profile timing, hardware
+timestamps, DSCP 46, read-only management socket `/var/run/ptp4lro` for the console).
+
+## How to use
+
+- **Receive a stream.** In Settings → Network audio, click *Look for streams*, wait a few
+  seconds, then *Receive* on a row and switch that receive on. Or add a receive with the
+  multicast group and port you were given (for example 239.69.83.1 port 5004). The source
+  appears as `tbase-rx-<id>` and can feed a bus.
+- **Send a stream.** Add a send: a short id, a multicast group, port 5004. Point a bus at
+  it (`out = send:<id>`), or set a source. Tick "loop to this unit" only to hear it back
+  here. Switch the send on; other units see the SAP announcement (`tbase-tx-<id>`).
+- **Build a hub bus.** Add a bus, add inputs (`recv:<id>`, a capture node, or
+  `monitor:dac`), set gain, mute and delay in whole samples (20.8 µs at 48 kHz), and choose
+  an output: the DAC, an AirPlay speaker, a send, or none. A bus cannot feed itself. CLI:
+  `trillium-base net show` and `trillium-base net set FILE`.
 
 ## Measured on the lab unit (2026-12-03, single Pi, multicast loopback)
 
@@ -73,33 +104,27 @@ eee_off = true              # Energy-Efficient Ethernet off on eth0, only under 
   samples (sample-aligned capture), set at start and changed live.
 - CPU with one send, one receive and one bus running: the client used **4.7 % of one core**,
   all its threads on CPUs 0-2 (`Cpus_allowed_list 0-2`); CPU 3 unchanged; **0 xruns**.
-- PTP: with `UDPv4`, ptp4l fails to bind (port FAULTY) because nqptp, the AirPlay 2
-  receiver's clock, holds UDP 319/320. With `L2` it ran as grandmaster (no other PTP clock
-  on the LAN) and phc2sys held eth0's clock within ±20 ns of the system clock.
-- EEE on eth0 is enabled but **inactive** (the switch port does not advertise it), so
-  switching it off changes nothing on this network today. It was not toggled in the test:
-  changing EEE can renegotiate the link and drop connections for a few seconds.
+- PTP (2026-12-03, before the modes were tied together): with `UDPv4`, ptp4l failed to bind
+  because nqptp held UDP 319/320. With `L2` it ran as grandmaster. Multi-device now stops
+  the AirPlay 2 receiver first and starts PTP over UDP; that path was not re-run on the
+  live unit (the mode was left at AirPlay).
+- EEE on eth0 is enabled but **inactive** (the switch port does not advertise it). It was
+  not toggled on the live unit.
 
-## Open decisions (owner)
+## Decided, and what comes later
 
-1. **nqptp vs ptp4l on UDP 319/320.** AES67 and Dante use PTP over UDP; nqptp (AirPlay 2
-   receiver) holds those ports. Options: (a) under multi-unit, stop the AirPlay 2 receiver
-   (simplest); (b) keep both, run PTP over L2 (works between Pi units, not with Dante or
-   most AES67 gear); (c) the receiver for AirPlay 2 on another unit; (d) later, try
-   shairport-sync's nqptp alongside ptp4l with SO_REUSEPORT (unverified, may corrupt both).
-2. **chrony.** systemd-timesyncd still sets the system clock. On a PTP follower, phc2sys
-   also sets it, so the two fight. Options: (a) under multi-unit, stop timesyncd on
-   followers and let phc2sys own the clock; (b) install chrony with PTP's PHC as a refclock
-   (the cleanest single owner); (c) leave as is while every unit is its own grandmaster
-   (today). Not installed.
-3. **PTP-driven graph clock.** PipeWire's AES67 example drives the stream graph from
-   `/dev/ptp0`. Here the streams follow the DAC's clock, so the main graph never changes
-   driver. For phase-aligned leaves, a PTP-driven group (resampling into the DAC) is needed;
-   it is a change to how the main graph is clocked and needs a second unit to test.
+- **AirPlay vs multi-device** (2026-12-04): one mode, as above. PTP and AirPlay 2 receive
+  do not share UDP 319/320; Energy-Efficient Ethernet is set with the same choice.
+- **System clock:** left with systemd-timesyncd in both modes. PTP owning the clock on
+  followers (stop timesyncd there, or install chrony fed from the PTP hardware clock) comes
+  later. phc2sys is installed but not started, so it cannot fight timesyncd.
+- **PTP-driven graph clock.** Still later: streams today follow the DAC's clock. A
+  PTP-driven group (resampling into the DAC) needs a second unit to test.
 
 ## Next
 
-- Fixed playout time on receive (`sess.ts-direct`, `sess.ts-refclk`) once PTP runs over UDP.
+- Fixed playout time on receive (`sess.ts-direct`, `sess.ts-refclk`) once PTP runs over UDP
+  in multi-device mode.
 - More channels per stream (up to 8), and sends from the Signals patch panel's sources.
 - Scenes: save sends, receives and buses with a scene.
 - A second unit for the two-unit tests in the hub plan.

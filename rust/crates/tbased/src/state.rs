@@ -1298,6 +1298,10 @@ impl App {
         if s.recording.location.trim().is_empty() {
             return Err("recording location is empty".into());
         }
+        if let Err(e) = tbase_core::settings::System::parse_profile(&s.system.profile) {
+            return Err(e);
+        }
+        s.system.normalize();
         let was = g.settings.clone();
         g.settings = s.clone();
         drop(g);

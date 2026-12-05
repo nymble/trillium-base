@@ -18,7 +18,7 @@
 //! tbasectl apps [list | show ID | validate FILE | enable ID | disable ID]   app manifests
 //! tbasectl zero [show | schema | presets | preset ID | set NAME=VALUE... | action A | export | import FILE | save-preset NAME | auto on|off] [--key KEY]
 //! tbasectl firmware [list | images | backups | fetch [--release|--file F] | inspect FILE | flash [IMAGE|latest] [--dry-run|--yes] | restore [BACKUP] [--dry-run|--yes] | job] [--json]
-//! tbasectl net [status | show | ptp | discover | off | set FILE|-]   network audio (AES67 sends, receives, hub buses)
+//! tbasectl net [status | show | ptp | mode [airplay|multi-device] | discover | off | set FILE|-]   network audio and unit mode
 //! tbasectl music [status | scan | sources | albums | search TEXT | play KIND ID | queue | pause | next | vol N ...]
 //! ```
 
@@ -238,6 +238,27 @@ fn main() {
         ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
         ["net", "show"] => out(http("GET", "/aoip", None).map(|b| serde_json::from_str::<serde_json::Value>(&b).map(|v| serde_json::to_string_pretty(&v["config"]).unwrap_or_default()).unwrap_or(b))),
         ["net", "ptp"] => out(http("GET", "/net/ptp", None)),
+        ["net", "mode"] => out(http("GET", "/settings", None).and_then(|b| {
+            let v: serde_json::Value = serde_json::from_str(&b).unwrap_or_default();
+            let p = v["settings"]["system"]["profile"].as_str().unwrap_or("");
+            Ok(format!("{p}\n"))
+        })),
+        ["net", "mode", m] => {
+            let mode = match tbase_core::settings::System::parse_profile(m) {
+                Ok(p) => p,
+                Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+            };
+            if mode == "multi-device" {
+                eprintln!("Note: multi-device starts PTP, stops AirPlay 2 receive, and switches Energy-Efficient Ethernet off on eth0 (the link may drop for a few seconds).");
+            } else {
+                eprintln!("Note: AirPlay mode stops PTP, starts AirPlay 2 receive, and turns Energy-Efficient Ethernet back on if this unit switched it off (that can also drop the link for a few seconds).");
+            }
+            out(http("GET", "/settings", None).and_then(|b| {
+                let mut v: serde_json::Value = serde_json::from_str(&b).map_err(|e| e.to_string())?;
+                v["settings"]["system"]["profile"] = serde_json::Value::String(mode);
+                http("PUT", "/settings", Some(v["settings"].to_string()))
+            }))
+        }
         ["net", "discover"] => out(http("POST", "/aoip/discover", Some("{}".into()))),
         ["net", "off"] => out(http("POST", "/aoip/off", Some("{}".into()))),
         ["net", "set", f] => {

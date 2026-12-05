@@ -171,41 +171,86 @@ impl Default for Watchdog {
     }
 }
 
-/// How the unit is used: on its own (the default, today's behaviour) or as one of several
-/// units sharing network audio. The toggles below take effect only under `multi-unit`, so a
-/// standalone unit never runs PTP or changes its Ethernet settings.
+/// How this unit uses the network: one setting, two exclusive modes.
+///
+/// - `airplay` (the default; also accepts the older name `standalone`): PTP off, the
+///   AirPlay 2 receiver may run, Energy-Efficient Ethernet left as negotiated (or
+///   restored if this unit switched it off). Phones and Macs can play to this unit.
+/// - `multi-device` (also accepts `multi-unit`): PTP on over UDP, the AirPlay 2
+///   receiver (and nqptp) stopped so UDP 319/320 are free, Energy-Efficient Ethernet
+///   off on eth0. Use this when several units share AES67 streams and a clock.
+///
+/// The two cannot share UDP 319/320. The system clock (systemd-timesyncd) is not
+/// changed in either mode; PTP owning the clock on followers comes later.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct System {
-    /// "standalone" or "multi-unit".
+    /// "airplay" or "multi-device". Legacy names "standalone" and "multi-unit" are
+    /// accepted and stored as the new ones.
     pub profile: String,
-    /// Run ptp4l and phc2sys (IEEE 1588 clock sync on eth0).
+    /// Derived from `profile` on load and save; kept so older files and APIs still parse.
     pub ptp: bool,
-    /// PTP transport: "UDPv4" (AES67 and Dante) or "L2" (raw Ethernet; avoids UDP 319/320).
+    /// PTP transport when the mode is multi-device. "UDPv4" is the AES67/Dante default
+    /// (UDP 319/320 are free once the AirPlay 2 receiver is stopped). "L2" remains available.
     pub ptp_transport: String,
     /// PTP priority1 (lower wins the grandmaster election; 128 is the default).
     pub ptp_priority1: u8,
-    /// Switch Energy-Efficient Ethernet off on eth0 (wake-up jitter disturbs PTP).
+    /// Derived from `profile` on load and save; kept so older files and APIs still parse.
     pub eee_off: bool,
 }
 
 impl Default for System {
     fn default() -> Self {
-        System { profile: "standalone".into(), ptp: true, ptp_transport: "UDPv4".into(), ptp_priority1: 128, eee_off: true }
+        System { profile: "airplay".into(), ptp: false, ptp_transport: "UDPv4".into(), ptp_priority1: 128, eee_off: false }
     }
 }
 
 impl System {
+    /// Map a stored or typed value to the canonical name, or leave unknown values as-is.
+    pub fn canonical_profile(s: &str) -> String {
+        match s.trim() {
+            "multi-device" | "multi-unit" => "multi-device".into(),
+            "airplay" | "standalone" | "" => "airplay".into(),
+            other => other.to_string(),
+        }
+    }
+
+    /// Accept only the two modes (including the older names).
+    pub fn parse_profile(s: &str) -> Result<String, String> {
+        let p = Self::canonical_profile(s);
+        if p == "airplay" || p == "multi-device" {
+            Ok(p)
+        } else {
+            Err("system.profile must be airplay or multi-device (legacy names: standalone, multi-unit)".into())
+        }
+    }
+
+    /// Canonical profile name and flags that follow from it.
+    pub fn normalize(&mut self) {
+        self.profile = Self::canonical_profile(&self.profile);
+        let md = self.multi_device();
+        self.ptp = md;
+        self.eee_off = md;
+        if self.ptp_transport != "L2" {
+            self.ptp_transport = "UDPv4".into();
+        }
+    }
+
+    pub fn multi_device(&self) -> bool {
+        matches!(self.profile.as_str(), "multi-device" | "multi-unit")
+    }
+
+    /// Older name, same as `multi_device`.
     pub fn multi_unit(&self) -> bool {
-        self.profile == "multi-unit"
+        self.multi_device()
     }
-    /// PTP wanted now (profile and toggle).
+
     pub fn ptp_on(&self) -> bool {
-        self.multi_unit() && self.ptp
+        self.multi_device()
     }
-    /// EEE off wanted now (profile and toggle).
+
     pub fn eee_off_on(&self) -> bool {
-        self.multi_unit() && self.eee_off
+        self.multi_device()
     }
 }
 
@@ -227,6 +272,7 @@ impl Settings {
     pub fn from_toml(s: &str) -> Result<Settings, String> {
         let mut st: Settings = toml::from_str(s).map_err(|e| e.to_string())?;
         crate::devices::upgrade_classes(&mut st.midi.devices);
+        st.system.normalize();
         Ok(st)
     }
     pub fn to_toml(&self) -> Result<String, String> {
