@@ -103,6 +103,9 @@ grep -q '/usr/local/bin/tbased)" serve' "$R/etc/systemd/user/tbased.service"
 install -m 644 "$REPO/home/.config/systemd/user/tbase-update.service" "$REPO/home/.config/systemd/user/tbase-update.timer" "$R/etc/systemd/user/"
 # The update signing public key (also compiled into tbasectl/tbased), for inspection.
 install -D -m 644 "$REPO/keys/update-signing.pub" "$R/usr/share/trillium-base/update-signing.pub"
+# Console helpers (library mounts, drive manager); sudoers rules are added by the layer.
+install -D -m 755 "$REPO/scripts/tbase-library-helper" "$R/usr/local/sbin/tbase-library-helper"
+install -D -m 755 "$REPO/scripts/tbase-storage-helper" "$R/usr/local/sbin/tbase-storage-helper"
 mkdir -p "$R/usr/share/trillium-base/library"
 cp -a "$AKWF" "$R/usr/share/trillium-base/library/akwf"
 rm -rf "$R/usr/share/trillium-base/library/akwf/.git"

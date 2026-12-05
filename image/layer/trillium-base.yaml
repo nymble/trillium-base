@@ -50,6 +50,15 @@ mmdebstrap:
     - curl
     - less
     - nano
+    # Drives (docs/storage.md): filesystem checks and repair, SMART health, open-file
+    # check before eject, power-off after eject
+    - exfatprogs
+    - dosfstools
+    - e2fsprogs
+    - smartmontools
+    - psmisc
+    - udisks2
+    - sudo
     # Bluetooth (BLE MIDI); off by default
     - bluez
     - bluez-firmware
@@ -73,6 +82,12 @@ mmdebstrap:
       chroot "$1" chown -R "$U:$U" "/home/$U/.config" "/home/$U/.local"
       chroot "$1" systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
       mkdir -p "$1/var/lib/trillium-base/bench"
+      # Privileged helpers for the console (library mounts, drives): narrow sudoers rules.
+      mkdir -p "$1/media/tbase"
+      for h in tbase-library-helper tbase-storage-helper; do
+        printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/%s\n' "$U" "$h" > "$1/etc/sudoers.d/$h"
+        chmod 0440 "$1/etc/sudoers.d/$h"
+      done
     - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth
     - |-
       set -eu

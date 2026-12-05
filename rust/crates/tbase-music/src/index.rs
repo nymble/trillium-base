@@ -1806,9 +1806,10 @@ impl Index {
             .flatten();
         for (id, kind, cached, state) in rows {
             let is_remote = kind == "smb" && cached == 0;
-            let av = if !is_remote {
+            let gone = matches!(state.as_str(), "offline" | "disabled" | "error" | "missing");
+            let av = if !is_remote && !(gone && cached == 0 && (kind == "folder" || kind == "library")) {
                 "local"
-            } else if matches!(state.as_str(), "offline" | "disabled" | "error" | "missing") {
+            } else if gone {
                 "remote-offline"
             } else {
                 "remote-playable"
@@ -2134,18 +2135,28 @@ impl Index {
     }
 }
 
+impl Index {
+    /// Mark a source offline or back (the drive manager calls this when a drive goes away
+    /// or returns, so the library does not wait for the next scan). Holdings are kept.
+    pub fn set_source_state(&self, id: &str, state: &str, error: &str) -> Result<(), String> {
+        self.db
+            .execute("UPDATE source SET state = ?2, error = ?3 WHERE id = ?1", rusqlite::params![id, state, error])
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
 fn availability_from_locs(locs: &[LocationRow]) -> String {
     let mut local = false;
     let mut remote_ok = false;
     let mut remote = false;
     for l in locs {
-        let is_remote = l.kind == "smb" && l.cached == 0;
+        let gone = matches!(l.state.as_str(), "offline" | "disabled" | "error" | "missing");
+        // A folder source on a drive that is not attached is offline, like a NAS share.
+        let is_remote = (l.kind == "smb" || ((l.kind == "folder" || l.kind == "library") && gone)) && l.cached == 0;
         if !is_remote {
             local = true;
-        } else if matches!(
-            l.state.as_str(),
-            "offline" | "disabled" | "error" | "missing"
-        ) {
+        } else if gone {
             remote = true;
         } else {
             // ok, new, scanning, or empty: the share has been indexed; do not stat files.
@@ -2236,4 +2247,27 @@ pub fn path_from_uri(uri: &str) -> Option<String> {
     uri.strip_prefix("file://")
         .filter(|p| p.starts_with('/'))
         .map(str::to_string)
+}
+
+#[cfg(test)]
+mod availability_tests {
+    use super::*;
+
+    fn row(kind: &str, state: &str) -> LocationRow {
+        LocationRow { id: "s".into(), name: "s".into(), kind: kind.into(), state: state.into(), format: String::new(), cached: 0 }
+    }
+
+    #[test]
+    fn folder_on_a_detached_drive_is_offline() {
+        assert_eq!(availability_from_locs(&[row("folder", "ok")]), "local");
+        assert_eq!(availability_from_locs(&[row("folder", "offline")]), "remote-offline");
+        assert_eq!(availability_from_locs(&[row("library", "offline")]), "remote-offline");
+        // another copy that is online wins
+        assert_eq!(availability_from_locs(&[row("folder", "offline"), row("folder", "ok")]), "local");
+        assert_eq!(availability_from_locs(&[row("folder", "offline"), row("smb", "ok")]), "remote-playable");
+        // a cached copy of a detached drive's album still plays
+        let mut c = row("folder", "offline");
+        c.cached = 1;
+        assert_eq!(availability_from_locs(&[c]), "local");
+    }
 }

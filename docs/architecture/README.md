@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Architecture and goals
 
-Status: **proposal, 2026-12-03**, updated after the owner's review of the
+Status: **proposal, 2026-12-03** (storage, product principle and SSH gap list added 2026-12-05), updated after the owner's review of the
 [multi-unit plan](./multi-unit-hub.md). Nothing here changes a running unit.
 Config capture (`tbase-provision apply`, backup, restore) is **on hold**.
 
@@ -30,6 +30,16 @@ unit's accumulated state.
 4. **A distributed core (phylos).** Discovery, pairing, peer control, shared
    clock membership, and shared filesystems (libraries, recordings, samples)
    so several units act as one system when the owner wants that.
+5. **Every user operation has a console tool.** Trillium Base is a product,
+   not a lab notebook. Anything an owner does to run the unit (pair, add a
+   library, attach or eject a drive, update, flash firmware) is a console
+   tool with error checks, a clear state, confirmation for anything
+   destructive, and a matching `/api/v1` endpoint and `trillium-base` CLI
+   command. Privileged steps go through narrow, audited helpers
+   (`/usr/local/sbin/tbase-*-helper`, one sudoers line each), never a
+   blanket rule. **SSH is for development and debugging only.** A user doc
+   that tells the owner to open a shell is a bug; such operations are listed
+   in section 10 until they have a tool.
 
 ## 2. phylos, the distributed core
 
@@ -178,7 +188,7 @@ is the work list, not a promise that every lab extra ships in v0.
 | MIDI, Trillium Zero, BLE MIDI | BLE tool yes | `70-trillium-zero.rules`, `docs/devices.md` | udev rules and device files not in the image | Add Zero udev rules to the image; BLE already documented |
 | Recorder and Signals / patch panel | in `tbased`, so yes | docs | recordings on disk are unit-local | Shared recordings are section 5 |
 | Network tools | no | `scripts/install-network-tools.sh` | installed on the lab unit | Suite `network_tools`; keep off the default tester image |
-| Library drive `/data/tbase` | no | udev rule | fstab line is UUID-specific | Settings-driven mount (section 5) |
+| Library drive `/data/tbase` | yes (Drives card, `tbase-storage-helper`) | [docs/storage.md](../storage.md) | the drive is registered by UUID on first start; the old fstab line is retired with a backup | Done in 0.4.0-beta.2 (section 9) |
 | NAS music mount | no | `tbase-library-helper` | credentials under `/etc/trillium-base/` | Settings-driven consume (section 5) |
 | PTP, AES67, hub mix, zone delay, phylos peers | no | this folder; a separate change is adding AES67/RTP in `tbased` | not on the lab unit | Multi-unit suites and the settings profile; no apply/backup work yet |
 | `linuxptp`, chrony, EEE off | no | plan only | not installed / not changed | Settings; first apply needs approval |
@@ -245,7 +255,77 @@ Multi-unit later: a hub can mirror the release for the units behind it (the sour
 URL), and phylos can carry releases between units. Each unit still verifies the
 signature itself.
 
-## 9. Documents in this folder
+## 9. Storage and media
+
+Libraries live on more than one place: the SD card, USB drives that come and
+go, a NAS, and (with phylos) drives that belong to other units. The console
+owns all of it; nothing about a drive is an fstab edit or a shell command.
+
+**Registered drives.** A drive is registered by filesystem UUID with a name,
+a role (`library`, `staging`, `archive`, `capture`) and an access mode
+(`ro`/`rw`). The registry is `~/.config/trillium-base/storage.toml`, edited
+only through the console, `/api/v1/storage/drives` and `trillium-base
+storage`. A registered drive mounts at `/media/tbase/<name>` (the first
+library drive keeps `/data/tbase` so existing paths stay valid).
+
+**Lifecycle.** tbased watches block devices (every 2 s) and runs a small
+state machine per drive: `offline` -> `checking` (`fsck -n`) -> `online`, or
+`read-only` when the check finds problems or a writable mount fails. Repair
+runs only when the owner asks, after a confirmation. Eject quiesces first:
+playback from the drive stops, open files are waited for (with a clear
+"busy" error naming the program), then sync, unmount and optional power-off,
+and only then "safe to unplug". Pulling a drive without Eject is detected
+(`removed`) and cleaned up. Mount points hold a marker file while unmounted,
+so nothing ever writes into the SD card by mistake. Drives that are not
+registered are never mounted writable: the console offers Add or Ignore, and
+the desktop automounter is told to keep its hands off registered drives.
+Boot never depends on a USB drive.
+
+**Offline items.** Library entries on a drive that is not attached stay in
+the library, marked offline with the drive's name, and cannot be played
+(Spoken says which drive to plug in; Music shows "Offline"). When the drive
+comes back they return without a rescan of unchanged files (the Music index
+is incremental; Spoken keeps a copy of its drive manifest on the SD card).
+Copies that also exist on the NAS or in the Music cache keep playing. Album
+identity and deduplication belong to the Librarian, not to the drive manager.
+
+**Removable media later.** Card readers and USB sticks use the same path
+with the `staging` role (import, then eject). Pinning a drive item to the SD
+card for offline listening is planned (section 10).
+
+**Other units' drives.** In phylos a drive registered on another unit is a
+shared tree (section 5): the owning unit attaches and ejects it, and peers
+see its items online or offline through the same states.
+
+## 10. Operations that still need SSH
+
+Each row is a product gap: a user operation without a console tool. Closing
+one means a console view, an API endpoint, a CLI command and error checks.
+
+| Operation | Today | Planned tool |
+| --- | --- | --- |
+| First pairing of a headless unit | QR printed on the unit's own screen at first boot, or `trillium-base pair --qr` in a shell | First-claim from the console on the LAN (time-boxed, button or boot-partition code) |
+| Rotating the console token | CLI on the unit | Settings > Security: rotate, list paired devices, revoke |
+| Wi-Fi and network settings | Imager customisation or a shell (network policy stays with IT) | Settings > Network: join Wi-Fi, show addresses; no firewall controls |
+| Hostname, time zone | shell | Settings > Unit |
+| SSH keys (add, list, turn off) | shell | Settings > Security (keys only, with the lock-out warning) |
+| Reboot and shut down the unit | shell | Settings > Unit, with confirmation and "safe to unplug" |
+| Diagnostics and logs | `journalctl` | Download a diagnostics bundle from the console |
+| BLE MIDI pairing window | `tools/ble-midi-advertise.py` | Devices > Bluetooth: time-boxed advertise |
+| Radio catalog import | `tools/radio-import.py` | Radio > Import |
+| Sample and sound-pack import | copy files | Library > Import from a staging drive |
+| Spoken library list | edit `libraries.toml` | Spoken > Libraries (like Music > Libraries) |
+| Pin a drive item to the SD card | not built | Library: Pin to unit |
+| OS packages (apt) | shell | Signed package channel alongside updates (section 8) |
+| Config backup and restore | on hold | Settings > Backup (after section 7 resumes) |
+
+Already console tools: Music and NAS libraries (with credentials), drives,
+updates, firmware flashing, devices and MIDI routing, audio-over-IP,
+services, recordings. Development tools (`deploy-console.sh`,
+`tools/release.sh`, kernel tuning, benches, the desktop over VNC) stay SSH by
+design; they are not user operations.
+
+## 11. Documents in this folder
 
 | Doc | Contents |
 | --- | --- |

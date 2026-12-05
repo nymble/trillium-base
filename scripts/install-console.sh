@@ -146,6 +146,19 @@ lab ALL=(root) NOPASSWD: /usr/local/sbin/tbase-library-helper
 EOF
 sudo chmod 0440 /etc/sudoers.d/tbase-library-helper
 sudo visudo -cf /etc/sudoers.d/tbase-library-helper
+# Drive manager (docs/storage.md): filesystem checks, mounts at /media/tbase/<name> or
+# /data/tbase, safe eject. Same narrow pattern as the library helper.
+sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends exfatprogs dosfstools e2fsprogs smartmontools psmisc udisks2
+sudo install -D -m 0755 "$REPO/scripts/tbase-storage-helper" /usr/local/sbin/tbase-storage-helper
+sudo install -d -m 0755 /media/tbase
+sudo tee /etc/sudoers.d/tbase-storage-helper >/dev/null <<EOF2
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Narrow rule for the drive manager's helper (validated arguments, managed mount points only).
+$(id -un) ALL=(root) NOPASSWD: /usr/local/sbin/tbase-storage-helper
+EOF2
+sudo chmod 0440 /etc/sudoers.d/tbase-storage-helper
+sudo visudo -cf /etc/sudoers.d/tbase-storage-helper
 # Proposal bundles for the Librarian. tbased falls back to ~/.local/share/trillium-base/outbox
 # if this directory is not writable.
 sudo install -d -m 775 /var/lib/trillium-base/outbox

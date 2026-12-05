@@ -1,0 +1,157 @@
+#!/bin/sh
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Privileged helper for the console's drive manager (tbased storage, docs/storage.md).
+#
+# Every argument is validated; a drive is named only by its filesystem UUID and mount
+# points are limited to /media/tbase/<name> and /data/tbase. Output is one JSON object.
+# Run through sudo by the user that runs tbased (narrow sudoers rule, no other access).
+#
+# Commands:
+#   check <uuid>                 read-only filesystem check (fsck -n); never repairs
+#   repair <uuid>                repair (fsck -y / -a / -p); the filesystem must be unmounted
+#   mount <uuid> <path> ro|rw    mount at a managed path (uid/gid of the caller)
+#   unmount <uuid>               sync, then unmount every mount point of that filesystem
+#   unmount-stale <path>         lazy unmount of a managed path whose drive has gone
+#   power-off <uuid>             spin down and power off the drive's USB port (udisks)
+#   busy <path>                  processes with files open under a managed mount
+#   smart <uuid>                 SMART overall health (smartctl -H), when the bridge supports it
+#   udisks-rules [uuid...]       stop the desktop from automounting these registered drives
+#   fstab-release <uuid>         move a drive out of /etc/fstab (backup kept, line commented)
+set -eu
+set +x
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+RULES=/etc/udev/rules.d/80-tbase-storage.rules
+MARK=.tbase-not-mounted
+
+j() { python3 -c 'import json,sys; a=sys.argv[1:]; print(json.dumps(dict(zip(a[::2], [json.loads(v) if v[:1] in "[{" or v in ("true","false","null") or v.lstrip("-").isdigit() else v for v in a[1::2]]))))' "$@"; }
+die() { j ok false class "$1" error "$2"; exit 1; }
+
+valid_uuid() { echo "$1" | grep -Eq '^[A-Za-z0-9-]{4,64}$'; }
+valid_path() {
+    [ "$1" = /data/tbase ] && return 0
+    echo "$1" | grep -Eq '^/media/tbase/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+}
+# Sets DEV (not a subshell, so a refusal reaches stdout and stops the helper).
+dev_of() {
+    valid_uuid "$1" || die input "bad filesystem id"
+    DEV=$(readlink -f "/dev/disk/by-uuid/$1" 2>/dev/null || true)
+    [ -n "$DEV" ] && [ -b "$DEV" ] || die absent "the drive is not connected"
+}
+fstype_of() { blkid -o value -s TYPE "$1" 2>/dev/null || true; }
+caller_uid() { echo "${SUDO_UID:-1000}"; }
+caller_gid() { echo "${SUDO_GID:-1000}"; }
+mounted_targets() { findmnt -rn -S "$1" -o TARGET 2>/dev/null || true; }
+tail_text() { printf '%s' "$1" | tail -n 12; }
+
+cmd=${1:-}; [ $# -gt 0 ] && shift
+case "$cmd" in
+check|repair)
+    [ $# -eq 1 ] || die input "usage: $cmd <uuid>"
+    dev_of "$1"; d=$DEV; t=$(fstype_of "$d")
+    if [ "$cmd" = repair ] && [ -n "$(mounted_targets "$d")" ]; then die busy "unmount the drive before repairing it"; fi
+    case "$t:$cmd" in
+        exfat:check) set -- fsck.exfat -n "$d" ;;
+        exfat:repair) set -- fsck.exfat -y "$d" ;;
+        vfat:check) set -- fsck.vfat -n "$d" ;;
+        vfat:repair) set -- fsck.vfat -a -w "$d" ;;
+        ext2:check|ext3:check|ext4:check) set -- e2fsck -n -f "$d" ;;
+        ext2:repair|ext3:repair|ext4:repair) set -- e2fsck -p -f "$d" ;;
+        *) die unsupported "no checker for filesystem type '${t:-unknown}' (supported: exfat, vfat, ext4)" ;;
+    esac
+    command -v "$1" >/dev/null 2>&1 || die tool "$1 is not installed"
+    set +e; o=$(taskset -c 0-2 nice -n 10 ionice -c3 "$@" 2>&1); rc=$?; set -e
+    # fsck: 0 clean, 1 errors corrected, 2 corrected (reboot), 4 errors left, 8+ operational error
+    clean=false; [ $rc -eq 0 ] && clean=true
+    [ "$cmd" = repair ] && [ $rc -le 2 ] && clean=true
+    if [ $rc -ge 8 ]; then die tool "$(tail_text "$o")"; fi
+    j ok true fstype "$t" clean "$clean" code "$rc" output "$(tail_text "$o")"
+    ;;
+mount)
+    [ $# -eq 3 ] || die input "usage: mount <uuid> <path> ro|rw"
+    dev_of "$1"; d=$DEV; p=$2; m=$3
+    valid_path "$p" || die input "mount point must be /media/tbase/<name> or /data/tbase"
+    case "$m" in ro|rw) ;; *) die input "mode must be ro or rw" ;; esac
+    cur=$(mounted_targets "$d")
+    if [ -n "$cur" ]; then die busy "already mounted at $cur"; fi
+    if mountpoint -q "$p"; then die busy "$p is in use by another filesystem"; fi
+    t=$(fstype_of "$d")
+    case "$t" in
+        exfat|vfat) o="$m,nosuid,nodev,noexec,noatime,uid=$(caller_uid),gid=$(caller_gid),umask=022,iocharset=utf8,errors=remount-ro"
+                    [ "$t" = vfat ] && o="$m,nosuid,nodev,noexec,noatime,uid=$(caller_uid),gid=$(caller_gid),umask=022,utf8" ;;
+        ext2|ext3|ext4) o="$m,nosuid,nodev,noexec,noatime" ;;
+        *) die unsupported "cannot mount filesystem type '${t:-unknown}'" ;;
+    esac
+    mkdir -p "$p"; [ -e "$p/$MARK" ] || touch "$p/$MARK"
+    set +e; out=$(mount -t "$t" -o "$o" "$d" "$p" 2>&1); rc=$?; set -e
+    [ $rc -eq 0 ] || die mount "$(tail_text "$out")"
+    case "$t:$m" in ext*:rw) chown "$(caller_uid):$(caller_gid)" "$p" 2>/dev/null || true ;; esac
+    j ok true path "$p" fstype "$t" mode "$m"
+    ;;
+unmount)
+    [ $# -eq 1 ] || die input "usage: unmount <uuid>"
+    dev_of "$1"; d=$DEV; sync
+    for p in $(mounted_targets "$d"); do
+        set +e; out=$(umount "$p" 2>&1); rc=$?; set -e
+        [ $rc -eq 0 ] || die busy "$(tail_text "$out")"
+        if valid_path "$p" && [ ! -e "$p/$MARK" ]; then touch "$p/$MARK" 2>/dev/null || true; fi
+    done
+    sync
+    j ok true
+    ;;
+unmount-stale)
+    [ $# -eq 1 ] || die input "usage: unmount-stale <path>"
+    valid_path "$1" || die input "not a managed mount point"
+    if mountpoint -q "$1"; then umount -l "$1" 2>/dev/null || true; fi
+    [ -e "$1/$MARK" ] || touch "$1/$MARK" 2>/dev/null || true
+    j ok true
+    ;;
+power-off)
+    [ $# -eq 1 ] || die input "usage: power-off <uuid>"
+    dev_of "$1"; d=$DEV
+    [ -z "$(mounted_targets "$d")" ] || die busy "the drive is still mounted"
+    disk=/dev/$(lsblk -no PKNAME "$d" | head -1)
+    [ -b "$disk" ] || disk=$d
+    set +e; out=$(udisksctl power-off -b "$disk" --no-user-interaction 2>&1); rc=$?; set -e
+    if [ $rc -ne 0 ]; then j ok true powered_off false note "$(tail_text "$out")"; else j ok true powered_off true; fi
+    ;;
+busy)
+    [ $# -eq 1 ] || die input "usage: busy <path>"
+    valid_path "$1" || die input "not a managed mount point"
+    mountpoint -q "$1" || { j ok true procs "[]"; exit 0; }
+    pids=$(fuser -m "$1" 2>/dev/null || true)
+    list=$(for p in $pids; do p=${p%%[!0-9]*}; [ -n "$p" ] && printf '%s\t%s\n' "$p" "$(cat /proc/$p/comm 2>/dev/null)"; done | python3 -c 'import json,sys; print(json.dumps([{"pid":int(a),"name":b} for a,b in (l.rstrip("\n").split("\t",1) for l in sys.stdin if "\t" in l)]))')
+    j ok true procs "$list"
+    ;;
+smart)
+    [ $# -eq 1 ] || die input "usage: smart <uuid>"
+    dev_of "$1"; d=$DEV; disk=/dev/$(lsblk -no PKNAME "$d" | head -1)
+    command -v smartctl >/dev/null 2>&1 || { j ok true health unknown note "smartmontools is not installed"; exit 0; }
+    set +e; out=$(smartctl -H -d sat "$disk" 2>&1); rc=$?; set -e
+    if echo "$out" | grep -q "PASSED"; then h=passed; elif echo "$out" | grep -q "FAILED"; then h=failing; else h=unknown; fi
+    j ok true health "$h"
+    ;;
+udisks-rules)
+    tmp=$(mktemp)
+    { echo "# Managed by tbase-storage-helper: registered drives are mounted by the console's drive manager,"
+      echo "# not by the desktop automounter."
+      for u in "$@"; do valid_uuid "$u" || die input "bad filesystem id"; echo "ENV{ID_FS_UUID}==\"$u\", ENV{UDISKS_AUTO}=\"0\""; done; } > "$tmp"
+    install -m 644 "$tmp" "$RULES"; rm -f "$tmp"
+    udevadm control --reload 2>/dev/null || true
+    j ok true rules "$RULES"
+    ;;
+fstab-release)
+    [ $# -eq 1 ] || die input "usage: fstab-release <uuid>"
+    valid_uuid "$1" || die input "bad filesystem id"
+    if ! grep -Eq "^[[:space:]]*UUID=$1[[:space:]]" /etc/fstab; then j ok true changed false; exit 0; fi
+    b=/etc/fstab.tbase-$(date +%Y%m%d-%H%M%S).bak
+    cp -p /etc/fstab "$b"
+    sed -i "s|^\([[:space:]]*UUID=$1[[:space:]].*\)$|# moved to the Trillium Base drive manager (docs/storage.md): \1|" /etc/fstab
+    findmnt --verify --tab-file /etc/fstab >/dev/null 2>&1 || { cp -p "$b" /etc/fstab; die fstab "fstab did not verify after the change; restored the backup"; }
+    systemctl daemon-reload
+    j ok true changed true backup "$b"
+    ;;
+*)
+    die input "unknown command"
+    ;;
+esac

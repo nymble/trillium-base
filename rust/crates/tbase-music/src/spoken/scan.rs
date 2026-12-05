@@ -655,7 +655,7 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     let resume = y.and_then(|y| yaml_str(y, &["player", "resume"])).map(|v| v != "off").unwrap_or(kind != "music");
     let default_speed = y.and_then(|y| yaml_str(y, &["player", "default_speed"])).and_then(|v| v.parse().ok());
     let bytes = y.and_then(|y| yaml_str(y, &["bytes"])).and_then(|v| v.parse::<u64>().ok()).unwrap_or_else(|| paths.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum());
-    let copy = Copy { library: lib.id.clone(), kind: if lib.is_local() { "local".into() } else { "remote".into() }, path: rel.to_string(), tier: String::new(), bytes, last_used: 0 };
+    let copy = Copy { library: lib.id.clone(), kind: if lib.is_local() { "local".into() } else { "remote".into() }, path: rel.to_string(), tier: String::new(), bytes, last_used: 0, offline: false };
     Ok(Item {
         id, id_source, library: lib.id.clone(), path: rel.to_string(), kind, title, authors, narrators, narrators_unknown, series, series_id, series_index, categories, year, description,
         duration_ms: t, files, chapters, chapter_source, cover, cover_source, resume, default_speed, added, provenance: prov, gaps, collections: vec![], unsupported, bytes, copies: vec![copy],

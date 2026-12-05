@@ -593,6 +593,30 @@ pub fn evict(l: &Local, mf: &mut Manifest, keep: &[String]) -> Vec<String> {
 pub fn sync_index(ix: &mut Index, cfg: &Config, mf: &Manifest) {
     let Some(local) = cfg.local_library() else { return };
     let lroot = super::scan::expand(&local.root);
+    if !cfg.local.available() {
+        // The drive is not attached: keep what the last manifest knew, marked offline, so
+        // the items stay in the library and come back when the drive does.
+        for it in ix.items.iter_mut() {
+            let mut have = false;
+            for c in it.copies.iter_mut().filter(|c| c.library == local.id) {
+                c.offline = true;
+                have = true;
+            }
+            if let (false, Some(e)) = (have, mf.items.get(&it.id)) {
+                it.copies.push(Copy { library: local.id.clone(), kind: "local".into(), path: e.local_path.clone(), tier: e.tier.clone(), bytes: e.bytes, last_used: e.last_used, offline: true });
+            }
+        }
+        // Prefer an online copy as the item's description.
+        for it in ix.items.iter_mut() {
+            if let Some(c) = it.copies.iter().find(|c| !c.offline) {
+                if c.library != it.library {
+                    it.library = c.library.clone();
+                    it.path = c.path.clone();
+                }
+            }
+        }
+        return;
+    }
     for it in ix.items.iter_mut() {
         let man = mf.items.get(&it.id);
         let mut found = false;
@@ -609,11 +633,12 @@ pub fn sync_index(ix: &mut Index, cfg: &Config, mf: &Manifest) {
                 c.bytes = e.bytes;
                 c.last_used = e.last_used;
             }
+            c.offline = false;
             true
         });
         if let (false, Some(e)) = (found, man) {
             if lroot.join(&e.local_path).is_dir() {
-                it.copies.push(Copy { library: local.id.clone(), kind: "local".into(), path: e.local_path.clone(), tier: e.tier.clone(), bytes: e.bytes, last_used: e.last_used });
+                it.copies.push(Copy { library: local.id.clone(), kind: "local".into(), path: e.local_path.clone(), tier: e.tier.clone(), bytes: e.bytes, last_used: e.last_used, offline: false });
             }
         }
     }
@@ -635,7 +660,7 @@ pub fn locate(cfg: &Config, it: &Item, rel: &str) -> (String, String) {
     let order = |c: &&Copy| if c.kind == "local" { 0 } else { 1 };
     let mut cs: Vec<&Copy> = it.copies.iter().collect();
     cs.sort_by_key(order);
-    for c in cs {
+    for c in cs.into_iter().filter(|c| !c.offline) {
         let r = it.rel_in(c, rel);
         if c.kind == "local" {
             if let Some(l) = cfg.libraries().iter().find(|l| l.id == c.library) {
@@ -695,6 +720,38 @@ mod tests {
     fn built(cfg: &Config) -> Index {
         let mut cache = super::super::scan::ProbeCache::default();
         super::super::scan::build(cfg, &mut cache, &|_| {})
+    }
+
+    #[test]
+    fn drive_offline_keeps_items_and_they_come_back() {
+        let (_base, data, cfg) = setup("offline");
+        let ix = built(&cfg);
+        let id = ix.items[0].id.clone();
+        let e = pull_item(&cfg, &ix, &id, "pinned", &AtomicBool::new(false), &mut |_| {}).unwrap();
+        let mut mf = Manifest::default();
+        mf.items.insert(id.clone(), e);
+        mf.save(&cfg.local.manifest_path()).unwrap();
+        // Eject: the drive manager leaves its marker in the empty mount point.
+        std::fs::write(data.join(".tbase-not-mounted"), b"").unwrap();
+        assert!(!cfg.local.available());
+        let mut off = built(&cfg);
+        sync_index(&mut off, &cfg, &mf); // the SD-card copy of the manifest
+        let it = off.item(&id).unwrap();
+        let lc: Vec<_> = it.copies.iter().filter(|c| c.kind == "local").collect();
+        assert_eq!(lc.len(), 1);
+        assert!(lc[0].offline, "local copy kept, marked offline");
+        assert_eq!(it.library, "nas", "described by the copy that is online");
+        assert_eq!(it.availability(), "remote", "plays from the NAS while the drive is away");
+        let (lib, _) = locate(&cfg, it, &format!("{}/01.mp3", it.path));
+        assert_eq!(lib, "nas", "an offline copy is never played");
+        // Reattach: no rescan needed for the copy to come back online.
+        std::fs::remove_file(data.join(".tbase-not-mounted")).unwrap();
+        let mut on = built(&cfg);
+        sync_index(&mut on, &cfg, &mf);
+        let it = on.item(&id).unwrap();
+        assert!(it.copies.iter().any(|c| c.kind == "local" && !c.offline));
+        assert_eq!(it.availability(), "pinned");
+        assert_eq!(locate(&cfg, it, &format!("{}/01.mp3", it.path)).0, "pi-spoken");
     }
 
     #[test]

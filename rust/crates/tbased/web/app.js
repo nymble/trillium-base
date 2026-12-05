@@ -2005,11 +2005,25 @@ async function renderSettingsBase() {
         </div>
       </details>
     </div>
+    <div class="card" id="drv-card">
+      <div class="card-head"><h3>Drives</h3><span class="spacer"></span><label class="row tight muted small" title="After Eject, power the drive's USB port off so it spins down"><input type="checkbox" id="drv-poweroff" checked> power off after Eject</label></div>
+      <div class="muted small">USB drives for the library, staging, archives and recordings. A registered drive is checked and mounted when you plug it in. Use <b>Eject</b> before unplugging; its library items stay listed (marked offline) until it is back.</div>
+      <div id="drv-body" style="margin-top:12px"><div class="muted small">Loading…</div></div>
+      <details class="zraw"><summary class="muted small">How to use</summary>
+        <div class="muted small">
+          <p><b>New drive.</b> Plug it in: it appears under New drives. Add gives it a name, a role and an access mode (read-only unless you choose writable). Ignore hides it; the system leaves it alone.</p>
+          <p><b>Unplugging.</b> Press Eject and wait for “safe to unplug”. Eject stops anything playing from the drive and waits for open files first. A drive pulled out without Eject is shown as removed, and is checked before it is used again.</p>
+          <p><b>Checks.</b> Every writable drive is checked before it is mounted. If the check finds problems it is mounted read-only; Repair fixes the filesystem (the drive is unmounted while it runs). Check runs a read-only check at any time.</p>
+          <p>Command line: <code>trillium-base storage list | eject NAME | attach NAME | check NAME | repair NAME --yes</code>. Help: docs/storage.md.</p>
+        </div>
+      </details>
+    </div>
   </div>`;
   $("#arc-en").addEventListener("change", (e) => toast(e.target.checked ? "Archival on: copies recordings to the NAS share once it is configured. It is not configured yet, so nothing will be copied." : "Archival off: recordings stay on this device."));
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
   renderNetAudio();
   renderUpdates();
+  renderDrives();
   const modeHelp = () => { const el = $("#sys-profile-help"); if (el) el.textContent = $("#sys-profile").value === "multi-device" ? "Multi-device: units share a clock over PTP, AirPlay 2 receive stops, and Energy-Efficient Ethernet is switched off on eth0. That can drop the network link for a few seconds." : "AirPlay (default): phones and Macs can play to this unit; the shared clock is off; Energy-Efficient Ethernet is left as negotiated (or turned back on if this unit switched it off)."; };
   modeHelp();
   $("#sys-profile").addEventListener("change", modeHelp);
@@ -2036,6 +2050,85 @@ async function renderSettingsBase() {
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
   });
+}
+
+// ------------------------------------------------------------------ drives (Settings card)
+const drvGB = (b) => b == null ? "—" : (b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(1) + " GB");
+const drvCls = (st) => ({ online: "ok", "read-only-fallback": "caution", checking: "caution", ejecting: "caution", ejected: "off", offline: "off", removed: "err", error: "err", foreign: "caution", idle: "off" }[st] || "off");
+let drvTimer;
+async function renderDrives() {
+  const box = $("#drv-body"); if (!box) return;
+  clearTimeout(drvTimer);
+  let v;
+  try { v = await get("/storage/drives"); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message || e)}</div>`; return; }
+  if (!$("#drv-body")) return;
+  const roles = v.roles || ["library", "staging", "archive", "capture"];
+  const row = (d) => {
+    const used = d.fssize && d.avail != null ? Math.round(100 * (1 - d.avail / d.fssize)) : null;
+    const mounted = d.mounted_at && d.mounted_at === d.mount;
+    const busy = !!d.busy;
+    const chk = d.check ? `${d.check.clean ? "clean" : "problems found"} · ${esc(new Date(d.check.at * 1000).toLocaleString())}` : "not yet";
+    return `<div class="drv" data-drv="${esc(d.uuid)}" style="border-top:1px solid var(--line,#333);padding:10px 0">
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(d.name)}</b><span class="badge ${drvCls(d.state)}">${esc(busy ? d.busy + "…" : d.label)}</span>
+        <span class="muted small">${esc(d.role)} · ${d.access === "rw" ? "writable" : "read-only"}${d.auto ? "" : " · manual attach"}</span><span class="spacer"></span><span class="muted small mono">${esc(d.mount)}</span></div>
+      ${d.message ? `<div class="small" style="margin-top:4px">${esc(d.message)}</div>` : ""}
+      <div class="kv" style="margin-top:6px">
+        <span class="k">Space</span><span class="v small">${mounted ? `${drvGB(d.avail)} free of ${drvGB(d.fssize)}${used != null ? ` (${used}% used)` : ""}` : d.connected ? "not mounted" : "not connected"}</span>
+        <span class="k">Health</span><span class="v small">SMART ${esc(d.health || "unknown")}${d.read_only && d.access === "rw" ? " · mounted read-only" : ""}</span>
+        <span class="k">Last check</span><span class="v small">${chk}</span>
+        <span class="k">Drive</span><span class="v small">${esc([d.model, d.fstype, d.label_fs, d.uuid].filter(Boolean).join(" · "))}</span>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn small primary" data-act="eject" ${busy || !d.connected || !d.mounted_at ? "disabled" : ""}>Eject</button>
+        <button class="btn small ghost" data-act="attach" ${busy || !d.connected || mounted ? "disabled" : ""}>Attach</button>
+        <button class="btn small ghost" data-act="check" ${busy || !d.connected ? "disabled" : ""}>Check</button>
+        <button class="btn small ghost" data-act="repair" ${busy || !d.connected ? "disabled" : ""}>Repair…</button>
+        <button class="btn small ghost" data-act="rename" ${busy ? "disabled" : ""}>Rename</button>
+        <select class="small" data-act="role" ${busy ? "disabled" : ""}>${roles.map((r) => `<option ${r === d.role ? "selected" : ""}>${r}</option>`).join("")}</select>
+        <select class="small" data-act="access" title="Read-only drives are never written to" ${busy ? "disabled" : ""}><option value="ro" ${d.access === "ro" ? "selected" : ""}>read-only</option><option value="rw" ${d.access === "rw" ? "selected" : ""}>writable</option></select>
+        <button class="btn small ghost" data-act="forget" ${busy ? "disabled" : ""}>Forget…</button>
+      </div></div>`;
+  };
+  const nrow = (n) => `<div class="drv-new" data-new="${esc(n.uuid)}" style="border-top:1px solid var(--line,#333);padding:10px 0">
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b>New drive</b><span class="muted small">${esc([n.label, n.model, n.fstype, drvGB(n.size)].filter(Boolean).join(" · "))}</span>${n.mounted_at ? `<span class="muted small">mounted by the system at <span class="mono">${esc(n.mounted_at)}</span>${n.read_only ? " (read-only)" : ""}</span>` : ""}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">
+        <input class="mono small" data-f="name" style="width:10em" value="${esc((n.label || "drive").replace(/[^A-Za-z0-9._-]/g, "_").replace(/^[^A-Za-z0-9]+/, ""))}">
+        <select class="small" data-f="role">${roles.map((r) => `<option>${r}</option>`).join("")}</select>
+        <select class="small" data-f="access"><option value="ro" selected>read-only</option><option value="rw">writable</option></select>
+        <button class="btn small primary" data-nact="add">Add</button><button class="btn small ghost" data-nact="ignore">Ignore</button>
+      </div></div>`;
+  box.innerHTML = `${v.helper ? "" : `<div class="risk caution"><b>!</b> The drive helper is missing on this unit, so drives cannot be mounted or ejected here. Update the unit's software.</div>`}
+    ${(v.drives || []).length ? v.drives.map(row).join("") : `<div class="muted small">No registered drives yet.</div>`}
+    ${(v.new || []).length ? `<div class="lbl" style="margin-top:12px">New drives</div>${v.new.map(nrow).join("")}` : ""}
+    ${(v.ignored || []).length ? `<div class="muted small" style="margin-top:10px">Ignored: ${v.ignored.map((i) => `${esc(i.label || i.uuid)} <a href="#" data-unignore="${esc(i.uuid)}">show again</a>`).join(" · ")}</div>` : ""}`;
+  const act = async (uuid, a, body = {}) => { try { await post(`/storage/drives/${encodeURIComponent(uuid)}/${a}`, body); renderDrives(); } catch (e) { fail(e); renderDrives(); } };
+  box.querySelectorAll("[data-drv]").forEach((el) => {
+    const uuid = el.dataset.drv, d = v.drives.find((x) => x.uuid === uuid);
+    el.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", async () => {
+      const a = b.dataset.act;
+      if (a === "eject") return act(uuid, "eject", { power_off: $("#drv-poweroff").checked });
+      if (a === "repair") { if (!confirm(`Repair ${d.name}? The drive is unmounted, its filesystem is repaired (this changes it), checked, and mounted again. Anything playing from it stops.`)) return; return act(uuid, "repair", { confirm: true }); }
+      if (a === "forget") { if (!confirm(`Forget ${d.name}? It is ejected if mounted and no longer mounted automatically. Its files are not touched; plug it in again and Add it to use it.`)) return; return act(uuid, "forget", { confirm: true }); }
+      if (a === "rename") { const n = prompt("New name (letters, digits, dot, dash, underscore). The mount folder stays the same.", d.name); if (!n || n === d.name) return; return act(uuid, "edit", { name: n.trim() }); }
+      return act(uuid, a);
+    }));
+    const rs = el.querySelector("select[data-act=role]"); if (rs) rs.addEventListener("change", () => act(uuid, "edit", { role: rs.value }));
+    const as = el.querySelector("select[data-act=access]"); if (as) as.addEventListener("change", () => {
+      if (as.value === "rw" && !confirm("Writable: the console can write to this drive. It is checked before every writable mount. The change applies the next time the drive is attached. Continue?")) { as.value = d.access; return; }
+      act(uuid, "edit", { access: as.value });
+    });
+  });
+  box.querySelectorAll("[data-new]").forEach((el) => {
+    const uuid = el.dataset.new, f = (k) => el.querySelector(`[data-f=${k}]`).value;
+    el.querySelector("[data-nact=add]").addEventListener("click", async () => {
+      if (f("access") === "rw" && !confirm("Writable: the console can write to this drive (copies, staging, recordings). It is checked before every writable mount. Continue?")) return;
+      try { await post("/storage/drives", { uuid, name: f("name").trim(), role: f("role"), access: f("access") }); toast("Drive added"); renderDrives(); } catch (e) { fail(e); }
+    });
+    el.querySelector("[data-nact=ignore]").addEventListener("click", async () => { try { await post("/storage/ignore", { uuid }); renderDrives(); } catch (e) { fail(e); } });
+  });
+  box.querySelectorAll("[data-unignore]").forEach((a) => a.addEventListener("click", async (e) => { e.preventDefault(); try { await post("/storage/ignore", { uuid: a.dataset.unignore, undo: true }); renderDrives(); } catch (er) { fail(er); } }));
+  if ((v.drives || []).some((d) => d.busy || ["checking", "ejecting"].includes(d.state))) drvTimer = setTimeout(renderDrives, 1500);
+  else drvTimer = setTimeout(renderDrives, 8000);
 }
 
 // ------------------------------------------------------------------ updates (Settings card)

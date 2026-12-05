@@ -37,6 +37,7 @@ mod measure;
 mod security;
 mod spoken;
 mod state;
+mod storage;
 mod sys;
 mod timefmt;
 mod updates;
@@ -284,6 +285,7 @@ async fn main() {
     radio_state::start(app.clone());
     console_apps::init(&app);
     spoken::init(app.clone());
+    storage::init(app.clone());
 
     let addr: std::net::SocketAddr = match format!("[{}]:{}", a.bind, a.port).parse().or_else(|_| format!("{}:{}", a.bind, a.port).parse()) {
         Ok(x) => x,

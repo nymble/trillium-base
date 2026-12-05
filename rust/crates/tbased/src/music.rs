@@ -2203,3 +2203,45 @@ async fn outbox_new(Json(b): Json<OutboxBody>) -> R {
     })
     .await
 }
+
+// ------------------------------------------------------------------ drive manager hooks
+
+/// Before a drive is ejected: stop the player if the current song is a file on it.
+/// Returns true when it stopped.
+pub fn release_path(mount: &str) -> bool {
+    let Ok(m) = svc() else { return false };
+    m.with_mpd(|c| {
+        let cur = c.cmd("currentsong")?;
+        let on = field(&cur, "file").and_then(tbase_music::index::path_from_uri).is_some_and(|p| tbase_core::storage::under(&p, mount));
+        if on {
+            c.simple("stop")?;
+        }
+        Ok(on)
+    })
+    .unwrap_or(false)
+}
+
+/// A drive went away (`online` false) or came back. Sources on it are marked offline at
+/// once (their albums stay in the library, shown Offline) or rescanned (incremental: only
+/// new or changed files are read).
+pub fn storage_changed(mount: &str, online: bool, drive: &str) {
+    let Ok(m) = svc() else { return };
+    let Ok(src) = m.sources() else { return };
+    let ids: Vec<String> = src
+        .source
+        .iter()
+        .filter(|s| s.kind != "smb" && s.kind != "urls" && tbase_core::storage::under(&s.abs_path().display().to_string(), mount))
+        .map(|s| s.id.clone())
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    if online {
+        start_scan(&m);
+    } else {
+        let ix = m.ix.lock().unwrap();
+        for id in &ids {
+            let _ = ix.set_source_state(id, "offline", &format!("drive {drive} is not attached"));
+        }
+    }
+}

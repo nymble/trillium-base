@@ -98,6 +98,10 @@ pub struct Copy {
     pub bytes: u64,
     #[serde(default)]
     pub last_used: u64,
+    /// Local copies only: the drive holding it is not attached right now. The copy is
+    /// kept in the library (it comes back with the drive) but cannot be played.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub offline: bool,
 }
 
 impl Item {
@@ -117,9 +121,14 @@ impl Item {
     /// Where the item is: `remote` (only in a read-only archive), `temp`, `pinned`, or
     /// `local` (on the drive, outside the manifest).
     pub fn availability(&self) -> &'static str {
-        let local: Vec<&Copy> = self.copies.iter().filter(|c| c.kind == "local").collect();
+        // Where it plays from now: a copy on a drive that is not attached does not count.
+        let local: Vec<&Copy> = self.copies.iter().filter(|c| c.kind == "local" && !c.offline).collect();
         if local.is_empty() {
-            "remote"
+            if !self.copies.is_empty() && self.copies.iter().all(|c| c.offline) {
+                "offline"
+            } else {
+                "remote"
+            }
         } else if local.iter().any(|c| c.tier == "pinned") {
             "pinned"
         } else if local.iter().any(|c| c.tier == "temp") {

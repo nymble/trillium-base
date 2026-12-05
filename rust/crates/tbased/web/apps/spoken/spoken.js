@@ -266,7 +266,11 @@ function locHoverLocal(it) {
 function locIcons(it) {
   const f = locFlags(it), job = locJob(f.id), busy = !!job;
   const localTitle = busy ? (job.phase === "queued" ? "Copy queued" : `Copying${job.phase ? " — " + job.phase : ""}`) : locHoverLocal(it);
-  const local = (f.local || busy) ? `<button type="button" class="spk-locb${busy ? " busy" : ""}" data-loc="local" data-loc-id="${esc(f.id)}" title="${esc(localTitle)}" aria-label="${esc(localTitle)}" aria-haspopup="dialog" aria-expanded="false">${ic("drive")}</button>` : "";
+  const lc = localCopies(it), off = lc.length > 0 && lc.every((c) => c.offline);
+  const drv = SPK.lib && SPK.lib.local && SPK.lib.local.drive;
+  const offTitle = `On ${drv && drv.name ? "drive " + drv.name : "the unit's drive"}, which is not attached. Plug it in to play this copy (Settings > Drives).`;
+  const lt = off ? offTitle : localTitle;
+  const local = (f.local || busy) ? `<button type="button" class="spk-locb${busy ? " busy" : ""}${off ? " offline" : ""}" style="${off ? "opacity:.4" : ""}" data-loc="local" data-loc-id="${esc(f.id)}" title="${esc(lt)}" aria-label="${esc(lt)}" aria-haspopup="dialog" aria-expanded="false">${ic("drive")}${off ? '<span class="spk-off" style="font-size:10px;margin-left:2px">offline</span>' : ""}</button>` : "";
   const remote = f.remote ? `<button type="button" class="spk-locb" data-loc="remote" data-loc-id="${esc(f.id)}" title="${esc(locHoverRemote(it))}" aria-label="${esc("In a library. " + locHoverRemote(it).replace(/\n/g, ". "))}" aria-haspopup="dialog" aria-expanded="false">${ic("shelf")}</button>` : "";
   return (local || remote) ? `<span class="spk-locs">${local}${remote}</span>` : "";
 }

@@ -62,9 +62,12 @@ impl Local {
     pub fn staging(&self) -> std::path::PathBuf {
         self.dir_path().join("staging/from-nas")
     }
-    /// The drive's data folder exists (it is never created here).
+    /// The drive's data folder exists (it is never created here) and is not the empty
+    /// mount point the drive manager leaves behind when the drive is unmounted (marked
+    /// with `.tbase-not-mounted`; see docs/storage.md).
     pub fn available(&self) -> bool {
-        self.dir_path().is_dir()
+        let d = self.dir_path();
+        d.is_dir() && !d.join(".tbase-not-mounted").exists()
     }
 }
 

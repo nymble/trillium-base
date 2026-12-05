@@ -3,11 +3,23 @@
 
 The workspace version is the Trillium Console / pilabd version advertised on the LAN. API remains `/api/v1`. This file is the release notes for software builds. An SD image, git tag or GitHub release is a separate step and is not made from this entry alone.
 
-## Unreleased
+## 0.4.0-beta.2 (2026-12-05)
+
+First published pre-release (beta channel). It includes everything below that was previously listed as unreleased.
+
+### Drives and offline library items
+
+- **Drives are managed from the console.** Settings → *Drives* lists registered drives with state, role (library, staging, archive, capture), access (read-only or read-write), free space and health (SMART), with **Eject**, **Attach**, **Check**, **Repair**, **Rename**, role/access and **Forget**. Repair and Forget ask for confirmation. Drives are registered by file-system UUID and mount at `/media/tbase/<name>`; the existing library drive keeps `/data/tbase`.
+- **Checked before writing.** A drive is checked read-only (`fsck -n`) before a writable mount; if the check fails it is mounted read-only and the card offers Repair. Repair never runs on its own. exFAT, FAT32 and ext4 are supported (exfatprogs, dosfstools, e2fsprogs added to the image).
+- **Safe eject.** Eject stops playback from the drive, waits for open files (and names the program if one stays busy), syncs, unmounts, optionally powers the drive off, then shows "safe to unplug". Unplugging without Eject is detected and cleaned up. Empty mount points carry a marker so nothing writes into the SD card by mistake.
+- **New drives are never mounted writable by themselves.** The card offers Add or Ignore. The desktop automounter leaves registered drives alone.
+- **Boot does not depend on USB drives.** On first start the library drive's fixed mount entry is taken over by the drive manager (the old entry is kept as a backup and the system mount table is verified).
+- **Offline items.** Library items on a drive that is not attached stay in the library, marked offline with the drive's name, and cannot be played (Spoken says which drive to plug in; Music shows *Offline*). Copies on the NAS or in the Music cache keep playing. When the drive comes back, items return without rescanning unchanged files; Spoken keeps a copy of the drive's manifest on the SD card for this.
+- `trillium-base storage [list|add|eject|attach|check|repair|rename|set|forget|ignore|unignore]`, `/api/v1/storage/drives`. See docs/storage.md.
 
 ### Updates
 
-- **Signed application updates.** Units fetch a signed `manifest.json` (minisign, Ed25519; public key compiled in from `keys/update-signing.pub`) from GitHub Releases (pre-release = beta), check each file's size and sha256, refuse downgrades, swap `tbased`, `tbasectl` and `tbase-fw` in atomically with the previous build kept, restart only tbased and roll back automatically if port 8410 does not answer 200 within 10 s. `trillium-base update [status|check|apply|rollback|auto]`, Settings → *Updates* (mode off / notify / automatic, channel, window), `/api/v1/updates`, `tbase-update.timer` (enabled only while the mode is not off). Licensing hook: optional `entitlement` in the manifest, not enforced. `tools/release.sh` builds, signs and (with approval) publishes. Default mode is off; no release is published yet. See docs/updates.md.
+- **Signed application updates.** Units fetch a signed `manifest.json` (minisign, Ed25519; public key compiled in from `keys/update-signing.pub`) from GitHub Releases (pre-release = beta), check each file's size and sha256, refuse downgrades, swap `tbased`, `tbasectl` and `tbase-fw` in atomically with the previous build kept, restart only tbased and roll back automatically if port 8410 does not answer 200 within 10 s. `trillium-base update [status|check|apply|rollback|auto]`, Settings → *Updates* (mode off / notify / automatic, channel, window), `/api/v1/updates`, `tbase-update.timer` (enabled only while the mode is not off). Licensing hook: optional `entitlement` in the manifest, not enforced. `tools/release.sh` builds, signs and (with approval) publishes. Default mode is off. See docs/updates.md.
 
 ### Network audio
 

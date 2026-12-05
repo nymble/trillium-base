@@ -321,7 +321,7 @@ pub fn init(app: Arc<App>) {
     let index: Option<Index> = std::fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let have_index = index.is_some();
     let index = index.map(|mut ix| {
-        let mf = if cfg.local.available() { tbase_music::spoken::local::Manifest::load(&cfg.local.manifest_path()) } else { Default::default() };
+        let mf = local::load_manifest(&dir, &cfg.local);
         tbase_music::spoken::local::sync_index(&mut ix, &cfg, &mf);
         ix
     });
@@ -484,7 +484,7 @@ fn copy_json(cfg: &Config, c: &tbase_music::spoken::model::Copy) -> Value {
         "id": c.library,
         "name": lib.map(|l| l.name.clone()).unwrap_or_default(),
         "kind": c.kind, "tier": c.tier, "path": c.path, "root": lib.map(|l| l.root.clone()).unwrap_or_default(),
-        "full": full, "bytes": c.bytes,
+        "full": full, "bytes": c.bytes, "offline": c.offline,
     })
 }
 
@@ -739,6 +739,11 @@ async fn play(Json(b): Json<PlayBody>) -> R {
         if !it.unsupported.is_empty() {
             return Err(bad(format!("Not playable in the alpha: {}", it.unsupported)));
         }
+        if !it.copies.is_empty() && it.copies.iter().all(|c| c.offline) {
+            let cfg = s.cfg.read().unwrap().clone();
+            let d = crate::storage::drive_for_path(&cfg.local.dir_path().display().to_string()).map(|d| d["name"].as_str().unwrap_or("").to_string()).unwrap_or_default();
+            return Err(bad(if d.is_empty() { "This title is on a drive that is not attached.".to_string() } else { format!("This title is on drive {d}, which is not attached. Plug it in (Settings > Drives) to play it.") }));
+        }
         let pos = if let Some(c) = b.chapter {
             it.chapters.get(c).ok_or_else(|| bad("no such chapter"))?.start_ms
         } else if let Some(p) = b.pos_ms {
@@ -955,6 +960,31 @@ async fn bookmark_del(Path(bid): Path<String>) -> R {
         Ok(Json(json!({ "ok": true })))
     })
     .await
+}
+
+/// The drive manager: a drive went away or came back. Re-sync the library (the offline
+/// copies stay, marked offline; nothing is rescanned that has not changed).
+pub fn storage_changed() {
+    if let Some(s) = SP.get() {
+        s.rescan();
+    }
+}
+
+/// Before a drive is ejected: pause Spoken if it is playing from the unit's local library
+/// on that drive. Returns true when it paused.
+pub fn release_path(mount: &str) -> bool {
+    let Some(s) = SP.get() else { return false };
+    let local = s.cfg.read().unwrap().local.dir_path().display().to_string();
+    if !tbase_core::storage::under(&local, mount) || !is_playing() {
+        return false;
+    }
+    let ix = s.index();
+    let id = s.now.lock().unwrap().item_id.clone();
+    let on_drive = ix.item(&id).map(|it| it.copies.iter().any(|c| c.kind == "local" && !c.offline)).unwrap_or(false);
+    if on_drive {
+        s.pause("the drive was ejected");
+    }
+    on_drive
 }
 
 async fn rescan() -> R {

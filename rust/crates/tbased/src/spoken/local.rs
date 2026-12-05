@@ -54,10 +54,31 @@ pub struct Jobs {
     pub manifest: Mutex<()>,
 }
 
+/// The drive's manifest, refreshing the SD-card copy (`<dir>/manifest-cache.json`) while
+/// the drive is attached and falling back to that copy while it is not.
+pub fn load_manifest(dir: &std::path::Path, l: &tbase_music::spoken::config::Local) -> Manifest {
+    let cache = dir.join("manifest-cache.json");
+    if l.available() {
+        let m = Manifest::load(&l.manifest_path());
+        if let Ok(b) = std::fs::read(l.manifest_path()) {
+            if std::fs::read(&cache).ok().as_deref() != Some(b.as_slice()) {
+                let _ = crate::paths::write_atomic(&cache, &b);
+            }
+        }
+        m
+    } else if cache.exists() {
+        Manifest::load(&cache)
+    } else {
+        Manifest::default()
+    }
+}
+
 impl Spoken {
+    /// The drive's manifest. A copy is kept on the SD card so that, while the drive is not
+    /// attached, its items stay in the library (marked offline) instead of vanishing.
     pub fn manifest(&self) -> Manifest {
         let l = self.cfg.read().unwrap().local.clone();
-        if l.available() { Manifest::load(&l.manifest_path()) } else { Manifest::default() }
+        load_manifest(&self.dir, &l)
     }
 
     /// Read-modify-write the manifest; `f` returns whether to save.
@@ -210,7 +231,9 @@ pub fn status_value(s: &Spoken) -> Value {
     let cfg = s.cfg.read().unwrap().clone();
     let mf = s.manifest();
     let st = lc::status(&cfg.local, &mf);
-    json!({ "local": st, "jobs": jobs_json(s) })
+    // Which registered drive to attach when the local library is offline.
+    let drive = crate::storage::drive_for_path(&cfg.local.dir_path().display().to_string());
+    json!({ "local": st, "jobs": jobs_json(s), "drive": drive })
 }
 
 async fn local_status() -> R {

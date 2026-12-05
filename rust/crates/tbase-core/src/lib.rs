@@ -17,6 +17,7 @@ pub mod zero_map;
 pub mod midi_router;
 pub mod pcm;
 pub mod update;
+pub mod storage;
 
 pub use devices::{classify, DeviceClass, SourceIdentity, Transport};
 pub use routing::{compile_routes, compile_routes_with, PortDevices, PortNames};

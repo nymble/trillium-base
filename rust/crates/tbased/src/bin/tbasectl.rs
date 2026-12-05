@@ -19,6 +19,7 @@
 //! tbasectl zero [show | schema | presets | preset ID | set NAME=VALUE... | action A | export | import FILE | save-preset NAME | auto on|off] [--key KEY]
 //! tbasectl firmware [list | images | backups | fetch [--release|--file F] | inspect FILE | flash [IMAGE|latest] [--dry-run|--yes] | restore [BACKUP] [--dry-run|--yes] | job] [--json]
 //! tbasectl net [status | show | ptp | mode [airplay|multi-device] | discover | off | set FILE|-]   network audio and unit mode
+//! tbasectl storage [list | add | eject | attach | check | repair | rename | set | forget | ignore]   drives (docs/storage.md)
 //! tbasectl update [status | check | apply | rollback | auto] [--source URL [--allow-http]]   signed app updates (docs/updates.md)
 //! tbasectl music [status | scan | sources | albums | search TEXT | play KIND ID | queue | pause | next | vol N ...]
 //! ```
@@ -34,6 +35,8 @@ mod apps_cli;
 mod music_cli;
 #[path = "../update_cli.rs"]
 mod update_cli;
+#[path = "../storage_cli.rs"]
+mod storage_cli;
 
 const PORT: u16 = 8410;
 
@@ -268,6 +271,7 @@ fn main() {
             let body = if *f == "-" { let mut b = String::new(); std::io::Read::read_to_string(&mut std::io::stdin(), &mut b).map(|_| b).map_err(|e| e.to_string()) } else { std::fs::read_to_string(f).map_err(|e| e.to_string()) };
             out(body.and_then(|b| http("PUT", "/aoip", Some(b))))
         }
+        ["storage", rest @ ..] => std::process::exit(storage_cli::run(rest, http)),
         ["update", rest @ ..] => std::process::exit(update_cli::run(rest, &config_dir(), port())),
         ["inputs"] => out(http("GET", "/midi/inputs", None)),
         ["input"] => out(http("GET", "/input", None)),
@@ -283,7 +287,7 @@ fn main() {
         ["input", "source-set", id, "monitor", "on"] => out(http("POST", &format!("/input/sources/{id}"), Some("{\"monitor\":true,\"confirm\":true}".into()))),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {}", prog(), music_cli::USAGE, update_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {}", prog(), music_cli::USAGE, update_cli::USAGE, storage_cli::USAGE);
             std::process::exit(2);
         }
     }
