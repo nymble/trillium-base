@@ -62,7 +62,7 @@ FILES="tbased tbasectl tbase-fw"
 echo "== Trillium Base $VERSION ($CHANNEL) at $COMMIT$DIRTY"
 
 # 1. artifacts
-build_cmd="cd rust && TBASE_VERSION='$VERSION' TBASE_COMMIT='$COMMIT$DIRTY' CARGO_TARGET_DIR=\$HOME/.cache/trillium-base/target taskset -c 0-2 nice cargo build --release --locked -p tbased -p tbase-firmware"
+build_cmd="cd rust && PATH=\$HOME/.cargo/bin:\$PATH TBASE_VERSION='$VERSION' TBASE_COMMIT='$COMMIT$DIRTY' CARGO_TARGET_DIR=\$HOME/.cache/trillium-base/target taskset -c 0-2 nice cargo build --release --locked -p tbased -p tbase-firmware"
 if [ -n "$ARTIFACTS" ]; then
   for f in $FILES; do cp "$ARTIFACTS/$f" "$STAGE/$f"; done
 elif [ -z "$BUILD_HOST" ] && [ "$(uname -s)-$(uname -m)" = "Linux-aarch64" ]; then
