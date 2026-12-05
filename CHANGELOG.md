@@ -3,6 +3,10 @@
 
 The workspace version is the Trillium Console / pilabd version advertised on the LAN. API remains `/api/v1`. This file is the release notes for software builds. An SD image, git tag or GitHub release is a separate step and is not made from this entry alone.
 
+## 0.4.0-beta.3 (2026-12-05)
+
+- **Updates from GitHub Releases work.** The updater looked for the signature next to the address a download was redirected to; GitHub sends release downloads to one-off storage addresses, so 0.4.0-beta.2 could not check for or install updates from GitHub ("signature file unreadable"). The signature and files are now found next to the release address. Units on 0.4.0-beta.2 need this build installed once by hand (Settings > Updates cannot fetch it); later updates work from the console.
+
 ## 0.4.0-beta.2 (2026-12-05)
 
 First published pre-release (beta channel). It includes everything below that was previously listed as unreleased.

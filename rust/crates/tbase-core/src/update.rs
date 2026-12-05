@@ -318,11 +318,14 @@ pub fn manifest_url(source: &str, channel: &str, host: &dyn Host) -> Result<Stri
 
 /// Fetch and verify a manifest. Returns it with the final (post-redirect) URL, which is
 /// the base for its files.
+/// The signature and the release files are found next to the URL that was asked for, not
+/// the URL a redirect ended at: GitHub release downloads redirect to one-off signed storage
+/// URLs that have no siblings.
 pub fn fetch_manifest(url: &str, ctx: &Ctx, host: &dyn Host) -> Result<(Manifest, String), String> {
-    let (bytes, final_url) = host.fetch(url)?;
-    let (sig, _) = host.fetch(&format!("{final_url}{SIG_SUFFIX}"))?;
+    let (bytes, _) = host.fetch(url)?;
+    let (sig, _) = host.fetch(&format!("{url}{SIG_SUFFIX}"))?;
     let sig = String::from_utf8(sig).map_err(|_| "signature is not text".to_string())?;
-    Ok((verify_manifest(&bytes, &sig, &ctx.keys)?, final_url))
+    Ok((verify_manifest(&bytes, &sig, &ctx.keys)?, url.to_string()))
 }
 
 /// Download every file into `<state_dir>/staged/<version>/`, checking size and sha256.

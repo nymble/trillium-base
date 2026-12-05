@@ -17,6 +17,8 @@ struct Fake {
     healthy: Cell<Vec<bool>>,
     restarts: Cell<u32>,
     log: RefCell<Vec<String>>,
+    /// Answer like GitHub: every download ends at a one-off signed storage URL.
+    redirect: bool,
 }
 
 impl Fake {
@@ -26,13 +28,14 @@ impl Fake {
         files.insert(format!("{URL}.minisig"), SIG.as_bytes().to_vec());
         files.insert("https://example.test/rel/tbased".into(), b"tbased-new\n".to_vec());
         files.insert("https://example.test/rel/tbasectl".into(), b"tbasectl-new\n".to_vec());
-        Fake { files, healthy: Cell::new(health), restarts: Cell::new(0), log: RefCell::new(vec![]) }
+        Fake { files, healthy: Cell::new(health), restarts: Cell::new(0), log: RefCell::new(vec![]), redirect: false }
     }
 }
 
 impl Host for Fake {
     fn fetch(&self, url: &str) -> Result<(Vec<u8>, String), String> {
-        self.files.get(url).cloned().map(|b| (b, url.to_string())).ok_or_else(|| format!("404 {url}"))
+        let fin = if self.redirect { format!("https://storage.example.test/obj?sig={}&exp=1", url.len()) } else { url.to_string() };
+        self.files.get(url).cloned().map(|b| (b, fin)).ok_or_else(|| format!("404 {url}"))
     }
     fn restart(&self) -> Result<(), String> {
         self.restarts.set(self.restarts.get() + 1);
@@ -75,6 +78,18 @@ fn rand_suffix() -> u64 {
 
 fn read(c: &Ctx, n: &str) -> String {
     fs::read_to_string(c.bin_dir.join(n)).unwrap()
+}
+
+#[test]
+fn redirected_downloads_still_find_signature_and_files() {
+    let (c, _r) = ctx("0.1.0", "beta");
+    let mut f = Fake::new(vec![]);
+    f.redirect = true;
+    let (m, base) = fetch_manifest(URL, &c, &f).unwrap();
+    assert_eq!(m.version, "9.9.9-test.1");
+    assert_eq!(base, URL);
+    assert!(apply(&c, URL, &f, false, "t").is_ok());
+    assert_eq!(read(&c, "tbased"), "tbased-new\n");
 }
 
 #[test]
