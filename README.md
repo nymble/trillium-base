@@ -49,6 +49,10 @@ with `format = "pilab-scene"`, `pilab.*` manifest ids, and the browser's `pilab.
 
 The login user is `lab` (key-only SSH, passwordless sudo). Hostname is `pilab` (`pilab.local` via mDNS).
 
+## Documentation
+
+**[docs/README.md](./docs/README.md)** indexes every document in this repository.
+
 ## Repo layout
 
 | Path | What |
