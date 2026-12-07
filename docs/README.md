@@ -1,0 +1,65 @@
+<!-- Copyright (C) 2026 Paul Lambert -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+# Documentation index
+
+Every document in this repository, for a new agent or contributor. Start with the
+[architecture and goals](architecture/README.md), the [roadmap](roadmap-base.md) and the
+[console](console.md). Latest player work (one speaker and level model, stations that will not
+play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.md).
+
+## Architecture and roadmap
+
+| Document | What it covers |
+|---|---|
+| [architecture/README.md](architecture/README.md) | Architecture and goals: phylos (distributed core), suites, settings profile, feature gaps for beta testers |
+| [architecture/multi-unit-hub.md](architecture/multi-unit-hub.md) | Multi-unit plan: leaf, hub and grandmaster, AES67 and PTP, per-zone delay, backup |
+| [roadmap-base.md](roadmap-base.md) | Trillium Base roadmap: hardware, kernel, release tooling |
+| [zpod-convergence.md](zpod-convergence.md) | ZPOD reuse and proposed API changes |
+| [robustness.md](robustness.md) | Robustness review |
+| [security.md](security.md) | Threat model, defaults and gaps |
+
+## Console and players
+
+| Document | What it covers |
+|---|---|
+| [console.md](console.md) | Trillium Console and Trillium Synth |
+| [player-fixes-pl32.md](player-fixes-pl32.md) | Shared players (Music, Radio, Spoken, Listen): one speaker and level model, station health with "Won't play here", takes of what is playing |
+| [scenes-presets.md](scenes-presets.md) | Scenes as listening presets (design only, for review) |
+| [music.md](music.md) | Music library and player (v1) |
+| [spoken-player.md](spoken-player.md) | Spoken player (console app, alpha) |
+| [spoken-player-ux.md](spoken-player-ux.md) | Spoken player usability research and design |
+| [spoken-shared-model.md](spoken-shared-model.md) | Spoken shared model |
+| [mac-console-requirements.md](mac-console-requirements.md) | Requirements for a native Mac console |
+| [console-test-plan.md](console-test-plan.md) | Console test plan |
+| [app-manager.md](app-manager.md) | Adding and removing apps from the console |
+
+## Audio, MIDI and devices
+
+| Document | What it covers |
+|---|---|
+| [midi-router.md](midi-router.md) | MIDI router and sound engines |
+| [bluetooth-midi.md](bluetooth-midi.md) | Bluetooth LE MIDI |
+| [devices.md](devices.md) | Devices and the audio input strip |
+| [usb-hotplug.md](usb-hotplug.md) | Plugging in USB audio and MIDI devices |
+| [airplay.md](airplay.md) | AirPlay 2 receiver and sender |
+| [network-audio.md](network-audio.md) | AES67 streams, hub buses and the unit profile |
+| [latency.md](latency.md) | Gesture-to-sound latency |
+| [trillium-zero.md](trillium-zero.md) | Trillium Zero on Trillium Base |
+| [zero-mapping.md](zero-mapping.md) | Trillium Zero mapping |
+| [firmware.md](firmware.md) | Board firmware |
+
+## System, storage and updates
+
+| Document | What it covers |
+|---|---|
+| [../BUILD.md](../BUILD.md) | Rebuilding from a blank card |
+| [first-run.md](first-run.md) | First boot to first sound |
+| [image.md](image.md) | SD card image recipe |
+| [discovery.md](discovery.md) | mDNS records, audit, failure modes and fallbacks |
+| [library.md](library.md) | Library sources, tiers, roots and manifests |
+| [storage.md](storage.md) | Drives |
+| [updates.md](updates.md) | Application updates |
+| [release-notes.md](release-notes.md) | Release notes |
+| [network-tools.md](network-tools.md) | Network tools (owner's network only) |
+| [proposals/egress-allowlist.md](proposals/egress-allowlist.md) | Proposed egress allowlist (not applied) |
+| [../CHANGELOG.md](../CHANGELOG.md) | Changelog |
