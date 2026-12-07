@@ -609,7 +609,7 @@ dialog.dlg .row .btn.primary { order: 2; }
 .set-app { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--panel-deep); cursor: pointer; }
 .set-app .grow { flex: 1; min-width: 0; }
 
-/* The header Synth slider belongs to the synth views; the players (Music, Radio, Spoken,
-   Listen) have their own levels and hide it. */
-body[data-view="music"] .master-synth, body[data-view="radio"] .master-synth,
-body[data-view="spoken"] .master-synth, body[data-view="listen"] .master-synth { display: none; }
+/* One master volume in the header on every view: the Volume slider (the player volume, shared
+   by Music, Radio, Spoken and Listen). The synth master is on the Play page's Level card and
+   the Signals patch panel, not in the header. */
+.master-synth { display: none; }

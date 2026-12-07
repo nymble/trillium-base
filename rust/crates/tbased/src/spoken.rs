@@ -107,9 +107,27 @@ pub fn on_disabled() {
     }
 }
 
+/// Linear gain for a master volume 0..100, the curve MPD's software mixer applies to the
+/// player volume: (e^(p/25) - 1) / (e^4 - 1). Spoken has no volume of its own: it follows the
+/// one master volume (the player volume), so the same slider position sounds the same.
 fn gain_of(volume: u32) -> f32 {
-    let v = volume.min(100) as f32 / 100.0;
-    v * v
+    let p = volume.min(100) as f32;
+    if p >= 100.0 {
+        return 1.0;
+    }
+    ((p / 25.0).exp() - 1.0) / (54.598_150_033_1 - 1.0)
+}
+
+/// The master volume Spoken plays at: the player volume, or 100 if the player is unknown.
+fn master_volume() -> u32 {
+    crate::music::player_volume().unwrap_or(100)
+}
+
+/// The master volume changed (or may have): put it on Spoken's samples.
+pub fn follow_master() {
+    if let Some(s) = SP.get() {
+        s.engine.set_gain(gain_of(master_volume()));
+    }
 }
 
 fn chapter_at(it: &Item, pos: u64) -> usize {
@@ -216,7 +234,7 @@ impl Spoken {
         let (speed, volume) = {
             let st = self.state.lock().unwrap();
             let sp = st.items.get(&it.id).and_then(|s| s.speed).or(it.default_speed).unwrap_or(st.settings.default_speed);
-            (sp.clamp(0.5, 3.0), st.settings.volume)
+            (sp.clamp(0.5, 3.0), master_volume())
         };
         if !test {
             // Pause the music player (MPD) while Spoken plays.
@@ -268,6 +286,15 @@ impl Spoken {
         let mut n = self.now.lock().unwrap();
         if !n.playing {
             return;
+        }
+        if !n.test {
+            // Another MPD client may have moved the master volume: follow it (cached value).
+            if let Some(v) = crate::music::player_volume() {
+                let g = gain_of(v);
+                if (self.engine.sh.gain() - g).abs() > 1e-4 {
+                    self.engine.set_gain(g);
+                }
+            }
         }
         let Some(it) = ix.item(&n.item_id) else { return };
         let pos = self.engine.sh.pos_ms.load(std::sync::atomic::Ordering::Relaxed);
@@ -711,7 +738,7 @@ fn status_json(s: &Spoken) -> Value {
     let rate = s.engine.sh.rate.load(std::sync::atomic::Ordering::Relaxed);
     json!({
         "item": it.map(|i| summary(&s, i, &st)), "playing": playing, "test": test, "pos_ms": pos, "duration_ms": it.map(|i| i.duration_ms).unwrap_or(0),
-        "chapter": ch, "speed": speed, "volume": st.settings.volume, "note": note,
+        "chapter": ch, "speed": speed, "volume": master_volume(), "note": note,
         "sleep": { "label": sleep_label, "remaining_s": sleep_until.map(|t| t.saturating_duration_since(Instant::now()).as_secs()) },
         "settings": st.settings, "scanning": s.scanning.lock().unwrap().clone(),
         "signal": if playing && rate > 0 { format!("{} Hz source → PipeWire (resampled to the output){}", rate, if (speed - 1.0).abs() > 0.01 { format!(", time-stretched ×{speed:.2} (pitch kept)") } else { String::new() }) } else { String::new() },
@@ -856,13 +883,10 @@ async fn control(Json(b): Json<Control>) -> R {
                     s.start(it, pos, test).map_err(bad)?;
                 }
             }
+            // No separate Spoken volume: this sets the one master volume (the player volume).
             "volume" => {
                 let v = b.volume.ok_or_else(|| bad("volume"))?.min(100);
-                s.state.lock().unwrap().settings.volume = v;
-                if playing && !test {
-                    s.engine.set_gain(gain_of(v));
-                }
-                s.save_state();
+                crate::music::set_player_volume(v).map_err(bad)?;
             }
             "sleep" => {
                 let mut n = s.now.lock().unwrap();
@@ -1035,4 +1059,21 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/spoken/scan", post(rescan))
         .route("/spoken/settings", axum::routing::put(settings_put))
         .merge(local::routes())
+}
+
+#[cfg(test)]
+mod master_tests {
+    use super::gain_of;
+
+    #[test]
+    fn spoken_gain_is_the_player_volume_curve() {
+        // MPD's software mixer: (e^(p/25) - 1) / (e^4 - 1).
+        assert_eq!(gain_of(100), 1.0);
+        assert_eq!(gain_of(0), 0.0);
+        let mpd = |p: f32| ((p / 25.0).exp() - 1.0) / ((4.0f32).exp() - 1.0);
+        for p in [20u32, 40, 63, 88] {
+            assert!((gain_of(p) - mpd(p as f32)).abs() < 1e-6, "{p}");
+        }
+        assert!(gain_of(63) < gain_of(88));
+    }
 }

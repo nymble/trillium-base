@@ -24,26 +24,40 @@ The station's own site (voinews.id) links the same address; there is no `.aac` a
   a **Won't play here** state (with the reason) that a passing reachability check does not
   clear. Only a later successful play clears it.
 
-## 2. One speaker and level model
+## 2. One routing and one set of levels (owner decisions, 2026-12-07)
 
 **Found.** Every time new links were made from a player stream to an AirPlay speaker, the unit
 "capped" that speaker at 40 %. New links are made far more often than when a speaker is chosen:
 a Spoken speed change restarts its stream, a station or format change re-opens the player's
 stream, and AirPlay speakers drop off and re-appear on the network ("AirPlay speaker found").
-Each of these silently pulled a speaker the user had set to 88 % down to 40 %.
+Each of these silently pulled a speaker the user had set to 88 % down to 40 %. The first fix
+replaced the cap with "put back the user's saved level" and kept a 40 % cap for a speaker's
+first use. The owner then ruled on how levels work:
 
-**Model.**
-- *Where it plays*: one list of chosen speakers, shared by Music, Radio, Spoken and Listen
-  (unchanged: `music/outputs.json`).
-- *How loud each speaker is*: each speaker's own level, set only by the user, kept per speaker
-  (by its name without the network address) in the same file. When a speaker's node is
-  re-created or re-linked, the unit puts back the user's level. A level changed on the same node
-  by another app is taken as the user's new level.
-- *First use only*: a speaker that has never been used from this unit and has no saved level
-  starts at no more than 40 %, once, and that becomes its saved level.
-- *Player levels*: Music and Radio share the player volume; Spoken keeps its own speech level.
-  None of them is changed by switching players, by speed, or by a speaker coming back.
-- The DAC level (0.70) and the synth master are never touched.
+1. **Levels are human interface controls.** The software never changes a level except to apply
+   defaults at startup. The synth master's startup default is −18 dB, applied at every start
+   whatever the loaded scene stores.
+2. **A chosen speaker that drops off the network stays chosen** and rejoins when it is back.
+3. **One common routing and one set of levels for all sources** (Music, Radio, Spoken, Listen,
+   Play/synth). The console is modal: one source plays at a time, and changing the source never
+   changes speakers or levels. Spoken's own volume is removed; there is one master volume.
+   Splitting sources to different speakers may come later, only as an explicit user action. The
+   seam is `targets_for_source()` in `music_out.rs`; it returns the one chosen list for every
+   source today.
+4. **No cap.** The unit reads each AirPlay speaker's current level and leaves it. The 40 %
+   first-use cap and the restore-on-relink are removed. The level last set by the user is still
+   remembered in `outputs.json`, for display and later presets, and is never written back.
+5. **One master volume control in the header on every view.** It is the player volume (MPD
+   software volume, 0–100 %). The duplicate volume sliders in the Music bar, the Now Playing
+   sheet, the Radio now-playing card and the Spoken bar are removed. The header Synth slider is
+   removed from the header; the synth master stays on the Play page's Level card and in the
+   Signals patch panel.
+
+**How Spoken follows the master.** Spoken's gain uses the same curve as MPD's software mixer,
+(e^(p/25) − 1) / (e^4 − 1), so one slider position is the same loudness for Music, Radio and
+Spoken. Spoken follows the master when it starts, when the master changes from the console, and
+once a second while it plays (another MPD client may move it). Spoken's `volume` control now
+sets the master. A Spoken volume stored earlier (100) is no longer used.
 
 ## 3. Shared speaker control
 
@@ -53,10 +67,9 @@ recordings play on the unit through the chosen speakers (in-browser playback sta
 secondary option). Before this, Listen's recordings played only in the browser, and its Output
 card showed only the DAC, which is where the synth always plays.
 
-## 4. Header synth slider
+## 4. Header volume
 
-Hidden on Music, Radio, Spoken and Listen, where it does nothing for what is playing. It stays on
-Play, Record, Signals and the other synth views.
+See section 2, point 5: the header shows one Volume slider (the master volume) on every view.
 
 ## 5. Recordings that do not play back
 
@@ -75,8 +88,8 @@ See `docs/scenes-presets.md`. Nothing is built.
 
 ## Tests
 
-- Unit: format sniffing and decoder hint; health with a play failure; the speaker level decision
-  (restore, adopt, first-use cap, never lower a known level); the recorder link plan.
-- On the unit: speed change in Spoken with an AirPlay speaker chosen (level unchanged); switching
-  Music, Radio, Spoken (levels and speakers unchanged); the station plays; a radio take has sound
-  and plays back on the unit. Playback, queue and levels are put back as found afterwards.
+- Unit: format sniffing and decoder hint; health with a play failure; the recorder link plan;
+  the routing seam (every source gets the one chosen list); Spoken's gain curve equals MPD's.
+- On the unit: Spoken speed change and source switches with an AirPlay speaker chosen (speaker
+  levels unchanged, read from PipeWire); Spoken loudness follows the master; the synth master
+  is −18 dB after a restart. Playback and the queue are put back as found afterwards.

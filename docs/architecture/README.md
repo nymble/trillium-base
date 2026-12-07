@@ -325,6 +325,31 @@ services, recordings. Development tools (`deploy-console.sh`,
 `tools/release.sh`, kernel tuning, benches, the desktop over VNC) stay SSH by
 design; they are not user operations.
 
+## 12. Audio routing and levels
+
+Decided by the owner on 2026-12-07 (PL-32).
+
+- **Common routing.** One list of chosen speakers (`~/.config/trillium-base/music/outputs.json`)
+  is used by every source: Music, Radio, Spoken, Listen recordings, and the synth beside them.
+  tbased links the player streams (MPD and `tbase.spoken`) to those speakers by node name
+  (`music_out.rs`). A chosen speaker that drops off the network stays chosen and rejoins when
+  it is back; meanwhile the rest of the choice (or the DAC) plays.
+- **Modal sources.** One source plays at a time. Starting music pauses Spoken, starting Spoken
+  pauses music. Changing the source never changes the speakers or any level.
+- **The levels rule.** Levels are human interface controls. The software never changes a level
+  except to apply defaults at startup. It does not cap, restore or re-apply a speaker level on
+  first use, on re-linking, when a speaker re-appears, or on restart: it reads each speaker's
+  current level and leaves it. Startup defaults: synth master −18 dB (every start, whatever the
+  loaded scene stores); the player volume is kept by MPD as the user left it. The DAC level
+  (0.70) is a hardware setting and is not a console control.
+- **One master volume.** The header shows one Volume slider on every view: the player volume
+  (MPD software volume, 0–100 %). Spoken has no volume of its own and follows it, with the same
+  curve as MPD's software mixer. Each speaker also has its own level, set only by the user in
+  the Speakers picker. The synth master is on the Play page.
+- **Seam for later.** Sending different sources to different speakers (for example Music and
+  Play) may come later, only as an explicit user action. `targets_for_source()` in
+  `music_out.rs` is where that choice would be made; today it returns the one chosen list.
+
 ## 11. Documents in this folder
 
 | Doc | Contents |

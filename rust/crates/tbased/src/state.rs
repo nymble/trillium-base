@@ -694,7 +694,9 @@ impl App {
         let _ = paths::write_atomic(&self.paths.state(), toml::to_string(&p).unwrap_or_default().as_bytes());
     }
 
-    /// Pushes a whole scene into the engine. `startup` caps the master at -18 dBFS.
+    /// Pushes a whole scene into the engine. At `startup` the master is the startup default
+    /// (-18 dB), whatever the scene stores: the synth master is a human interface control, and
+    /// the unit only applies its default at startup.
     pub fn apply_scene(&self, sc: &Scene, startup: bool) -> Result<(), String> {
         sc.validate()?;
         let (ports, devices, audition) = {
@@ -732,7 +734,7 @@ impl App {
         }
         self.send(Cmd::SetRoutes(Box::new(compile_all(&sc.routes, &ports, &devices, audition))))?;
         self.send(Cmd::SetTuning { a4_hz: sc.a4_hz, bend_range: sc.bend_range })?;
-        let db = if startup { sc.master_db.min(tbase_synth::engine::START_MASTER_DB) } else { sc.master_db };
+        let db = if startup { tbase_synth::engine::START_MASTER_DB } else { sc.master_db };
         self.send(Cmd::SetMaster { db })?;
         if !sc.engine.is_empty() {
             if let Err(e) = crate::engines::start(&sc.engine) {

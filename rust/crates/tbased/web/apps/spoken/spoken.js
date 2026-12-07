@@ -726,7 +726,6 @@ function paintBar() {
         <button class="spk-pill" data-popup="speed" id="spk-b-speed" aria-label="Playback speed"></button>
         <button class="spk-ib" data-popup="sleep" id="spk-b-sleep" aria-label="Sleep timer">${ic("moon")}<span class="spk-sl"></span></button>
         <button class="spk-ib" data-ctl="bookmark" aria-label="Add a bookmark">${ic("mark")}</button>
-        <label class="spk-vol" title="Spoken volume">${ic("vol")}<input type="range" min="0" max="100" id="spk-b-vol" aria-label="Spoken volume"></label>
         <button class="spk-ib" data-ctl="outputs" aria-label="Speakers" title="Speakers">${ic("out")}</button>
         <button class="spk-ib" id="spk-b-exp" aria-label="Open the player">${ic("up")}</button>
       </div>
@@ -735,8 +734,6 @@ function paintBar() {
     const r = $("#spk-b-range", bar);
     r.addEventListener("input", () => { SPK.dragging = true; const v = +r.value / 1000; const c = SPK.st.chapter; const inC = SPK.scrub === "chapter"; const L = inC && c ? c.start_ms : 0, S2 = inC && c ? c.duration_ms : SPK.st.duration_ms; $(".spk-b-el", bar).textContent = clock(v * S2); $(".spk-b-rem", bar).textContent = "-" + clock(S2 - v * S2); r.dataset.target = Math.round(L + v * S2); });
     r.addEventListener("change", () => { SPK.dragging = false; seekTo(+r.dataset.target); });
-    const v = $("#spk-b-vol", bar);
-    v.addEventListener("input", () => debounce("spk-vol", () => ctl({ action: "volume", volume: +v.value }), 120));
     $("#spk-b-open", bar).onclick = () => openNp(true);
     $("#spk-b-exp", bar).onclick = () => openNp(!SPK.npOpen);
   }
@@ -754,7 +751,6 @@ function paintBar() {
   sp.setAttribute("title", st.signal || "Speed");
   const sl = st.sleep && st.sleep.label ? (st.sleep.remaining_s != null ? clock(st.sleep.remaining_s * 1000) : "End of ch.") : "";
   $(".spk-sl", bar).textContent = sl; $("#spk-b-sleep", bar).classList.toggle("set", !!sl);
-  const vol = $("#spk-b-vol", bar); if (document.activeElement !== vol) vol.value = st.volume;
   bar.classList.toggle("playing", !!st.playing);
   bar.title = st.signal || "";
   if (SPK.undo && SPK.undo.id === it.id && Date.now() < SPK.undo.until) {

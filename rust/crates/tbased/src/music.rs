@@ -345,6 +345,7 @@ pub fn player_brief() -> Option<(String, i64, u32)> {
     let st = m.with_mpd(|c| c.cmd("status")).ok()?;
     let state = field(&st, "state").unwrap_or("").to_string();
     let vol = field(&st, "volume").and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
+    note_player_volume(vol);
     let rate = field(&st, "audio")
         .and_then(|a| a.split(':').next())
         .and_then(|r| r.parse::<u32>().ok())
@@ -808,6 +809,7 @@ fn player_json(m: &Music) -> Value {
                 .map(|r| entry_json(m, r))
                 .unwrap_or(Value::Null);
             let vol = s.volume.map(|v| v as i64).unwrap_or(-1);
+            note_player_volume(vol);
             let bp = crate::bitperfect::json();
             let bp_native = bp["mode"].as_bool() == Some(true)
                 && !bp["reason"].as_str().unwrap_or("").starts_with("waiting");
@@ -1585,6 +1587,37 @@ fn guard_volume(c: &mut Client) -> zpod_mpd::Result<()> {
     }
 }
 
+/// The player volume (0..100) as last read from MPD, or -1 if unknown. It is the one master
+/// volume of every player source: Spoken follows it too (see `spoken.rs`).
+static PLAYER_VOL: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
+
+pub fn note_player_volume(v: i64) {
+    if (0..=100).contains(&v) {
+        PLAYER_VOL.store(v, Ordering::Relaxed);
+    }
+}
+
+/// The master volume of the player sources (0..100), from the last status read, else read now.
+pub fn player_volume() -> Option<u32> {
+    let v = PLAYER_VOL.load(Ordering::Relaxed);
+    if v >= 0 {
+        return Some(v as u32);
+    }
+    let v = player_brief().map(|b| b.1).unwrap_or(-1);
+    note_player_volume(v);
+    (v >= 0).then_some(v as u32)
+}
+
+/// Set the master volume of the player sources (MPD software volume) and tell Spoken.
+pub fn set_player_volume(v: u32) -> Result<(), String> {
+    let v = v.min(MAX_VOLUME as u32);
+    let m = svc().map_err(|e| format!("{e:?}"))?;
+    m.with_mpd(|c| c.simple(&format!("setvol {v}"))).map_err(|e| e.to_string())?;
+    note_player_volume(v as i64);
+    crate::spoken::follow_master();
+    Ok(())
+}
+
 /// Bumped by every play or transport command, so a play check started earlier knows the user
 /// has since done something (and gives no verdict).
 static CTL_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1791,7 +1824,12 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
             "volume" => {
                 let want = b.value.unwrap_or(DEFAULT_VOLUME as f64).round().clamp(0.0, 100.0) as u8;
                 capped = want > MAX_VOLUME;
-                c.simple(&format!("setvol {}", want.min(MAX_VOLUME)))
+                let r = c.simple(&format!("setvol {}", want.min(MAX_VOLUME)));
+                if r.is_ok() {
+                    note_player_volume(want.min(MAX_VOLUME) as i64);
+                    crate::spoken::follow_master();
+                }
+                r
             }
             "repeat" => c.simple(&format!("repeat {}", (b.value.unwrap_or(0.0) != 0.0) as u8)),
             "random" => c.simple(&format!("random {}", (b.value.unwrap_or(0.0) != 0.0) as u8)),

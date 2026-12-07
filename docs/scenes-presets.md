@@ -23,7 +23,6 @@ recalling a room setup never changes the synth.
 | `speakers` | the chosen speakers, by level key (`raop_sink.Kitchen.local`, the DAC, a USB sink) |
 | `levels` | each speaker's own level (0–1), optional per speaker |
 | `player_volume` | Music and Radio player volume, optional |
-| `spoken_volume` | Spoken level, optional |
 | `max` | an optional ceiling per speaker for the preset (e.g. "late": nothing above 35 %) |
 
 Left out on purpose: the DAC level (stays 0.70), the synth master, the queue and what plays.

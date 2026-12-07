@@ -190,8 +190,9 @@ may still be added to a Music playlist.
 - Volume is MPD's software volume, **0–100%** (`DEFAULT_VOLUME` 40, `MAX_VOLUME` 100 in
   `music.rs`). A fresh player starts at 40%. 100% is unity: a 48 kHz source reaches PipeWire
   unscaled. The DAC sink level (0.70) and the synth master (−18 dB) are never changed by this
-  slider. A newly linked AirPlay sink is still started at 40% PipeWire volume so a speaker is
-  not blasted; that cap is only on the AirPlay sink, not on the player slider. ReplayGain and
+  slider. This slider is the one master volume in the header for Music, Radio, Spoken and
+  Listen. The unit never sets an AirPlay speaker's level by itself (no cap, no restore): it
+  reads the speaker's current level and leaves it (see `architecture/README.md`, section 12). ReplayGain and
   normalisation are off.
 - Bit-perfect, honestly: the PipeWire graph stays at 48 kHz and quantum 64 for the synth.
   MPD's output is fixed at 48 kHz float and kept open (`always_on`): a 48 kHz source at 100%
@@ -245,8 +246,8 @@ DAC's graph as a resampled follower, and AirPlay adds about 2 s. Use one output 
 critical listening. Checking an AirPlay (or Bluetooth) speaker in the picker unchecks this
 unit so the stream moves there; tick both if you want both. A successful move is logged as
 a console event ("music output: playing on …"); a failure stays on screen and is logged
-too. Newly linked AirPlay sinks are capped at 40% PipeWire volume so a speaker is not
-blasted; the DAC level (0.70) and synth master (−18 dB) are never changed. Confirm links
+too. The unit never sets an AirPlay speaker's level by itself; the DAC level (0.70) is never
+changed, and the synth master starts at −18 dB at every start. Confirm links
 with `pw-link` or `pw-dump` — `wpctl status` often shows only the path to the default
 device, even when the stream is also (or only) linked to an AirPlay sink.
 

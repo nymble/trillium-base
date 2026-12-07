@@ -338,6 +338,22 @@ pub fn effective(g: &Graph, want: &[String], dac: &str) -> Vec<String> {
 /// Links to add (out port, in port) and link ids to remove so that every player stream
 /// feeds exactly the `targets` sinks: first output channel to the sink's first input,
 /// second to its second; a one-input sink gets both.
+/// The sources of the console. One plays at a time (modal).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The player side: Music, Radio, Spoken and Listen recordings (MPD and `tbase.spoken`).
+    Player,
+    /// The synth and sound engines.
+    Synth,
+}
+
+/// Seam for a later split: the speakers one source plays on. Today every source gets the
+/// same chosen list. Sending different sources to different speakers would only ever be an
+/// explicit user choice, decided here; nothing does that now.
+pub fn targets_for_source(_source: Source, common: &[String]) -> Vec<String> {
+    common.to_vec()
+}
+
 pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut want: BTreeSet<(u32, u32)> = BTreeSet::new();
     for (_, _, outs) in &g.players {
@@ -420,14 +436,16 @@ pub fn plan_rec(g: &Graph) -> Vec<(u32, u32)> {
 
 // ---- speaker levels ------------------------------------------------------------------------
 //
-// One model for every player (Music, Radio, Spoken, Listen): the chosen speakers are shared,
-// and each speaker keeps its own level, which only the user sets. PipeWire re-creates a
-// speaker's node when it re-appears on the network, and new links are made whenever a player
-// stream restarts (a Spoken speed change, a new station, a format change); none of that may
-// change a level. The unit puts back the user's level instead.
-
-/// Level given to a speaker the first time it is used from this unit (no saved level yet).
-pub const FIRST_USE_MAX: f32 = 0.40;
+// Levels are human interface controls. The unit reads each speaker's current level and leaves
+// it as it is: it never caps, restores or otherwise writes a speaker's level on its own, not on
+// first use, not when a speaker's node is re-created, not when new links are made (a Spoken
+// speed change, a new station, a format change) and not at startup. Only the user's own
+// speaker slider writes a speaker level. The level last set by the user is remembered in
+// `outputs.json` for display and for later listening presets; it is never written back.
+//
+// Routing: one list of chosen speakers, shared by every source (Music, Radio, Spoken, Listen,
+// and the synth beside them). The console is modal, one source at a time, and changing the
+// source never changes the speakers or the levels.
 
 /// The key a speaker's level is kept under: an AirPlay sink's name without its network
 /// address (`raop_sink.Kitchen.local.10.10.1.127.7000` -> `raop_sink.Kitchen.local`), so the
@@ -439,33 +457,6 @@ pub fn level_key(name: &str) -> String {
         }
     }
     name.to_string()
-}
-
-#[derive(Debug, PartialEq, Clone, Copy)]
-pub enum LevelAct {
-    /// Leave it.
-    Keep,
-    /// Put this level on the speaker (and keep it as the saved level).
-    Set(f32),
-    /// The speaker's level is the user's: save it.
-    Adopt(f32),
-}
-
-/// What to do with one present speaker's level. `fresh`: its node is new since the last look,
-/// or links to it are being made now. `in_use`: a player feeds it already. `held`: the unit set
-/// its level moments ago (the graph may still show the old value, or a ramp in progress).
-///
-/// A level is only ever taken over from a speaker that is playing (someone changed it there,
-/// e.g. from another app); an idle speaker's default level is never mistaken for the user's.
-pub fn level_action(saved: Option<f32>, cur: Option<f32>, fresh: bool, in_use: bool, held: bool) -> LevelAct {
-    let Some(cur) = cur else { return LevelAct::Keep };
-    let same = |a: f32| (a - cur).abs() <= 0.006;
-    match (saved, fresh) {
-        (Some(s), true) => if same(s) { LevelAct::Keep } else { LevelAct::Set(s) },
-        (None, true) => if cur > FIRST_USE_MAX + 0.001 { LevelAct::Set(FIRST_USE_MAX) } else { LevelAct::Adopt(cur) },
-        (Some(s), false) => if same(s) || held || !in_use { LevelAct::Keep } else { LevelAct::Adopt(cur) },
-        (None, false) => if held || !in_use { LevelAct::Keep } else { LevelAct::Adopt(cur) },
-    }
 }
 
 fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
@@ -553,17 +544,6 @@ fn pw_link_add(o: u32, i: u32) -> Result<(), String> {
     }
 }
 
-/// Put a speaker's level (cubic 0–1, as its slider shows) at once, without a ramp, so a
-/// speaker being linked never plays a moment at the wrong level. Never called for the DAC.
-fn set_sink_volume(id: u32, v: f32) -> Result<(), String> {
-    let o = run_timeout("wpctl", &["set-volume", &id.to_string(), &format!("{:.3}", v.clamp(0.0, 1.0))], 2)?;
-    if o.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&o.stderr).trim().to_string())
-    }
-}
-
 /// Kernel sound cards (`/proc/asound/cards`): (number, id, long name).
 pub fn alsa_cards(text: &str) -> Vec<(u32, String, String)> {
     let mut v = vec![];
@@ -630,10 +610,6 @@ pub struct Out {
     gone: Mutex<BTreeMap<String, std::time::Instant>>,
     /// The user's level per speaker (`level_key`), saved with the choice.
     levels: Mutex<BTreeMap<String, f32>>,
-    /// The node id each speaker had at the last look (a new id is a re-created node).
-    seen: Mutex<BTreeMap<String, u32>>,
-    /// Speakers whose level the unit or the user set moments ago.
-    held: Mutex<BTreeMap<String, std::time::Instant>>,
 }
 
 fn pause_player(on: bool) -> bool {
@@ -743,54 +719,6 @@ impl Out {
         self.app.event("warn", format!("speaker {} is not on the network; it stays chosen, and music plays on {} until it is back", names.join(", "), labels_for(g, &now)));
     }
 
-    /// Keep every present speaker at the user's level (see `level_action`). `linking`: sink
-    /// input ports that links are about to be made to. Runs before the links are made.
-    fn hold_levels(&self, g: &Graph, linking: &BTreeSet<u32>) {
-        let dac = self.dac();
-        let mut levels = self.levels.lock().unwrap();
-        let mut seen = self.seen.lock().unwrap();
-        let mut held = self.held.lock().unwrap();
-        held.retain(|_, t| t.elapsed() < Duration::from_secs(6));
-        let mut changed = false;
-        let playing = active(g);
-        for s in &g.sinks {
-            if s.kind == "dac" || s.name == dac {
-                continue;
-            }
-            let key = level_key(&s.name);
-            let renewed = seen.get(&key).is_some_and(|id| *id != s.id);
-            seen.insert(key.clone(), s.id);
-            let fresh = renewed || s.ports.iter().any(|p| linking.contains(&p.0));
-            let in_use = playing.contains(&s.name);
-            match level_action(levels.get(&key).copied(), s.volume, fresh, in_use, held.contains_key(&key)) {
-                LevelAct::Keep => {}
-                LevelAct::Adopt(v) => {
-                    levels.insert(key, v);
-                    changed = true;
-                }
-                LevelAct::Set(v) => {
-                    match set_sink_volume(s.id, v) {
-                        Ok(()) => {
-                            if levels.get(&key) != Some(&v) {
-                                self.app.event("info", format!("{}: first use from this unit, level set to {:.0}%", s.label, v * 100.0));
-                            } else {
-                                eprintln!("[info] speaker level: {} back to {:.0}% (its node was re-created or re-linked)", s.label, v * 100.0);
-                            }
-                        }
-                        Err(e) => eprintln!("[error] speaker level: {}: {e}", s.label),
-                    }
-                    levels.insert(key.clone(), v);
-                    held.insert(key, std::time::Instant::now());
-                    changed = true;
-                }
-            }
-        }
-        drop((levels, seen, held));
-        if changed {
-            let _ = self.save();
-        }
-    }
-
     /// Read the graph and make the player's links match the choice. Returns the graph.
     pub fn apply(&self) -> Graph {
         let _gate = self.apply_lock.lock().unwrap();
@@ -798,14 +726,13 @@ impl Out {
         let gen0 = crate::pwgraph::generation();
         let Some(v) = dump() else { return self.last.lock().unwrap().clone() };
         let g = parse(&v, &dac);
-        let targets = effective(&g, &self.wanted(), &dac);
+        // One routing for every source (see `targets_for_source`).
+        let targets = targets_for_source(Source::Player, &effective(&g, &self.wanted(), &dac));
         let (add, rm) = plan(&g, &targets);
         // Moving a playing stream from one device's clock to another's made the synth's
         // graph stall once and left a USB input stuck re-syncing (bursts of synth xruns on
         // the Pi, DAC <- Scarlett). Pause the player across the move so its stream leaves
         // the old graph and joins the new one fresh, as it does when play starts.
-        let linking: BTreeSet<u32> = add.iter().map(|(_, i)| *i).collect();
-        self.hold_levels(&g, &linking);
         let moving = !rm.is_empty() && !add.is_empty();
         let paused = moving && pause_player(true);
         if paused {
@@ -860,8 +787,6 @@ impl Out {
         }
         let v = volume.clamp(0.0, 1.0);
         let key = level_key(&s.name);
-        // Held first, so the watch loop does not read a ramp in progress as someone else's level.
-        self.held.lock().unwrap().insert(key.clone(), std::time::Instant::now());
         self.app.mixer.set(s.id, &s.name, Some(v), None)?;
         self.levels.lock().unwrap().insert(key, v);
         self.save()?;
@@ -913,8 +838,6 @@ pub fn init(app: Arc<App>) {
         apply_lock: Mutex::new(()),
         gone: Mutex::new(BTreeMap::new()),
         levels: Mutex::new(saved.levels),
-        seen: Mutex::new(BTreeMap::new()),
-        held: Mutex::new(BTreeMap::new()),
     });
     let _ = OUT.set(o.clone());
     let _ = START.set(std::time::Instant::now());
@@ -1202,25 +1125,13 @@ mod tests {
     }
 
     #[test]
-    fn levels_only_change_by_the_user() {
-        use LevelAct::*;
-        // A re-created or re-linked speaker gets the user's level back (the old bug: 0.88 -> 0.40).
-        assert_eq!(level_action(Some(0.88), Some(0.40), true, false, false), Set(0.88));
-        assert_eq!(level_action(Some(0.88), Some(1.0), true, false, false), Set(0.88));
-        assert_eq!(level_action(Some(0.88), Some(0.88), true, true, false), Keep);
-        // Never used from this unit: at most 40 % once; a lower level is kept as it is.
-        assert_eq!(level_action(None, Some(1.0), true, false, false), Set(FIRST_USE_MAX));
-        assert_eq!(level_action(None, Some(0.25), true, false, false), Adopt(0.25));
-        // Playing on the same node and changed from elsewhere: that is the user's new level.
-        assert_eq!(level_action(Some(0.88), Some(0.60), false, true, false), Adopt(0.60));
-        // ...but not while the unit's own change may still be settling, and never from an idle speaker.
-        assert_eq!(level_action(Some(0.88), Some(1.0), false, true, true), Keep);
-        assert_eq!(level_action(None, Some(1.0), false, false, false), Keep);
-        assert_eq!(level_action(Some(0.5), Some(1.0), false, false, false), Keep);
-        // An upgrade with a speaker already playing keeps its level as the saved one.
-        assert_eq!(level_action(None, Some(0.88), false, true, false), Adopt(0.88));
-        assert_eq!(level_action(Some(0.5), None, true, true, false), Keep);
+    fn one_routing_for_every_source() {
+        let common = vec!["raop_sink.Dining.local".to_string(), DAC.to_string()];
+        for src in [Source::Player, Source::Synth] {
+            assert_eq!(targets_for_source(src, &common), common);
+        }
     }
+
 
     #[test]
     fn the_recorder_taps_every_player_stream() {

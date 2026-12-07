@@ -288,7 +288,7 @@ async function muOutputs() {
   d.innerHTML = `<h3>Speakers</h3><div class="dlg-body">
     ${order.map((k) => `<div class="mu-out-group"><div class="mu-out-h muted small">${MU_KIND[k]}</div>${groups[k].map(row).join("")}</div>`).join("")}
     ${airplay}${un}${miss}
-    <p class="muted small">Music, Radio, Spoken and Listen all play on the speakers ticked here, each at its own level. The unit keeps both as you leave them: switching players, changing speed or a speaker dropping off the network never changes them. The synth always plays on the DAC; the DAC level and synth master are unchanged.</p></div>
+    <p class="muted small">Music, Radio, Spoken and Listen all play on the speakers ticked here, each at its own level. Levels are yours: the unit reads each speaker's level and leaves it as it is. Switching players, changing speed, a restart or a speaker dropping off the network never changes them. The synth always plays on the DAC; the DAC level and synth master are unchanged.</p></div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" data-x="dac">DAC only</button><span><button class="btn ghost" data-x="cancel">Cancel</button> <button class="btn primary" data-x="ok">Play here</button></span></div>`;
   document.body.appendChild(d);
   const close = () => { d.close(); d.remove(); };
@@ -1347,7 +1347,6 @@ function muBar() {
       <div class="mu-right">
         <button class="mu-out" id="mu-out" title="Where music plays" aria-label="Output">${muIcon("speaker")}<span class="mu-out-l" id="mu-out-l"></span></button>
         <span class="mu-fmt muted small" id="mu-fmt"></span>
-        <label class="mu-vol" title="Player volume (the DAC level and synth master are unchanged)">${muIcon("vol")}<input type="range" id="mu-vol" min="0" max="${vmax}" step="1" value="0" aria-label="Player volume"><output class="mono small" id="mu-vol-v"></output></label>
         <button class="mu-ib" id="mu-qbtn" aria-label="Queue" aria-expanded="${MU.queueOpen}" title="Queue">${muIcon("queue")}</button>
       </div>`;
     $$("[data-c]", el).forEach((b) => b.onclick = () => {
@@ -1359,7 +1358,6 @@ function muBar() {
     const sk = $("#mu-seek", el);
     sk.addEventListener("input", () => { MU.seeking = true; $("#mu-el").textContent = muTime(+sk.value); });
     sk.addEventListener("change", () => { MU.seeking = false; muCtl("seek", +sk.value); });
-    bindMusicCtl($("#mu-vol", el));
     $("#mu-out", el).onclick = () => muOutputs();
     $("#mu-qbtn", el).onclick = () => { MU.queueOpen = !MU.queueOpen; $("#mu-queue").classList.toggle("hidden", !MU.queueOpen); $("#mu-qbtn").setAttribute("aria-expanded", MU.queueOpen); if (MU.queueOpen) muQueue(); };
     const np = $(".mu-np", el);
@@ -1398,10 +1396,6 @@ function muBar() {
     $("#mu-du").textContent = live ? "live" : muTime(dur);
     sk.style.setProperty("--pct", dur ? `${Math.min(100, (el2 / dur) * 100)}%` : "0%");
   }
-  const vl = $("#mu-vol", el);
-  vl.max = vmax;
-  if (p.volume >= 0 && !ctlBusy("music")) { vl.value = p.volume; $("#mu-vol-v").textContent = p.volume + "%"; }
-  vl.disabled = !p.connected;
   $("#mu-fmt").textContent = p.audio ? muFmt(p.audio, muGraphRate(p, st.graph_rate)) : "";
   const o = st && st.outputs;
   const ol = muOutLabel(o);
@@ -1511,7 +1505,6 @@ function muNowPaint() {
         </div>
         <button class="mu-out" id="mu-now-out" type="button">${muIcon("speaker")}<span class="mu-out-l" id="mu-now-out-l"></span></button>
         </div>
-        <label class="mu-vol" title="Player volume (the DAC level and synth master are unchanged)">${muIcon("vol")}<input type="range" id="mu-now-vol" min="0" max="${vmax}" step="1" value="0" aria-label="Player volume"><output class="mono small" id="mu-now-vol-v"></output></label>
       </div>
       <div class="mu-now-q" id="mu-now-q"></div>
     </div>`;
@@ -1521,7 +1514,6 @@ function muNowPaint() {
     const sk = $("#mu-now-seek", d);
     sk.addEventListener("input", () => { MU.seeking = true; $("#mu-now-el").textContent = muTime(sk.value); sk.style.setProperty("--pct", `${(sk.value / (sk.max || 1)) * 100}%`); });
     sk.addEventListener("change", () => { muCtl("seek", +sk.value); MU.seeking = false; });
-    bindMusicCtl($("#mu-now-vol", d));
   }
   const artWrap = $("#mu-now-artwrap", d);
   const artKey = (cur && cur.art) || "";
@@ -1564,10 +1556,6 @@ function muNowPaint() {
     $("#mu-now-du").textContent = isLive ? "live" : muTime(dur);
     sk.style.setProperty("--pct", dur ? `${Math.min(100, (el2 / dur) * 100)}%` : "0%");
   }
-  const vl = $("#mu-now-vol", d);
-  vl.max = vmax;
-  if (p.volume >= 0 && !ctlBusy("music")) { vl.value = p.volume; $("#mu-now-vol-v").textContent = p.volume + "%"; }
-  vl.disabled = !p.connected;
   muNowPaintQueue();
 }
 async function muNowQueue() {

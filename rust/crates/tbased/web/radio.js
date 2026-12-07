@@ -200,8 +200,6 @@ function raPaintNow() {
       : (p.state === "play" && p.current ? `Music is playing: ${p.current.title || "a track"}` : "Internet radio plays on this unit.");
   const liveLine = c ? (playing ? "On air" : (paused ? "Paused" : "")) : "";
   const fmt = c && (c.cur.codec || p.audio) ? [c.cur.codec, p.audio].filter(Boolean).join(" · ") : "";
-  const vmax = (MU.st && MU.st.volume_max) || 100;
-  const vol = p.volume >= 0 ? p.volume : 0;
   const canStop = !!(c || p.state === "play" || p.state === "pause");
   el.classList.toggle("idle", !c);
   if (!el.dataset.built) {
@@ -215,13 +213,11 @@ function raPaintNow() {
     </div>
     <div class="ra-now-ctl">
       <button class="mu-ib mu-main" id="ra-stop" aria-label="Stop" title="Stop">${raIcon("stop")}</button>
-      <label class="mu-vol" title="Player volume (the DAC level and synth master are unchanged)">${muIcon("vol")}<input type="range" id="ra-vol" min="0" max="${vmax}" step="1" value="0" aria-label="Player volume"><output class="mono small" id="ra-vol-v">—</output></label>
     </div>`;
     $("#ra-stop", el).onclick = () => {
       const pl = (MU.st && MU.st.player) || {};
       if (pl.state === "play" || pl.state === "pause") muCtl("stop");
     };
-    bindMusicCtl($("#ra-vol", el));
   }
   $("#ra-now-t", el).textContent = title;
   $("#ra-now-s", el).textContent = sub;
@@ -242,15 +238,6 @@ function raPaintNow() {
   stop.setAttribute("aria-label", playing || paused ? "Stop" : "Play");
   stop.title = playing || paused ? "Stop" : "Play";
   stop.innerHTML = playing || paused ? raIcon("stop") : muIcon("play");
-  const v = $("#ra-vol", el);
-  v.max = vmax;
-  v.disabled = !(p.connected && p.volume >= 0);
-  if (p.volume >= 0 && !ctlBusy("music")) {
-    v.value = vol;
-    $("#ra-vol-v", el).textContent = vol + "%";
-  } else if (!(p.volume >= 0)) {
-    $("#ra-vol-v", el).textContent = "—";
-  }
   const out = $("#ra-out-ind");
   if (out) {
     const l = out.querySelector(".mu-out-l");
