@@ -1378,6 +1378,12 @@ impl App {
     }
 
     pub fn record(&self, on: bool) -> Result<Value, String> {
+        self.record_from(on, "auto")
+    }
+
+    /// Start or stop a take. `from`: "auto" records the player (Music, Radio, Spoken) when it is
+    /// playing and the synth otherwise; "player" or "synth" choose.
+    pub fn record_from(&self, on: bool, from: &str) -> Result<Value, String> {
         if on {
             let s = self.settings();
             if !s.recording.enabled {
@@ -1405,7 +1411,28 @@ impl App {
             if self.inner.lock().unwrap().input_links.len() > before {
                 std::thread::sleep(Duration::from_millis(INPUT_WARMUP_MS));
             }
-            let r = self.recorder.start(&dir, &self.scene().0.name, &source, stems);
+            let music_on = crate::music::player_brief().is_some_and(|b| b.0 == "play");
+            let spoken_on = crate::spoken::is_playing();
+            let player = match from {
+                "player" => true,
+                "synth" => false,
+                _ => music_on || spoken_on,
+            };
+            let playing = if !player { String::new() } else if spoken_on { "Spoken".to_string() } else { crate::music::now_title().unwrap_or_default() };
+            let source = if player { "What is playing: the player (Music, Radio or Spoken), as the speakers get it, after the player volume".to_string() } else { source };
+            let r = self.recorder.start(&dir, &self.scene().0.name, &source, stems, player, &playing);
+            if player && r.is_ok() {
+                // Link the capture to the player streams now (the output loop keeps it linked).
+                if let Some(o) = crate::music_out::get() {
+                    for _ in 0..20 {
+                        let g = o.apply();
+                        if !g.rec_ins.is_empty() && crate::music_out::plan_rec(&g).is_empty() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                }
+            }
             self.inner.lock().unwrap().input_warm = false;
             let id = match r {
                 Ok(id) => id,
@@ -1414,8 +1441,9 @@ impl App {
                     return Err(e);
                 }
             };
-            self.event("info", format!("recording {id} started in {}", dir.display()));
-            Ok(json!({ "recording": true, "id": id }))
+            let what = if player { "player" } else { "synth" };
+            self.event("info", format!("recording {id} started in {} ({})", dir.display(), if player { format!("what is playing{}", if playing.is_empty() { String::new() } else { format!(": {playing}") }) } else { "synth master".into() }));
+            Ok(json!({ "recording": true, "id": id, "what": what, "playing": playing }))
         } else {
             let card = self.recorder.stop(&mut self.rec_rx.lock().unwrap(), &mut *self.rec_stem_rx.lock().unwrap())?;
             self.event("info", format!("recording {} saved ({:.1} s); not filed to the NAS yet", card.id, card.duration_s));

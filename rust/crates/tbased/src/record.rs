@@ -1,14 +1,19 @@
 // Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-//! Local recording of the synth output (32-bit float WAV) with a small record card
-//! (`record.toml`) per take. When input sources are armed, each one is also written
-//! as a stem (`stem-<id>.wav`) in the same folder as the master mix (`<id>.wav`).
-//! Recordings are masters until filed to the NAS Archive.
+//! Local recording (32-bit float WAV) with a small record card (`record.toml`) per take.
+//!
+//! A take records what is playing. When the player (Music, Radio or Spoken) is playing as the
+//! take starts, it records the player's stream: a PipeWire capture (`music_out::REC_NODE`)
+//! that the output loop links to every player stream, so it is the signal the speakers get
+//! (after the player volume). Otherwise it records the synth master (post limiter), and when
+//! input sources are armed, each one is also written as a stem (`stem-<id>.wav`) in the same
+//! folder as the master (`<id>.wav`). Recordings are masters until filed to the NAS Archive.
 
 use std::fs::{self, File};
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -56,11 +61,20 @@ pub struct RecordCard {
     pub dropped_frames: u64,
     /// Per-armed-input stems written next to the master WAV. Empty on older takes.
     pub stems: Vec<StemCard>,
+    /// "player" (Music, Radio or Spoken) or "synth". Empty on older takes (synth).
+    pub what: String,
+    /// What the player was playing when the take started (title, station).
+    pub playing: String,
+    /// Loudest sample of the master, dBFS (-120 for a silent take). Absent on older takes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peak_dbfs: Option<f64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct RecState {
     pub recording: bool,
+    /// "player" or "synth" while recording.
+    pub what: String,
     pub id: String,
     pub seconds: f64,
     pub path: String,
@@ -88,13 +102,105 @@ struct Active {
     card: RecordCard,
     frames: u64,
     stems: Vec<StemWriter>,
+    /// Loudest synth-master sample so far (linear).
+    peak: f32,
+    /// The player capture, when the take records the player.
+    cap: Option<Cap>,
+}
+
+/// The player capture: `pw-cat --record` writing raw float frames, copied into the take's WAV
+/// by a reader thread.
+struct Cap {
+    child: Child,
+    thread: Option<std::thread::JoinHandle<()>>,
+    frames: Arc<AtomicU64>,
+    peak: Arc<AtomicU32>,
+}
+
+impl Cap {
+    fn start(file: &File, sr: u32, last_error: Arc<Mutex<String>>) -> Result<Cap, String> {
+        let props = format!(
+            "{{ node.name = \"{}\" node.description = \"Recorder (what is playing)\" application.name = \"Trillium Base recorder\" node.autoconnect = false }}",
+            crate::music_out::REC_NODE
+        );
+        let mut child = Command::new("taskset")
+            .args(["-c", "0-2", "pw-cat", "--record", "--raw", "--format", "f32", "--channels", "2", "--rate"])
+            .arg(sr.to_string())
+            .arg("-P")
+            .arg(props)
+            .arg("-")
+            .env_remove("PIPEWIRE_LATENCY")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("could not start the player capture (pw-cat): {e}"))?;
+        let mut out = child.stdout.take().ok_or("player capture: no output")?;
+        let mut f = file.try_clone().map_err(|e| e.to_string())?;
+        let frames = Arc::new(AtomicU64::new(0));
+        let peak = Arc::new(AtomicU32::new(0));
+        let (fr, pk) = (frames.clone(), peak.clone());
+        let thread = std::thread::Builder::new()
+            .name("rec-player".into())
+            .spawn(move || {
+                let mut buf = vec![0u8; 32768];
+                let mut carry: Vec<u8> = Vec::new();
+                loop {
+                    let n = match out.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => n,
+                    };
+                    carry.extend_from_slice(&buf[..n]);
+                    let whole = carry.len() - carry.len() % 8;
+                    if whole == 0 {
+                        continue;
+                    }
+                    let mut p = f32::from_bits(pk.load(Ordering::Relaxed));
+                    for c in carry[..whole].chunks_exact(4) {
+                        let v = f32::from_le_bytes([c[0], c[1], c[2], c[3]]).abs();
+                        if v.is_finite() && v > p {
+                            p = v;
+                        }
+                    }
+                    pk.store(p.to_bits(), Ordering::Relaxed);
+                    if let Err(e) = f.write_all(&carry[..whole]) {
+                        *last_error.lock().unwrap() = format!("write failed: {e}");
+                        break;
+                    }
+                    fr.fetch_add((whole / 8) as u64, Ordering::Relaxed);
+                    carry.drain(..whole);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Cap { child, thread: Some(thread), frames, peak })
+    }
+
+    fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// Peak level a take at or below this is digital silence.
+pub const SILENT_DB: f64 = -120.0;
+
+/// dBFS of a linear peak, rounded to 0.1 dB (SILENT_DB for silence).
+pub fn peak_db(p: f32) -> f64 {
+    if p <= 1e-6 {
+        SILENT_DB
+    } else {
+        ((20.0 * (p as f64).log10()) * 10.0).round() / 10.0
+    }
 }
 
 pub struct Recorder {
     shared: Arc<RtShared>,
     sr: u32,
     active: Mutex<Option<Active>>,
-    last_error: Mutex<String>,
+    last_error: Arc<Mutex<String>>,
 }
 
 fn wav_header(f: &mut File, sr: u32, data_bytes: u32) -> std::io::Result<()> {
@@ -116,9 +222,13 @@ fn wav_header(f: &mut File, sr: u32, data_bytes: u32) -> std::io::Result<()> {
     Ok(())
 }
 
-fn write_samples(file: &mut File, s1: &[f32], s2: &[f32]) -> std::io::Result<u64> {
+fn write_samples(file: &mut File, s1: &[f32], s2: &[f32], peak: &mut f32) -> std::io::Result<u64> {
     let mut buf = Vec::with_capacity((s1.len() + s2.len()) * 4);
     for v in s1.iter().chain(s2.iter()) {
+        let a = v.abs();
+        if a.is_finite() && a > *peak {
+            *peak = a;
+        }
         buf.extend_from_slice(&v.to_le_bytes());
     }
     file.write_all(&buf)?;
@@ -127,7 +237,7 @@ fn write_samples(file: &mut File, s1: &[f32], s2: &[f32]) -> std::io::Result<u64
 
 impl Recorder {
     pub fn new(shared: Arc<RtShared>, sr: u32) -> Recorder {
-        Recorder { shared, sr, active: Mutex::new(None), last_error: Mutex::new(String::new()) }
+        Recorder { shared, sr, active: Mutex::new(None), last_error: Arc::new(Mutex::new(String::new())) }
     }
 
     pub fn is_recording(&self) -> bool {
@@ -138,14 +248,18 @@ impl Recorder {
         let a = self.active.lock().unwrap();
         RecState {
             recording: a.is_some(),
+            what: a.as_ref().map(|x| x.card.what.clone()).unwrap_or_default(),
             id: a.as_ref().map(|x| x.card.id.clone()).unwrap_or_default(),
-            seconds: a.as_ref().map(|x| x.frames as f64 / self.sr as f64).unwrap_or(0.0),
+            seconds: a.as_ref().map(|x| x.frames() as f64 / self.sr as f64).unwrap_or(0.0),
             path: a.as_ref().map(|x| x.dir.display().to_string()).unwrap_or_default(),
             last_error: self.last_error.lock().unwrap().clone(),
         }
     }
 
-    pub fn start(&self, base: &Path, scene: &str, source: &str, stems: Vec<StemSpec>) -> Result<String, String> {
+    /// Start a take. `player`: record the player (Music, Radio, Spoken; `playing` names what it
+    /// plays) instead of the synth master; armed input stems are only taken with the synth.
+    pub fn start(&self, base: &Path, scene: &str, source: &str, stems: Vec<StemSpec>, player: bool, playing: &str) -> Result<String, String> {
+        let stems = if player { vec![] } else { stems };
         let mut a = self.active.lock().unwrap();
         if a.is_some() {
             return Err("already recording".into());
@@ -177,8 +291,21 @@ impl Recorder {
             });
             stem_writers.push(StemWriter { spec, file: f, frames: 0, dropped: 0 });
         }
+        let cap = if player {
+            match Cap::start(&file, self.sr, self.last_error.clone()) {
+                Ok(c) => Some(c),
+                Err(e) => {
+                    let _ = fs::remove_dir_all(&dir);
+                    return Err(e);
+                }
+            }
+        } else {
+            None
+        };
         let card = RecordCard {
             id: id.clone(),
+            what: if player { "player" } else { "synth" }.into(),
+            playing: playing.to_string(),
             created: timefmt::iso_local(now),
             created_unix: now,
             sample_rate: self.sr,
@@ -193,7 +320,7 @@ impl Recorder {
             ..Default::default()
         };
         self.shared.rec_dropped.store(0, Ordering::Relaxed);
-        *a = Some(Active { file, dir, card, frames: 0, stems: stem_writers });
+        *a = Some(Active { file, dir, card, frames: 0, stems: stem_writers, peak: 0.0, cap });
         self.shared.rec_armed.store(true, Ordering::Release);
         *self.last_error.lock().unwrap() = String::new();
         Ok(id)
@@ -203,14 +330,17 @@ impl Recorder {
     /// Call often (every ~50 ms). `stem_rx[slot]` is the ring for that input slot.
     pub fn drain(&self, rx: &mut rtrb::Consumer<f32>, stem_rx: &mut [rtrb::Consumer<f32>]) {
         let mut a = self.active.lock().unwrap();
-        drain_into(rx, a.as_mut().map(|act| (&mut act.file, &mut act.frames)), &self.last_error);
+        // A take of the player keeps none of the synth.
+        let synth = a.as_mut().filter(|act| act.cap.is_none()).map(|act| (&mut act.file, &mut act.frames, &mut act.peak));
+        drain_into(rx, synth, &self.last_error);
         if let Some(act) = a.as_mut() {
             for st in &mut act.stems {
                 if st.spec.slot >= stem_rx.len() {
                     continue;
                 }
                 let err = Mutex::new(String::new());
-                drain_into(&mut stem_rx[st.spec.slot], Some((&mut st.file, &mut st.frames)), &err);
+                let mut pk = 0.0f32;
+                drain_into(&mut stem_rx[st.spec.slot], Some((&mut st.file, &mut st.frames, &mut pk)), &err);
                 let e = err.lock().unwrap().clone();
                 if !e.is_empty() {
                     *self.last_error.lock().unwrap() = format!("stem {}: {e}", st.spec.id);
@@ -221,7 +351,7 @@ impl Recorder {
 
     /// Bytes written so far by the open take (0 if idle).
     pub fn bytes(&self) -> u64 {
-        self.active.lock().unwrap().as_ref().map(|a| a.frames * 8).unwrap_or(0)
+        self.active.lock().unwrap().as_ref().map(|a| a.frames() * 8).unwrap_or(0)
     }
 
     pub fn too_big(&self) -> bool {
@@ -234,9 +364,15 @@ impl Recorder {
         self.drain(rx, stem_rx);
         let mut a = self.active.lock().unwrap();
         let Some(mut act) = a.take() else { return Err("not recording".into()) };
+        if let Some(c) = act.cap.as_mut() {
+            c.stop();
+            act.frames = c.frames.load(Ordering::Relaxed);
+            act.peak = f32::from_bits(c.peak.load(Ordering::Relaxed));
+        }
         finish_wav(&mut act.file, self.sr, act.frames)?;
         act.card.duration_s = act.frames as f64 / self.sr as f64;
         act.card.bytes = act.frames * 8 + 44;
+        act.card.peak_dbfs = Some(peak_db(act.peak));
         act.card.dropped_frames = self.shared.rec_dropped.load(Ordering::Relaxed);
         for (i, st) in act.stems.iter_mut().enumerate() {
             finish_wav(&mut st.file, self.sr, st.frames)?;
@@ -256,15 +392,21 @@ impl Recorder {
     }
 }
 
-fn drain_into(rx: &mut rtrb::Consumer<f32>, dest: Option<(&mut File, &mut u64)>, last_error: &Mutex<String>) {
+impl Active {
+    fn frames(&self) -> u64 {
+        self.cap.as_ref().map(|c| c.frames.load(Ordering::Relaxed)).unwrap_or(self.frames)
+    }
+}
+
+fn drain_into(rx: &mut rtrb::Consumer<f32>, dest: Option<(&mut File, &mut u64, &mut f32)>, last_error: &Mutex<String>) {
     let n = rx.slots();
     if n == 0 {
         return;
     }
     let Ok(chunk) = rx.read_chunk(n - n % 2) else { return };
-    if let Some((file, frames)) = dest {
+    if let Some((file, frames, peak)) = dest {
         let (s1, s2) = chunk.as_slices();
-        match write_samples(file, s1, s2) {
+        match write_samples(file, s1, s2, peak) {
             Ok(f) => *frames += f,
             Err(e) => *last_error.lock().unwrap() = format!("write failed: {e}"),
         }
@@ -319,7 +461,7 @@ mod tests {
             StemSpec { slot: 0, id: "yeti-nano".into(), label: "Yeti Nano".into() },
             StemSpec { slot: 1, id: "nordic".into(), label: "USB capture (Nordic, 8 kHz mono)".into() },
         ];
-        let id = rec.start(&dir, "default", "master and stems", stems).unwrap();
+        let id = rec.start(&dir, "default", "master and stems", stems, false, "").unwrap();
         push_stereo(&mut m_tx, 4, 0.25, -0.25);
         push_stereo(&mut stem_pairs[0].0, 4, 0.5, 0.5);
         push_stereo(&mut stem_pairs[1].0, 4, 0.1, 0.0);
@@ -331,6 +473,7 @@ mod tests {
         assert_eq!(card.stems.len(), 2);
         assert_eq!(card.stems[0].path, "stem-yeti-nano.wav");
         assert_eq!(card.stems[1].path, "stem-nordic.wav");
+        assert_eq!((card.what.as_str(), card.peak_dbfs), ("synth", Some(-12.0)));
         let take = dir.join(&id);
         assert!(take.join(format!("{id}.wav")).is_file());
         assert!(take.join("stem-yeti-nano.wav").is_file());
@@ -341,6 +484,8 @@ mod tests {
         let old = "id = \"x\"\ncreated = \"t\"\ncreated_unix = 1\nduration_s = 1.0\nsample_rate = 48000\nchannels = 2\nformat = \"wav-f32le\"\nbytes = 44\nsource = \"s\"\nscene = \"d\"\nrole = \"master\"\nfiled = false\nfiled_to = \"\"\nrights = \"LicenseRef-proprietary\"\ndropped_frames = 0\n";
         let c: RecordCard = toml::from_str(old).unwrap();
         assert!(c.stems.is_empty());
+        assert!(c.peak_dbfs.is_none() && c.what.is_empty());
+        assert_eq!(peak_db(0.0), SILENT_DB);
     }
 
     fn tempfile_dir() -> PathBuf {

@@ -80,7 +80,12 @@ pub struct Graph {
     pub devices: Vec<Device>,
     /// Sources (inputs), for the hotplug report: (name, label)
     pub sources: Vec<(String, String)>,
+    /// Input ports (id, channel) of the recorder's player capture, while a take records it.
+    pub rec_ins: Vec<(u32, String)>,
 }
+
+/// node.name of the recorder's capture of the player (see `record.rs`).
+pub const REC_NODE: &str = "tbase.rec.player";
 
 fn s(v: &Value, k: &str) -> String {
     match &v[k] {
@@ -308,6 +313,8 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
         } else if class == "Stream/Output/Audio" && is_player_stream(&name) {
             let outs: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "output").map(|x| (x.0, x.2.clone())).collect();
             g.players.push((id, name, outs));
+        } else if class == "Stream/Input/Audio" && name == REC_NODE {
+            g.rec_ins = ps.iter().filter(|x| x.1 == "input").map(|x| (x.0, x.2.clone())).collect();
         }
     }
     drop_non_speakers(&mut g, &airplay_models());
@@ -388,6 +395,77 @@ pub fn route_gap(g: &Graph, targets: &[String]) -> Option<String> {
         return None;
     }
     Some(format!("could not route music to {}", labels_for(g, &missing)))
+}
+
+/// Links to add so that every player stream also feeds the recorder's capture (while a take
+/// records the player). Never removes anything: the capture's links go when it closes.
+pub fn plan_rec(g: &Graph) -> Vec<(u32, u32)> {
+    let mut add = vec![];
+    if g.rec_ins.is_empty() {
+        return add;
+    }
+    let have: BTreeSet<(u32, u32)> = g.links.iter().map(|l| (l.out_port, l.in_port)).collect();
+    for (_, _, outs) in &g.players {
+        for (i, (op, och)) in outs.iter().enumerate() {
+            let ip = g.rec_ins.iter().find(|p| chan_key(&p.1) == chan_key(och)).map(|p| p.0).or_else(|| g.rec_ins.get(i.min(g.rec_ins.len() - 1)).map(|p| p.0));
+            if let Some(ip) = ip {
+                if !have.contains(&(*op, ip)) {
+                    add.push((*op, ip));
+                }
+            }
+        }
+    }
+    add
+}
+
+// ---- speaker levels ------------------------------------------------------------------------
+//
+// One model for every player (Music, Radio, Spoken, Listen): the chosen speakers are shared,
+// and each speaker keeps its own level, which only the user sets. PipeWire re-creates a
+// speaker's node when it re-appears on the network, and new links are made whenever a player
+// stream restarts (a Spoken speed change, a new station, a format change); none of that may
+// change a level. The unit puts back the user's level instead.
+
+/// Level given to a speaker the first time it is used from this unit (no saved level yet).
+pub const FIRST_USE_MAX: f32 = 0.40;
+
+/// The key a speaker's level is kept under: an AirPlay sink's name without its network
+/// address (`raop_sink.Kitchen.local.10.10.1.127.7000` -> `raop_sink.Kitchen.local`), so the
+/// level survives the speaker getting a new address; other sinks by name.
+pub fn level_key(name: &str) -> String {
+    if let Some(r) = name.strip_prefix("raop_sink.") {
+        if let Some(i) = r.find(".local") {
+            return format!("raop_sink.{}", &r[..i + ".local".len()]);
+        }
+    }
+    name.to_string()
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum LevelAct {
+    /// Leave it.
+    Keep,
+    /// Put this level on the speaker (and keep it as the saved level).
+    Set(f32),
+    /// The speaker's level is the user's: save it.
+    Adopt(f32),
+}
+
+/// What to do with one present speaker's level. `fresh`: its node is new since the last look,
+/// or links to it are being made now. `in_use`: a player feeds it already. `held`: the unit set
+/// its level moments ago (the graph may still show the old value, or a ramp in progress).
+///
+/// A level is only ever taken over from a speaker that is playing (someone changed it there,
+/// e.g. from another app); an idle speaker's default level is never mistaken for the user's.
+pub fn level_action(saved: Option<f32>, cur: Option<f32>, fresh: bool, in_use: bool, held: bool) -> LevelAct {
+    let Some(cur) = cur else { return LevelAct::Keep };
+    let same = |a: f32| (a - cur).abs() <= 0.006;
+    match (saved, fresh) {
+        (Some(s), true) => if same(s) { LevelAct::Keep } else { LevelAct::Set(s) },
+        (None, true) => if cur > FIRST_USE_MAX + 0.001 { LevelAct::Set(FIRST_USE_MAX) } else { LevelAct::Adopt(cur) },
+        (Some(s), false) => if same(s) || held || !in_use { LevelAct::Keep } else { LevelAct::Adopt(cur) },
+        (None, false) => if held || !in_use { LevelAct::Keep } else { LevelAct::Adopt(cur) },
+    }
 }
 
 fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
@@ -475,20 +553,15 @@ fn pw_link_add(o: u32, i: u32) -> Result<(), String> {
     }
 }
 
-/// Cap a sink's PipeWire volume at `max` (0–1). Never called for the DAC.
-fn cap_sink_volume(id: u32, max: f32) {
-    let cur = run_timeout("wpctl", &["get-volume", &id.to_string()], 2)
-        .ok()
-        .and_then(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .split_whitespace()
-                .nth(1)
-                .and_then(|x| x.parse::<f32>().ok())
-        });
-    if cur.is_some_and(|v| v <= max + 0.001) {
-        return;
+/// Put a speaker's level (cubic 0–1, as its slider shows) at once, without a ramp, so a
+/// speaker being linked never plays a moment at the wrong level. Never called for the DAC.
+fn set_sink_volume(id: u32, v: f32) -> Result<(), String> {
+    let o = run_timeout("wpctl", &["set-volume", &id.to_string(), &format!("{:.3}", v.clamp(0.0, 1.0))], 2)?;
+    if o.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&o.stderr).trim().to_string())
     }
-    let _ = run_timeout("wpctl", &["set-volume", &id.to_string(), &format!("{max:.2}")], 2);
 }
 
 /// Kernel sound cards (`/proc/asound/cards`): (number, id, long name).
@@ -538,6 +611,9 @@ pub fn usb_caps(text: &str) -> Value {
 #[derive(Default, Serialize, Deserialize)]
 struct Saved {
     outputs: Vec<String>,
+    /// Each speaker's own level as the user left it (by `level_key`).
+    #[serde(default)]
+    levels: BTreeMap<String, f32>,
 }
 
 pub struct Out {
@@ -552,6 +628,12 @@ pub struct Out {
     apply_lock: Mutex<()>,
     /// Chosen AirPlay speakers that are not in PipeWire right now, and since when.
     gone: Mutex<BTreeMap<String, std::time::Instant>>,
+    /// The user's level per speaker (`level_key`), saved with the choice.
+    levels: Mutex<BTreeMap<String, f32>>,
+    /// The node id each speaker had at the last look (a new id is a re-created node).
+    seen: Mutex<BTreeMap<String, u32>>,
+    /// Speakers whose level the unit or the user set moments ago.
+    held: Mutex<BTreeMap<String, std::time::Instant>>,
 }
 
 fn pause_player(on: bool) -> bool {
@@ -619,47 +701,94 @@ impl Out {
     }
 
     fn save(&self) -> Result<(), String> {
-        let txt = serde_json::to_string_pretty(&Saved { outputs: self.wanted() }).unwrap_or_default();
+        let txt = serde_json::to_string_pretty(&Saved { outputs: self.wanted(), levels: self.levels.lock().unwrap().clone() }).unwrap_or_default();
         if let Some(d) = self.path.parent() {
             let _ = std::fs::create_dir_all(d);
         }
         std::fs::write(&self.path, txt).map_err(|e| format!("save outputs: {e}"))
     }
 
-    /// A chosen AirPlay speaker that has been missing from PipeWire for a while (it went to
-    /// sleep, left the network, or is a computer that stopped answering) is dropped from the
-    /// choice, so the music stays where it plays now (the DAC, or the speakers still there)
-    /// and does not jump to the speaker if it comes back later.
-    fn forget_gone(&self, g: &Graph) {
+    /// A chosen speaker that has been missing from PipeWire for a while (asleep, off the
+    /// network) is reported once. The choice itself is kept: only the user changes it. Until
+    /// it is back, music plays on the chosen speakers that are there (else the DAC), and it
+    /// rejoins the speaker by itself when it re-appears, at the user's level.
+    fn note_gone(&self, g: &Graph) {
         // After a boot the sender can take a while to bring its speakers up; do not read that as "gone".
         if START.get().is_none_or(|t| t.elapsed() < Duration::from_secs(90)) {
             return;
         }
         let want = self.wanted();
         let mut gone = self.gone.lock().unwrap();
-        let mut gone_list: Vec<String> = vec![];
+        let mut newly: Vec<String> = vec![];
         for w in &want {
-            if !w.starts_with("raop_sink") {
-                continue;
-            }
             if g.sinks.iter().any(|s| &s.name == w) {
                 gone.remove(w);
-            } else if gone.entry(w.clone()).or_insert_with(std::time::Instant::now).elapsed() > Duration::from_secs(20) {
-                gone_list.push(w.clone());
+            } else {
+                let e = gone.entry(w.clone()).or_insert_with(std::time::Instant::now);
+                // Reported once, 20 s into an absence (the instant is pushed far ahead after).
+                if e.elapsed() > Duration::from_secs(20) && e.elapsed() < Duration::from_secs(86400 * 365) {
+                    newly.push(w.clone());
+                    *e = std::time::Instant::now() + Duration::from_secs(86400 * 366);
+                }
             }
         }
-        gone.retain(|k, _| want.contains(k) && !gone_list.contains(k));
+        gone.retain(|k, _| want.contains(k));
         drop(gone);
-        if gone_list.is_empty() {
+        if newly.is_empty() {
             return;
         }
-        let keep: Vec<String> = want.into_iter().filter(|w| !gone_list.contains(w)).collect();
-        *self.want.lock().unwrap() = keep;
-        let _ = self.save();
         let dac = self.dac();
-        let now = effective(g, &self.wanted(), &dac);
-        let names: Vec<String> = gone_list.iter().map(|d| d.trim_start_matches("raop_sink.").split(".local").next().unwrap_or(d).to_string()).collect();
-        self.app.event("warn", format!("AirPlay speaker {} is no longer on the network; music stays on {}", names.join(", "), labels_for(g, &now)));
+        let now = effective(g, &want, &dac);
+        let names: Vec<String> = newly.iter().map(|d| d.trim_start_matches("raop_sink.").split(".local").next().unwrap_or(d).to_string()).collect();
+        self.app.event("warn", format!("speaker {} is not on the network; it stays chosen, and music plays on {} until it is back", names.join(", "), labels_for(g, &now)));
+    }
+
+    /// Keep every present speaker at the user's level (see `level_action`). `linking`: sink
+    /// input ports that links are about to be made to. Runs before the links are made.
+    fn hold_levels(&self, g: &Graph, linking: &BTreeSet<u32>) {
+        let dac = self.dac();
+        let mut levels = self.levels.lock().unwrap();
+        let mut seen = self.seen.lock().unwrap();
+        let mut held = self.held.lock().unwrap();
+        held.retain(|_, t| t.elapsed() < Duration::from_secs(6));
+        let mut changed = false;
+        let playing = active(g);
+        for s in &g.sinks {
+            if s.kind == "dac" || s.name == dac {
+                continue;
+            }
+            let key = level_key(&s.name);
+            let renewed = seen.get(&key).is_some_and(|id| *id != s.id);
+            seen.insert(key.clone(), s.id);
+            let fresh = renewed || s.ports.iter().any(|p| linking.contains(&p.0));
+            let in_use = playing.contains(&s.name);
+            match level_action(levels.get(&key).copied(), s.volume, fresh, in_use, held.contains_key(&key)) {
+                LevelAct::Keep => {}
+                LevelAct::Adopt(v) => {
+                    levels.insert(key, v);
+                    changed = true;
+                }
+                LevelAct::Set(v) => {
+                    match set_sink_volume(s.id, v) {
+                        Ok(()) => {
+                            if levels.get(&key) != Some(&v) {
+                                self.app.event("info", format!("{}: first use from this unit, level set to {:.0}%", s.label, v * 100.0));
+                            } else {
+                                eprintln!("[info] speaker level: {} back to {:.0}% (its node was re-created or re-linked)", s.label, v * 100.0);
+                            }
+                        }
+                        Err(e) => eprintln!("[error] speaker level: {}: {e}", s.label),
+                    }
+                    levels.insert(key.clone(), v);
+                    held.insert(key, std::time::Instant::now());
+                    changed = true;
+                }
+            }
+        }
+        drop((levels, seen, held));
+        if changed {
+            let _ = self.save();
+        }
     }
 
     /// Read the graph and make the player's links match the choice. Returns the graph.
@@ -675,6 +804,8 @@ impl Out {
         // graph stall once and left a USB input stuck re-syncing (bursts of synth xruns on
         // the Pi, DAC <- Scarlett). Pause the player across the move so its stream leaves
         // the old graph and joins the new one fresh, as it does when play starts.
+        let linking: BTreeSet<u32> = add.iter().map(|(_, i)| *i).collect();
+        self.hold_levels(&g, &linking);
         let moving = !rm.is_empty() && !add.is_empty();
         let paused = moving && pause_player(true);
         if paused {
@@ -689,16 +820,11 @@ impl Out {
                 eprintln!("[error] music output: pw-link {o}->{i}: {e}");
             }
         }
-        // AirPlay speakers default to full PipeWire volume; cap only sinks we just routed to.
-        if !add.is_empty() {
-            for s in &g.sinks {
-                if s.kind != "airplay" || !targets.iter().any(|t| t == &s.name) {
-                    continue;
-                }
-                let ins: BTreeSet<u32> = s.ports.iter().map(|p| p.0).collect();
-                if add.iter().any(|(_, ip)| ins.contains(ip)) {
-                    cap_sink_volume(s.id, 0.40);
-                }
+        // A take that records the player taps every player stream (see record.rs).
+        let rec_add = plan_rec(&g);
+        for (o, i) in &rec_add {
+            if let Err(e) = pw_link_add(*o, *i) {
+                eprintln!("[error] recorder: pw-link {o}->{i}: {e}");
             }
         }
         if paused {
@@ -708,7 +834,7 @@ impl Out {
         if moving {
             *self.moved.lock().unwrap() = Some((std::time::Instant::now(), self.app.shared.xruns.load(std::sync::atomic::Ordering::Relaxed)));
         }
-        let g = if add.is_empty() && rm.is_empty() {
+        let g = if add.is_empty() && rm.is_empty() && rec_add.is_empty() {
             g
         } else {
             // Let the live graph catch up with the links just made or removed.
@@ -733,7 +859,12 @@ impl Out {
             return Err("the DAC level is not changed here; use the Music volume".into());
         }
         let v = volume.clamp(0.0, 1.0);
+        let key = level_key(&s.name);
+        // Held first, so the watch loop does not read a ramp in progress as someone else's level.
+        self.held.lock().unwrap().insert(key.clone(), std::time::Instant::now());
         self.app.mixer.set(s.id, &s.name, Some(v), None)?;
+        self.levels.lock().unwrap().insert(key, v);
+        self.save()?;
         Ok(json!({ "name": s.name, "volume": v }))
     }
 
@@ -754,6 +885,7 @@ impl Out {
                     "used": eff.contains(&s.name), "active": act.contains(&s.name),
                     "caps": if s.kind == "usb" { caps(s.card) } else { Value::Null },
                     "volume": if s.kind == "dac" { Value::Null } else { s.volume.map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
+                    "level_saved": if s.kind == "dac" { Value::Null } else { self.levels.lock().unwrap().get(&level_key(&s.name)).map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "latency": if s.kind == "airplay" { "about 2 s" } else if s.kind == "bluetooth" { "about 0.2 s" } else { "" },
                 })
             })
@@ -770,8 +902,20 @@ impl Out {
 /// Start the output/hotplug loop.
 pub fn init(app: Arc<App>) {
     let path = app.paths.config.join("music/outputs.json");
-    let want = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).map(|s| s.outputs).unwrap_or_default();
-    let o = Arc::new(Out { path, want: Mutex::new(want), last: Mutex::new(Graph::default()), unclaimed: Mutex::new(vec![]), app: app.clone(), moved: Mutex::new(None), apply_lock: Mutex::new(()), gone: Mutex::new(BTreeMap::new()) });
+    let saved = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).unwrap_or_default();
+    let o = Arc::new(Out {
+        path,
+        want: Mutex::new(saved.outputs),
+        last: Mutex::new(Graph::default()),
+        unclaimed: Mutex::new(vec![]),
+        app: app.clone(),
+        moved: Mutex::new(None),
+        apply_lock: Mutex::new(()),
+        gone: Mutex::new(BTreeMap::new()),
+        levels: Mutex::new(saved.levels),
+        seen: Mutex::new(BTreeMap::new()),
+        held: Mutex::new(BTreeMap::new()),
+    });
     let _ = OUT.set(o.clone());
     let _ = START.set(std::time::Instant::now());
     std::thread::Builder::new()
@@ -793,7 +937,7 @@ pub fn init(app: Arc<App>) {
             let mut last_cards = std::time::Instant::now() - Duration::from_secs(60);
             loop {
                 let g = o.apply();
-                o.forget_gone(&g);
+                o.note_gone(&g);
                 let dac = o.dac();
                 // Right after a move, a burst of synth xruns means a device in the DAC's
                 // graph is stuck re-syncing: reset the DAC at once instead of waiting for
@@ -1048,5 +1192,52 @@ mod tests {
         assert_eq!(names, vec!["Allo Katana", "Kitchen"]);
         // A chosen Mac that is hidden falls back to the DAC.
         assert_eq!(effective(&g, &["raop_sink.M1.local.10.10.1.120.7000".to_string()], DAC), vec![DAC.to_string()]);
+    }
+
+    #[test]
+    fn level_keys_drop_the_address() {
+        assert_eq!(level_key("raop_sink.Kitchen.local.10.10.1.127.7000"), "raop_sink.Kitchen.local");
+        assert_eq!(level_key("raop_sink.Kitchen.local.10.10.1.99.7000"), "raop_sink.Kitchen.local");
+        assert_eq!(level_key("alsa_output.usb-Focusrite.analog-stereo"), "alsa_output.usb-Focusrite.analog-stereo");
+    }
+
+    #[test]
+    fn levels_only_change_by_the_user() {
+        use LevelAct::*;
+        // A re-created or re-linked speaker gets the user's level back (the old bug: 0.88 -> 0.40).
+        assert_eq!(level_action(Some(0.88), Some(0.40), true, false, false), Set(0.88));
+        assert_eq!(level_action(Some(0.88), Some(1.0), true, false, false), Set(0.88));
+        assert_eq!(level_action(Some(0.88), Some(0.88), true, true, false), Keep);
+        // Never used from this unit: at most 40 % once; a lower level is kept as it is.
+        assert_eq!(level_action(None, Some(1.0), true, false, false), Set(FIRST_USE_MAX));
+        assert_eq!(level_action(None, Some(0.25), true, false, false), Adopt(0.25));
+        // Playing on the same node and changed from elsewhere: that is the user's new level.
+        assert_eq!(level_action(Some(0.88), Some(0.60), false, true, false), Adopt(0.60));
+        // ...but not while the unit's own change may still be settling, and never from an idle speaker.
+        assert_eq!(level_action(Some(0.88), Some(1.0), false, true, true), Keep);
+        assert_eq!(level_action(None, Some(1.0), false, false, false), Keep);
+        assert_eq!(level_action(Some(0.5), Some(1.0), false, false, false), Keep);
+        // An upgrade with a speaker already playing keeps its level as the saved one.
+        assert_eq!(level_action(None, Some(0.88), false, true, false), Adopt(0.88));
+        assert_eq!(level_action(Some(0.5), None, true, true, false), Keep);
+    }
+
+    #[test]
+    fn the_recorder_taps_every_player_stream() {
+        let v = json!([
+            {"id": 165, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "mpd.Trillium Base player"}}},
+            {"id": 170, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Input/Audio", "node.name": REC_NODE}}},
+            {"id": 1, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FL", "port.direction": "out"}}},
+            {"id": 2, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FR", "port.direction": "out"}}},
+            {"id": 3, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 170, "audio.channel": "FL", "port.direction": "in"}}},
+            {"id": 4, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 170, "audio.channel": "FR", "port.direction": "in"}}},
+            {"id": 9, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 1, "input-port-id": 3}}
+        ]);
+        let g = parse(&v, DAC);
+        assert_eq!(g.rec_ins.len(), 2);
+        assert_eq!(plan_rec(&g), vec![(2, 4)]);
+        // The recorder's links are never the output picker's to remove.
+        let (_, rm) = plan(&g, &[]);
+        assert!(rm.is_empty());
     }
 }

@@ -330,6 +330,15 @@ impl Music {
 /// Pause (true) a playing player, or resume (false). Returns whether it was playing.
 /// Uses the shared MPD connection so a move between outputs does not open a second
 /// socket (and cannot fill MPD's small listen backlog).
+/// The title of what the player is on now (a song, a station), for a take's card.
+pub fn now_title() -> Option<String> {
+    let m = svc().ok()?;
+    let p = player_json(&m);
+    let t = p["current"]["title"].as_str().unwrap_or("").to_string();
+    let sub = p["current"]["subtitle"].as_str().unwrap_or("");
+    (!t.is_empty()).then(|| if sub.is_empty() || sub == "Internet radio" { t.clone() } else { format!("{t} — {sub}") })
+}
+
 /// (state, volume, decoder rate) of the player, for the bit-perfect controller.
 pub fn player_brief() -> Option<(String, i64, u32)> {
     let m = svc().ok()?;
@@ -655,7 +664,8 @@ fn field<'a>(r: &'a [(String, String)], k: &str) -> Option<&'a str> {
 }
 
 fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
-    let file = field(r, "file").unwrap_or("");
+    // A stream may carry the unit's decoder hint (radio_state::hinted); show its own address.
+    let file = crate::radio_state::strip_hint(field(r, "file").unwrap_or(""));
     let known = m.ix.lock().unwrap().lookup_uri(file).ok().flatten();
     let dur = field(r, "duration")
         .or(field(r, "Time"))
@@ -1575,10 +1585,76 @@ fn guard_volume(c: &mut Client) -> zpod_mpd::Result<()> {
     }
 }
 
+/// Bumped by every play or transport command, so a play check started earlier knows the user
+/// has since done something (and gives no verdict).
+static CTL_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn bump_ctl() -> u64 {
+    CTL_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+}
+
+/// The verdict on a stream a few seconds after Play. None: no verdict (the user moved on,
+/// paused, or it is still starting). `state`, the current file, elapsed seconds, MPD's error.
+pub fn play_verdict(uri: &str, state: &str, cur: Option<&str>, elapsed: f64, error: &str, waited_s: u64) -> Option<Result<(), String>> {
+    if cur.is_some_and(|c| c != uri) {
+        return None;
+    }
+    if !error.is_empty() {
+        return Some(Err(format!("the player could not play it: {error}")));
+    }
+    match state {
+        "play" if elapsed >= 1.5 => Some(Ok(())),
+        "play" if waited_s >= 15 => Some(Err("no audio arrived within 15 s".into())),
+        "play" => None,
+        "stop" => Some(Err("the player stopped by itself right after starting it (the stream sent no audio it could decode)".into())),
+        _ => None,
+    }
+}
+
+/// After Play on a stream: watch it for up to ~15 s and keep the outcome on the station, so a
+/// station that does not play says so on its card at once.
+fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
+    std::thread::Builder::new()
+        .name("play-check".into())
+        .spawn(move || {
+            for waited in [4u64, 8, 15] {
+                std::thread::sleep(std::time::Duration::from_secs(if waited == 4 { 4 } else if waited == 8 { 4 } else { 7 }));
+                if CTL_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen {
+                    return;
+                }
+                let Ok((st, cur)) = m.with_mpd(|c| Ok((c.cmd("status")?, c.cmd("currentsong")?))) else { continue };
+                let state = field(&st, "state").unwrap_or("").to_string();
+                let elapsed = field(&st, "elapsed").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+                let error = field(&st, "error").unwrap_or("").to_string();
+                let file = field(&cur, "file").map(str::to_string);
+                match play_verdict(&uri, &state, file.as_deref(), elapsed, &error, waited) {
+                    None if state == "play" || state.is_empty() => continue,
+                    None => return,
+                    Some(Ok(())) => {
+                        crate::radio_state::note_play(&uri, true, "");
+                        return;
+                    }
+                    Some(Err(why)) => {
+                        let url = crate::radio_state::strip_hint(&uri).to_string();
+                        crate::radio_state::note_play(&url, false, &why);
+                        m.app.event("warn", format!("radio: {url} would not play: {why}"));
+                        return;
+                    }
+                }
+            }
+        })
+        .ok();
+}
+
 async fn play(Json(b): Json<PlayBody>) -> R {
     blk(move |m| {
         crate::spoken::yield_to_music();
-        let items = playables(m, &b)?;
+        let gen = bump_ctl();
+        let mut items = playables(m, &b)?;
+        // A stream whose address suffix names another format gets a decoder hint.
+        for p in items.iter_mut().filter(|p| p.kind == "stream") {
+            p.uri = crate::radio_state::play_uri(&p.uri);
+        }
         let uris: Vec<String> = items.iter().map(|p| p.uri.clone()).collect();
         let start = b.start.min(uris.len().saturating_sub(1));
         let mode = if b.mode.is_empty() {
@@ -1615,6 +1691,11 @@ async fn play(Json(b): Json<PlayBody>) -> R {
             id_str(&b.id)
         };
         let _ = m.ix.lock().unwrap().log_play(&b.kind, &rf);
+        if mode == "replace" && items.first().is_some_and(|p| p.kind == "stream") {
+            if let Some(mm) = MUSIC.get() {
+                verify_stream(mm.clone(), uris[start].clone(), gen);
+            }
+        }
         Ok(json!({ "ok": true, "queued": uris.len(), "mode": mode }))
     })
     .await
@@ -1681,6 +1762,9 @@ struct ControlBody {
 async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
     blk(move |m| {
         let a = b.action.as_str();
+        if !matches!(a, "volume" | "repeat" | "random") {
+            bump_ctl();
+        }
         if matches!(a, "play" | "toggle" | "next" | "prev") {
             crate::spoken::yield_to_music();
         }
@@ -2243,5 +2327,24 @@ pub fn storage_changed(mount: &str, online: bool, drive: &str) {
         for id in &ids {
             let _ = ix.set_source_state(id, "offline", &format!("drive {drive} is not attached"));
         }
+    }
+}
+
+#[cfg(test)]
+mod play_check_tests {
+    use super::*;
+
+    #[test]
+    fn stream_play_verdicts() {
+        let u = "https://x.org/voi.mp3#tbase.aac";
+        assert_eq!(play_verdict(u, "play", Some(u), 3.0, "", 4), Some(Ok(())));
+        assert!(play_verdict(u, "stop", Some(u), 0.0, "", 4).unwrap().is_err());
+        assert!(play_verdict(u, "stop", None, 0.0, "", 4).unwrap().is_err());
+        assert!(play_verdict(u, "play", Some(u), 0.0, "Failed to decode", 4).unwrap().is_err());
+        assert_eq!(play_verdict(u, "play", Some(u), 0.2, "", 8), None);
+        assert!(play_verdict(u, "play", Some(u), 0.2, "", 15).unwrap().is_err());
+        // The user started something else, or paused: no verdict.
+        assert_eq!(play_verdict(u, "stop", Some("https://other/x"), 0.0, "", 4), None);
+        assert_eq!(play_verdict(u, "pause", Some(u), 0.5, "", 4), None);
     }
 }

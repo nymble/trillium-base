@@ -316,7 +316,7 @@ async function page(sub) {
   const right = `<label class="spk-search">${ic("search")}<input type="search" id="spk-q" placeholder="Title, author, narrator, series" value="${esc((sub || "").startsWith("all") ? SPK.q : "")}" aria-label="Search spoken word"></label>
     <button class="btn ghost" id="spk-scan" title="Look for new and changed folders">Rescan</button>`;
   if (!$("#spk-shell")) {
-    main.innerHTML = `<div id="spk-shell" class="spk">${head("Spoken", "Audiobooks, lectures, oral history and language courses", right)}
+    main.innerHTML = `<div id="spk-shell" class="spk">${head("Spoken", `<div class="mu-head-ctl">${typeof outChip === "function" ? outChip("spk-out-ind") : ""}<span class="muted small">Audiobooks, lectures, oral history and language courses</span></div>`, right)}
       <nav class="spk-tabs" id="spk-tabs" aria-label="Browse spoken word"></nav><div id="spk-jobs" class="spk-jobs hidden" aria-live="polite"></div><div id="spk-body" class="spk-body"></div></div>
       <div id="spk-bar" class="spk-bar hidden" aria-label="Spoken player"></div><div id="spk-np" class="spk-np hidden" role="dialog" aria-label="Now playing"></div>`;
     $("#spk-q").addEventListener("input", (e) => {
@@ -329,6 +329,7 @@ async function page(sub) {
       }, 180);
     });
     $("#spk-scan").onclick = rescan;
+    if (typeof outChipBind === "function") outChipBind($("#spk-shell"));
     if (!SPK.bound) { SPK.bound = true; main.addEventListener("click", (e) => { if (e.target.closest("#spk-shell, #spk-bar, #spk-np")) onClick(e); }); }
   }
   $("#spk-tabs").innerHTML = TABS.map(([k, t]) => `<a href="${route(k)}" class="${(tab ?? "-") === k || (tab === "" && k === "") ? "on" : ""}" ${tab === k ? 'aria-current="page"' : ""}>${t}</a>`).join("");
@@ -726,7 +727,7 @@ function paintBar() {
         <button class="spk-ib" data-popup="sleep" id="spk-b-sleep" aria-label="Sleep timer">${ic("moon")}<span class="spk-sl"></span></button>
         <button class="spk-ib" data-ctl="bookmark" aria-label="Add a bookmark">${ic("mark")}</button>
         <label class="spk-vol" title="Spoken volume">${ic("vol")}<input type="range" min="0" max="100" id="spk-b-vol" aria-label="Spoken volume"></label>
-        <button class="spk-ib" data-ctl="outputs" aria-label="Output">${ic("out")}</button>
+        <button class="spk-ib" data-ctl="outputs" aria-label="Speakers" title="Speakers">${ic("out")}</button>
         <button class="spk-ib" id="spk-b-exp" aria-label="Open the player">${ic("up")}</button>
       </div>
       <div class="spk-b-pbar"><i></i></div>`;

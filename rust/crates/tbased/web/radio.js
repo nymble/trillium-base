@@ -172,13 +172,11 @@ function raHydrateLogos(root) {
 // ------------------------------------------------------------------ page
 async function renderRadio() {
   $("#main").innerHTML = `<div class="mu ra">
-    ${head("Radio", `<div class="mu-head-ctl">
-      <button type="button" class="mu-out" id="ra-out-ind" title="Choose output" aria-label="Output">${muIcon("speaker")}<span class="mu-out-l">${esc(muOutCurrent())}</span></button>
-    </div>`)}
+    ${head("Radio", `<div class="mu-head-ctl">${outChip("ra-out-ind")}</div>`)}
     <div id="ra-now" class="ra-now card" role="region" aria-label="Now playing"></div>
     <div id="ra-body" class="mu-body"></div>
   </div>`;
-  $("#ra-out-ind").onclick = () => muOutputs();
+  outChipBind($("#main"));
   raPaintNow();
   raBody();
   raStartPoll();
@@ -270,6 +268,10 @@ const RA_PAGE = 48;
 function raHealthHtml(s) {
   if (s.kind === "directory") return "";
   const h = raHealth(s);
+  // A real play on this unit that failed (after its latest good play) outranks the check.
+  if (h && h.play_fail_at && h.play_fail_at > (h.play_ok_at || 0)) {
+    return `<div class="ra-health bad" data-h="noplay" title="${esc(h.play_note || "It did not play")}. Press Play to try again; a play that works clears this."><span class="ra-dot" aria-hidden="true"></span>Won't play here<span class="ra-h2"> · tried ${esc(raAgo(h.play_fail_at))}</span></div>`;
+  }
   if (!h || !h.checked) return `<div class="ra-health" data-h="new"><span class="ra-dot" aria-hidden="true"></span>Not checked yet</div>`;
   if (h.since) {
     const off = raOffline(s);
@@ -833,6 +835,10 @@ async function raPlay(key) {
   await muPlay(s.kind === "added" ? { kind: "stream", id: s.id } : { kind: "url", id: s.url, title: s.name }, false);
   if (raHKey(s)) { RA.played[s.key] = raNow(); post("/radio/played", { key: s.key }).catch(() => {}); }
   raPaintNow();
+  // The unit checks the play itself (up to ~15 s): show "Won't play here" when it did not.
+  if (hk) [6000, 17000].forEach((ms) => setTimeout(async () => {
+    try { const st = await get("/radio/state"); RA.health = st.health || RA.health; raHealthPaint(); const h = RA.health[hk]; if (ms > 10000 && h && h.play_fail_at > (h.play_ok_at || 0) && raNow() - h.play_fail_at < 60) toast(`“${s.name}” did not play: ${h.play_note || "no audio"}`, true); } catch (e) { /* keep */ }
+  }, ms));
 }
 
 function raMarkPlaying() {

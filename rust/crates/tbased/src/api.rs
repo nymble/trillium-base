@@ -98,7 +98,7 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/graph/disconnect", "{from,to} unlink two ports"),
     ("GET", "/api/v1/settings", "Settings"),
     ("PUT", "/api/v1/settings", "Replace settings (archive 'configured' is not settable here)"),
-    ("POST", "/api/v1/record", "{on:bool} start/stop local recording"),
+    ("POST", "/api/v1/record", "{on:bool, from?: auto|player|synth} start/stop local recording; auto records the player (Music, Radio, Spoken) when it is playing, else the synth master"),
     ("GET", "/api/v1/recordings", "Recording cards, newest first"),
     ("GET", "/api/v1/recordings/{id}/audio", "A recording's WAV (for playback in the browser)"),
     ("GET", "/api/v1/input", "Audio input strip: source glob, connected ports, gain, monitor (off by default), record"),
@@ -427,11 +427,6 @@ async fn status(State(app): S) -> R {
 }
 async fn system(State(app): S) -> R {
     ok(app.system_json())
-}
-
-#[derive(Deserialize)]
-struct On {
-    on: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -1049,10 +1044,22 @@ async fn net_ptp(State(app): S) -> R {
     ok(tokio::task::spawn_blocking(move || crate::aoip::ptp_json(&app)).await.map_err(bad)?)
 }
 
-async fn record_toggle(State(app): S, Json(b): Json<On>) -> R {
+#[derive(Deserialize)]
+struct RecBody {
+    on: bool,
+    /// auto (default) | player | synth
+    #[serde(default)]
+    from: String,
+}
+
+async fn record_toggle(State(app): S, Json(b): Json<RecBody>) -> R {
     // Starting a take may wait a moment for an armed input to come up (see App::record).
     let a = app.clone();
-    ok(tokio::task::spawn_blocking(move || a.record(b.on)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?)
+    let from = if b.from.is_empty() { "auto".to_string() } else { b.from };
+    if !matches!(from.as_str(), "auto" | "player" | "synth") {
+        return Err(bad("from: auto, player or synth"));
+    }
+    ok(tokio::task::spawn_blocking(move || a.record_from(b.on, &from)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?)
 }
 
 async fn recording_audio(State(app): S, Path(id): Path<String>) -> Result<Response, (StatusCode, Json<Value>)> {

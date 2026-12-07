@@ -39,14 +39,14 @@ use crate::radio::public_url;
 use crate::state::App;
 
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
-    ("GET", "/api/v1/radio/state", "My stations: {mine:[key], hidden:[id], played:{key:unix}, overrides:{key:{url,codec,br}}, health:{key:{checked, ok, ok_at, fail_at, since, fails, note}}, now, check_hours, offline_days}"),
+    ("GET", "/api/v1/radio/state", "My stations: {mine:[key], hidden:[id], played:{key:unix}, overrides:{key:{url,codec,br}}, health:{key:{checked, ok, ok_at, fail_at, since, fails, note, codec, play_ok_at, play_fail_at, play_note}}, now, check_hours, offline_days}"),
     ("PUT", "/api/v1/radio/mine", "{keys:[key]} replace the ordered personal list (reorder, remove from the list; nothing is deleted)"),
     ("POST", "/api/v1/radio/mine", "{add:[key], remove:[key], front:bool} change the personal list"),
     ("PUT", "/api/v1/radio/hidden", "{ids:[id]} replace the set of built-in stations hidden from the lists"),
     ("POST", "/api/v1/radio/played", "{key} record that a station was just played (for the Recently played sort)"),
     ("PUT", "/api/v1/radio/override", "{key, url, codec, br} use another stream for a built-in station; an empty url goes back to the built-in one"),
     ("POST", "/api/v1/radio/migrate", "{favs:[key]} one-time import of the browser's old starred list; ignored once done"),
-    ("POST", "/api/v1/radio/check", "{url, key?} probe a stream now (a few seconds): {ok, note, checked}; recorded when the key is a listed station"),
+    ("POST", "/api/v1/radio/check", "{url, key?} probe a stream now (a few seconds): {ok, note, checked, codec}; recorded when the key is a listed station"),
 ];
 
 const CHECK_EVERY: u64 = 6 * 3600;
@@ -101,6 +101,7 @@ struct Saved {
 
 /// The outcome of the latest check of one station.
 #[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
 pub struct Health {
     /// Unix seconds of the latest check (0 = never).
     pub checked: u64,
@@ -112,6 +113,15 @@ pub struct Health {
     pub since: u64,
     pub fails: u32,
     pub note: String,
+    /// The format the stream really sends, sniffed from its first bytes (mp3, aac, ogg, flac,
+    /// mp4; empty when not known).
+    pub codec: String,
+    /// The latest real play on this unit that delivered audio, and the latest that did not
+    /// (the player stopped by itself or reported an error), with why. A station whose latest
+    /// play failed shows "Won't play here" even while the reachability check passes.
+    pub play_ok_at: u64,
+    pub play_fail_at: u64,
+    pub play_note: String,
 }
 
 impl Health {
@@ -225,10 +235,172 @@ fn st() -> Result<&'static Store, (StatusCode, Json<Value>)> {
 
 // ---- probe ----------------------------------------------------------------------------------
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Default)]
 pub struct Probe {
     pub ok: bool,
     pub note: String,
+    /// What the stream really sends (see `sniff_codec`).
+    pub codec: String,
+}
+
+/// The audio format of the first bytes of a stream: "mp3", "aac" (ADTS), "ogg", "flac",
+/// "mp4", or "" when it cannot tell. ADTS and MP3 share a sync word, so a format is only
+/// named when several frames in a row agree.
+pub fn sniff_codec(b: &[u8]) -> &'static str {
+    if b.starts_with(b"OggS") {
+        return "ogg";
+    }
+    if b.starts_with(b"fLaC") {
+        return "flac";
+    }
+    if b.get(4..8) == Some(b"ftyp") {
+        return "mp4";
+    }
+    let mut b = b;
+    if b.starts_with(b"ID3") && b.len() > 10 {
+        let n = ((b[6] as usize & 0x7f) << 21) | ((b[7] as usize & 0x7f) << 14) | ((b[8] as usize & 0x7f) << 7) | (b[9] as usize & 0x7f);
+        b = b.get(10 + n..).unwrap_or(&[]);
+    }
+    let adts_len = |i: usize| -> Option<usize> {
+        let h = b.get(i..i + 7)?;
+        if h[0] != 0xFF || h[1] & 0xF6 != 0xF0 {
+            return None;
+        }
+        let n = ((h[3] as usize & 0x03) << 11) | ((h[4] as usize) << 3) | ((h[5] as usize) >> 5);
+        (n >= 7).then_some(n)
+    };
+    let mp3_len = |i: usize| -> Option<usize> {
+        let h = b.get(i..i + 4)?;
+        if h[0] != 0xFF || h[1] & 0xE0 != 0xE0 || h[1] & 0x06 == 0 {
+            return None;
+        }
+        let ver = (h[1] >> 3) & 3; // 3 = MPEG-1, 2 = MPEG-2, 0 = MPEG-2.5
+        let layer = (h[1] >> 1) & 3; // 1 = layer III
+        let bri = (h[2] >> 4) as usize;
+        let sri = ((h[2] >> 2) & 3) as usize;
+        if ver == 1 || layer != 1 || bri == 0 || bri == 15 || sri == 3 {
+            return None;
+        }
+        const BR1: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+        const BR2: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+        let sr = [44100u32, 48000, 32000][sri] >> if ver == 3 { 0 } else if ver == 2 { 1 } else { 2 };
+        let br = if ver == 3 { BR1[bri] } else { BR2[bri] } * 1000;
+        let pad = ((h[2] >> 1) & 1) as u32;
+        let n = if ver == 3 { 144 * br / sr + pad } else { 72 * br / sr + pad } as usize;
+        (n > 4).then_some(n)
+    };
+    // Three frames in a row of the same kind.
+    let chain = |f: &dyn Fn(usize) -> Option<usize>, i: usize| -> bool {
+        let mut at = i;
+        for _ in 0..3 {
+            match f(at) {
+                Some(n) => at += n,
+                None => return false,
+            }
+        }
+        true
+    };
+    for i in 0..b.len().min(8192) {
+        if b[i] != 0xFF {
+            continue;
+        }
+        if chain(&adts_len, i) {
+            return "aac";
+        }
+        if chain(&mp3_len, i) {
+            return "mp3";
+        }
+    }
+    ""
+}
+
+/// The format the player will assume from an address's suffix (it picks its decoder by suffix
+/// before content type), or "" when the suffix says nothing.
+pub fn suffix_codec(url: &str) -> &'static str {
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    let last = path.rsplit('/').next().unwrap_or("");
+    let Some((_, ext)) = last.rsplit_once('.') else { return "" };
+    match ext.to_ascii_lowercase().as_str() {
+        "mp3" | "mp2" | "mpga" => "mp3",
+        "aac" | "aacp" | "adts" => "aac",
+        "ogg" | "oga" | "opus" => "ogg",
+        "flac" => "flac",
+        "m4a" | "mp4" => "mp4",
+        _ => "",
+    }
+}
+
+const HINT: &str = "#tbase.";
+
+/// The address to give the player for a stream whose format is `codec`. When the address's
+/// suffix names another format (an AAC stream served at `…/voi.mp3`), the player would pick the
+/// wrong decoder, read noise and stop; a fragment with the right suffix (`#tbase.aac`) makes it
+/// pick the right one. A fragment is never sent to the server.
+pub fn hinted(url: &str, codec: &str) -> String {
+    let base = strip_hint(url);
+    let have = suffix_codec(base);
+    if codec.is_empty() || have.is_empty() || have == codec {
+        return base.to_string();
+    }
+    let ext = match codec {
+        "mp4" => "m4a",
+        c => c,
+    };
+    format!("{base}{HINT}{ext}")
+}
+
+/// The station's own address, without the unit's decoder hint (for display and matching).
+pub fn strip_hint(uri: &str) -> &str {
+    match uri.find(HINT) {
+        Some(i) => &uri[..i],
+        None => uri,
+    }
+}
+
+fn codec_cache() -> &'static Mutex<HashMap<String, String>> {
+    static C: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The address the player should open for this stream (see `hinted`), from the latest check of
+/// this address on this unit (the Radio page checks right before it plays).
+pub fn play_uri(url: &str) -> String {
+    let base = strip_hint(url);
+    let mut codec = codec_cache().lock().unwrap().get(base).cloned().unwrap_or_default();
+    if codec.is_empty() {
+        if let Some(s) = store() {
+            let h = s.health.lock().unwrap();
+            if let Some(c) = targets().into_iter().filter(|(_, u)| u == base).find_map(|(k, _)| h.get(&k).map(|x| x.codec.clone()).filter(|c| !c.is_empty())) {
+                codec = c;
+            }
+        }
+    }
+    hinted(base, &codec)
+}
+
+/// The outcome of a real play of `url` on this unit: kept on every station with that address
+/// so its card shows "Won't play here" at once (not after days of failed checks).
+pub fn note_play(url: &str, ok: bool, note: &str) {
+    let Some(s) = store() else { return };
+    let base = strip_hint(url);
+    let at = now();
+    let keys: Vec<String> = targets().into_iter().filter(|(_, u)| u == base).map(|(k, _)| k).collect();
+    if keys.is_empty() {
+        return;
+    }
+    {
+        let mut h = s.health.lock().unwrap();
+        for k in keys {
+            let e = h.entry(k).or_default();
+            if ok {
+                e.play_ok_at = at;
+            } else {
+                e.play_fail_at = at;
+                e.play_note = note.to_string();
+            }
+        }
+    }
+    s.save_health();
 }
 
 fn looks_like_audio(b: &[u8]) -> bool {
@@ -242,7 +414,7 @@ fn looks_like_audio(b: &[u8]) -> bool {
 
 /// Judge the bytes curl printed with `-i` (every redirect's header block, then the body).
 pub fn judge(buf: &[u8]) -> Probe {
-    let fail = |n: &str| Probe { ok: false, note: n.to_string() };
+    let fail = |n: &str| Probe { ok: false, note: n.to_string(), codec: String::new() };
     if buf.is_empty() {
         return fail("no answer");
     }
@@ -269,14 +441,14 @@ pub fn judge(buf: &[u8]) -> Probe {
         return fail("a web page, not audio");
     }
     if rest.starts_with(b"[playlist]") || rest.starts_with(b"#EXTM3U") {
-        return Probe { ok: true, note: "playlist".into() };
+        return Probe { ok: true, note: "playlist".into(), codec: String::new() };
     }
     if rest.len() < 2048 {
         return fail("sent too little audio");
     }
     let audio_ct = ctype.contains("audio") || ctype.contains("ogg") || ctype.contains("mpeg") || ctype.contains("aac");
     if audio_ct || looks_like_audio(rest) {
-        Probe { ok: true, note: String::new() }
+        Probe { ok: true, note: String::new(), codec: sniff_codec(rest).to_string() }
     } else {
         fail("not audio")
     }
@@ -285,7 +457,7 @@ pub fn judge(buf: &[u8]) -> Probe {
 /// Open the stream, read about 12 KB, close. Blocks for at most ~10 s.
 pub fn probe(url: &str) -> Probe {
     if !public_url(url) {
-        return Probe { ok: false, note: "not a public address".into() };
+        return Probe { ok: false, note: "not a public address".into(), ..Default::default() };
     }
     let mut child = match Command::new("taskset")
         .args(["-c", "0-2", "nice", "-n", "19", "curl", "-sS", "-i", "-L", "-m", "9", "--connect-timeout", "5", "--max-redirs", "5", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", "trillium-base-radio/1", "-H", "Icy-MetaData: 0", url])
@@ -294,7 +466,7 @@ pub fn probe(url: &str) -> Probe {
         .spawn()
     {
         Ok(c) => c,
-        Err(_) => return Probe { ok: false, note: "could not run the check".into() },
+        Err(_) => return Probe { ok: false, note: "could not run the check".into(), ..Default::default() },
     };
     let mut buf = Vec::with_capacity(16384);
     if let Some(mut out) = child.stdout.take() {
@@ -308,7 +480,15 @@ pub fn probe(url: &str) -> Probe {
     }
     let _ = child.kill();
     let _ = child.wait();
-    judge(&buf)
+    let mut r = judge(&buf);
+    if !r.codec.is_empty() {
+        let have = suffix_codec(url);
+        if !have.is_empty() && have != r.codec {
+            r.note = format!("sends {} at a .{} address (played as {})", r.codec.to_uppercase(), url.split(['?', '#']).next().unwrap_or("").rsplit('.').next().unwrap_or(""), r.codec.to_uppercase());
+        }
+        codec_cache().lock().unwrap().insert(url.to_string(), r.codec.clone());
+    }
+    r
 }
 
 // ---- background pass ------------------------------------------------------------------------
@@ -388,8 +568,15 @@ pub fn start(app: Arc<App>) {
             let (health, mine) = (s.health.lock().unwrap().clone(), s.saved.lock().unwrap().mine.clone());
             if let Some((k, u)) = pick(&t, &health, &mine, now()) {
                 let _slot = crate::radio::net_slots().acquire().await;
-                let r = tokio::task::spawn_blocking(move || probe(&u)).await.unwrap_or(Probe { ok: false, note: "check failed".into() });
-                s.health.lock().unwrap().entry(k).or_default().record(r.ok, &r.note, now());
+                let r = tokio::task::spawn_blocking(move || probe(&u)).await.unwrap_or(Probe { ok: false, note: "check failed".into(), codec: String::new() });
+                {
+                    let mut h = s.health.lock().unwrap();
+                    let e = h.entry(k).or_default();
+                    e.record(r.ok, &r.note, now());
+                    if !r.codec.is_empty() {
+                        e.codec = r.codec.clone();
+                    }
+                }
                 since_save += 1;
                 if since_save >= 20 {
                     s.save_health();
@@ -570,10 +757,17 @@ async fn check(Json(b): Json<CheckBody>) -> R {
     let r = tokio::task::spawn_blocking(move || probe(&url)).await.map_err(|_| bad("check failed"))?;
     let at = now();
     if let Some(k) = b.key.filter(|k| valid_key(k)) {
-        s.health.lock().unwrap().entry(k).or_default().record(r.ok, &r.note, at);
+        {
+            let mut h = s.health.lock().unwrap();
+            let e = h.entry(k).or_default();
+            e.record(r.ok, &r.note, at);
+            if !r.codec.is_empty() {
+                e.codec = r.codec.clone();
+            }
+        }
         s.save_health();
     }
-    Ok(Json(json!({ "ok": r.ok, "note": r.note, "checked": at })))
+    Ok(Json(json!({ "ok": r.ok, "note": r.note, "checked": at, "codec": r.codec })))
 }
 
 #[cfg(test)]
@@ -634,5 +828,38 @@ mod tests {
         let now = CHECK_EVERY + 850;
         assert_eq!(pick(&t, &h, &["c".to_string()], now).unwrap().0, "c");
         assert_eq!(pick(&t, &HashMap::new(), &[], 1000).unwrap().1.starts_with("http"), true);
+    }
+
+    #[test]
+    fn sniffs_the_real_format() {
+        // ADTS AAC frames (the Voice of Indonesia stream starts like this), length 0x1A0 each.
+        let frame = |n: usize| { let mut f = vec![0xFF, 0xF1, 0x50, 0x80 | ((n >> 11) as u8 & 3), (n >> 3) as u8, ((n & 7) << 5) as u8 | 0x1F, 0xFC]; f.resize(n, 0x21); f };
+        let aac: Vec<u8> = [vec![0x12u8; 207], frame(416), frame(416), frame(416), frame(416)].concat();
+        assert_eq!(sniff_codec(&aac), "aac");
+        // MPEG-1 layer III, 128 kbit/s, 44.1 kHz: 417-byte frames.
+        let mf = |pad: u8| { let mut f = vec![0xFF, 0xFB, 0x90 | (pad << 1), 0x64]; f.resize(417 + pad as usize, 0); f };
+        let mp3: Vec<u8> = [mf(0), mf(0), mf(0), mf(0)].concat();
+        assert_eq!(sniff_codec(&mp3), "mp3");
+        assert_eq!(sniff_codec(b"OggS\0\0"), "ogg");
+        assert_eq!(sniff_codec(&[7u8; 3000]), "");
+    }
+
+    #[test]
+    fn decoder_hint_only_when_the_suffix_lies() {
+        let u = "https://stream-node0.rri.co.id/streaming/25/9125/voi.mp3";
+        assert_eq!(suffix_codec(u), "mp3");
+        assert_eq!(hinted(u, "aac"), format!("{u}#tbase.aac"));
+        assert_eq!(strip_hint(&hinted(u, "aac")), u);
+        assert_eq!(hinted(u, "mp3"), u);
+        assert_eq!(hinted(u, ""), u);
+        assert_eq!(hinted("https://x.org/live", "aac"), "https://x.org/live");
+        assert_eq!(hinted("https://x.org/a.aac?x=1.mp3", "aac"), "https://x.org/a.aac?x=1.mp3");
+        assert_eq!(hinted(&hinted(u, "aac"), "aac"), format!("{u}#tbase.aac"));
+    }
+
+    #[test]
+    fn old_health_files_still_load() {
+        let h: HashMap<String, Health> = serde_json::from_str(r#"{"a":{"checked":5,"ok":true,"ok_at":5,"fail_at":0,"since":0,"fails":0,"note":""}}"#).unwrap();
+        assert_eq!(h["a"].play_fail_at, 0);
     }
 }

@@ -343,7 +343,7 @@ function onSys() {
 $("#btn-panic").addEventListener("click", () => post("/panic").then(() => toast("All sound off")).catch(fail));
 $("#btn-rec").addEventListener("click", async () => {
   const on = !(S.status && S.status.rec.recording);
-  try { const r = await post("/record", { on }); toast(on ? `Recording ${r.id}` : `Saved ${r.card.id} (${r.card.duration_s.toFixed(1)} s). Stays on this device until filed to the NAS.`); } catch (e) { fail(e); }
+  try { const r = await post("/record", { on }); toast(on ? `Recording ${r.what === "player" ? `what is playing${r.playing ? `: ${r.playing}` : ""}` : "the synth"} (${r.id})` : `Saved ${r.card.id} (${r.card.duration_s.toFixed(1)} s)${recSilent(r.card) ? ", but it is silent" : ""}. Stays on this device until filed to the NAS.`); } catch (e) { fail(e); }
 });
 
 const timers = {};
@@ -438,6 +438,8 @@ const PARENT = { overview: "settings", signals: "settings", setup: "settings", s
 function render() {
   // Console apps own sub-routes under their page ("#spoken/item/…"); the nav highlights the page.
   const navView = PARENT[S.view] || (S.view.includes("/") ? S.view.split("/")[0] : S.view);
+  // The page decides which header controls make sense (the Synth slider is hidden on players).
+  document.body.dataset.view = navView;
   $$("#nav a").forEach((a) => { const on = a.dataset.view === navView; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   document.title = `${VIEW_TITLE[S.view] || VIEW_TITLE[navView] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
   const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, settings: renderSettings };
@@ -2569,25 +2571,37 @@ async function renderListen() {
   const air = (sys.services || []).filter((x) => /airplay|shairport/i.test(x.id + " " + x.name));
   const master = S.status ? S.status.master_db : -18;
   const airRows = air.map((x) => `<div class="lrow"><span class="dot ${x.active ? "ok" : ""}"></span><div class="grow"><b>${esc(x.name)}</b><div class="muted small">${x.active ? "On: phones and Macs on this network can play here" : "Off"}</div></div>${x.control === "console" ? `<label class="switch"><input type="checkbox" data-lsvc="${esc(x.id)}" ${x.active ? "checked" : ""} aria-label="${esc(x.name)}"><span></span></label>` : `<span class="muted small">${x.active ? "on" : "off"}</span>`}</div>`).join("") || `<div class="muted">AirPlay is not installed on this unit.</div>`;
-  const recRows = recs.recordings.slice(0, 20).map((c) => `<div class="lrow"><button class="btn ghost" data-lplay="${esc(c.id)}" aria-label="Play ${esc(c.id)}">▶</button><div class="grow"><b>${esc(c.created.replace("T", " ").slice(0, 16))}</b><div class="muted small">${esc(c.scene || "")} · ${c.duration_s.toFixed(1)} s</div></div></div>`).join("") || `<div class="muted">Nothing recorded yet. Use Record to make a take.</div>`;
-  $("#main").innerHTML = head("Listen", "What is playing out of the DAC, and recordings to play back") + `
+  const recRows = recs.recordings.slice(0, 20).map((c) => `<div class="lrow"><button class="btn ghost" data-lplay="${esc(c.id)}" aria-label="Play ${esc(c.id)} on the speakers" title="Play on the speakers">▶</button><div class="grow"><b>${esc(c.created.replace("T", " ").slice(0, 16))}</b><div class="muted small">${esc(recWhat(c))} · ${c.duration_s.toFixed(1)} s${recSilent(c) ? ` · <span class="badge caution" title="Nothing reached the recorder: it recorded the synth while the player was playing (before this was fixed)">silent</span>` : ""}</div></div><button class="btn ghost small" data-lweb="${esc(c.id)}" title="Play in this browser instead">In browser</button></div>`).join("") || `<div class="muted">Nothing recorded yet. Use Record to make a take.</div>`;
+  $("#main").innerHTML = `<div class="mu li">${head("Listen", `<div class="mu-head-ctl">${outChip("li-out-ind")}</div>`)}
     <div class="play">
-      <section class="pcard"><h2>Output</h2>
-        <div class="lrow"><span class="dot ${dac && dac.state === "RUNNING" ? "ok" : ""}"></span><div class="grow"><b>${esc((dac && (dac.description || dac.name)) || "DAC")}</b><div class="muted small">${dac ? esc(dac.state.toLowerCase()) : "no DAC sink"}</div></div></div>
-        <div class="plevel"><input type="range" id="l-master" min="-60" max="-6" step="0.5" value="${master}" aria-label="Master level"><output id="l-master-v" class="mono">${fmtDb(master)}</output></div>
-        <div class="muted small">The master level and limiter cover the synth, FluidSynth and ZynAddSubFX. AirPlay plays at its own level.</div>
+      <section class="pcard pads-card"><h2>Recordings <span class="muted small">play on the speakers</span></h2><div id="l-player"></div>${recRows}</section>
+      <section class="pcard"><h2>Synth output</h2>
+        <div class="lrow"><span class="dot ${dac && dac.state === "RUNNING" ? "ok" : ""}"></span><div class="grow"><b>${esc((dac && (dac.description || dac.name)) || "DAC")}</b><div class="muted small">${dac ? esc(dac.state.toLowerCase()) : "no DAC sink"} · the synth always plays here</div></div></div>
+        <div class="plevel"><input type="range" id="l-master" min="-60" max="-6" step="0.5" value="${master}" aria-label="Synth master level"><output id="l-master-v" class="mono">${fmtDb(master)}</output></div>
+        <div class="muted small">The synth master and limiter cover the synth, FluidSynth and ZynAddSubFX. Recordings, music, radio and spoken play on the speakers chosen above, at each speaker's own level.</div>
       </section>
-      <section class="pcard"><h2>AirPlay</h2>${airRows}</section>
-      <section class="pcard pads-card"><h2>Recordings <span class="muted small">on this unit</span></h2><div id="l-player"></div>${recRows}</section>
-    </div>`;
+      <section class="pcard"><h2>AirPlay receive</h2>${airRows}</section>
+    </div>
+    <aside id="mu-queue" class="mu-queue ${MU.queueOpen ? "" : "hidden"}" aria-label="Play queue"></aside>
+    <div id="mu-bar" class="mu-bar" role="region" aria-label="Now playing"></div></div>`;
+  outChipBind($("#main"));
+  muStartPoll();
   bindSynthCtl($("#l-master"), "#l-master-v");
   $$("[data-lsvc]").forEach((el) => el.addEventListener("change", async () => {
     const x = air.find((v) => v.id === el.dataset.lsvc), on = el.checked;
     if (on) { const go = await dialog({ title: `Turn on ${x.name}?`, body: `<p>${esc(x.risk)}</p>`, ok: "Turn on" }); if (go == null) { el.checked = false; return; } }
     try { await post(`/services/${x.id}`, { on, confirm: "" }); toast(on ? "AirPlay on" : "AirPlay off"); } catch (e) { fail(e); el.checked = !on; }
   }));
-  $$("[data-lplay]").forEach((b) => b.onclick = () => playRecording(b.dataset.lplay, $("#l-player")));
+  $$("[data-lplay]").forEach((b) => b.onclick = () => muPlay({ kind: "take", id: b.dataset.lplay }, false));
+  $$("[data-lweb]").forEach((b) => b.onclick = () => playRecording(b.dataset.lweb, $("#l-player")));
 }
+
+// What a take recorded, and whether it is digital silence (peak known and at the floor).
+function recWhat(c) {
+  if (c.what === "player") return c.playing ? `What was playing: ${c.playing}` : "What was playing";
+  return c.scene ? `Synth · ${c.scene}` : "Synth";
+}
+function recSilent(c) { return c.peak_dbfs != null ? c.peak_dbfs <= -119 : false; }
 
 async function playRecording(id, where) {
   try {
@@ -2608,15 +2622,15 @@ async function renderRecord() {
   if (S.view !== "record") return;
   const rec = (S.status && S.status.rec) || {};
   const inp = (S.status && S.status.input) || {};
-  const rows = recs.recordings.slice(0, 30).map((c) => `<tr><td><button class="btn ghost small" data-rplay="${esc(c.id)}" aria-label="Play ${esc(c.id)}">▶</button></td><td class="small">${esc(c.created.replace("T", " ").slice(0, 19))}</td><td class="small">${esc(c.scene || "")}</td><td class="num">${c.duration_s.toFixed(1)} s</td><td>${c.filed ? `<span class="badge ok">filed</span>` : `<span class="badge caution">on this unit</span>`}</td></tr>`).join("") || `<tr><td class="empty" colspan="5">No recordings yet.</td></tr>`;
+  const rows = recs.recordings.slice(0, 30).map((c) => `<tr><td><button class="btn ghost small" data-rplay="${esc(c.id)}" aria-label="Play ${esc(c.id)}">▶</button></td><td class="small">${esc(c.created.replace("T", " ").slice(0, 19))}</td><td class="small">${esc(recWhat(c))}${recSilent(c) ? ` <span class="badge caution">silent</span>` : ""}</td><td class="num">${c.duration_s.toFixed(1)} s</td><td>${c.filed ? `<span class="badge ok">filed</span>` : `<span class="badge caution">on this unit</span>`}</td></tr>`).join("") || `<tr><td class="empty" colspan="5">No recordings yet.</td></tr>`;
   $("#main").innerHTML = head("Record", "Takes of the master, plus a stem for each armed input") + `
     <div class="play">
       <section class="pcard"><h2>Take</h2>
         <button class="btn big ${rec.recording ? "panic" : "primary"}" id="r-toggle" style="width:100%">${rec.recording ? `Stop · ${fmtTime(rec.seconds || 0)}` : "● Start recording"}</button>
-        <div class="muted small" style="margin-top:10px">Records the master output (after the limiter) as 32-bit float WAV, and a stem WAV for each armed input, in the take folder. Arm inputs on <a href="#signals">Signals</a> (or the Devices picker). ${inp.connected ? "An input is connected now." : ""}</div>
+        <div class="muted small" style="margin-top:10px">Records what is playing, as 32-bit float WAV. While Music, Radio or Spoken plays, a take records the player (the signal the speakers get). Otherwise it records the synth master (after the limiter), plus a stem WAV for each armed input. Arm inputs on <a href="#signals">Signals</a> (or the Devices picker). ${inp.connected ? "An input is connected now." : ""}</div>
       </section>
       <section class="pcard"><h2>Where takes go</h2><div class="mono small">${esc(recs.location)}</div><div class="muted small" style="margin-top:6px">Takes stay on this unit until filed to the NAS archive (Settings).</div><a class="btn ghost" href="#settings" style="margin-top:10px">Recording settings</a></section>
-      <section class="pcard pads-card"><h2>Recordings</h2><div id="r-player"></div><div class="tbl-scroll"><table class="tbl"><thead><tr><th><span class="sr">Play</span></th><th>When</th><th>Scene</th><th class="num">Length</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+      <section class="pcard pads-card"><h2>Recordings</h2><div id="r-player"></div><div class="tbl-scroll"><table class="tbl"><thead><tr><th><span class="sr">Play</span></th><th>When</th><th>Source</th><th class="num">Length</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div></section>
     </div>`;
   $("#r-toggle").onclick = async () => {
     const on = !(S.status && S.status.rec.recording);

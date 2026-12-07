@@ -86,12 +86,27 @@ function muSetLib(id) {
   muTabsSync();
   muBody();
 }
+// Views that show the shared now-playing bar (#mu-bar).
+const MU_BAR_VIEWS = ["music", "listen"];
 function muOutCurrent() {
   return (MU.st && MU.st.outputs) ? muOutLabel(MU.st.outputs) : "This unit";
 }
 function muUpdateHead() {
-  const lab = $("#mu-out-ind .mu-out-l");
-  if (lab) lab.textContent = muOutCurrent();
+  $$("[data-outchip] .mu-out-l").forEach((l) => { l.textContent = muOutCurrent(); });
+  $$("[data-outchip]").forEach((b) => b.setAttribute("aria-label", `Speakers: ${muOutCurrent()}`));
+}
+
+// ------------------------------------------------------------------ shared speaker control
+// One control for every player (Music, Radio, Spoken, Listen): it shows where sound plays and
+// opens the one speaker picker. The chosen speakers and each speaker's own level are kept on
+// the unit and are the same for every player; nothing but the user changes them.
+function outChip(id) {
+  return `<button type="button" class="mu-out" id="${id}" data-outchip title="Choose speakers" aria-label="Speakers: ${esc(muOutCurrent())}">${muIcon("speaker")}<span class="mu-out-l">${esc(muOutCurrent())}</span></button>`;
+}
+function outChipBind(root) {
+  $$("[data-outchip]", root || document).forEach((b) => { b.onclick = () => muOutputs(); });
+  // A page opened before Music has no output state yet: read it once.
+  if (!(MU.st && MU.st.outputs)) get("/music/outputs").then((o) => { MU.st = MU.st || {}; MU.st.outputs = o; muUpdateHead(); }).catch(() => {});
 }
 
 const muTime = (s) => {
@@ -270,15 +285,15 @@ async function muOutputs() {
   const airplay = groups.airplay ? "" : `<div class="mu-out-hint"><div class="muted small">AirPlay speakers appear here when the AirPlay sender is on (about 2 s delay; for listening, not playing live).</div><button class="btn ghost small" id="mu-ap-on">Find AirPlay speakers</button></div>`;
   const un = (o.unclaimed_cards || []).map((c) => `<div class="mu-out-warn">Sound card ${c.card} (${esc(c.name)}) is attached but PipeWire has not set it up yet. Replug it, or restart audio devices.</div>`).join("");
   const miss = (o.missing || []).length ? `<div class="mu-out-warn">Chosen but not connected: ${o.missing.map(esc).join(", ")}. Playing on ${esc(muOutLabel(o))} meanwhile.</div>` : "";
-  d.innerHTML = `<h3>Play music on</h3><div class="dlg-body">
+  d.innerHTML = `<h3>Speakers</h3><div class="dlg-body">
     ${order.map((k) => `<div class="mu-out-group"><div class="mu-out-h muted small">${MU_KIND[k]}</div>${groups[k].map(row).join("")}</div>`).join("")}
     ${airplay}${un}${miss}
-    <p class="muted small">Only music moves. The synth always plays on the DAC; DAC level and master are unchanged. Choosing an AirPlay speaker moves music off this unit; tick both to play in two places.</p></div>
+    <p class="muted small">Music, Radio, Spoken and Listen all play on the speakers ticked here, each at its own level. The unit keeps both as you leave them: switching players, changing speed or a speaker dropping off the network never changes them. The synth always plays on the DAC; the DAC level and synth master are unchanged.</p></div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" data-x="dac">DAC only</button><span><button class="btn ghost" data-x="cancel">Cancel</button> <button class="btn primary" data-x="ok">Play here</button></span></div>`;
   document.body.appendChild(d);
   const close = () => { d.close(); d.remove(); };
   const send = async (names) => {
-    try { const r = await api("PUT", "/music/outputs", { outputs: names }); close(); MU.st && (MU.st.outputs = r); muBar(); toast(`Music plays on ${muOutLabel(r)}`); } catch (e) { fail(e); }
+    try { const r = await api("PUT", "/music/outputs", { outputs: names }); close(); MU.st = MU.st || {}; MU.st.outputs = r; muBar(); toast(`Playing on ${muOutLabel(r)}`); } catch (e) { fail(e); }
   };
   $('[data-x="ok"]', d).onclick = () => { const v = $$("input[type=checkbox]", d).filter((c) => c.checked).map((c) => c.value); if (!v.length) return toast("Pick at least one output", true); send(v); };
   $('[data-x="dac"]', d).onclick = () => send([]);
@@ -313,7 +328,7 @@ async function renderMusic() {
   $("#main").innerHTML = `<div class="mu">
     ${head("Music", `<div class="mu-head-ctl">
       <label class="mu-lib-pick"><span class="sr">Library</span><select id="mu-lib-sel" aria-label="Library">${muLibOptions()}</select></label>
-      <button type="button" class="mu-out" id="mu-out-ind" title="Choose output" aria-label="Output">${muIcon("speaker")}<span class="mu-out-l">${esc(muOutCurrent())}</span></button>
+      ${outChip("mu-out-ind")}
     </div>`, `<div class="mu-head-r">
       <label class="mu-search"><span class="sr">Search music</span><input class="input" id="mu-q" type="search" placeholder="Search albums, artists, songs" autocomplete="off" value="${esc(MU.q)}"></label>
       <button class="btn ghost" id="mu-src-btn" aria-expanded="${MU.sourcesOpen}" aria-controls="mu-sources">Manage</button></div>`)}
@@ -327,7 +342,7 @@ async function renderMusic() {
   $("#mu-q").addEventListener("input", (e) => debounce("mu-q", () => { MU.q = e.target.value.trim(); MU.detail = null; muTabsSync(); muBody(); }, 220));
   $("#mu-src-btn").onclick = () => { MU.sourcesOpen = !MU.sourcesOpen; $("#mu-src-btn").setAttribute("aria-expanded", MU.sourcesOpen); $("#mu-sources").classList.toggle("hidden", !MU.sourcesOpen); if (MU.sourcesOpen) { MU.libs = null; muSources(); muLoadLibs(); } };
   $("#mu-lib-sel").onchange = (e) => muSetLib(e.target.value);
-  $("#mu-out-ind").onclick = () => muOutputs();
+  outChipBind($("#main"));
   if (MU.sourcesOpen) muSources();
   muLoadLibs();
   muBar();
@@ -1623,7 +1638,7 @@ function muOnPush(d) {
   MU.st.player = d.player; MU.stAt = performance.now(); MU.pushAt = MU.stAt;
   if (d.volume_max) MU.st.volume_max = d.volume_max;
   if (typeof raOnPush === "function") raOnPush(d);
-  if (S.view !== "music" || !$("#mu-bar")) return;
+  if (!MU_BAR_VIEWS.includes(S.view) || !$("#mu-bar")) return;
   muAfterPlayer();
   muBar();
 }
@@ -1652,7 +1667,7 @@ function muStartPoll() {
   muPollNow();
   let n = 0;
   MU.poll = setInterval(() => {
-    if (S.view !== "music" || !$("#mu-bar")) { clearInterval(MU.poll); muNowClose(); return; }
+    if (!MU_BAR_VIEWS.includes(S.view) || !$("#mu-bar")) { clearInterval(MU.poll); muNowClose(); return; }
     // With player pushes arriving, the full status (library, scan, outputs) is read every
     // 5 s, or every second while a scan runs; without them, as before.
     const pushed = MU.pushAt && performance.now() - MU.pushAt < 7000;
