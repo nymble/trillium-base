@@ -774,8 +774,17 @@ fn rebuild(
             .query_map([], |r| {
                 let js: String = r.get(6)?;
                 let mut meta: Meta = serde_json::from_str(&js).unwrap_or_default();
+                // Names stored by an earlier build are cleaned here too, so an ordinary scan
+                // re-cleans them without re-reading unchanged files (tbase_music::display).
                 let source_id: String = r.get(1)?;
                 let path: String = r.get(3)?;
+                for v in [&mut meta.title, &mut meta.artist, &mut meta.album, &mut meta.album_artist, &mut meta.genre] {
+                    *v = crate::display::tag(v);
+                }
+                // A dropped name gets the usual folder or file-name fallback, as on a fresh read.
+                if meta.title.is_empty() || meta.album.is_empty() {
+                    tags::apply_fallbacks(&mut meta, Path::new(&path));
+                }
                 let mut album_id: String = r.get(8)?;
                 if meta.catalog_album_id.is_empty() {
                     meta.catalog_album_id = album_id.clone();

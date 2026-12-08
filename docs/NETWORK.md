@@ -130,6 +130,25 @@ logos and stream covers come through row 4. Links to websites are plain links th
 
 No ZPOD change was needed for this audit.
 
+## Spoken book descriptions
+
+`tbase_music::display::description` (used by the Spoken scan and on the saved Spoken
+index when tbased starts): plain text, HTML removed (`<p>` and `<br>` become paragraph
+breaks), a few paragraphs and at most 2,000 characters, cut back to the end of a sentence
+with an ellipsis (or at a word when no sentence ends in the second half). A chat
+assistant's text ("Would you like …", "Let me know …", "As an AI …", "Executive summary",
+long numbered answers with Pros/Cons) or a key="value" dump is dropped, and the page shows
+no description. Paragraph breaks show in the Spoken item page (`white-space: pre-line`).
+
+## Stored names
+
+Music stores each file's tags as JSON in `holding.meta` and reuses them while the file is
+unchanged, so a tag an earlier build stored is not re-read by a scan. The rebuild that every
+scan runs cleans those stored names (`display::tag`, with the folder or file-name fallback
+when a name is dropped). So an ordinary `POST /api/v1/music/scan` (`trillium-base music
+scan`) re-cleans them; no special flag is needed. tbased starts one scan about 15 s after
+it starts.
+
 ## Now-playing text
 
 Text shown as now playing or album information comes from the files' tags, folder names,

@@ -510,7 +510,9 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
 
     let kind = y.and_then(|y| yaml_str(y, &["kind"])).or_else(|| (!h.kind.is_empty()).then(|| h.kind.clone())).unwrap_or_else(|| "audiobook".into());
     let year = y.and_then(|y| yaml_str(y, &["year"]).or_else(|| yaml_str(y, &["dc", "date"]))).and_then(|v| v.get(..4).and_then(|v| v.parse().ok())).or(h.year).or_else(|| most_common(metas.iter().filter(|m| m.year > 0).map(|m| m.year.to_string())).and_then(|v| v.parse().ok()));
-    let description = y.and_then(|y| yaml_str(y, &["description"])).unwrap_or_else(|| h.description.clone());
+    // Plain text, a few paragraphs (2,000 characters, cut at a sentence); a chat assistant's
+    // text or a key="value" dump is dropped (tbase_music::display::description).
+    let description = crate::display::description(&y.and_then(|y| yaml_str(y, &["description"])).unwrap_or_else(|| h.description.clone()));
 
     // Chapters: chapters.tsv, else one per file grouped by part (sub-folder or disc).
     let mut chapters = tsv_text.as_deref().map(|t| chapters_tsv(t, &files, rel)).unwrap_or_default();
