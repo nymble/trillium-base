@@ -421,6 +421,7 @@ function muOneEdition(a) {
 }
 // The album's MusicBrainz release page, in a new tab.
 function muMbLink(mbid) {
+  if (!webLinksOn()) return "";
   if (!mbid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid)) return "";
   return ` <a class="badge mu-mb" href="https://musicbrainz.org/release/${encodeURIComponent(mbid.toLowerCase())}" target="_blank" rel="noopener noreferrer" title="Open MusicBrainz release ${esc(mbid)} in a new tab">MusicBrainz ↗</a>`;
 }
@@ -1464,6 +1465,36 @@ function muNowOpen() {
   muNowPaint();
   muNowQueue();
 }
+// Radio cover art: the cover the stream announces, then the station's logo, both through the
+// unit's own cache (/radio/art; short timeouts, kept for offline use). Any failure keeps the
+// initials placeholder; nothing here waits on the network before the page paints.
+function muStreamArt(cur) {
+  const out = [];
+  if (cur.art_url) out.push(cur.art_url);
+  const st = typeof raAll === "function" && typeof raSameUrl === "function" ? raAll().find((x) => x.url && cur.url && raSameUrl(x.url, cur.url)) : null;
+  if (st && st.logo) out.push(st.logo);
+  return out;
+}
+async function muStreamArtLoad(wrap, urls, key) {
+  for (const u of urls) {
+    let url = null;
+    try {
+      const r = await fetch(`${API}/radio/art?u=${encodeURIComponent(u)}`, { headers: { Authorization: "Bearer " + S.token }, cache: "force-cache" });
+      if (r.ok) url = URL.createObjectURL(await r.blob());
+    } catch (e) { url = null; }
+    if (wrap.dataset.key !== key) return;
+    if (!url) continue;
+    const el = $(".mu-art", wrap);
+    if (!el) return;
+    const img = document.createElement("img");
+    img.alt = ""; img.decoding = "async";
+    img.onload = () => el.classList.add("has-img", "settled");
+    img.onerror = () => img.remove();
+    img.src = url;
+    el.appendChild(img);
+    return;
+  }
+}
 function muNowClose() {
   MU.nowOpen = false;
   const d = $("#mu-now");
@@ -1517,10 +1548,13 @@ function muNowPaint() {
   }
   const artWrap = $("#mu-now-artwrap", d);
   const artKey = (cur && cur.art) || "";
-  if (artWrap.dataset.key !== artKey) {
-    artWrap.dataset.key = artKey;
+  const remote = !artKey && cur && cur.stream ? muStreamArt(cur) : [];
+  const wantKey = artKey || (remote.length ? `r:${remote.join("|")}` : "");
+  if (artWrap.dataset.key !== wantKey) {
+    artWrap.dataset.key = wantKey;
     artWrap.innerHTML = muArt(artKey, (cur && cur.title) || "", "lg");
-    muHydrateArt(artWrap);
+    if (artKey) muHydrateArt(artWrap);
+    else if (remote.length) muStreamArtLoad(artWrap, remote, wantKey);
   }
   $("#mu-now-t").textContent = !p.connected ? "Player not running" : cur ? cur.title : "Nothing playing";
   $("#mu-now-s").textContent = !p.connected ? (p.error || "") : cur ? [cur.subtitle || "", cur.year > 0 ? String(cur.year) : ""].filter(Boolean).join(" · ") : "Choose an album, song, recording or station";

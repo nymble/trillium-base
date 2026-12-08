@@ -40,6 +40,7 @@ use serde_json::{json, Value};
 
 use crate::radio::public_url;
 use crate::state::App;
+use tbase_core::netpolicy::Feature;
 
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/radio/state", "My stations: {mine:[key], hidden:[id], played:{key:unix}, overrides:{key:{url,codec,br}}, health:{key:{checked, ok, ok_at, fail_at, since, fails, note, codec, play_ok_at, play_fail_at, play_note}}, now, check_hours, background_check, offline_days}"),
@@ -456,13 +457,21 @@ pub fn judge(buf: &[u8]) -> Probe {
     }
 }
 
+/// Check `url` for `f`, or why the network policy does not allow it (then nothing is
+/// opened and nothing is recorded: offline mode never marks a station as failing).
+pub fn probe_for(f: Feature, url: &str) -> Result<Probe, String> {
+    let st = APP.get().map(|a| a.settings()).unwrap_or_default();
+    let cmd = crate::net::curl(&st, f, true)?;
+    Ok(probe(cmd, url))
+}
+
 /// Open the stream, read about 12 KB, close. Blocks for at most ~10 s.
-pub fn probe(url: &str) -> Probe {
+fn probe(mut cmd: Command, url: &str) -> Probe {
     if !public_url(url) {
         return Probe { ok: false, note: "not a public address".into(), ..Default::default() };
     }
-    let mut child = match Command::new("taskset")
-        .args(["-c", "0-2", "nice", "-n", "19", "curl", "-sS", "-i", "-L", "-m", "9", "--connect-timeout", "5", "--max-redirs", "5", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", "trillium-base-radio/1", "-H", "Icy-MetaData: 0", url])
+    let mut child = match cmd
+        .args(["-sS", "-i", "-L", "-m", "9", "--connect-timeout", "5", "--max-redirs", "5", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", "trillium-base-radio/1", "-H", "Icy-MetaData: 0", url])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -551,7 +560,7 @@ pub fn check_added(key: String, url: String) {
     tokio::spawn(async move {
         let Some(s) = store() else { return };
         let _slot = crate::radio::net_slots().acquire().await;
-        let r = tokio::task::spawn_blocking(move || probe(&url)).await.unwrap_or(Probe { ok: false, note: "check failed".into(), codec: String::new() });
+        let Ok(Ok(r)) = tokio::task::spawn_blocking(move || probe_for(Feature::StationAdded, &url)).await else { return };
         {
             let mut h = s.health.lock().unwrap();
             let e = h.entry(key).or_default();
@@ -598,7 +607,9 @@ pub fn start(app: Arc<App>) {
         let mut since_save = 0u32;
         loop {
             let (_, period) = background_period();
-            let Some(period) = period else {
+            // Off, or offline mode on: no background checks (and no "checked" times recorded).
+            let allowed = APP.get().is_some_and(|a| a.settings().net_allows(Feature::RadioCheck).is_ok());
+            let Some(period) = period.filter(|_| allowed) else {
                 tokio::time::sleep(Duration::from_secs(300)).await;
                 continue;
             };
@@ -614,7 +625,11 @@ pub fn start(app: Arc<App>) {
             let (health, mine) = (s.health.lock().unwrap().clone(), s.saved.lock().unwrap().mine.clone());
             if let Some((k, u)) = pick(&t, &health, &mine, now(), period) {
                 let _slot = crate::radio::net_slots().acquire().await;
-                let r = tokio::task::spawn_blocking(move || probe(&u)).await.unwrap_or(Probe { ok: false, note: "check failed".into(), codec: String::new() });
+                let r = match tokio::task::spawn_blocking(move || probe_for(Feature::RadioCheck, &u)).await {
+                    Ok(Ok(r)) => r,
+                    Ok(Err(_)) => continue,
+                    Err(_) => Probe { ok: false, note: "check failed".into(), codec: String::new() },
+                };
                 {
                     let mut h = s.health.lock().unwrap();
                     let e = h.entry(k).or_default();
@@ -804,7 +819,8 @@ async fn check(Json(b): Json<CheckBody>) -> R {
     }
     let url = b.url.clone();
     let _slot = crate::radio::net_slots().acquire().await.map_err(|_| bad("busy"))?;
-    let r = tokio::task::spawn_blocking(move || probe(&url)).await.map_err(|_| bad("check failed"))?;
+    // The check just before or after Play: the owner's own request, allowed in offline mode.
+    let r = tokio::task::spawn_blocking(move || probe_for(Feature::RadioPlay, &url)).await.map_err(|_| bad("check failed"))?.map_err(|e| bad(&e))?;
     let at = now();
     if let Some(k) = b.key.filter(|k| valid_key(k)) {
         {

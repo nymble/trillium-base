@@ -20,6 +20,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tbase_music::display;
 use tbase_music::scan::ScanCtl;
 use tbase_music::{cache, discover, outbox, reindex, smb, ArtCache, Index, ScanReport, Sources};
 use zpod_mpd::Client;
@@ -679,12 +680,16 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
         .and_then(|v| v.parse::<i64>().ok())
         .unwrap_or(-1);
     let is_stream = file.starts_with("http://") || file.starts_with("https://");
-    // Streams: "Name" is the station, "Title" is the live ICY title.
+    // Streams: "Name" is the station, "Title" is the live ICY title. Both are remote text:
+    // one plain line, capped, and dropped when it is not a title (tbase_music::display).
     let live = if is_stream {
-        field(r, "Title").unwrap_or("").to_string()
+        display::stream_title(field(r, "Title").unwrap_or(""))
     } else {
         String::new()
     };
+    // The cover a stream announces for what is playing (an address only, fetched and kept by
+    // /radio/art when radio cover art is on); never its text.
+    let art_url = if is_stream { crate::radio::announced_art(field(r, "Title").unwrap_or("")).unwrap_or_default() } else { String::new() };
     // Year from the catalog, else the file's own date tag; 0 when neither has one.
     let tag_year = field(r, "OriginalDate")
         .or(field(r, "Date"))
@@ -694,21 +699,23 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
         .unwrap_or(0);
     match known {
         Some(k) => json!({
-            "pos": pos, "songid": id, "kind": k.kind, "ref": k.id, "title": k.title, "subtitle": k.subtitle,
-            "album_id": k.album_id.to_string(), "art": k.art, "duration": if dur > 0.0 { dur } else { k.duration }, "live": live, "stream": is_stream,
+            "pos": pos, "songid": id, "kind": k.kind, "ref": k.id, "title": display::line(&k.title, display::TITLE_MAX), "subtitle": display::line(&k.subtitle, display::TITLE_MAX),
+            "album_id": k.album_id.to_string(), "art": k.art, "duration": if dur > 0.0 { dur } else { k.duration }, "live": live, "stream": is_stream, "art_url": art_url,
             "url": if is_stream { file } else { "" },
             "codec": codec_label(&k.codec, k.bitrate, file), "bitrate": k.bitrate,
             "year": if k.year > 0 { k.year } else { tag_year }
         }),
         None => {
-            let title = field(r, "Name")
-                .or(field(r, "Title"))
-                .map(str::to_string)
-                .unwrap_or_else(|| file.rsplit('/').next().unwrap_or(file).to_string());
+            let name = if is_stream { display::station_name(field(r, "Name").unwrap_or("")) } else { String::new() };
+            let tagged = if is_stream { live.clone() } else { display::tag(field(r, "Title").unwrap_or("")) };
+            let title = [name, tagged]
+                .into_iter()
+                .find(|t| !t.is_empty())
+                .unwrap_or_else(|| display::line(file.rsplit('/').next().unwrap_or(file), display::TITLE_MAX));
             json!({
                 "pos": pos, "songid": id, "kind": if is_stream { "stream" } else { "file" }, "ref": "", "title": title,
-                "subtitle": if is_stream { "Internet radio".to_string() } else { field(r, "Artist").unwrap_or("").to_string() },
-                "album_id": "0", "art": "", "duration": dur, "live": live, "stream": is_stream,
+                "subtitle": if is_stream { "Internet radio".to_string() } else { display::tag(field(r, "Artist").unwrap_or("")) },
+                "album_id": "0", "art": "", "duration": dur, "live": live, "stream": is_stream, "art_url": art_url,
                 "url": if is_stream { file } else { "" },
                 "codec": if is_stream { String::new() } else { codec_label("", 0, file) }, "bitrate": 0,
                 "year": if is_stream { 0 } else { tag_year }

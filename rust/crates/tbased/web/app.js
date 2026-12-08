@@ -1874,6 +1874,9 @@ function zeroCard(z) {
   </div>`;
 }
 
+// Optional links to websites follow Settings, Internet use (on unless switched off).
+function webLinksOn() { const n = (S.sys && S.sys.network) || (S.settings && S.settings.network); return !n || n.web_links !== false; }
+
 async function renderSettingsBase() {
   let r, recs, ver = {}, eps = [], aud = { sinks: [] };
   try { r = await get("/settings"); recs = await get("/recordings"); } catch (e) { fail(e); return; }
@@ -1883,6 +1886,7 @@ async function renderSettingsBase() {
   if (smp && !S.samples) S.samples = smp;
   if (S.view !== "settings") return;
   const st = r.settings; S.settings = st;
+  const net = st.network || {};
   const sys = S.sys || {};
   const recRows = recs.recordings.slice(0, 12).map((c) => `<tr><td class="mono small">${esc(c.id)}</td><td class="muted small">${esc(c.created.replace("T", " ").slice(0, 19))}</td><td class="num">${c.duration_s.toFixed(1)} s</td><td>${c.filed ? `<span class="badge ok">filed</span>` : `<span class="badge caution">only on this device</span>`}</td></tr>`).join("") || `<tr><td class="empty" colspan="4">No recordings yet. Press Rec in the header to make one.</td></tr>`;
   const locs = ["~/.local/share/trillium-base/recordings", "/srv/library/pilab-library/recordings"];
@@ -1914,6 +1918,18 @@ async function renderSettingsBase() {
         <span class="k">Files land in</span><span class="v">PilabRecordings → Archive/topics/pilab/recordings/{record-id}/</span>
       </div>
       <div class="muted small" style="margin-top:8px">Nothing is mounted or copied until the NAS account exists and a test login passes. Archive copies never delete the local master automatically.</div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Internet use</h3><span class="spacer"></span><span class="badge ${net.offline ? "off" : "ok"}">${net.offline ? "offline" : "online"}</span></div>
+      <div class="risk">This unit works without the internet. Music, Spoken, Listen, Synth, scenes, recordings, NAS and SMB libraries and other units on this network never need it. Album art and names come from the files, their folders (cover.jpg, folder.jpg) and the copy kept on this unit.</div>
+      <div class="row" style="margin-top:10px"><label class="switch"><input type="checkbox" id="net-offline" ${net.offline ? "checked" : ""}><span></span></label><span>Offline mode: this unit makes no internet requests. Only a radio station you press Play on is opened.</span></div>
+      <div class="lbl" style="margin:14px 0 6px">When online</div>
+      <div class="row"><label class="switch"><input type="checkbox" id="net-logos" ${net.radio_art !== false ? "checked" : ""}><span></span></label><span>Radio cover art: station logos and the cover a station sends for what is playing</span></div>
+      <div class="muted small" style="margin:2px 0 8px">Fetched once with a short timeout and kept on this unit, so it also shows offline. Off, or when a fetch fails: art already on this unit still shows; otherwise the station logo or its initials.</div>
+      <div class="row"><label class="switch"><input type="checkbox" id="net-dir" ${net.radio_directory !== false ? "checked" : ""}><span></span></label><span>Search directory on the Radio page (radio-browser.info)</span></div>
+      <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="net-fw" ${net.firmware_release !== false ? "checked" : ""}><span></span></label><span>Check for firmware reads the latest release from GitHub</span></div>
+      <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="net-links" ${net.web_links !== false ? "checked" : ""}><span></span></label><span>Show links to websites (MusicBrainz, station sites). A link opens only when you click it.</span></div>
+      <div class="muted small" style="margin-top:10px" id="net-more">Online album art lookup: not used. Background station re-checks are set in the Radio card and updates in the Updates card; offline mode stops both. Full list: docs/NETWORK.md.</div>
     </div>
     <div class="card">
       <div class="card-head"><h3>Audio</h3></div>
@@ -2055,6 +2071,7 @@ async function renderSettingsBase() {
         : "AirPlay mode stops the shared clock, starts AirPlay 2 receive, and turns Energy-Efficient Ethernet back on if this unit switched it off. Turning EEE on can also drop the link for a few seconds. Continue?";
       if (!confirm(msg)) return;
     }
+    n.network = Object.assign({}, n.network || {}, { offline: $("#net-offline").checked, radio_art: $("#net-logos").checked, radio_directory: $("#net-dir").checked, firmware_release: $("#net-fw").checked, web_links: $("#net-links").checked });
     n.radio = n.radio || {};
     n.radio.background_check = $("#radio-bg").value;
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);

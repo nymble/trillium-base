@@ -33,6 +33,8 @@ use std::time::Duration;
 mod apps_cli;
 #[path = "../music_cli.rs"]
 mod music_cli;
+#[path = "../net.rs"]
+mod net;
 #[path = "../update_cli.rs"]
 mod update_cli;
 #[path = "../storage_cli.rs"]

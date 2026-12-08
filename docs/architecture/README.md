@@ -350,6 +350,67 @@ Decided by the owner on 2026-12-07 (PL-32).
   Play) may come later, only as an explicit user action. `targets_for_source()` in
   `music_out.rs` is where that choice would be made; today it returns the one chosen list.
 
+## 13. Offline-first and network policy
+
+Added 2026-12-07 at the owner's direction. This is a hard rule, not a proposal.
+
+**Principle.** Trillium Base works with no internet and with limited server availability.
+Nearly every feature works offline: Music, Spoken, Listen, Synth, scenes, recordings,
+devices, MIDI, AirPlay and AES67 on the LAN, and every library the owner has attached.
+The unit never depends on a cloud service to start, play, show a library or show album
+art.
+
+**Exempt: the owner's local libraries.** Folders and USB drives on the unit, NAS and SMB
+shares, Spoken libraries, the recording archive share, and other units on the LAN
+(discovery, AirPlay, AES67, PTP). These are never gated by the network policy.
+
+**Metadata and art are local.** Album, artist and track names come from the files' tags,
+the catalog (`album.yaml`) and folder and file names. Album art comes from folder images
+(cover, folder, front), embedded pictures and the thumbnail cache on the unit; when there
+is none the page shows the album's initials. No AI or LLM service is ever called, in the
+metadata path or anywhere else. An online artwork or metadata lookup, if one is ever
+added, is behind `network.artwork_lookup` and off by default.
+
+**Now-playing text is plain and short.** Everything shown as now playing or album
+information passes through `tbase_music::display` (one plain line, length caps, remote
+blobs dropped, broadcaster key="value" dumps reduced to "Artist - Title") and the page
+renders it as text.
+
+**Opt-in rule.** Anything else that reaches the internet needs the owner's approval and a
+switch to turn it off. A feature that fetches on its own (background station checks, album artwork lookup,
+timed updates) is off until the owner turns it on; radio cover art is approved and on,
+and still has its own switch and obeys offline mode. A
+feature the owner starts with a button (Play on a station, Search directory, Check for
+firmware, Check now for updates) is on, and has a switch. Web links (MusicBrainz, station
+websites) are optional links only: they load nothing until clicked and can be hidden.
+
+**One gate.** `tbase_core::netpolicy` holds the policy; `tbased/src/net.rs` is the only
+code that starts `curl`, and it asks the policy first. A test fails the build if another
+file starts `curl` or names an AI service. [docs/NETWORK.md](../NETWORK.md) lists every
+outbound call.
+
+**Settings** (`[network]` in `settings.toml`, Settings → Internet use, `GET/PUT
+/api/v1/settings`):
+
+| Setting | Default | Effect |
+|---|---|---|
+| `offline` | off | Master switch: no internet requests at all, except a station the owner presses Play on |
+| `radio_art` | on (approved 2026-12-07) | Radio cover art: station logos and the cover a stream announces, short timeouts, cached on the unit; on any failure the logo or a placeholder shows |
+| `artwork_lookup` | off | Reserved for an online album art lookup; nothing uses it |
+| `radio_directory` | on | Search directory and Find new stream (radio-browser.info) |
+| `firmware_release` | on | Check for firmware and download a release from GitHub |
+| `web_links` | on | Show optional links to websites |
+| `radio.background_check` (Settings, Radio) | off | Background re-check of stations: off, daily or weekly; stopped by offline mode. A new station is checked once when added, and every station just before Play |
+| `updates.mode` | off | Timed update checks; Check now still works unless offline mode is on |
+
+**What the console shows offline.** Settings shows an "offline" badge on Internet use.
+The Radio page says that offline mode is on, that a station opens only on Play and may not
+play, and the directory button is disabled with the reason. A station that fails its
+check shows as unavailable ("Won't play here" or "Unreachable since …"), never as
+"checked just now". Any refused request answers "Offline mode is on" or "<feature> is
+off", with where to change it. Music, Spoken, Listen, Synth and Scenes look and work the
+same as online.
+
 ## 11. Documents in this folder
 
 | Doc | Contents |

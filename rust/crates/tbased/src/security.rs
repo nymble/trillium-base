@@ -132,12 +132,14 @@ pub async fn guard(State(g): State<Arc<Guard>>, req: Request, next: Next) -> Res
     r
 }
 
+/// `img-src` keeps every picture on the page local: the console never loads an image from
+/// the internet by itself (station logos come through the unit's own cache).
 fn harden(r: &mut Response, api: bool) {
     let h = r.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("frame-ancestors 'none'"));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("frame-ancestors 'none'; img-src 'self' data: blob:"));
     if api && !h.contains_key(header::CACHE_CONTROL) {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }

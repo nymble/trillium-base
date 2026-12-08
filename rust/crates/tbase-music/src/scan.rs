@@ -472,10 +472,10 @@ pub fn scan(
                         if let Some(ref a) = album {
                             meta.catalog_album_id = album_id.clone();
                             if meta.album.is_empty() {
-                                meta.album = a.title.clone();
+                                meta.album = crate::display::tag(&a.title);
                             }
                             if meta.album_artist.is_empty() {
-                                meta.album_artist = a.music.album_artist.clone();
+                                meta.album_artist = crate::display::tag(&a.music.album_artist);
                             }
                             if meta.year == 0 {
                                 meta.year = if a.music.original_year > 0 {
@@ -504,10 +504,10 @@ pub fn scan(
                                     meta.track = tr.no;
                                 }
                                 if meta.title.is_empty() {
-                                    meta.title = tr.title.clone();
+                                    meta.title = crate::display::tag(&tr.title);
                                 }
                                 if meta.artist.is_empty() {
-                                    meta.artist = tr.artist.clone();
+                                    meta.artist = crate::display::tag(&tr.artist);
                                 }
                                 if meta.mb_recording.is_empty() {
                                     meta.mb_recording = tr.mb_recording.clone();

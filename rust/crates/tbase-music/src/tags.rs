@@ -121,10 +121,10 @@ pub fn read(path: &Path) -> Result<Meta, String> {
                 .map(|v| v.trim().to_string())
                 .unwrap_or_default()
         };
-        m.title = t.title().map(|v| v.trim().to_string()).unwrap_or_default();
-        m.artist = t.artist().map(|v| v.trim().to_string()).unwrap_or_default();
-        m.album = t.album().map(|v| v.trim().to_string()).unwrap_or_default();
-        m.genre = t.genre().map(|v| v.trim().to_string()).unwrap_or_default();
+        m.title = t.title().map(|v| crate::display::tag(&v)).unwrap_or_default();
+        m.artist = t.artist().map(|v| crate::display::tag(&v)).unwrap_or_default();
+        m.album = t.album().map(|v| crate::display::tag(&v)).unwrap_or_default();
+        m.genre = t.genre().map(|v| crate::display::tag(&v)).unwrap_or_default();
         m.track = t.track().unwrap_or(0);
         m.disc = t.disk().unwrap_or(0);
         m.year = t.year().unwrap_or(0);
@@ -140,7 +140,8 @@ pub fn read(path: &Path) -> Result<Meta, String> {
                 }
             }
         }
-        m.album_artist = s(&ItemKey::AlbumArtist);
+        // Names are shown in the console: one plain line, capped; a paragraph is not a name.
+        m.album_artist = crate::display::tag(&s(&ItemKey::AlbumArtist));
         m.mb_recording = s(&ItemKey::MusicBrainzRecordingId);
         m.mb_track = s(&ItemKey::MusicBrainzTrackId);
         m.mb_release = s(&ItemKey::MusicBrainzReleaseId);

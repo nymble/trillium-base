@@ -1351,9 +1351,12 @@ struct FwQ {
 async fn firmware_status(State(app): S, Query(q): Query<FwQ>) -> R {
     let a = app.clone();
     let refresh = q.refresh.unwrap_or(0) == 1;
+    if refresh {
+        app.settings().net_allows(tbase_core::netpolicy::Feature::FirmwareRelease).map_err(bad)?;
+    }
     let v = tokio::task::spawn_blocking(move || {
         if refresh {
-            crate::firmware::latest(&a.paths.data, true);
+            crate::firmware::latest(&a, true);
         }
         crate::firmware::status(&a)
     })
@@ -1392,9 +1395,12 @@ async fn firmware_update(State(app): S, Json(b): Json<FwUpdate>) -> R {
 async fn firmware_boards(State(app): S, Query(q): Query<FwQ>) -> R {
     let a = app.clone();
     let refresh = q.refresh.unwrap_or(0) == 1;
+    if refresh {
+        app.settings().net_allows(tbase_core::netpolicy::Feature::FirmwareRelease).map_err(bad)?;
+    }
     let v = tokio::task::spawn_blocking(move || {
         if refresh {
-            crate::firmware::latest(&a.paths.data, true);
+            crate::firmware::latest(&a, true);
         }
         crate::firmware::boards(&a)
     })

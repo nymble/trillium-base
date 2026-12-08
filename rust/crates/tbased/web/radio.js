@@ -315,7 +315,7 @@ function raCardHtml(s, pos) {
     <div class="ra-act">
       <button type="button" class="btn ${live ? "ghost" : "primary"} ra-play" data-act="play" data-k="${k}" aria-label="${live ? "Stop" : "Play"} ${esc(s.name)}">${live ? "Stop" : "Play"}</button>
       ${star}
-      ${s.home ? `<a class="btn ghost ra-home" href="${esc(s.home)}" target="_blank" rel="noopener noreferrer" title="Open the station's website" aria-label="Website for ${esc(s.name)}">Website ↗</a>` : ""}
+      ${s.home && webLinksOn() ? `<a class="btn ghost ra-home" href="${esc(s.home)}" target="_blank" rel="noopener noreferrer" title="Open the station's website" aria-label="Website for ${esc(s.name)}">Website ↗</a>` : ""}
     </div>
     ${extra.length ? `<div class="ra-act ra-sub">${extra.join("")}</div>` : ""}
   </article>`;
@@ -384,12 +384,15 @@ async function raBody() {
   if (!el) return;
   try { await raLoad(); } catch (e) { el.innerHTML = `<div class="empty-state">${esc(e.message || e)}</div>`; return; }
   if (!$("#ra-body")) return;
+  const net = (S.sys && S.sys.network) || {};
+  const dirOff = net.offline ? "Offline mode is on (Settings, Internet use)" : net.radio_directory === false ? "The station directory is off (Settings, Internet use)" : "";
   el.innerHTML = `
+    ${net.offline ? `<div class="risk caution ra-offline"><b>!</b> Offline mode is on. A station is opened only when you press Play, and may not play without the internet. Logos already on this unit still show; the directory is off.</div>` : ""}
     <div class="ra-tools">
       <input class="input ra-search" id="ra-q" type="search" placeholder="Search stations by name, place, genre or language" aria-label="Search stations" autocomplete="off" value="${esc(RA.q)}">
       <div class="ra-dsearch">
         <select id="ra-dmode" aria-label="Search the directory by"><option value="name">name</option><option value="tag">genre</option></select>
-        <button type="button" class="btn ghost" id="ra-dgo" title="Search the public radio-browser.info directory for more stations">Search directory</button>
+        <button type="button" class="btn ghost" id="ra-dgo" ${dirOff ? "disabled" : ""} title="${dirOff ? esc(dirOff) : "Search the public radio-browser.info directory for more stations"}">Search directory</button>
       </div>
     </div>
     <div class="ra-chips" id="ra-chips" role="group" aria-label="Views"></div>
