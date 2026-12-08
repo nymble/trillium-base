@@ -400,7 +400,7 @@ outbound call.
 | `radio_directory` | on | Search directory and Find new stream (radio-browser.info) |
 | `firmware_release` | on | Check for firmware and download a release from GitHub |
 | `web_links` | on | Show optional links to websites |
-| Radio station checks (Radio settings) | off | Background re-check of stations; stopped by offline mode |
+| `radio.background_check` (Settings, Radio) | off | Background re-check of stations: off, daily or weekly; stopped by offline mode. A new station is checked once when added, and every station just before Play |
 | `updates.mode` | off | Timed update checks; Check now still works unless offline mode is on |
 
 **What the console shows offline.** Settings shows an "offline" badge on Internet use.

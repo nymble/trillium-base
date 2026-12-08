@@ -501,14 +501,9 @@ mod tests {
             format!("http://127.0.0.1:{p}/a.png")
         };
         assert_eq!(judge_art(fetch_art(&st, &refused)), Art::Miss(MissWhy::Network), "no one listening");
-        // Behind an HTTP proxy a DNS failure comes back as the proxy's 5xx (still a Miss).
-        let proxied = ["http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"].iter().any(|k| std::env::var_os(k).is_some());
-        let dns = judge_art(fetch_art(&st, "http://no-such-host.invalid/a.png"));
-        if proxied {
-            assert!(matches!(dns, Art::Miss(_)), "DNS failure through a proxy");
-        } else {
-            assert_eq!(dns, Art::Miss(MissWhy::Network), "DNS failure");
-        }
+        // Direct: curl exit 6, a network miss. Behind a (transparent) proxy the proxy answers
+        // with an HTTP error instead. Either way: no art, the page keeps its placeholder.
+        assert!(matches!(judge_art(fetch_art(&st, "http://no-such-host.invalid/a.png")), Art::Miss(_)), "DNS failure");
         assert_eq!(judge_art(fetch_art(&st, &serve("HTTP/1.1 500 Internal Server Error", b"oops".to_vec()))), Art::Miss(MissWhy::Bad), "HTTP error");
         assert_eq!(judge_art(fetch_art(&st, &serve("HTTP/1.1 404 Not Found", b"<html>gone</html>".to_vec()))), Art::Miss(MissWhy::Bad), "HTTP 404");
         assert_eq!(judge_art(fetch_art(&st, &serve("HTTP/1.1 200 OK\r\nContent-Type: image/png", b"<html>not an image</html>".to_vec()))), Art::Miss(MissWhy::Bad), "junk with an image type");

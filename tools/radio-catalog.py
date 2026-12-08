@@ -908,6 +908,16 @@ def cmd_write(pi_file):
         if s.get("source"):
             rec["source"] = s["source"]
         out.append(rec)
+    # PL-34 additions, tested separately (console probe + 15 s play); kept as they are.
+    import radio_additions_pl34
+    # Tag keywords that would misfile these (ukrainian contains "rain" -> sleep; lounge -> electronic).
+    PL34_CATS = {"soma-christmas": ["jazz"], "soma-scanner": ["news"]}
+    have = {o["id"] for o in out}
+    for r in radio_additions_pl34.A:
+        if r["id"] not in have:
+            rec = dict(r)
+            rec["cats"] = PL34_CATS.get(r["id"], notes.cats_for(r))
+            out.append(rec)
     doc = dict(groups=[dict(id=i, name=n) for i, n in GROUPS if any(o["group"] == i for o in out)],
                cats=[dict(id=i, name=n) for i, n in notes.CATS if any(i in o["cats"] for o in out)], stations=out)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

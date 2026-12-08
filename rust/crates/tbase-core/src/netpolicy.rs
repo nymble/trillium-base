@@ -18,7 +18,10 @@ use serde::{Deserialize, Serialize};
 pub enum Feature {
     /// Playing a station the owner pressed Play on (and the check just before it).
     RadioPlay,
-    /// Background re-check of saved stations (when added, played, or on a schedule).
+    /// The one check of a station the owner just added. Stopped by offline mode.
+    StationAdded,
+    /// Background re-check of stations on a schedule: `radio.background_check` (off, daily,
+    /// weekly; off by default).
     RadioCheck,
     /// Radio cover art: a station's logo and the cover a stream announces for what is playing,
     /// fetched once and kept on the unit. Approved by the owner (2026-12-07); on by default.
@@ -36,8 +39,9 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Feature; 7] = [
+    pub const ALL: [Feature; 8] = [
         Feature::RadioPlay,
+        Feature::StationAdded,
         Feature::RadioCheck,
         Feature::RadioArt,
         Feature::ArtworkLookup,
@@ -49,7 +53,8 @@ impl Feature {
     pub fn name(self) -> &'static str {
         match self {
             Feature::RadioPlay => "radio",
-            Feature::RadioCheck => "station checks",
+            Feature::StationAdded => "the check of a new station",
+            Feature::RadioCheck => "background station checks",
             Feature::RadioArt => "radio cover art",
             Feature::ArtworkLookup => "online artwork",
             Feature::RadioDirectory => "station directory",
@@ -90,10 +95,11 @@ impl Default for Network {
 
 impl Network {
     /// Whether `f` may reach the internet. `radio_checks` is the station re-check switch
-    /// kept with the Radio settings.
+    /// (`radio.background_check` is not off).
     pub fn allows(&self, f: Feature, radio_checks: bool) -> Result<(), String> {
         let own = match f {
             Feature::RadioPlay => true,
+            Feature::StationAdded => true,
             Feature::RadioCheck => radio_checks,
             Feature::RadioArt => self.radio_art,
             Feature::ArtworkLookup => self.artwork_lookup,
@@ -130,7 +136,7 @@ mod tests {
         for f in [Feature::ArtworkLookup, Feature::RadioCheck] {
             assert!(n.allows(f, false).is_err(), "{f:?} must be off by default");
         }
-        for f in [Feature::RadioArt, Feature::RadioPlay, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates] {
+        for f in [Feature::RadioArt, Feature::RadioPlay, Feature::StationAdded, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates] {
             assert!(n.allows(f, false).is_ok(), "{f:?} is started by the owner");
         }
     }

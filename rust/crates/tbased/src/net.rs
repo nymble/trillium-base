@@ -53,6 +53,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn station_checks_follow_the_radio_setting_and_offline() {
+        let mut s = Settings::default();
+        assert_eq!(s.radio.background_check, "off");
+        assert!(curl(&s, Feature::RadioCheck, true).is_err(), "background checks are opt-in");
+        assert!(curl(&s, Feature::StationAdded, true).is_ok(), "a new station is checked once");
+        for p in ["daily", "weekly"] {
+            s.radio.background_check = p.into();
+            assert!(curl(&s, Feature::RadioCheck, true).is_ok(), "{p}");
+        }
+        s.network.offline = true;
+        assert!(curl(&s, Feature::RadioCheck, true).is_err());
+        assert!(curl(&s, Feature::StationAdded, true).is_err());
+        assert!(curl(&s, Feature::RadioPlay, true).is_ok(), "the check before Play stays");
+    }
+
     /// Every `curl` this crate starts goes through `net::curl`: no other source file may name
     /// it as a program, and none may talk to an AI or LLM service.
     #[test]

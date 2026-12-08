@@ -17,9 +17,12 @@
 //! user added (the console's `streams.m3u`); the URL form survives a library rescan.
 //!
 //! A check opens the stream with `curl` (under `taskset -c 0-2 nice -n 19`, never the audio
-//! CPU), reads the first few kilobytes, and closes it. The background pass spreads one check at a
-//! time evenly over six hours, so every station is looked at about every six hours without a
-//! burst. Playback is never started or touched by a check.
+//! CPU), reads the first few kilobytes, and closes it. A station is checked when it is first added
+//! (a stream added in the console) and when it is selected for play (the console probes before
+//! Play). The background re-check is the setting `radio.background_check`: "off" (default,
+//! opt-in), "daily" or "weekly". It spreads one check at a time evenly over the period, oldest first, and
+//! only checks a station that is a full period old (or was never checked), so there is no burst.
+//! Playback is never started or touched by a check.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -37,9 +40,10 @@ use serde_json::{json, Value};
 
 use crate::radio::public_url;
 use crate::state::App;
+use tbase_core::netpolicy::Feature;
 
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
-    ("GET", "/api/v1/radio/state", "My stations: {mine:[key], hidden:[id], played:{key:unix}, overrides:{key:{url,codec,br}}, health:{key:{checked, ok, ok_at, fail_at, since, fails, note, codec, play_ok_at, play_fail_at, play_note}}, now, check_hours, offline_days}"),
+    ("GET", "/api/v1/radio/state", "My stations: {mine:[key], hidden:[id], played:{key:unix}, overrides:{key:{url,codec,br}}, health:{key:{checked, ok, ok_at, fail_at, since, fails, note, codec, play_ok_at, play_fail_at, play_note}}, now, check_hours, background_check, offline_days}"),
     ("PUT", "/api/v1/radio/mine", "{keys:[key]} replace the ordered personal list (reorder, remove from the list; nothing is deleted)"),
     ("POST", "/api/v1/radio/mine", "{add:[key], remove:[key], front:bool} change the personal list"),
     ("PUT", "/api/v1/radio/hidden", "{ids:[id]} replace the set of built-in stations hidden from the lists"),
@@ -49,7 +53,6 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/radio/check", "{url, key?} probe a stream now (a few seconds): {ok, note, checked, codec}; recorded when the key is a listed station"),
 ];
 
-const CHECK_EVERY: u64 = 6 * 3600;
 const OFFLINE_AFTER: u64 = 3 * 86400;
 const MAX_KEYS: usize = 3000;
 
@@ -454,13 +457,21 @@ pub fn judge(buf: &[u8]) -> Probe {
     }
 }
 
+/// Check `url` for `f`, or why the network policy does not allow it (then nothing is
+/// opened and nothing is recorded: offline mode never marks a station as failing).
+pub fn probe_for(f: Feature, url: &str) -> Result<Probe, String> {
+    let st = APP.get().map(|a| a.settings()).unwrap_or_default();
+    let cmd = crate::net::curl(&st, f, true)?;
+    Ok(probe(cmd, url))
+}
+
 /// Open the stream, read about 12 KB, close. Blocks for at most ~10 s.
-pub fn probe(url: &str) -> Probe {
+fn probe(mut cmd: Command, url: &str) -> Probe {
     if !public_url(url) {
         return Probe { ok: false, note: "not a public address".into(), ..Default::default() };
     }
-    let mut child = match Command::new("taskset")
-        .args(["-c", "0-2", "nice", "-n", "19", "curl", "-sS", "-i", "-L", "-m", "9", "--connect-timeout", "5", "--max-redirs", "5", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", "trillium-base-radio/1", "-H", "Icy-MetaData: 0", url])
+    let mut child = match cmd
+        .args(["-sS", "-i", "-L", "-m", "9", "--connect-timeout", "5", "--max-redirs", "5", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", "trillium-base-radio/1", "-H", "Icy-MetaData: 0", url])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -519,12 +530,47 @@ fn targets() -> Vec<(String, String)> {
     out
 }
 
-/// Pick the target checked longest ago; a listed station goes first once it is a full period old.
-fn pick(t: &[(String, String)], health: &HashMap<String, Health>, mine: &[String], at: u64) -> Option<(String, String)> {
+/// Pick the station due for a background re-check: the one checked longest ago among those a full
+/// `period` old or never checked. A listed (My stations) station that is due goes first. None
+/// when nothing is due, so a station is never checked more often than the period.
+fn pick(t: &[(String, String)], health: &HashMap<String, Health>, mine: &[String], at: u64, period: u64) -> Option<(String, String)> {
     let age = |k: &String| health.get(k).map(|h| h.checked).unwrap_or(0);
+    let due = |k: &String| { let c = age(k); c == 0 || at.saturating_sub(c) >= period };
     let listed: HashSet<&String> = mine.iter().collect();
-    let due = t.iter().filter(|(k, _)| listed.contains(k) && at.saturating_sub(age(k)) >= CHECK_EVERY).min_by_key(|(k, _)| age(k));
-    due.or_else(|| t.iter().min_by_key(|(k, _)| age(k))).cloned()
+    let first = t.iter().filter(|(k, _)| listed.contains(k) && due(k)).min_by_key(|(k, _)| age(k));
+    first.or_else(|| t.iter().filter(|(k, _)| due(k)).min_by_key(|(k, _)| age(k))).cloned()
+}
+
+/// Seconds between two background checks of one station, from the setting; None when off.
+fn background_period() -> (String, Option<u64>) {
+    let mode = APP.get().map(|a| a.settings().radio.background_check.clone()).unwrap_or_else(|| "off".into());
+    let p = match mode.as_str() {
+        "off" => None,
+        "daily" => Some(86400),
+        "weekly" => Some(7 * 86400),
+        _ => None,
+    };
+    (if p.is_none() { "off".into() } else { mode }, p)
+}
+
+static APP: OnceLock<Arc<App>> = OnceLock::new();
+
+/// Check one stream in the background and record it under `key` (a stream just added).
+pub fn check_added(key: String, url: String) {
+    tokio::spawn(async move {
+        let Some(s) = store() else { return };
+        let _slot = crate::radio::net_slots().acquire().await;
+        let Ok(Ok(r)) = tokio::task::spawn_blocking(move || probe_for(Feature::StationAdded, &url)).await else { return };
+        {
+            let mut h = s.health.lock().unwrap();
+            let e = h.entry(key).or_default();
+            e.record(r.ok, &r.note, now());
+            if !r.codec.is_empty() {
+                e.codec = r.codec.clone();
+            }
+        }
+        s.save_health();
+    });
 }
 
 pub fn start(app: Arc<App>) {
@@ -555,20 +601,35 @@ pub fn start(app: Arc<App>) {
             let _ = std::fs::remove_dir(&old);
         });
     }
+    let _ = APP.set(app);
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(120)).await;
         let mut since_save = 0u32;
         loop {
+            let (_, period) = background_period();
+            // Off, or offline mode on: no background checks (and no "checked" times recorded).
+            let allowed = APP.get().is_some_and(|a| a.settings().net_allows(Feature::RadioCheck).is_ok());
+            let Some(period) = period.filter(|_| allowed) else {
+                tokio::time::sleep(Duration::from_secs(300)).await;
+                continue;
+            };
             let s = store().expect("store set");
             let t = targets();
             if t.is_empty() {
                 tokio::time::sleep(Duration::from_secs(600)).await;
                 continue;
             }
+            // One check at a time, spread evenly over the period (at most one a minute when
+            // stations are newly due, at most one every six hours when the list is short).
+            let gap = (period / t.len() as u64).clamp(60, 6 * 3600);
             let (health, mine) = (s.health.lock().unwrap().clone(), s.saved.lock().unwrap().mine.clone());
-            if let Some((k, u)) = pick(&t, &health, &mine, now()) {
+            if let Some((k, u)) = pick(&t, &health, &mine, now(), period) {
                 let _slot = crate::radio::net_slots().acquire().await;
-                let r = tokio::task::spawn_blocking(move || probe(&u)).await.unwrap_or(Probe { ok: false, note: "check failed".into(), codec: String::new() });
+                let r = match tokio::task::spawn_blocking(move || probe_for(Feature::RadioCheck, &u)).await {
+                    Ok(Ok(r)) => r,
+                    Ok(Err(_)) => continue,
+                    Err(_) => Probe { ok: false, note: "check failed".into(), codec: String::new() },
+                };
                 {
                     let mut h = s.health.lock().unwrap();
                     let e = h.entry(k).or_default();
@@ -582,9 +643,13 @@ pub fn start(app: Arc<App>) {
                     s.save_health();
                     since_save = 0;
                 }
+                tokio::time::sleep(Duration::from_secs(gap)).await;
+            } else {
+                // Nothing due: wait until the oldest check reaches the period (bounded).
+                let oldest = t.iter().map(|(k, _)| health.get(k).map(|h| h.checked).unwrap_or(0)).min().unwrap_or(0);
+                let wait = (oldest + period).saturating_sub(now()).clamp(60, 6 * 3600);
+                tokio::time::sleep(Duration::from_secs(wait)).await;
             }
-            let gap = (CHECK_EVERY / t.len() as u64).clamp(3, 90);
-            tokio::time::sleep(Duration::from_secs(gap)).await;
         }
     });
 }
@@ -597,7 +662,7 @@ async fn state() -> R {
     let health = s.health.lock().unwrap().clone();
     Ok(Json(json!({
         "mine": saved.mine, "hidden": saved.hidden, "played": saved.played, "overrides": saved.overrides, "migrated": saved.migrated,
-        "health": health, "now": now(), "check_hours": CHECK_EVERY / 3600, "offline_days": OFFLINE_AFTER / 86400,
+        "health": health, "now": now(), "background_check": background_period().0, "check_hours": background_period().1.map(|p| p / 3600), "offline_days": OFFLINE_AFTER / 86400,
     })))
 }
 
@@ -754,7 +819,8 @@ async fn check(Json(b): Json<CheckBody>) -> R {
     }
     let url = b.url.clone();
     let _slot = crate::radio::net_slots().acquire().await.map_err(|_| bad("busy"))?;
-    let r = tokio::task::spawn_blocking(move || probe(&url)).await.map_err(|_| bad("check failed"))?;
+    // The check just before or after Play: the owner's own request, allowed in offline mode.
+    let r = tokio::task::spawn_blocking(move || probe_for(Feature::RadioPlay, &url)).await.map_err(|_| bad("check failed"))?.map_err(|e| bad(&e))?;
     let at = now();
     if let Some(k) = b.key.filter(|k| valid_key(k)) {
         {
@@ -818,16 +884,22 @@ mod tests {
     }
 
     #[test]
-    fn picks_oldest_and_due_listed_first() {
+    fn picks_oldest_due_only_listed_first() {
+        let week = 7 * 86400;
         let t: Vec<(String, String)> = ["a", "b", "c"].iter().map(|k| (k.to_string(), format!("http://x.org/{k}"))).collect();
         let mut h = HashMap::new();
         h.insert("a".to_string(), Health { checked: 900, ..Default::default() });
         h.insert("b".to_string(), Health { checked: 500, ..Default::default() });
         h.insert("c".to_string(), Health { checked: 800, ..Default::default() });
-        assert_eq!(pick(&t, &h, &[], 1000).unwrap().0, "b");
-        let now = CHECK_EVERY + 850;
-        assert_eq!(pick(&t, &h, &["c".to_string()], now).unwrap().0, "c");
-        assert_eq!(pick(&t, &HashMap::new(), &[], 1000).unwrap().1.starts_with("http"), true);
+        // None is a week old: nothing is due, so the background pass waits.
+        assert!(pick(&t, &h, &[], 1000, week).is_none());
+        let now = week + 850;
+        assert_eq!(pick(&t, &h, &[], now, week).unwrap().0, "b");
+        assert_eq!(pick(&t, &h, &["c".to_string()], now, week).unwrap().0, "c");
+        // A listed station that is not due does not jump the queue.
+        assert_eq!(pick(&t, &h, &["c".to_string()], week + 750, week).unwrap().0, "b");
+        // Never checked counts as due; daily is a day.
+        assert_eq!(pick(&t, &HashMap::new(), &[], 1000, 86400).unwrap().1.starts_with("http"), true);
     }
 
     #[test]

@@ -982,6 +982,7 @@ async fn settings_put(State(app): S, Json(mut s): Json<Settings>) -> R {
         return Err(bad("system.ptp_transport must be UDPv4 or L2"));
     }
     s.updates.validate().map_err(bad)?;
+    s.radio.validate().map_err(bad)?;
     s.system.normalize();
     let was_updates_mode = app.settings().updates.mode;
     let was = app.settings().system;

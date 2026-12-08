@@ -24,8 +24,9 @@ All go through `tbased/src/net.rs` (`net::curl`), which checks the policy first.
 | # | Where | Calls | Why | Needed offline? | Switch | Default |
 |---|---|---|---|---|---|---|
 | 1 | MPD (`tbase-mpd`), started by `/music/play` | The station's stream URL | Play a station the owner pressed Play on | No: internet radio needs the internet | none (the owner's own request); allowed in offline mode | On |
-| 2 | `radio_state.rs` `probe`, `POST /radio/check` | The stream URL, about 12 KB | Check a station just before or after it is played | No | `RadioPlay` (with Play) | On |
-| 3 | `radio_state.rs` background loop | Every saved and built-in station, one at a time | Station freshness ("Checked 12 min ago", Offline group) | No | Station checks (Radio settings) and offline mode | **Off** (was every 6 hours, always on) |
+| 2 | `radio_state.rs` `probe_for(RadioPlay)`, `POST /radio/check` | The stream URL, about 12 KB (5 s to connect, 9 s in all) | The check just before or after Play ("Won't play here") | No | none (with Play); allowed in offline mode | On |
+| 2a | `radio_state.rs` `check_added` (`probe_for(StationAdded)`), from `stream_add` | The new stream URL, once | Check a station the owner just added | No | Offline mode | On |
+| 3 | `radio_state.rs` background loop (`probe_for(RadioCheck)`) | One station at a time, spread over the period | Station freshness (Offline group, "Unreachable since …") | No | `radio.background_check` = off, daily or weekly (Settings, Radio); offline mode stops it | **Off** (was every 6 hours, always on) |
 | 4 | `radio.rs` `GET /radio/art` (Radio cards; Now playing for a station) | A station's logo URL, or the cover a stream announces for what is playing (`amgArtworkURL="..."` in its title) | Radio cover art, kept on the unit after the first fetch so it shows offline | No: art already on the unit is served from disk | `network.radio_art` (older name `station_logos`) | On (approved by the owner 2026-12-07) |
 | 5 | `radio.rs` `GET /radio/search`, Radio page **Search directory** and **Find new stream** | `*.api.radio-browser.info` | Find stations and replacement streams | No | `network.radio_directory` | On (owner presses the button) |
 | 6 | `firmware.rs` `latest`, **Check for firmware** (`/firmware?refresh=1`, `/firmware/boards?refresh=1`) | `api.github.com/repos/nymble/trillium/releases/latest` | Latest Trillium firmware release | No | `network.firmware_release` | On (owner presses the button) |
@@ -34,9 +35,13 @@ All go through `tbased/src/net.rs` (`net::curl`), which checks the policy first.
 | 9 | `update_cli.rs` (`trillium-base update check / apply / auto`, `tbase-update.timer`) | `api.github.com`, `github.com/.../releases/download/...` | Signed application updates | No | `updates.mode` for the timer; offline mode stops all | **Off** (`updates.mode = "off"`) |
 | 10 | — | — | Online album art or metadata lookup | — | `network.artwork_lookup` (reserved; nothing uses it) | Off |
 
-With **offline mode** on, rows 2 to 10 make no request: `net::curl` refuses before a
+With **offline mode** on, rows 2a to 10 make no request: `net::curl` refuses before a
 command is built, and the console says "Offline mode is on". Row 1 still opens a station
 when the owner presses Play, and says plainly that it may not play.
+
+A check the policy refuses opens nothing and records nothing, so offline mode never marks
+a station as failing. A station that did fail its check shows as unavailable ("Won't play
+here", "Unreachable since …", the Offline group), never as "checked just now".
 
 ## Radio cover art: failure handling
 

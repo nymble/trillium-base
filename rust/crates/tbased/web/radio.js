@@ -8,7 +8,7 @@
 const RA = {
   poll: 0, volBound: false,
   catalog: [], groups: [], groupName: {}, cats: [], catName: {}, added: [], dir: [], dirLast: null,
-  my: [], hidden: new Set(), played: {}, over: {}, health: {}, skew: 0, offlineDays: 3, checkHours: 6, migrated: true,
+  my: [], hidden: new Set(), played: {}, over: {}, health: {}, skew: 0, offlineDays: 3, bg: "off", migrated: true,
   file: "", filter: "all", cat: "", q: "", adfree: false, showHidden: false, sort: "default", shown: 48, offOpen: false,
   logoCache: new Map(), obs: null, moreObs: null, hl: 0, drag: "",
 };
@@ -106,6 +106,9 @@ function raWhen(t) {
 }
 function raHealth(s) { const k = raHKey(s); return k ? RA.health[k] || null : null; }
 function raDown(s) { const h = raHealth(s); return !!(h && h.since); }
+// How the background re-check (Settings > Radio: off, daily, weekly) is worded.
+const raBgAgain = () => RA.bg === "off" ? "It is checked again when you play it." : `It is checked again in the background about once a ${RA.bg === "daily" ? "day" : "week"}, and when you play it.`;
+const raBgEvery = () => RA.bg === "off" ? "" : ` in the background about once a ${RA.bg === "daily" ? "day" : "week"}`;
 function raOffline(s) { const h = raHealth(s); return !!(h && h.since && raNow() - h.since >= RA.offlineDays * 86400); }
 function raLangName(code) {
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code; } catch (e) { return code; }
@@ -254,6 +257,7 @@ const RA_ADS = {
 const RA_PAGE = 48;
 function raHealthHtml(s) {
   if (s.kind === "directory") return "";
+  if (s.blocked) return `<div class="ra-health bad" data-h="blocked" title="${esc(s.blocked)}. Listed anyway; press Play to try it."><span class="ra-dot" aria-hidden="true"></span>Blocked<span class="ra-h2"> · ${esc(s.blocked)}</span></div>`;
   const h = raHealth(s);
   // A real play on this unit that failed (after its latest good play) outranks the check.
   if (h && h.play_fail_at && h.play_fail_at > (h.play_ok_at || 0)) {
@@ -262,7 +266,7 @@ function raHealthHtml(s) {
   if (!h || !h.checked) return `<div class="ra-health" data-h="new"><span class="ra-dot" aria-hidden="true"></span>Not checked yet</div>`;
   if (h.since) {
     const off = raOffline(s);
-    return `<div class="ra-health bad" data-h="down" title="${esc(h.note || "No audio")}. It is checked again about every ${RA.checkHours} hours."><span class="ra-dot" aria-hidden="true"></span>${off ? "Offline" : "Unreachable"} since ${esc(raWhen(h.since))}<span class="ra-h2"> · checked ${esc(raAgo(h.checked))}</span></div>`;
+    return `<div class="ra-health bad" data-h="down" title="${esc(h.note || "No audio")}. ${raBgAgain()}"><span class="ra-dot" aria-hidden="true"></span>${off ? "Offline" : "Unreachable"} since ${esc(raWhen(h.since))}<span class="ra-h2"> · checked ${esc(raAgo(h.checked))}</span></div>`;
   }
   return `<div class="ra-health ok" data-h="ok" title="Opened from this unit and delivered audio"><span class="ra-dot" aria-hidden="true"></span>Checked ${esc(raAgo(h.checked))}</div>`;
 }
@@ -276,7 +280,8 @@ function raCardHtml(s, pos) {
   const fmt = [s.codec, s.br ? `${s.br} kbps` : ""].filter(Boolean).join(" ");
   const ads = RA_ADS[s.ads];
   const hidden = s.kind === "catalog" && RA.hidden.has(s.key);
-  const tags = (s.tags || []).slice(0, 4).map((t) => `<button type="button" class="ra-tag" data-act="tag" data-v="${esc(t)}" title="Find more ${esc(t)}">${esc(t)}</button>`).join("");
+  const tagRank = (t) => ["left", "right", "official", "unofficial", "seasonal"].includes(t) ? 0 : 1;
+  const tags = (s.tags || []).slice().sort((x, y) => tagRank(x) - tagRank(y)).slice(0, 5).map((t) => `<button type="button" class="ra-tag" data-act="tag" data-v="${esc(t)}" title="Find more ${esc(t)}">${esc(t)}</button>`).join("");
   const lang = s.lang && s.lang !== "en" ? raLangName(s.lang) : "";
   const sub = [s.place, lang, s.kind === "added" ? "Added by you" : ""].filter(Boolean).join(" · ");
   const reorder = raReorderOn() && pos != null;
@@ -400,7 +405,7 @@ async function raBody() {
       <input class="input" name="name" placeholder="Name" aria-label="Station name" autocomplete="off">
       <input class="input mono" name="url" placeholder="https://…" aria-label="Stream URL" inputmode="url" autocomplete="off" required>
       <button class="btn primary" type="submit">Add</button></form>
-    <div class="muted small mu-note">${RA.catalog.length} built-in stations: free, public streams with no login. Every station is opened from this unit about every ${RA.checkHours} hours (one at a time, a few seconds of audio) and again just before you press Play, so the cards show whether it still works. A station that has not answered for ${RA.offlineDays} days moves to Offline; it stays listed and is checked again. Internet radio plays on this unit only while you choose to. Streams you add are kept in ${esc(RA.file)}, and your list in My stations is kept on this unit. Logos are fetched once by this unit and kept on its data drive. The directory is radio-browser.info; its stations are community-listed and not checked here.</div>`;
+    <div class="muted small mu-note">${RA.catalog.length} built-in stations: free, public streams with no login. Every station is opened from this unit (a few seconds of audio) when it is first added and again just before you press Play${RA.bg === "off" ? "" : `, and${raBgEvery()} (one station at a time, spread out; change this in Settings, Radio)`}, so the cards show whether it still works. A station that has not answered for ${RA.offlineDays} days moves to Offline; it stays listed and is checked again. Internet radio plays on this unit only while you choose to. Streams you add are kept in ${esc(RA.file)}, and your list in My stations is kept on this unit. Logos are fetched once by this unit and kept on its data drive. The directory is radio-browser.info; its stations are community-listed and not checked here.</div>`;
   const q = $("#ra-q", el);
   q.oninput = () => { RA.q = q.value; raGrid(true); };
   q.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); raDirSearch(); } };
@@ -457,7 +462,7 @@ function raSectionNote() {
   const f = RA.filter;
   if (f === "mine") return `<p class="muted small ra-help">Your own list, in your own order. Press ☆ on any station (built-in, from the directory, or one you added) to put it here. “Remove from list” only takes it off this list; the station is kept. Choose Sort → My order, then drag a card or use ↑ ↓ to rearrange.</p>`;
   if (f === "added") return `<p class="muted small ra-help">Streams you added by URL or from a directory search. They are new stations on this unit, so you can delete them here; deleting does not touch anything else.</p>`;
-  if (f === "offline") return `<p class="muted small ra-help">Stations that have not delivered audio from this unit for ${RA.offlineDays} days or more. They stay listed and are checked again every ${RA.checkHours} hours; one that answers moves back by itself. “Find new stream” looks for another address for the same station.</p>`;
+  if (f === "offline") return `<p class="muted small ra-help">Stations that have not delivered audio from this unit for ${RA.offlineDays} days or more. They stay listed and are checked again${raBgEvery()}, and when you play them; one that answers moves back by itself. “Find new stream” looks for another address for the same station.</p>`;
   return "";
 }
 function raGrid(reset) {
@@ -478,7 +483,7 @@ function raGrid(reset) {
     + (main.length ? `<div class="ra-grid" id="ra-cards">${shown.map((s, i) => raCardHtml(s, pos(s, i))).join("")}</div>` : `<div class="empty-state ra-empty">${esc(empty)}</div>`)
     + (left > 0 ? `<div class="ra-more"><button type="button" class="btn ghost" data-act="more" id="ra-more">Show ${Math.min(left, RA_PAGE)} more <span class="muted">(${left} left)</span></button></div>` : "")
     + (off.length ? `<details class="ra-offline" id="ra-offline"${RA.offOpen ? " open" : ""}><summary><h3 class="mu-h">Offline <span class="muted small">${off.length}</span></h3></summary>
-        <p class="muted small ra-help">Not answering from this unit for ${RA.offlineDays} days or more. Still listed, still checked every ${RA.checkHours} hours.</p>
+        <p class="muted small ra-help">Not answering from this unit for ${RA.offlineDays} days or more. Still listed, ${RA.bg === "off" ? "checked again when you play it" : `still checked${raBgEvery()} and when you play it`}.</p>
         <div class="ra-grid">${off.map((s) => raCardHtml(s, null)).join("")}</div></details>` : "");
   const od = $("#ra-offline", el);
   if (od) od.ontoggle = () => { RA.offOpen = od.open; };
@@ -759,7 +764,7 @@ async function raLoadState() {
   RA.health = st.health || {};
   RA.skew = (st.now || 0) - Date.now() / 1000;
   RA.offlineDays = st.offline_days || 3;
-  RA.checkHours = st.check_hours || 6;
+  RA.bg = ["off", "daily", "weekly"].includes(st.background_check) ? st.background_check : "off";
   RA.migrated = !!st.migrated;
 }
 // A replacement stream picked with "Find new stream" is applied over the built-in address.

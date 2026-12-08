@@ -1929,7 +1929,7 @@ async function renderSettingsBase() {
       <div class="row"><label class="switch"><input type="checkbox" id="net-dir" ${net.radio_directory !== false ? "checked" : ""}><span></span></label><span>Search directory on the Radio page (radio-browser.info)</span></div>
       <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="net-fw" ${net.firmware_release !== false ? "checked" : ""}><span></span></label><span>Check for firmware reads the latest release from GitHub</span></div>
       <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="net-links" ${net.web_links !== false ? "checked" : ""}><span></span></label><span>Show links to websites (MusicBrainz, station sites). A link opens only when you click it.</span></div>
-      <div class="muted small" style="margin-top:10px" id="net-more">Online album art lookup: not used. Updates have their own card; offline mode stops them. Full list: docs/NETWORK.md.</div>
+      <div class="muted small" style="margin-top:10px" id="net-more">Online album art lookup: not used. Background station re-checks are set in the Radio card and updates in the Updates card; offline mode stops both. Full list: docs/NETWORK.md.</div>
     </div>
     <div class="card">
       <div class="card-head"><h3>Audio</h3></div>
@@ -1965,6 +1965,12 @@ async function renderSettingsBase() {
       </div>
       <div class="risk caution" style="margin-top:10px"><b>!</b> The console is plain HTTP on the LAN. Anyone on this network with the pairing token can change the sound. On venue networks, prefer a direct cable.</div>
       <div class="row" style="margin-top:10px"><button class="btn ghost small" id="forget">Forget token in this browser</button><span class="muted small">New token on the device: <code>trillium-base pair --rotate</code></span></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Radio</h3></div>
+      <div class="row"><label for="radio-bg" style="margin-right:8px">Background re-check of stations</label>
+        <select class="input" id="radio-bg">${["off", "daily", "weekly"].map((v) => `<option value="${v}" ${((st.radio || {}).background_check || "off") === v ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}</select></div>
+      <div class="muted small" style="margin-top:6px">Every station is checked when it is first added and again just before you press Play. This adds a background pass: Off never re-checks in the background; Daily and Weekly (opt-in) re-check each station about once a day or once a week, one station at a time, spread evenly over the period. A check opens the stream for a few seconds and never touches playback.</div>
     </div>
     <div class="card">
       <div class="card-head"><h3>About</h3></div>
@@ -2066,6 +2072,8 @@ async function renderSettingsBase() {
       if (!confirm(msg)) return;
     }
     n.network = Object.assign({}, n.network || {}, { offline: $("#net-offline").checked, radio_art: $("#net-logos").checked, radio_directory: $("#net-dir").checked, firmware_release: $("#net-fw").checked, web_links: $("#net-links").checked });
+    n.radio = n.radio || {};
+    n.radio.background_check = $("#radio-bg").value;
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
   });

@@ -1333,9 +1333,11 @@ async fn stream_add(Json(b): Json<StreamBody>) -> R {
         if v.iter().any(|e| e.url == url) {
             return Err("that stream is already in the list".into());
         }
-        v.push(tbase_music::m3u::Entry { name, url });
+        v.push(tbase_music::m3u::Entry { name, url: url.clone() });
         crate::paths::write_atomic(&m.streams_path, tbase_music::m3u::render(&v).as_bytes())
             .map_err(|e| e.to_string())?;
+        // A stream is checked when it is first added (in the background, recorded in health).
+        crate::radio_state::check_added(format!("u:{url}"), url);
         if m.scan.lock().unwrap().running {
             return Ok(json!({ "ok": true, "pending": true }));
         }
