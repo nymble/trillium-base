@@ -34,7 +34,7 @@ mod tests {
     #[test]
     fn offline_builds_no_request() {
         let mut s = Settings::default();
-        s.network = Network { offline: true, station_logos: true, artwork_lookup: true, radio_directory: true, firmware_release: true, web_links: true };
+        s.network = Network { offline: true, radio_art: true, artwork_lookup: true, radio_directory: true, firmware_release: true, web_links: true };
         for f in Feature::ALL {
             let r = curl(&s, f, true);
             if f == Feature::RadioPlay {
@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn defaults_build_no_background_request() {
         let s = Settings::default();
-        for f in [Feature::StationLogos, Feature::ArtworkLookup, Feature::RadioCheck] {
+        for f in [Feature::ArtworkLookup, Feature::RadioCheck] {
             assert!(curl(&s, f, false).is_err(), "{f:?}");
         }
     }

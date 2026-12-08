@@ -26,7 +26,7 @@ All go through `tbased/src/net.rs` (`net::curl`), which checks the policy first.
 | 1 | MPD (`tbase-mpd`), started by `/music/play` | The station's stream URL | Play a station the owner pressed Play on | No: internet radio needs the internet | none (the owner's own request); allowed in offline mode | On |
 | 2 | `radio_state.rs` `probe`, `POST /radio/check` | The stream URL, about 12 KB | Check a station just before or after it is played | No | `RadioPlay` (with Play) | On |
 | 3 | `radio_state.rs` background loop | Every saved and built-in station, one at a time | Station freshness ("Checked 12 min ago", Offline group) | No | Station checks (Radio settings) and offline mode | **Off** (was every 6 hours, always on) |
-| 4 | `radio.rs` `GET /radio/art` | A station's logo URL (station website, favicon) | Station logos, kept on the unit after the first fetch | No: logos already on the unit are served from disk | `network.station_logos` | **Off** (was on: fetched on first view) |
+| 4 | `radio.rs` `GET /radio/art` (Radio cards; Now playing for a station) | A station's logo URL, or the cover a stream announces for what is playing (`amgArtworkURL="..."` in its title) | Radio cover art, kept on the unit after the first fetch so it shows offline | No: art already on the unit is served from disk | `network.radio_art` (older name `station_logos`) | On (approved by the owner 2026-12-07) |
 | 5 | `radio.rs` `GET /radio/search`, Radio page **Search directory** and **Find new stream** | `*.api.radio-browser.info` | Find stations and replacement streams | No | `network.radio_directory` | On (owner presses the button) |
 | 6 | `firmware.rs` `latest`, **Check for firmware** (`/firmware?refresh=1`, `/firmware/boards?refresh=1`) | `api.github.com/repos/nymble/trillium/releases/latest` | Latest Trillium firmware release | No | `network.firmware_release` | On (owner presses the button) |
 | 7 | `firmware.rs` `fetch` (release) | The release's UF2 asset on GitHub | Store a published firmware image | No | `network.firmware_release` | On (owner presses the button) |
@@ -38,11 +38,42 @@ With **offline mode** on, rows 2 to 10 make no request: `net::curl` refuses befo
 command is built, and the console says "Offline mode is on". Row 1 still opens a station
 when the owner presses Play, and says plainly that it may not play.
 
+## Radio cover art: failure handling
+
+Approved 2026-12-07 as an online feature, on by default, with its own switch, and stopped
+by offline mode. Code: `tbased/src/radio.rs` (`art`, `fetch_art`, `judge_art`,
+`announced_art`); page side `web/radio.js` (cards) and `web/music.js` (`muStreamArt`).
+
+- **Order.** Now playing for a station shows the cover the stream announces, else the
+  station's logo, else the station's initials. Cards show the logo or the initials. The
+  page paints the placeholder first and swaps in a picture only when one arrives, so art
+  never holds up playback or the page.
+- **Cache first.** Art already fetched is served from `<radio dir>/art/` on the data drive
+  (bounded to 3000 files) whatever the network state, so it shows offline.
+- **Off or offline.** No fetch; 404, and the page keeps its logo or placeholder.
+- **Short and bounded.** At most three network fetches at once; the page waits at most
+  2 s for a slot (then 503 and the placeholder). Each fetch: 3 s to connect, 8 s in all,
+  http(s) only, at most 4 redirects, public addresses only (no LAN, loopback or `.local`),
+  under `taskset -c 0-2 nice -n 19`, never on the audio CPU.
+- **No network, DNS failure, refused, TLS failure, timeout** (curl 5, 6, 7, 28, 35, 52,
+  55, 56): no art, retried after 10 minutes.
+- **HTTP error, not an image, empty, oversized** (curl 22 or 63, or the bytes are not
+  PNG, JPEG, GIF, WebP, ICO or SVG, or more than 1.5 MB): no art, remembered for 6 hours.
+  The type is decided from the bytes, not from the server's Content-Type.
+- **Remote text is never metadata.** Only the image address is taken from a stream
+  title; the title shown is the sanitised "Artist - Title" (see Now-playing text). An
+  SVG is served with `Content-Security-Policy: sandbox`.
+- **Tests.** `radio::tests::art_network_failures_retry_soon`,
+  `art_bad_answers_are_remembered`, `art_images_pass`, `miss_markers_expire`,
+  `offline_or_off_fetches_nothing`, `announced_cover_is_an_address_only`, and
+  `art_fetch_failure_paths` (real curl against a local server: refused, DNS, HTTP 500
+  and 404, junk with an image type, oversized, a real image).
+
 ## In the browser
 
 The console page loads nothing from the internet. Its `Content-Security-Policy` includes
 `img-src 'self' data: blob:`, so even a stray remote image URL is not loaded; station
-logos come through row 4. Links to websites are plain links that open only when clicked:
+logos and stream covers come through row 4. Links to websites are plain links that open only when clicked:
 
 | Link | Where | Switch |
 |---|---|---|

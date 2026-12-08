@@ -20,8 +20,9 @@ pub enum Feature {
     RadioPlay,
     /// Background re-check of saved stations (when added, played, or on a schedule).
     RadioCheck,
-    /// Fetch a station's logo from its website and keep it on the unit.
-    StationLogos,
+    /// Radio cover art: a station's logo and the cover a stream announces for what is playing,
+    /// fetched once and kept on the unit. Approved by the owner (2026-12-07); on by default.
+    RadioArt,
     /// Look up album art or metadata on the internet. Nothing uses this yet; reserved so
     /// a future lookup is off unless the owner turns it on.
     ArtworkLookup,
@@ -38,7 +39,7 @@ impl Feature {
     pub const ALL: [Feature; 7] = [
         Feature::RadioPlay,
         Feature::RadioCheck,
-        Feature::StationLogos,
+        Feature::RadioArt,
         Feature::ArtworkLookup,
         Feature::RadioDirectory,
         Feature::FirmwareRelease,
@@ -49,7 +50,7 @@ impl Feature {
         match self {
             Feature::RadioPlay => "radio",
             Feature::RadioCheck => "station checks",
-            Feature::StationLogos => "station logos",
+            Feature::RadioArt => "radio cover art",
             Feature::ArtworkLookup => "online artwork",
             Feature::RadioDirectory => "station directory",
             Feature::FirmwareRelease => "firmware release check",
@@ -64,9 +65,11 @@ pub struct Network {
     /// Master switch. On: the unit makes no internet requests of its own; only a station
     /// the owner presses Play on is opened. Local libraries keep working.
     pub offline: bool,
-    /// Fetch station logos from station websites (off: logos already on the unit still
-    /// show, others show a placeholder).
-    pub station_logos: bool,
+    /// Radio cover art (station logos and the cover a stream announces), fetched with short
+    /// timeouts and kept on the unit. Off: art already on the unit still shows, the rest
+    /// shows a placeholder. (`station_logos` is the older name.)
+    #[serde(alias = "station_logos")]
+    pub radio_art: bool,
     /// Online album art and metadata lookup. Off; album art comes from the files'
     /// embedded pictures, folder images (cover.jpg, folder.jpg, ...) and the local cache.
     pub artwork_lookup: bool,
@@ -81,7 +84,7 @@ pub struct Network {
 
 impl Default for Network {
     fn default() -> Self {
-        Network { offline: false, station_logos: false, artwork_lookup: false, radio_directory: true, firmware_release: true, web_links: true }
+        Network { offline: false, radio_art: true, artwork_lookup: false, radio_directory: true, firmware_release: true, web_links: true }
     }
 }
 
@@ -92,17 +95,17 @@ impl Network {
         let own = match f {
             Feature::RadioPlay => true,
             Feature::RadioCheck => radio_checks,
-            Feature::StationLogos => self.station_logos,
+            Feature::RadioArt => self.radio_art,
             Feature::ArtworkLookup => self.artwork_lookup,
             Feature::RadioDirectory => self.radio_directory,
             Feature::FirmwareRelease => self.firmware_release,
             Feature::Updates => true,
         };
         if self.offline && f != Feature::RadioPlay {
-            return Err(format!("Offline mode is on: {} is not used (Settings, Network)", f.name()));
+            return Err(format!("Offline mode is on: {} is not used (Settings, Internet use)", f.name()));
         }
         if !own {
-            return Err(format!("{} is off (Settings, Network)", capitalise(f.name())));
+            return Err(format!("{} is off (Settings, Internet use)", capitalise(f.name())));
         }
         Ok(())
     }
@@ -124,17 +127,17 @@ mod tests {
     fn defaults_fetch_nothing_on_their_own() {
         let n = Network::default();
         assert!(!n.offline);
-        for f in [Feature::StationLogos, Feature::ArtworkLookup, Feature::RadioCheck] {
+        for f in [Feature::ArtworkLookup, Feature::RadioCheck] {
             assert!(n.allows(f, false).is_err(), "{f:?} must be off by default");
         }
-        for f in [Feature::RadioPlay, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates] {
+        for f in [Feature::RadioArt, Feature::RadioPlay, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates] {
             assert!(n.allows(f, false).is_ok(), "{f:?} is started by the owner");
         }
     }
 
     #[test]
     fn offline_stops_everything_but_play() {
-        let n = Network { offline: true, station_logos: true, artwork_lookup: true, radio_directory: true, firmware_release: true, web_links: true };
+        let n = Network { offline: true, radio_art: true, artwork_lookup: true, radio_directory: true, firmware_release: true, web_links: true };
         for f in Feature::ALL {
             let r = n.allows(f, true);
             if f == Feature::RadioPlay {
@@ -148,16 +151,19 @@ mod tests {
     #[test]
     fn per_feature_switches() {
         let mut n = Network::default();
-        n.station_logos = true;
-        assert!(n.allows(Feature::StationLogos, false).is_ok());
+        assert!(n.allows(Feature::RadioArt, false).is_ok());
+        n.radio_art = false;
+        assert_eq!(n.allows(Feature::RadioArt, false).unwrap_err(), "Radio cover art is off (Settings, Internet use)");
         n.radio_directory = false;
-        assert_eq!(n.allows(Feature::RadioDirectory, false).unwrap_err(), "Station directory is off (Settings, Network)");
+        assert_eq!(n.allows(Feature::RadioDirectory, false).unwrap_err(), "Station directory is off (Settings, Internet use)");
         assert!(n.allows(Feature::RadioCheck, true).is_ok());
     }
 
     #[test]
     fn older_settings_files_get_the_defaults() {
         let n: Network = toml::from_str("offline = true").unwrap();
-        assert!(n.offline && !n.station_logos && n.radio_directory && n.web_links);
+        assert!(n.offline && n.radio_art && n.radio_directory && n.web_links && !n.artwork_lookup);
+        let old: Network = toml::from_str("station_logos = false").unwrap();
+        assert!(!old.radio_art, "the older name still reads");
     }
 }

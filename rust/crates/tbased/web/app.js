@@ -1924,8 +1924,8 @@ async function renderSettingsBase() {
       <div class="risk">This unit works without the internet. Music, Spoken, Listen, Synth, scenes, recordings, NAS and SMB libraries and other units on this network never need it. Album art and names come from the files, their folders (cover.jpg, folder.jpg) and the copy kept on this unit.</div>
       <div class="row" style="margin-top:10px"><label class="switch"><input type="checkbox" id="net-offline" ${net.offline ? "checked" : ""}><span></span></label><span>Offline mode: this unit makes no internet requests. Only a radio station you press Play on is opened.</span></div>
       <div class="lbl" style="margin:14px 0 6px">When online</div>
-      <div class="row"><label class="switch"><input type="checkbox" id="net-logos" ${net.station_logos ? "checked" : ""}><span></span></label><span>Fetch station logos from station websites</span></div>
-      <div class="muted small" style="margin:2px 0 8px">Off: logos already on this unit still show; others show the station's initials.</div>
+      <div class="row"><label class="switch"><input type="checkbox" id="net-logos" ${net.radio_art !== false ? "checked" : ""}><span></span></label><span>Radio cover art: station logos and the cover a station sends for what is playing</span></div>
+      <div class="muted small" style="margin:2px 0 8px">Fetched once with a short timeout and kept on this unit, so it also shows offline. Off, or when a fetch fails: art already on this unit still shows; otherwise the station logo or its initials.</div>
       <div class="row"><label class="switch"><input type="checkbox" id="net-dir" ${net.radio_directory !== false ? "checked" : ""}><span></span></label><span>Search directory on the Radio page (radio-browser.info)</span></div>
       <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="net-fw" ${net.firmware_release !== false ? "checked" : ""}><span></span></label><span>Check for firmware reads the latest release from GitHub</span></div>
       <div class="row" style="margin-top:8px"><label class="switch"><input type="checkbox" id="net-links" ${net.web_links !== false ? "checked" : ""}><span></span></label><span>Show links to websites (MusicBrainz, station sites). A link opens only when you click it.</span></div>
@@ -2065,7 +2065,7 @@ async function renderSettingsBase() {
         : "AirPlay mode stops the shared clock, starts AirPlay 2 receive, and turns Energy-Efficient Ethernet back on if this unit switched it off. Turning EEE on can also drop the link for a few seconds. Continue?";
       if (!confirm(msg)) return;
     }
-    n.network = Object.assign({}, n.network || {}, { offline: $("#net-offline").checked, station_logos: $("#net-logos").checked, radio_directory: $("#net-dir").checked, firmware_release: $("#net-fw").checked, web_links: $("#net-links").checked });
+    n.network = Object.assign({}, n.network || {}, { offline: $("#net-offline").checked, radio_art: $("#net-logos").checked, radio_directory: $("#net-dir").checked, firmware_release: $("#net-fw").checked, web_links: $("#net-links").checked });
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
   });

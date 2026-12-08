@@ -377,8 +377,9 @@ blobs dropped, broadcaster key="value" dumps reduced to "Artist - Title") and th
 renders it as text.
 
 **Opt-in rule.** Anything else that reaches the internet needs the owner's approval and a
-switch to turn it off. A feature that fetches on its own (station logos, background
-station checks, artwork lookup, timed updates) is off until the owner turns it on. A
+switch to turn it off. A feature that fetches on its own (background station checks, album artwork lookup,
+timed updates) is off until the owner turns it on; radio cover art is approved and on,
+and still has its own switch and obeys offline mode. A
 feature the owner starts with a button (Play on a station, Search directory, Check for
 firmware, Check now for updates) is on, and has a switch. Web links (MusicBrainz, station
 websites) are optional links only: they load nothing until clicked and can be hidden.
@@ -394,7 +395,7 @@ outbound call.
 | Setting | Default | Effect |
 |---|---|---|
 | `offline` | off | Master switch: no internet requests at all, except a station the owner presses Play on |
-| `station_logos` | off | Fetch station logos from station sites (logos already on the unit still show) |
+| `radio_art` | on (approved 2026-12-07) | Radio cover art: station logos and the cover a stream announces, short timeouts, cached on the unit; on any failure the logo or a placeholder shows |
 | `artwork_lookup` | off | Reserved for an online album art lookup; nothing uses it |
 | `radio_directory` | on | Search directory and Find new stream (radio-browser.info) |
 | `firmware_release` | on | Check for firmware and download a release from GitHub |
