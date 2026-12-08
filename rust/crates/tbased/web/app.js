@@ -1951,6 +1951,12 @@ async function renderSettingsBase() {
       <div class="row" style="margin-top:10px"><button class="btn ghost small" id="forget">Forget token in this browser</button><span class="muted small">New token on the device: <code>trillium-base pair --rotate</code></span></div>
     </div>
     <div class="card">
+      <div class="card-head"><h3>Radio</h3></div>
+      <div class="row"><label for="radio-bg" style="margin-right:8px">Background re-check of stations</label>
+        <select class="input" id="radio-bg">${["off", "daily", "weekly"].map((v) => `<option value="${v}" ${((st.radio || {}).background_check || "off") === v ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}</select></div>
+      <div class="muted small" style="margin-top:6px">Every station is checked when it is first added and again just before you press Play. This adds a background pass: Off never re-checks in the background; Daily and Weekly (opt-in) re-check each station about once a day or once a week, one station at a time, spread evenly over the period. A check opens the stream for a few seconds and never touches playback.</div>
+    </div>
+    <div class="card">
       <div class="card-head"><h3>About</h3></div>
       <div class="about-brand"><img src="/brand/lockup-primary.svg" alt="Trillium"><span class="muted">Base · Console</span></div>
       <div class="kv">
@@ -2049,6 +2055,8 @@ async function renderSettingsBase() {
         : "AirPlay mode stops the shared clock, starts AirPlay 2 receive, and turns Energy-Efficient Ethernet back on if this unit switched it off. Turning EEE on can also drop the link for a few seconds. Continue?";
       if (!confirm(msg)) return;
     }
+    n.radio = n.radio || {};
+    n.radio.background_check = $("#radio-bg").value;
     n.midi.autoconnect = $("#midi-auto").checked; n.midi.ignore = $("#midi-ignore").value.split(",").map((s) => s.trim()).filter(Boolean);
     try { await put("/settings", n); toast("Settings saved"); renderSettings(); } catch (e) { fail(e); }
   });

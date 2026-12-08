@@ -151,7 +151,11 @@ Where stations come from:
   ("via internet-radio.com", "via Wikipedia list", "via Instead of Doomscrolling"). Every
   stream was opened from the unit before it was listed. `tools/radio-import.py` fetches the
   two directory sources into `tools/radio-sources/`; `tools/radio_notes.py` holds the
-  category rules and curated notes.
+  category rules and curated notes. Tags also mark political talk as `left` or `right`,
+  political and foreign stations as `official` (the broadcaster's own stream) or `unofficial`
+  (a third-party relay or platform listing), and holiday SomaFM channels as `seasonal`.
+  A station that failed the 15 s real-play test on this unit is kept with a `blocked` reason
+  and its card shows **Blocked** with that reason; Play still tries it.
 - **Added by you**: streams added by URL or from a directory search
   (`GET`/`POST`/`DELETE /api/v1/music/streams`, file `~/.config/trillium-base/music/streams.m3u`).
 - **Directory search**: a proxy for radio-browser.info; nothing is kept unless you add it.
@@ -162,9 +166,16 @@ Removing a station from it only unlists it. The same file holds the built-in sta
 hid, when each was last played, and replacement stream URLs picked with *Find new stream*.
 The first visit imports the browser's old starred list and every previously added stream.
 
-**Stream health** (`radio_state.rs`): the unit opens every known stream (built-in and added)
-about every 6 hours, one at a time, reads about 12 KB with `curl` under
-`taskset -c 0-2 nice -n 19`, and closes it; a check is also made just before Play. Results
+**Stream health** (`radio_state.rs`): the unit checks a station when it is first added (a
+stream added through `POST /api/v1/music/streams` is probed in the background) and when it is
+selected for play (the Radio page probes just before Play). A background re-check of every
+known stream is optional: the setting `radio.background_check` (Settings → Radio, or
+`PUT /api/v1/settings`) is `off` (default), `daily` or `weekly`; any other value is refused
+with 400. When it is on, the pass opens one stream at a time, spread evenly over the period,
+oldest first, and only a station whose last check is a full period old (or that was never
+checked), so there is no burst. A check reads about 12 KB with `curl` under
+`taskset -c 0-2 nice -n 19`, and closes it. `GET /api/v1/radio/state` reports the mode as
+`background_check`. Results
 (`checked`, `ok_at`, `since`, `note`) live in `radio/health.json`. A station with no audio for
 3 days is shown in an *Offline* group; it is still checked and returns by itself. Checks never
 start or touch playback. The radio directory is `/data/tbase/radio/` when the data drive is

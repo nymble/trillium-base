@@ -15,6 +15,41 @@ pub struct Settings {
     pub watchdog: Watchdog,
     pub system: System,
     pub updates: Updates,
+    pub radio: Radio,
+}
+
+/// Radio station checks. Stations are checked when first added and when selected for play;
+/// this only sets the background re-check.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Radio {
+    /// Background re-check of every station: "off" (default, opt-in), "daily" or "weekly".
+    pub background_check: String,
+}
+
+impl Default for Radio {
+    fn default() -> Self {
+        Radio { background_check: "off".into() }
+    }
+}
+
+impl Radio {
+    /// Seconds between background checks of one station, or None when off.
+    pub fn period_s(&self) -> Option<u64> {
+        match self.background_check.as_str() {
+            "off" => None,
+            "daily" => Some(86400),
+            "weekly" => Some(7 * 86400),
+            _ => None,
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !["off", "daily", "weekly"].contains(&self.background_check.as_str()) {
+            return Err("radio.background_check must be off, daily or weekly".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -305,6 +340,7 @@ impl Default for Settings {
             watchdog: Watchdog::default(),
             system: System::default(),
             updates: Updates::default(),
+            radio: Radio::default(),
         }
     }
 }
@@ -337,5 +373,29 @@ impl Settings {
             ),
             (true, true) => ("ready", format!("Ready: {} mode to {} as {}.", a.mode, a.target, a.account)),
         }
+    }
+}
+
+#[cfg(test)]
+mod radio_tests {
+    use super::*;
+
+    #[test]
+    fn radio_background_check_defaults_to_off_and_rejects_others() {
+        let d = Settings::default();
+        assert_eq!(d.radio.background_check, "off");
+        assert_eq!(d.radio.period_s(), None);
+        let s: Settings = toml::from_str("").unwrap();
+        assert_eq!(s.radio.background_check, "off");
+        for (v, p) in [("off", None), ("daily", Some(86400)), ("weekly", Some(7 * 86400))] {
+            let r = Radio { background_check: v.into() };
+            assert!(r.validate().is_ok());
+            assert_eq!(r.period_s(), p);
+        }
+        for v in ["", "hourly", "Weekly", "monthly"] {
+            assert!(Radio { background_check: v.into() }.validate().is_err(), "{v}");
+        }
+        let s: Settings = toml::from_str("[radio]\nbackground_check = \"daily\"\n").unwrap();
+        assert_eq!(s.radio.background_check, "daily");
     }
 }

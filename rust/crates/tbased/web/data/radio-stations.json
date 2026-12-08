@@ -11423,6 +11423,1203 @@
 "br":128,
 "logo":null,
 "source":"via Wikipedia list"
+},
+{
+"id":"live365-classic-deep-cuts",
+"name":"Classic Deep Cuts",
+"group":"rock",
+"cats":[
+"rock"
+],
+"tags":[
+"classic rock",
+"deep cuts",
+"70s",
+"80s"
+],
+"place":"Live365, US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://live365.com/",
+"desc":"Classic rock album tracks beyond the usual hits, streamed on Live365.",
+"url":"https://streaming.live365.com/a72496",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Live365 page"
+},
+{
+"id":"tunein-antifa-laut",
+"name":"Antifa (laut.fm)",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"antifa",
+"left",
+"politics",
+"unofficial"
+],
+"place":"laut.fm, DE",
+"cc":"DE",
+"lang":"de",
+"ads":null,
+"fmt":"DJ shows and talk, schedule varies",
+"home":"https://laut.fm/antifa",
+"desc":"Community station on the laut.fm platform with anti-fascist politics, punk and talk. Not run by a broadcaster.",
+"url":"https://laut.fm/antifa",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"TuneIn"
+},
+{
+"id":"antifafm",
+"name":"Antifa FM",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"antifa",
+"left",
+"politics",
+"unofficial"
+],
+"place":"Internet",
+"cc":"",
+"lang":"en",
+"ads":null,
+"fmt":"Continuous music and talk",
+"home":"https://antifafm.com/",
+"desc":"Internet station with anti-fascist politics and punk and alternative music.",
+"url":"https://a12.asurahosting.com/listen/antifafm/radio.mp3",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Antifa FM site",
+"blocked":"stops after a few seconds on this unit"
+},
+{
+"id":"wbai",
+"name":"WBAI 99.5",
+"group":"talk",
+"cats":[
+"news",
+"community"
+],
+"tags":[
+"left",
+"progressive",
+"politics",
+"pacifica",
+"community",
+"official"
+],
+"place":"New York, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.wbai.org/",
+"desc":"Pacifica's New York listener-supported station: progressive news, public affairs and community programmes.",
+"url":"https://streaming.wbai.org/wbai_verizon",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (WBAI)"
+},
+{
+"id":"kpfk",
+"name":"KPFK 90.7",
+"group":"talk",
+"cats":[
+"news",
+"community"
+],
+"tags":[
+"left",
+"progressive",
+"politics",
+"pacifica",
+"community",
+"official"
+],
+"place":"Los Angeles, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.kpfk.org/",
+"desc":"Pacifica's Los Angeles listener-supported station: progressive news, public affairs, arts and music.",
+"url":"https://streams.pacifica.org:9000/kpfk_128",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"Station site (Pacifica)"
+},
+{
+"id":"kfcf",
+"name":"KFCF 88.1",
+"group":"talk",
+"cats":[
+"news",
+"community"
+],
+"tags":[
+"left",
+"progressive",
+"politics",
+"pacifica",
+"community",
+"official"
+],
+"place":"Fresno, US",
+"cc":"US",
+"lang":"en",
+"ads":"pledge",
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.kfcf.org/",
+"desc":"Pacifica-affiliated community station in California's Central Valley: progressive talk and community programmes.",
+"url":"https://stream.kfcf.org:8443/128",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"Station site (KFCF)"
+},
+{
+"id":"democracy-now",
+"name":"Democracy Now!",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"left",
+"progressive",
+"politics",
+"news",
+"official"
+],
+"place":"New York, US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Daily one-hour news programme, repeated",
+"home":"https://www.democracynow.org/",
+"desc":"Independent daily news hour with a progressive, grassroots point of view.",
+"url":"http://mpeg.democracynow.org:8000/stream-64",
+"codec":"MP3",
+"br":64,
+"logo":null,
+"source":"Station site (Democracy Now!)"
+},
+{
+"id":"progressive-voices",
+"name":"Progressive Voices",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"left",
+"progressive",
+"politics",
+"talk",
+"unofficial"
+],
+"place":"US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://tunein.com/",
+"desc":"Progressive talk network carrying liberal and left-leaning talk shows.",
+"url":"https://tunein.cdnstream1.com/3549_128.mp3",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"TuneIn"
+},
+{
+"id":"fox-news-radio",
+"name":"Fox News Radio",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"right",
+"conservative",
+"politics",
+"news",
+"official"
+],
+"place":"New York, US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"News headlines, updates and conservative talk",
+"home":"https://radio.foxnews.com/",
+"desc":"Fox News' radio network: news updates and conservative talk programming.",
+"url":"https://live.amperwave.net/direct/foxnewsradio-foxnewsradioaac-imc?source=fnr.web",
+"codec":"AAC",
+"br":0,
+"logo":null,
+"source":"Station site (Fox News Radio)"
+},
+{
+"id":"blaze-radio",
+"name":"Blaze Radio",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"right",
+"conservative",
+"politics",
+"talk",
+"official"
+],
+"place":"Irving, US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.theblaze.com/radio",
+"desc":"TheBlaze's conservative talk radio network.",
+"url":"https://playerservices.streamtheworld.com/api/livestream-redirect/BLZE_1.mp3",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (TheBlaze)"
+},
+{
+"id":"salem-news",
+"name":"Salem News Channel (relay)",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"right",
+"conservative",
+"politics",
+"news",
+"unofficial"
+],
+"place":"US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"News and conservative talk",
+"home":"https://www.salemnewschannel.com/",
+"desc":"Salem Media's conservative news and talk, heard here through a third-party relay.",
+"url":"https://tc1.bahamatel.net:7928/;?type=http&nocache=6029555",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Radio Browser (third-party relay)"
+},
+{
+"id":"wabc",
+"name":"WABC 770",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"right",
+"conservative",
+"politics",
+"talk",
+"official"
+],
+"place":"New York, US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://wabcradio.com/",
+"desc":"New York talk station with conservative and news talk hosts.",
+"url":"https://playerservices.streamtheworld.com/api/livestream-redirect/WABCAM.mp3",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (WABC)"
+},
+{
+"id":"red-state-talk",
+"name":"Red State Talk Radio",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"right",
+"conservative",
+"politics",
+"talk",
+"unofficial"
+],
+"place":"US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.radio.co/",
+"desc":"Conservative talk radio streamed on the radio.co platform.",
+"url":"https://s2.radio.co/s572ad25f7/listen",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Radio Browser"
+},
+{
+"id":"patriot-1360",
+"name":"Patriot 1360",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"right",
+"conservative",
+"politics",
+"talk",
+"official"
+],
+"place":"US",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.iheart.com/",
+"desc":"Conservative talk station carried on iHeartRadio.",
+"url":"https://ample.revma.ihrhls.com/zc249",
+"codec":"AAC",
+"br":0,
+"logo":null,
+"source":"iHeartRadio"
+},
+{
+"id":"kstar-talk",
+"name":"K-Star Talk Radio",
+"group":"talk",
+"cats":[
+"news"
+],
+"tags":[
+"right",
+"conservative",
+"politics",
+"talk",
+"unofficial"
+],
+"place":"Internet",
+"cc":"US",
+"lang":"en",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.radioboss.fm/",
+"desc":"Conservative talk streamed through RadioBOSS.",
+"url":"https://c23.radioboss.fm/stream/204",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Radio Browser"
+},
+{
+"id":"ru-vesti-fm",
+"name":"Vesti FM",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"state",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Rolling news and talk",
+"home":"https://radiovesti.ru/",
+"desc":"State broadcaster VGTRK's rolling news and talk station.",
+"url":"https://icecast-vgtrk.cdnvideo.ru/vestifm_aac_64kbps",
+"codec":"AAC",
+"br":64,
+"logo":null,
+"source":"Station site (VGTRK)"
+},
+{
+"id":"ru-mayak",
+"name":"Radio Mayak",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"state",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://radiomayak.ru/",
+"desc":"VGTRK's news, talk and music station.",
+"url":"http://icecast.vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps",
+"codec":"MP3",
+"br":192,
+"logo":null,
+"source":"Station site (VGTRK)"
+},
+{
+"id":"ru-radio-rossii",
+"name":"Radio Rossii",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"culture",
+"state",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://www.radiorus.ru/",
+"desc":"VGTRK's national general station: news, talk, culture and music.",
+"url":"http://icecast.vgtrk.cdnvideo.ru/rrzonam_mp3_128kbps",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"Station site (VGTRK)"
+},
+{
+"id":"ru-echo",
+"name":"Echo (Ekho Moskvy online)",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"independent",
+"official"
+],
+"place":"Online",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://echofm.online/",
+"desc":"The online continuation of the Echo of Moscow talk station, run by former staff outside Russia.",
+"url":"https://i1.echofm.online:8443/stream",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Echo)"
+},
+{
+"id":"ru-kommersant",
+"name":"Kommersant FM",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"business",
+"talk",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Business and news talk",
+"home":"https://www.kommersant.ru/fm",
+"desc":"Business news and talk from the Kommersant publishing house.",
+"url":"https://kommersant77.hostingradio.ru:8085/kommersant128.mp3",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"Station site (Kommersant)"
+},
+{
+"id":"ru-sputnik",
+"name":"Sputnik (Voice of Russia stream)",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"state",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://ria.ru/",
+"desc":"State news agency Rossiya Segodnya's Sputnik radio, Russian service.",
+"url":"https://icecast-rian.cdnvideo.ru/voicerushi",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (RIA Novosti / Sputnik)"
+},
+{
+"id":"ru-govorit-moskva",
+"name":"Govorit Moskva",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://govoritmoskva.ru/",
+"desc":"Moscow news and talk station.",
+"url":"https://media.govoritmoskva.ru/radio/rufm.mp3",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Govorit Moskva)"
+},
+{
+"id":"ru-rusradio",
+"name":"Russkoe Radio",
+"group":"pop",
+"cats":[
+"world",
+"pop"
+],
+"tags":[
+"pop",
+"russian pop",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://rusradio.ru/",
+"desc":"Russian pop hits.",
+"url":"https://rusradio.hostingradio.ru/rusradio96.aacp",
+"codec":"AAC",
+"br":96,
+"logo":null,
+"source":"Station site (Russkoe Radio)"
+},
+{
+"id":"ru-nashe",
+"name":"Nashe Radio",
+"group":"rock",
+"cats":[
+"world",
+"rock"
+],
+"tags":[
+"rock",
+"russian rock",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://www.nashe.ru/",
+"desc":"Russian rock.",
+"url":"http://nashe1.hostingradio.ru/nashe-128.mp3",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"Station site (Nashe Radio)"
+},
+{
+"id":"ru-europa-plus",
+"name":"Europa Plus",
+"group":"pop",
+"cats":[
+"world",
+"pop"
+],
+"tags":[
+"pop",
+"hits",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://europaplus.ru/",
+"desc":"Pop and dance hits.",
+"url":"http://ep128server.streamr.ru:8030/ep128",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"Station site (Europa Plus)"
+},
+{
+"id":"ru-retro",
+"name":"Retro FM",
+"group":"pop",
+"cats":[
+"world",
+"rock",
+"pop"
+],
+"tags":[
+"oldies",
+"retro",
+"80s",
+"90s",
+"official"
+],
+"place":"Moscow, Russia",
+"cc":"RU",
+"lang":"ru",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://retrofm.ru/",
+"desc":"Soviet and international hits of the 70s to 90s.",
+"url":"http://retroserver.streamr.ru:8043/retro128",
+"codec":"MP3",
+"br":128,
+"logo":null,
+"source":"Station site (Retro FM)"
+},
+{
+"id":"ua-radio-nv",
+"name":"Radio NV",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"independent",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://radio.nv.ua/",
+"desc":"Independent Ukrainian news and talk station.",
+"url":"http://91.218.212.84:8000/radionv.mp3",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Radio NV)",
+"blocked":"did not start playing on this unit"
+},
+{
+"id":"ua-ukrainske-radio",
+"name":"Ukrainske Radio (UR1)",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"culture",
+"state",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://ukr.radio/",
+"desc":"Ukraine's public broadcaster, first channel: news, talk and culture.",
+"url":"http://91.218.213.49:8000/ur1-mp3",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Suspilne)"
+},
+{
+"id":"ua-hromadske",
+"name":"Hromadske Radio",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"independent",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://hromadske.radio/",
+"desc":"Independent, community-funded Ukrainian news and talk.",
+"url":"http://91.218.212.67:8000/stream-ps-hi",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Hromadske Radio)"
+},
+{
+"id":"ua-pryamiy",
+"name":"Priamyi FM",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://prm.ua/",
+"desc":"Ukrainian news and talk radio.",
+"url":"https://cast.mediaonline.net.ua/prmfm320",
+"codec":"MP3",
+"br":320,
+"logo":null,
+"source":"Station site (Priamyi)"
+},
+{
+"id":"ua-yedyni-novyny",
+"name":"Yedyni Novyny (United News)",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Rolling news",
+"home":"https://radioplayer.ua/",
+"desc":"The national joint news broadcast, carried on the Radioplayer Ukraine platform.",
+"url":"https://online-news.radioplayer.ua/RadioNews",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Radioplayer Ukraine"
+},
+{
+"id":"ua-radio-24",
+"name":"Radio 24",
+"group":"talk",
+"cats":[
+"world",
+"news"
+],
+"tags":[
+"news",
+"talk",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Talk and news, scheduled shows",
+"home":"https://radio24.ua/",
+"desc":"Ukrainian news and talk station.",
+"url":"http://lux.radio.tvstitch.com/kyiv/max_adv_sd",
+"codec":"AAC",
+"br":0,
+"logo":null,
+"source":"Station site (Radio 24)"
+},
+{
+"id":"ua-kiss-fm",
+"name":"Kiss FM Ukraine",
+"group":"pop",
+"cats":[
+"world",
+"pop"
+],
+"tags":[
+"pop",
+"dance",
+"hits",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://www.kissfm.ua/",
+"desc":"Dance and pop hits.",
+"url":"https://online.kissfm.ua/KissFM_HD",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Kiss FM)"
+},
+{
+"id":"ua-hit-fm",
+"name":"Hit FM Ukraine",
+"group":"pop",
+"cats":[
+"world",
+"pop"
+],
+"tags":[
+"pop",
+"hits",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://www.hitfm.ua/",
+"desc":"Pop hits.",
+"url":"https://online.hitfm.ua/HitFM_HD",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Hit FM)",
+"blocked":"stops after a few seconds on this unit"
+},
+{
+"id":"ua-nashe-radio",
+"name":"Nashe Radio Ukraine",
+"group":"rock",
+"cats":[
+"world",
+"rock"
+],
+"tags":[
+"rock",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://www.nasheradio.ua/",
+"desc":"Ukrainian and international rock.",
+"url":"http://online.nasheradio.ua/NasheRadio",
+"codec":"MP3",
+"br":0,
+"logo":null,
+"source":"Station site (Nashe Radio)",
+"blocked":"stopped before 15 s of playback on this unit (played 13.6 s)"
+},
+{
+"id":"ua-lux-fm",
+"name":"Lux FM",
+"group":"pop",
+"cats":[
+"world",
+"pop"
+],
+"tags":[
+"pop",
+"hits",
+"official"
+],
+"place":"Kyiv, Ukraine",
+"cc":"UA",
+"lang":"uk",
+"ads":null,
+"fmt":"Continuous music channel",
+"home":"https://lux.fm/",
+"desc":"Ukrainian and international pop hits.",
+"url":"http://lux.radio.tvstitch.com/kyiv/lux_adv_sd",
+"codec":"AAC",
+"br":0,
+"logo":null,
+"source":"Station site (Lux FM)"
+},
+{
+"id":"soma-chillits",
+"name":"SomaFM Chillits Radio",
+"group":"eclectic",
+"cats":[
+"eclectic"
+],
+"tags":[
+"chill",
+"live"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/chillits/",
+"desc":"Celebrating 25 years of music, chilling and camping. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/chillits-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/chillits256.png?v=1772560615",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-christmas",
+"name":"SomaFM Christmas Lounge",
+"group":"jazz",
+"cats":[
+"jazz"
+],
+"tags":[
+"holiday",
+"seasonal",
+"lounge"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/christmas/",
+"desc":"Chilled holiday grooves and classic winter lounge tracks. Kid and parent safe. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/christmas-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/christmas256.png?v=1342304089",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-deptstore",
+"name":"SomaFM Department Store Christmas",
+"group":"pop",
+"cats":[
+"pop"
+],
+"tags":[
+"holiday",
+"seasonal",
+"elevator"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/deptstore/",
+"desc":"Holiday elevator music from a more innocent time. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/deptstore-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/deptstore256.png?v=1576736359",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-jollysoul",
+"name":"SomaFM Jolly Ol' Soul",
+"group":"jazz",
+"cats":[
+"jazz",
+"pop"
+],
+"tags":[
+"holiday",
+"seasonal",
+"soul"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/jollysoul/",
+"desc":"Where we cut right to the soul of the season. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/jollysoul-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/jollysoul256.png?v=1417386956",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-live",
+"name":"SomaFM SomaFM Live",
+"group":"eclectic",
+"cats":[
+"eclectic"
+],
+"tags":[
+"live",
+"specials"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/live/",
+"desc":"Special live events and rebroadcasts of past live events. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/live-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/live256.png?v=1782343535",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-scanner",
+"name":"SomaFM SF Police Scanner",
+"group":"noise",
+"cats":[
+"news"
+],
+"tags":[
+"scanner",
+"live"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/scanner/",
+"desc":"San Francisco public-safety scanner feed. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/scanner-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/scanner256.png?v=1674935912",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-specials",
+"name":"SomaFM SomaFM Specials",
+"group":"eclectic",
+"cats":[
+"eclectic"
+],
+"tags":[
+"specials",
+"eclectic"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/specials/",
+"desc":"Rotating special programmes: Afternoon Jazz, Wavepool, DubX, The Surf Report and more. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/specials-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/specials256.png?v=1674947103",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-xmasinfrisko",
+"name":"SomaFM Xmas in Frisko",
+"group":"eclectic",
+"cats":[
+"eclectic"
+],
+"tags":[
+"holiday",
+"seasonal",
+"eclectic"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/xmasinfrisko/",
+"desc":"SomaFM's wacky and eclectic holiday mix. Not for the easily offended. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/xmasinfrisko-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/xmasinfrisko256.jpg?v=1444422142",
+"source":"SomaFM API (channels.json)"
+},
+{
+"id":"soma-xmasrocks",
+"name":"SomaFM Christmas Rocks!",
+"group":"rock",
+"cats":[
+"eclectic",
+"rock"
+],
+"tags":[
+"holiday",
+"seasonal",
+"indie",
+"alternative"
+],
+"place":"San Francisco, US",
+"cc":"US",
+"lang":"en",
+"ads":"none",
+"fmt":"24/7 curated channel, no ad breaks",
+"home":"https://somafm.com/xmasrocks/",
+"desc":"An indie and alternative holiday season. SomaFM is an independent, listener-supported network run from San Francisco, with no advertising.",
+"url":"https://ice6.somafm.com/xmasrocks-128-mp3",
+"codec":"MP3",
+"br":128,
+"logo":"https://api.somafm.com/logos/256/xmasrocks256.png?v=1351794707",
+"source":"SomaFM API (channels.json)"
 }
 ]
 }
