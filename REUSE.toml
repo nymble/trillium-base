@@ -10,6 +10,12 @@ path = [
   "sbom/**", "library/**", "docs/**",
   "etc/**", "home/**", "boot/**", "kernel/**", "packages/**",
   "keys/*.pub", "**.minisig", "**/fixtures/*.pub",
+  # SD image recipe: a version string read with `cat`, a kernel command-line
+  # fragment, and boot config.txt fragments (no comment header added, so their
+  # contents reach the image unchanged).
+  "image/VERSION",
+  "image/layer/trillium-base.d/for/linux-base/cmdline.d/*",
+  "image/layer/trillium-base.d/for/rpi-boot-firmware/config.txt.d/*",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Paul Lambert"
