@@ -350,6 +350,10 @@ pub fn init(app: Arc<App>) {
     let index = index.map(|mut ix| {
         let mf = local::load_manifest(&dir, &cfg.local);
         tbase_music::spoken::local::sync_index(&mut ix, &cfg, &mf);
+        // Descriptions saved by an earlier build are cleaned the same way as on a scan.
+        for it in ix.items.iter_mut() {
+            it.description = tbase_music::display::description(&it.description);
+        }
         ix
     });
     let store = JsonFile(dir.join("state.json"));

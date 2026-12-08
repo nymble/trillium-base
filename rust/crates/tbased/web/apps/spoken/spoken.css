@@ -118,7 +118,7 @@
 .spk-acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 12px; }
 .spk-acts .btn.big { display: inline-flex; align-items: center; gap: 8px; padding-inline: 22px; }
 .spk-acts .spk-i { width: 16px; height: 16px; }
-.spk-desc { color: var(--text-2); max-width: 70ch; line-height: 1.5; }
+.spk-desc { color: var(--text-2); max-width: 70ch; line-height: 1.5; white-space: pre-line; }
 .spk-itabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .spk-itabs button { background: none; border: 0; color: var(--text-2); font: 500 14px var(--font-ui); padding: 9px 14px 10px; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
 .spk-itabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }

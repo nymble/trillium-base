@@ -1649,3 +1649,39 @@ fn same_edition_holdings_collapse_to_one_tracklist() {
     let ids: Vec<_> = locs.iter().filter_map(|v| v["id"].as_str()).collect();
     assert!(ids.contains(&"local") && ids.contains(&"nas"), "{locs:?}");
 }
+
+/// Names an earlier build stored in `holding.meta` (here a chat assistant's essay as the
+/// album, and a paragraph as a track title) are cleaned by an ordinary scan, which does not
+/// re-read unchanged files: the album falls back to its folder name, the track to its file.
+#[test]
+fn ordinary_scan_recleans_names_stored_by_an_earlier_build() {
+    let tmp = Tmp::new("reclean");
+    let (srcs, art) = fixture(&tmp.0);
+    let ix = Index::open(&tmp.0.join("library.sqlite")).unwrap();
+    scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    let essay = "Executive Summary\n\nFor a Raspberry Pi 5 audio system, splitting your DSP architecture...\n\nWould you like the complete Rust code? Let me know which module to build out first.";
+    {
+        let mut st = ix.db.prepare("SELECT id, meta FROM holding").unwrap();
+        let rows: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
+        let mut n = 0;
+        for (id, js) in rows {
+            let mut m: tags::Meta = serde_json::from_str(&js).unwrap();
+            if m.album == "First Light" {
+                m.album = essay.into();
+                if m.title == "Noon" {
+                    m.title = essay.into();
+                }
+                ix.db.execute("UPDATE holding SET meta = ?2 WHERE id = ?1", rusqlite::params![id, serde_json::to_string(&m).unwrap()]).unwrap();
+                n += 1;
+            }
+        }
+        assert!(n >= 3);
+    }
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.sources[0].changed, 0, "files are unchanged, so tags are not re-read");
+    let albums: Vec<String> = ix.albums("title").unwrap().into_iter().map(|a| a.title).collect();
+    assert!(!albums.iter().any(|t| t.contains("Executive Summary") || t.contains("Would you like")), "{albums:?}");
+    assert!(albums.iter().any(|t| t == "First Light"), "folder fallback: {albums:?}");
+    let noon = ix.search("noon", 5).unwrap().tracks;
+    assert!(noon.iter().any(|t| t.title == "Noon"), "file-name fallback");
+}
