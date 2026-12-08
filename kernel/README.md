@@ -1,8 +1,9 @@
 # Trillium Base kernel
 
 What the lab unit runs today, captured read-only, plus the recipe and proposed deltas for
-a reproducible Trillium Base kernel. The custom kernel has not been built or booted yet;
-the CPU isolation command line is applied on the lab unit (2026-11-20).
+a reproducible Trillium Base kernel. The custom kernel `6.18.60-trillium-rt+` was built
+and installed as the default on the lab unit on 2026-12-08, with `nohz_full=3 rcu_nocbs=3`
+(see "Installing the Trillium kernel" below and `docs/latency.md` for the numbers).
 
 | File | What |
 | --- | --- |
@@ -11,9 +12,11 @@ the CPU isolation command line is applied on the lab unit (2026-11-20).
 | `trillium-rt.fragment` | Proposed config deltas, each with its reason |
 | `cmdline-proposed.txt` | Kernel command-line additions for CPU 3 isolation (reference) |
 | `cpu-isolation.sh` | Applies/reverts CPU 3 isolation: `cmdline.txt` (with backups) + boot service for IRQs, workqueues, kthreads |
-| `build-deb.sh` | Build recipe: stock config + fragment → `.deb` packages (not run yet) |
+| `build-deb.sh` | Build recipe: stock config + fragment → `.deb` packages (built 2026-12-08) |
 
-## Running today (2026-11-20)
+## Running before 2026-12-08 (captured 2026-11-20; stock kernel)
+
+The Pi now boots `6.18.60-trillium-rt+` with `nohz_full=3 rcu_nocbs=3`; the notes below describe the stock kernel it replaced.
 
 - Raspberry Pi 5 Model B Rev 1.1, bootloader 2025-08-28, 32 GB SD card (no NVMe), Debian 13 trixie.
 - Kernel `6.18.60+rpt-rpi-v8-rt`, Debian package `linux-image-rpi-v8-rt 1:6.18.60-1+rpt1`:
@@ -32,7 +35,7 @@ the CPU isolation command line is applied on the lab unit (2026-11-20).
 - PipeWire 1.4.2: 48 kHz, quantum 64 (1.33 ms), min 32, max 1024
   (`etc/pipewire/pipewire.conf.d`). The DAC is an Allo Katana HAT (`allo-katana-dac-audio`),
   onboard audio off.
-- No A/B boot: no `autoboot.txt` or `tryboot.txt`; one boot partition.
+- No A/B boot: no `autoboot.txt`; one boot partition. One-time trials use `tryboot.txt` (see above).
 - Latency (`bench/20261120-*-isolation.txt`, cyclictest on all 4 cores, P95): isolated
   CPU 3 max 9 µs idle / 38 µs under load (before isolation 10 / 58 µs); all cores
   22 / 77 µs (before 20 / 96 µs). Well inside the 1.33 ms period.
@@ -64,13 +67,45 @@ from source means fetching the matching `raspberrypi/linux` commit. The package 
 (`apt source` from archive.raspberrypi.com) names it; that commit is **not yet pinned**
 here.
 
+## Installing the Trillium kernel
+
+What worked on 2026-12-08, in three tryboot stages and one commit:
+
+1. Install the deb (`dpkg -i linux-image-6.18.60-trillium-rt+_*.deb`). It creates the
+   initramfs in `/boot`, but the raspi-firmware hooks skip an unknown flavour, so copy by
+   hand to `/boot/firmware`: `kernel8_trillium.img` (the `vmlinuz`) and
+   `initramfs8_trillium`. Leave the stock `kernel8_rt.img` and `initramfs8_rt` untouched.
+2. Back up first: the boot partition files and `/proc/cmdline` to `backup-<date>/`, and keep
+   `config.txt.pre-trillium-<date>` and `cmdline.txt.pre-trillium-<date>` next to the live ones.
+3. **Tryboot reads `tryboot.txt` instead of `config.txt`.** With the flag set
+   (`sudo reboot '0 tryboot'`) the bootloader loads `/boot/firmware/tryboot.txt` as the whole
+   configuration, unless `tryboot_a_b=1`. A `[tryboot]` section inside `config.txt` is never
+   read. A first trial that used such a section booted with no kernel line and hung. So
+   `tryboot.txt` must be a complete copy of `config.txt` with the changes for that stage.
+   The flag is one-shot; a power cycle returns to `config.txt`. In a tryboot boot,
+   `/proc/device-tree/chosen/bootloader/tryboot` reads 1.
+4. Stage 0: `tryboot.txt` = `config.txt` booting the stock kernel, plus a marker on the
+   cmdline (set in a separate cmdline file with `cmdline=`). Reboot with the tryboot flag and
+   confirm the marker in `/proc/cmdline`. This proves the mechanism with no risk.
+5. Stage 1: the new kernel (`kernel=kernel8_trillium.img`, `initramfs initramfs8_trillium
+   followkernel`) with the stock cmdline plus `panic=10 softlockup_panic=1 oops=panic`, so
+   a bad boot reboots into the stock kernel instead of hanging.
+6. Stage 2: add `nohz_full=3 rcu_nocbs=3`.
+7. Commit only after stage 2 is healthy (tbased answers, DAC, Zero, sinks present): put the
+   two kernel lines in `[pi5]` of `config.txt`, put the stage 2 cmdline in `cmdline.txt` (the
+   committed one keeps only `panic=10` of the trial parameters), and remove any `[tryboot]`
+   block from `config.txt`. `tryboot.txt` stays in the `trial-<date>/` folder, not at the top level.
+
+Rollback: set `kernel=kernel8_rt.img` in `config.txt` (and drop the `initramfs` line), or copy the
+`*.pre-trillium-<date>` files over `config.txt` and `cmdline.txt` from any computer.
+
 ## Building the Trillium kernel
 
 `sh kernel/build-deb.sh WORKDIR` starts from the captured config and merges
 `trillium-rt.fragment`. It fails if an option is lost, and builds `bindeb-pkg` with fixed
-timestamps. The custom image will not replace `kernel8_rt.img` by itself. Installing it
-means pointing `kernel=` at it alongside the stock RT kernel, ideally through `tryboot`
-so a bad kernel falls back. That step changes the boot partition and needs approval.
+timestamps. The custom image does not replace `kernel8_rt.img`; it sits beside it as
+`kernel8_trillium.img` and `config.txt` selects it. Install it through tryboot as above.
+That step changes the boot partition and needs approval.
 
 ## Measuring
 

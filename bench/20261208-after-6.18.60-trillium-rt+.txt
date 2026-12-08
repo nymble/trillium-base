@@ -1,0 +1,22 @@
+6.18.60-trillium-rt+ #1 SMP PREEMPT_RT Mon Nov 2 17:13:53 2026 +0000
+cmdline: isolcpus=managed_irq,domain,3 irqaffinity=0-2 nohz_full=3 rcu_nocbs=3 
+isolated: 3  nohz_full: 3
+irqs allowing cpu3: 1/53
+cpu3 interrupts/s (idle): 2135
+IDLE
+WARN: -t ignored due to smp mode
+WARN: -a ignored due to smp mode
+T: 0 ( 4631) P:95 I:1000 C:  45000 Min:      1 Act:    2 Avg:    2 Max:      18
+T: 1 ( 4632) P:95 I:1500 C:  29999 Min:      1 Act:    2 Avg:    2 Max:      20
+T: 2 ( 4633) P:95 I:2000 C:  22498 Min:      1 Act:    1 Avg:    1 Max:      12
+T: 3 ( 4634) P:95 I:2500 C:  17997 Min:      2 Act:    4 Avg:    4 Max:      15
+LOAD
+WARN: -t ignored due to smp mode
+WARN: -a ignored due to smp mode
+T: 0 ( 5102) P:95 I:1000 C:  45000 Min:      1 Act:    6 Avg:    7 Max:      78
+T: 1 ( 5103) P:95 I:1500 C:  29998 Min:      1 Act:    5 Avg:    8 Max:      81
+T: 2 ( 5108) P:95 I:2000 C:  22497 Min:      1 Act:    3 Avg:    6 Max:      70
+T: 3 ( 5109) P:95 I:2500 C:  17996 Min:      3 Act:    6 Avg:    9 Max:      66
+temp=58.2'C
+throttled=0x0
+DONE

@@ -60,6 +60,29 @@ The drop-in was removed and the service restarted at **64 / 48000**. After that,
 
 Not measured in this pass: the Trillium Zero was unplugged (no USB `1209:0003`, no `/dev/trillium-zero-pcm`). After it is plugged in: snapshot the 41 settings, start the mic only (tap percussion stays off), confirm the other settings are unchanged, then run `tools/measure-midi-responsiveness.py` with the stream off and on, and optionally `tools/measure-strike-to-sound.py`.
 
+### Trillium kernel with `nohz_full=3 rcu_nocbs=3` (8 December 2026)
+
+Kernel `6.18.60-trillium-rt+` replaced the stock `6.18.60+rpt-rpi-v8-rt`, with `isolcpus=managed_irq,domain,3 irqaffinity=0-2 nohz_full=3 rcu_nocbs=3 panic=10`. Same unit, quantum 64, performance governor, DAC ring fill and cyclictest measured the same way before and after (raw output in `bench/20261208-*`). Real mix: AES67 loopback on, `jack_iodelay` through it, synth under load, cyclictest on all four cores.
+
+| | Before (stock RT) | After (Trillium) |
+| --- | --- | --- |
+| CPU 3 interrupts/s, idle | 3218 | 2135 (the `km` run read 2283) |
+| cyclictest max µs, idle, CPU 0/1/2/3 | 19 / 17 / 17 / 23 | 18 / 20 / 12 / 15 |
+| cyclictest max µs, stress-ng, CPU 0/1/2/3 | 108 / 85 / 82 / 59 | 78 / 81 / 70 / 66 |
+| cyclictest max µs, real mix, CPU 0/1/2/3 | 21 / 20 / 28 / 28 | 23 / 19 / 16 / 18 |
+| AES67 `jack_iodelay` round trip | 4.288 ms (205.8 frames) | 4.253 ms (204.1 frames) |
+| AES67 loss / jitter | 0 / 0.325 ms | 0 / 0.332 ms |
+| Rehearsal MIDI to synth (5 strikes) | 2.0–3.0 ms, mean 2.24 | 2.0–2.1 ms, mean 2.08 |
+| DAC ring fill, idle (min / p50 / p95 / max frames) | 56 / 90 / 118 / 124 | 64 / 100 / 128 / 132 |
+| DAC ring fill, real mix (min / p50 / p95 / max) | 4 / 78 / 224 / 248 | 64 / 98 / 126 / 130 |
+| xruns added during the whole measurement run | 3 | 0 |
+
+CPU 3 timer interrupts dropped by a third; they do not reach zero because the housekeeping IPIs and the arch timer still land there while the audio thread is busy. Scheduling latency on CPU 3 is no worse, and under the real mix the worst case fell from 28 to 18 µs. The stress-ng numbers are one run each and differ by about as much as repeat runs do; do not read the 59 → 66 µs on CPU 3 as a regression. The DAC ring now holds a steady 64–132 frames instead of swinging down to 4. The measurement run was quiet (no new xruns) after the boot-time storm below had been ended by the watchdog.
+
+Not measured: strike-to-sound with a person tapping (needs a physical strike) and the Zero mic path. The Zero's configuration port stops answering after the mic test stream is turned on (firmware bug), so the mic was left in the state found. The MIDI-to-recorded-sample method needs 2 GB free for a take; the unit's root filesystem has about 1.1 GB.
+
+Boot-time xruns: every boot, about 11 to 30 seconds after the synth starts, "Jack reports xrun" climbs until the tbased watchdog suspends and resumes the DAC sink about a minute after boot. Counts after boot: 103 (stock kernel, trial boot), 1 (new kernel without `nohz_full`), 158 and 145 (new kernel with `nohz_full`). The stock kernel showed it on 29 November, 30 November and 1 December too, so it predates this kernel; the counts do not separate `nohz_full` from the synth's startup load.
+
 ## Host-side levers (applied or documented)
 
 | Lever | Status | Notes |

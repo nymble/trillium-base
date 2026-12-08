@@ -1,0 +1,22 @@
+6.18.60+rpt-rpi-v8-rt #1 SMP PREEMPT_RT Debian 1:6.18.60-1+rpt1 (2026-11-03)
+cmdline: isolcpus=managed_irq,domain,3 irqaffinity=0-2 
+isolated: 3  nohz_full: n/a
+irqs allowing cpu3: 1/53
+cpu3 interrupts/s (idle): 3218
+IDLE
+WARN: -t ignored due to smp mode
+WARN: -a ignored due to smp mode
+T: 0 (1822238) P:95 I:1000 C:  45000 Min:      1 Act:    2 Avg:    2 Max:      19
+T: 1 (1822239) P:95 I:1500 C:  29999 Min:      1 Act:    3 Avg:    2 Max:      17
+T: 2 (1822240) P:95 I:2000 C:  22498 Min:      1 Act:    3 Avg:    2 Max:      17
+T: 3 (1822241) P:95 I:2500 C:  17997 Min:      2 Act:    6 Avg:    3 Max:      23
+LOAD
+WARN: -t ignored due to smp mode
+WARN: -a ignored due to smp mode
+T: 0 (1822688) P:95 I:1000 C:  45000 Min:      1 Act:    8 Avg:    8 Max:     108
+T: 1 (1822689) P:95 I:1500 C:  29998 Min:      1 Act:    8 Avg:    8 Max:      85
+T: 2 (1822690) P:95 I:2000 C:  22496 Min:      1 Act:    8 Avg:    9 Max:      82
+T: 3 (1822691) P:95 I:2500 C:  17995 Min:      2 Act:    7 Avg:    9 Max:      59
+temp=57.1'C
+throttled=0x50000
+DONE
