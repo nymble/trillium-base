@@ -24,6 +24,7 @@ mod input_graph;
 mod library;
 mod mixer;
 mod mpd_io;
+mod net;
 mod music;
 mod music_out;
 mod music_trash;

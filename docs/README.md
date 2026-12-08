@@ -3,7 +3,8 @@
 # Documentation index
 
 Every document in this repository, for a new agent or contributor. Start with the
-[architecture and goals](architecture/README.md), the [roadmap](roadmap-base.md) and the
+[architecture and goals](architecture/README.md) (including the
+[offline-first and network policy](architecture/README.md#13-offline-first-and-network-policy)), the [roadmap](roadmap-base.md) and the
 [console](console.md). Latest player work (one speaker and level model, stations that will not
 play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.md).
 
@@ -12,6 +13,8 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | Document | What it covers |
 |---|---|
 | [architecture/README.md](architecture/README.md) | Architecture and goals: phylos (distributed core), suites, settings profile, feature gaps for beta testers |
+| [architecture/README.md#13-offline-first-and-network-policy](architecture/README.md#13-offline-first-and-network-policy) | **Offline-first and network policy**: works without internet, local art and metadata, opt-in rule, settings |
+| [NETWORK.md](NETWORK.md) | Every outbound network call: where, what, why, switch and default |
 | [architecture/multi-unit-hub.md](architecture/multi-unit-hub.md) | Multi-unit plan: leaf, hub and grandmaster, AES67 and PTP, per-zone delay, backup |
 | [roadmap-base.md](roadmap-base.md) | Trillium Base roadmap: hardware, kernel, release tooling |
 | [zpod-convergence.md](zpod-convergence.md) | ZPOD reuse and proposed API changes |

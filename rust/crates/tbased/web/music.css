@@ -270,3 +270,7 @@ dialog.dlg.mu-lib-dlg { width: min(560px, calc(100vw - 24px)); max-width: 560px;
 a.badge.mu-mb { text-decoration: none; color: inherit; cursor: pointer; }
 a.badge.mu-mb:hover { border-color: var(--accent); }
 .mu-editions { align-items: center; }
+
+/* Now playing: names are one plain line from the unit (tbase_music::display); clamp anyway so
+   no text can push the controls off the screen. */
+.mu-now-t, #mu-now-s, #mu-now-live { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

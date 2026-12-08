@@ -18,7 +18,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -31,6 +30,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::state::App;
+use tbase_core::netpolicy::Feature;
+use tbase_core::settings::Settings;
 
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/radio/art?u=", "A station logo: fetched once from the given http(s) image URL, cached on the unit, then served from disk (404 when there is none)"),
@@ -54,10 +55,12 @@ fn fail(code: StatusCode, msg: &str) -> (StatusCode, Json<Value>) {
     (code, Json(json!({ "error": msg })))
 }
 
-/// `taskset -c 0-2 nice -n 19 curl …`: never the audio CPU, lowest priority.
-fn curl(args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("taskset")
-        .args(["-c", "0-2", "nice", "-n", "19", "curl", "-sSLf", "-m", "15", "--max-redirs", "4", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", UA])
+/// `taskset -c 0-2 nice -n 19 curl …`: never the audio CPU, lowest priority, and only when the
+/// network policy allows `f`.
+fn curl(st: &Settings, f: Feature, args: &[&str]) -> Option<Vec<u8>> {
+    let out = crate::net::curl(st, f, true)
+        .ok()?
+        .args(["-sSLf", "-m", "15", "--max-redirs", "4", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", UA])
         .args(args)
         .output()
         .ok()?;
@@ -180,13 +183,19 @@ async fn art(State(app): State<Arc<App>>, Query(q): Query<ArtQ>) -> Response {
             return StatusCode::NOT_FOUND.into_response();
         }
     }
+    // Not on the unit yet: fetch it only when station logos are allowed; otherwise the page
+    // shows its placeholder.
+    let st = app.settings();
+    if st.net_allows(Feature::StationLogos).is_err() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let Ok(_slot) = net_slots().acquire().await else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let got = tokio::task::spawn_blocking(move || {
         let _ = std::fs::create_dir_all(&d);
         let max = MAX_IMG.to_string();
-        let body = curl(&["--max-filesize", &max, &url]).filter(|b| !b.is_empty() && b.len() <= MAX_IMG);
+        let body = curl(&st, Feature::StationLogos, &["--max-filesize", &max, &url]).filter(|b| !b.is_empty() && b.len() <= MAX_IMG);
         match body.as_deref().and_then(sniff) {
             Some(ct) => {
                 let body = body.unwrap_or_default();
@@ -268,7 +277,9 @@ fn card(r: &Value) -> Option<Value> {
     }))
 }
 
-async fn search(Query(q): Query<SearchQ>) -> R {
+async fn search(State(app): State<Arc<App>>, Query(q): Query<SearchQ>) -> R {
+    let st = app.settings();
+    st.net_allows(Feature::RadioDirectory).map_err(|e| fail(StatusCode::FORBIDDEN, &e))?;
     let text = q.q.unwrap_or_default().trim().to_string();
     let tag = q.tag.unwrap_or_default().trim().to_string();
     let cc = q.country.unwrap_or_default().trim().to_ascii_uppercase();
@@ -297,7 +308,7 @@ async fn search(Query(q): Query<SearchQ>) -> R {
     }
     let _slot = net_slots().acquire().await.map_err(|_| fail(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
     let body = tokio::task::spawn_blocking(move || {
-        DIRECTORY.iter().find_map(|h| curl(&["--max-filesize", "4000000", &format!("https://{h}.api.radio-browser.info/json/stations/search?{qs}")]))
+        DIRECTORY.iter().find_map(|h| curl(&st, Feature::RadioDirectory, &["--max-filesize", "4000000", &format!("https://{h}.api.radio-browser.info/json/stations/search?{qs}")]))
     })
     .await
     .ok()

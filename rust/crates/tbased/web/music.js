@@ -421,6 +421,7 @@ function muOneEdition(a) {
 }
 // The album's MusicBrainz release page, in a new tab.
 function muMbLink(mbid) {
+  if (!webLinksOn()) return "";
   if (!mbid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid)) return "";
   return ` <a class="badge mu-mb" href="https://musicbrainz.org/release/${encodeURIComponent(mbid.toLowerCase())}" target="_blank" rel="noopener noreferrer" title="Open MusicBrainz release ${esc(mbid)} in a new tab">MusicBrainz ↗</a>`;
 }

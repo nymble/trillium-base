@@ -21,6 +21,7 @@ use tbase_firmware::{self as fw, store, Config, DeviceLink, Hello, Paths};
 
 use crate::devices::Manager;
 use crate::state::App;
+use tbase_core::netpolicy::Feature;
 
 pub const RELEASES_API: &str = "https://api.github.com/repos/nymble/trillium/releases/latest";
 
@@ -75,12 +76,14 @@ impl DeviceLink for ManagerLink<'_> {
 }
 
 /// Latest published release, from a cached copy (refreshed on request; public, no sign-in).
-pub fn latest(data: &Path, refresh: bool) -> Value {
+/// The refresh reaches GitHub only when the network policy allows the firmware release check.
+pub fn latest(app: &App, refresh: bool) -> Value {
+    let data = app.paths.data.as_path();
     let cache = dir(data).join("latest.json");
     if refresh {
         let _ = std::fs::create_dir_all(dir(data));
-        let out = Command::new("curl").args(["-fsSL", "--max-time", "10", "-H", "Accept: application/vnd.github+json", RELEASES_API]).output();
-        if let Ok(o) = out {
+        let out = crate::net::curl(&app.settings(), Feature::FirmwareRelease, false).map(|mut c| c.args(["-fsSL", "--max-time", "10", "-H", "Accept: application/vnd.github+json", RELEASES_API]).output());
+        if let Ok(Ok(o)) = out {
             if o.status.success() {
                 if let Ok(j) = serde_json::from_slice::<Value>(&o.stdout) {
                     let asset = j["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.starts_with("xiao-sense-fw-") && n.ends_with(".uf2"))).cloned());
@@ -140,7 +143,7 @@ pub fn boards(app: &App) -> Result<Value, String> {
         "config": { "path": config_path(&app.paths.config), "custom": config_path(&app.paths.config).exists(), "crosscheck": cfg.crosscheck },
         "images": imgs,
         "backups": store::backups(&cfg, &p.backups),
-        "release": latest(&app.paths.data, false),
+        "release": latest(app, false),
         "gh": Command::new("gh").arg("--version").output().map(|o| o.status.success()).unwrap_or(false),
         "job": JOB.lock().unwrap().clone(),
     }))
@@ -152,14 +155,19 @@ pub fn fetch(app: &App, source: &str) -> Result<Value, String> {
     let p = paths(&app.paths.data);
     let b = cfg.boards.iter().find(|b| b.not_flashable().is_none()).ok_or("no flashable board in the allow-list")?;
     let img = match source {
-        "ci" | "" => fw::fetch::fetch_ci(&cfg, &p.images, b)?,
+        "ci" | "" => {
+            // A CI build comes from GitHub through `gh`: the same switch as the release check.
+            app.settings().net_allows(Feature::FirmwareRelease)?;
+            fw::fetch::fetch_ci(&cfg, &p.images, b)?
+        }
         "release" => {
-            let rel = latest(&app.paths.data, true);
+            app.settings().net_allows(Feature::FirmwareRelease)?;
+            let rel = latest(app, true);
             let url = rel["asset"]["download"].as_str().ok_or("no published release with a UF2 image")?.to_string();
             let name = store::safe_name(rel["asset"]["name"].as_str().unwrap_or(""))?;
             std::fs::create_dir_all(&p.images).map_err(|e| e.to_string())?;
             let tmp = p.images.join(format!(".dl-{name}"));
-            let o = Command::new("curl").args(["-fsSL", "--max-time", "60", "-o"]).arg(&tmp).arg(&url).output().map_err(|e| e.to_string())?;
+            let o = crate::net::curl(&app.settings(), Feature::FirmwareRelease, false)?.args(["-fsSL", "--max-time", "60", "-o"]).arg(&tmp).arg(&url).output().map_err(|e| e.to_string())?;
             if !o.status.success() {
                 let _ = std::fs::remove_file(&tmp);
                 return Err(format!("download failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
@@ -299,7 +307,7 @@ pub fn status(app: &App) -> Value {
     let b = boards(app).unwrap_or(Value::Null);
     let images: Vec<Value> = b["images"].as_array().cloned().unwrap_or_default().into_iter().map(legacy_image).collect();
     let drives: Vec<Value> = b["boards"].as_array().cloned().unwrap_or_default().into_iter().filter_map(|f| f["drive"].as_object().map(|d| json!({ "device": d.get("device"), "mount": d.get("mounted_at") }))).collect();
-    json!({ "zeros": zeros, "drives": drives, "images": images, "latest": latest(&app.paths.data, false) })
+    json!({ "zeros": zeros, "drives": drives, "images": images, "latest": latest(app, false) })
 }
 
 fn legacy_image(i: Value) -> Value {

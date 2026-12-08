@@ -73,6 +73,7 @@ fn local_minute_of_day() -> u32 {
 }
 
 struct CurlHost {
+    settings: Settings,
     allow_http: bool,
     port: u16,
     dir: PathBuf,
@@ -85,7 +86,7 @@ impl Host for CurlHost {
         }
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let tmp = self.dir.join(format!("download.{}", std::process::id()));
-        let mut c = Command::new("curl");
+        let mut c = crate::net::curl(&self.settings, tbase_core::netpolicy::Feature::Updates, false)?;
         c.args(["-fsSL", "--connect-timeout", "15", "--max-time", "600", "--retry", "2", "-A", &format!("trillium-base-updater/{VERSION}")]);
         if !self.allow_http {
             c.args(["--proto", "=https", "--proto-redir", "=https", "--tlsv1.2"]);
@@ -178,10 +179,11 @@ pub fn run(args: &[&str], config_dir: &std::path::Path, port: u16) -> i32 {
         eprintln!("--allow-http only applies with an explicit --source (local test releases)");
         return 2;
     }
-    let s = settings(config_dir).updates;
+    let all = settings(config_dir);
+    let s = all.updates.clone();
     let source = source.unwrap_or_else(|| s.source.clone());
     let dir = state_dir();
-    let host = CurlHost { allow_http, port, dir: dir.clone() };
+    let host = CurlHost { settings: all, allow_http, port, dir: dir.clone() };
     let ctx = Ctx {
         bin_dir: bin_dir(),
         state_dir: dir.clone(),

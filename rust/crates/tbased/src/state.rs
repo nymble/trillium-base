@@ -1774,6 +1774,8 @@ impl App {
             "archive": { "state": arch_state, "text": arch_text, "enabled": s.archive.enabled, "target": s.archive.target, "account": s.archive.account },
             "watchdog": { "enabled": s.watchdog.enabled, "last_action": g.wd_last.map(timefmt::iso_local) },
             "library": { "akwf_root": self.library.root.display().to_string(), "available": self.library.available() },
+            // Offline-first network policy (Settings, Internet use); pages hide optional web links with it.
+            "network": s.network,
         })
     }
 

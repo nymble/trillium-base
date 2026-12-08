@@ -10,6 +10,7 @@ pub mod legacy;
 pub mod presets;
 pub mod routing;
 pub mod scene;
+pub mod netpolicy;
 pub mod settings;
 pub mod store;
 pub mod zero;

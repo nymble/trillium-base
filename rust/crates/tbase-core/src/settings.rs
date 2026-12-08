@@ -15,6 +15,8 @@ pub struct Settings {
     pub watchdog: Watchdog,
     pub system: System,
     pub updates: Updates,
+    /// Offline-first network policy (crate::netpolicy).
+    pub network: crate::netpolicy::Network,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -305,6 +307,7 @@ impl Default for Settings {
             watchdog: Watchdog::default(),
             system: System::default(),
             updates: Updates::default(),
+            network: crate::netpolicy::Network::default(),
         }
     }
 }
@@ -315,6 +318,14 @@ impl Settings {
         crate::devices::upgrade_classes(&mut st.midi.devices);
         st.system.normalize();
         Ok(st)
+    }
+    /// Whether `f` may reach the internet under this unit's network policy.
+    pub fn net_allows(&self, f: crate::netpolicy::Feature) -> Result<(), String> {
+        self.network.allows(f, self.radio_checks_on())
+    }
+    /// Background station re-checks (the Radio setting); off until the owner turns it on.
+    pub fn radio_checks_on(&self) -> bool {
+        false
     }
     pub fn to_toml(&self) -> Result<String, String> {
         toml::to_string_pretty(self).map_err(|e| e.to_string())
