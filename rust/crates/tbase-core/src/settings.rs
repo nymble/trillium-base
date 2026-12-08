@@ -18,6 +18,8 @@ pub struct Settings {
     /// Offline-first network policy (crate::netpolicy).
     pub network: crate::netpolicy::Network,
     pub radio: Radio,
+    /// First-start questions (crate::firstrun).
+    pub firstrun: crate::firstrun::FirstRun,
 }
 
 /// Radio station checks. Stations are checked when first added and when selected for play;
@@ -344,6 +346,7 @@ impl Default for Settings {
             updates: Updates::default(),
             network: crate::netpolicy::Network::default(),
             radio: Radio::default(),
+            firstrun: crate::firstrun::FirstRun::default(),
         }
     }
 }
@@ -351,12 +354,21 @@ impl Default for Settings {
 impl Settings {
     pub fn from_toml(s: &str) -> Result<Settings, String> {
         let mut st: Settings = toml::from_str(s).map_err(|e| e.to_string())?;
+        // A file from before the first-start questions existed is an already set-up unit.
+        let has_firstrun = toml::from_str::<toml::Table>(s).map(|t| t.contains_key("firstrun")).unwrap_or(false);
+        if !has_firstrun {
+            st.firstrun = crate::firstrun::FirstRun::migrated();
+        }
         crate::devices::upgrade_classes(&mut st.midi.devices);
         st.system.normalize();
         Ok(st)
     }
     /// Whether `f` may reach the internet under this unit's network policy.
     pub fn net_allows(&self, f: crate::netpolicy::Feature) -> Result<(), String> {
+        use crate::netpolicy::Feature;
+        if !self.firstrun.done && matches!(f, Feature::RadioDirectory | Feature::FirmwareRelease | Feature::Updates) {
+            return Err("Not set up yet: answer the welcome questions in the console first (station directory and update checks stay off until then)".into());
+        }
         self.network.allows(f, self.radio_checks_on())
     }
     /// Background station re-checks (`radio.background_check`); off until the owner turns it on.

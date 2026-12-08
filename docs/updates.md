@@ -100,7 +100,7 @@ window = "03:00-05:00"   # local time for timed checks and installs; "" = any ti
 source = "github:nymble/trillium-base"   # or an https:// manifest URL
 ```
 
-- **off**: nothing runs on a timer (the default until the first release is published).
+- **off**: nothing runs on a timer (the default; a new unit stays off until its owner answers the first-start question).
 - **notify**: the timer checks inside the window; Settings shows what is available.
 - **automatic**: the timer installs inside the window (health check, automatic rollback).
 
@@ -113,6 +113,13 @@ console restarting does not stop them.
 at once) runs `trillium-base update auto`. The console enables it when the mode is not
 off and disables it when off. Installed by `scripts/install-console.sh` and the image,
 not enabled.
+
+**First start.** On a new unit the console asks "Check for Trillium Base software and firmware
+updates?" (see [first-run.md](first-run.md)). Allow sets the mode to `notify` and turns the
+firmware release check on; Not now keeps both off. Until answered, `update check` and the timer
+refuse with "Not set up yet". A unit that was already set up when it upgraded is never asked and keeps
+its mode. After the question is answered, Check now keeps working whatever the mode (it is the
+owner's own request); only the timer follows the mode.
 
 API: `GET /api/v1/updates`, `POST /api/v1/updates/check`, `POST /api/v1/updates/apply`,
 `POST /api/v1/updates/rollback`. Settings go through `PUT /api/v1/settings` (`updates`).

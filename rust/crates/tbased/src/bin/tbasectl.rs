@@ -39,6 +39,8 @@ mod net;
 mod update_cli;
 #[path = "../storage_cli.rs"]
 mod storage_cli;
+#[path = "../firstrun_cli.rs"]
+mod firstrun_cli;
 
 const PORT: u16 = 8410;
 
@@ -274,6 +276,7 @@ fn main() {
             out(body.and_then(|b| http("PUT", "/aoip", Some(b))))
         }
         ["storage", rest @ ..] => std::process::exit(storage_cli::run(rest, http)),
+        ["firstrun", rest @ ..] => std::process::exit(firstrun_cli::run(rest, http)),
         ["update", rest @ ..] => std::process::exit(update_cli::run(rest, &config_dir(), port())),
         ["inputs"] => out(http("GET", "/midi/inputs", None)),
         ["input"] => out(http("GET", "/input", None)),
@@ -289,7 +292,7 @@ fn main() {
         ["input", "source-set", id, "monitor", "on"] => out(http("POST", &format!("/input/sources/{id}"), Some("{\"monitor\":true,\"confirm\":true}".into()))),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {}", prog(), music_cli::USAGE, update_cli::USAGE, storage_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {}", prog(), music_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE);
             std::process::exit(2);
         }
     }

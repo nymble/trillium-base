@@ -18,6 +18,7 @@ pub mod zero_map;
 pub mod midi_router;
 pub mod pcm;
 pub mod update;
+pub mod firstrun;
 pub mod storage;
 
 pub use devices::{classify, DeviceClass, SourceIdentity, Transport};

@@ -3,6 +3,14 @@
 
 The workspace version is the Trillium Console / pilabd version advertised on the LAN. API remains `/api/v1`. This file is the release notes for software builds. An SD image, git tag or GitHub release is a separate step and is not made from this entry alone.
 
+## 0.4.0-beta.4 (2026-12-08)
+
+**Test build, development signing key.** This pre-release is signed with the project's development update key, not a production key.
+
+- **First-start questions.** A new unit asks before it uses the internet for the radio station directory and for software and firmware update checks: a one-time welcome card with two questions (Allow or Not now). Until they are answered both stay off. The answers can be changed later in Settings. `trillium-base firstrun`, `GET/POST /api/v1/firstrun`. A unit that was already set up is not asked and keeps its settings. See docs/first-run.md.
+- Offline-first network policy and the Spoken description limit from the main branch (PL-34, PR #5 and #6) are included.
+- Upgrading: a unit on 0.4.0-beta.2 cannot fetch updates from GitHub (the updater bug fixed in beta.3) and must be updated once by hand; a unit on 0.4.0-beta.3 updates itself from Settings > Updates, or with `trillium-base update check` then `apply`.
+
 ## 0.4.0-beta.3 (2026-12-05)
 
 - **Updates from GitHub Releases work.** The updater looked for the signature next to the address a download was redirected to; GitHub sends release downloads to one-off storage addresses, so 0.4.0-beta.2 could not check for or install updates from GitHub ("signature file unreadable"). The signature and files are now found next to the release address. Units on 0.4.0-beta.2 need this build installed once by hand (Settings > Updates cannot fetch it); later updates work from the console.

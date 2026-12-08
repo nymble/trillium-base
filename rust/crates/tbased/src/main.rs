@@ -38,6 +38,7 @@ mod measure;
 mod security;
 mod spoken;
 mod state;
+mod firstrun;
 mod storage;
 mod sys;
 mod timefmt;

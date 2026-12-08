@@ -38,7 +38,7 @@ fn bin_dir() -> PathBuf {
 }
 
 fn settings(config_dir: &std::path::Path) -> Settings {
-    std::fs::read_to_string(config_dir.join("settings.toml")).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(config_dir.join("settings.toml")).ok().and_then(|s| Settings::from_toml(&s).ok()).unwrap_or_default()
 }
 
 pub fn image_version() -> Option<String> {

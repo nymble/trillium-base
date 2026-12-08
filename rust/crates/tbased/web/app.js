@@ -210,6 +210,45 @@ async function start() {
   await loadConsoleApps();
   if (typeof radioHashRedirect === "function" && radioHashRedirect(true)) return;
   render();
+  firstRunCard();
+}
+
+// First start on a new unit: a one-time welcome card with two questions. Until they are
+// answered the station directory and the update checks stay off. Units that were already set
+// up are never asked (docs/first-run.md). Closing the card keeps everything off and asks again
+// the next time the console is opened.
+async function firstRunCard() {
+  let st;
+  try { st = await get("/firstrun"); } catch (e) { return; }
+  if (!st || st.done || $("#firstrun-dlg")) return;
+  const q = [
+    { id: "radio_directory", text: st.questions[0].text, why: "Lets Radio search the public station directory (radio-browser.info) so you can find and add stations. Nothing is sent until you press Search." },
+    { id: "updates", text: st.questions[1].text, why: "Looks on GitHub for new Trillium Base software and firmware releases and shows them in Settings. It only looks: nothing is installed without your say-so." },
+  ];
+  const ans = {};
+  const d = document.createElement("dialog");
+  d.className = "dlg"; d.id = "firstrun-dlg";
+  d.innerHTML = `<h3>Welcome to Trillium Base</h3>
+    <div class="dlg-body"><p>Trillium Base works fully offline. Before it uses the internet, it asks. You can change both answers later in Settings.</p>
+    ${q.map((x) => `<div class="fr-q" style="margin:14px 0"><b>${esc(x.text)}</b><div class="muted small" style="margin:4px 0 8px">${esc(x.why)}</div>
+      <div class="row" style="gap:8px"><button class="btn small" data-q="${x.id}" data-a="allow">Allow</button><button class="btn small" data-q="${x.id}" data-a="not_now">Not now</button></div></div>`).join("")}
+    </div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:14px"><button class="btn ghost small" data-x="later" title="Everything stays off; you will be asked again next time">Ask me next time</button><button class="btn primary" data-x="save" disabled>Save my choices</button></div>`;
+  document.body.appendChild(d);
+  const save = $('[data-x="save"]', d);
+  $$("[data-q]", d).forEach((b) => b.addEventListener("click", () => {
+    ans[b.dataset.q] = b.dataset.a;
+    $$(`[data-q="${b.dataset.q}"]`, d).forEach((o) => { o.style.background = o === b ? "var(--accent)" : ""; o.style.color = o === b ? "var(--on-accent)" : ""; o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+    save.disabled = !(ans.radio_directory && ans.updates);
+  }));
+  const close = () => { d.close(); d.remove(); };
+  $('[data-x="later"]', d).addEventListener("click", close);
+  d.addEventListener("cancel", () => d.remove());
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    try { await post("/firstrun", ans); close(); toast("Saved. You can change this in Settings."); if (S.view === "settings") render(); } catch (e) { save.disabled = false; fail(e); }
+  });
+  d.showModal();
 }
 
 // ------------------------------------------------------------------ console apps

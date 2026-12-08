@@ -257,13 +257,30 @@ impl App {
             store.save(&Scene::trillium_sample(), "trillium split")?;
         }
         let settings = match std::fs::read_to_string(paths.settings()) {
-            Ok(s) => Settings::from_toml(&s).unwrap_or_else(|e| {
-                let kept = paths::keep_bad_copy(&paths.settings());
-                eprintln!("settings.toml invalid ({e}); using defaults{}", kept.map(|k| format!(", the broken file is kept as {}", k.display())).unwrap_or_default());
-                Settings::default()
-            }),
+            Ok(text) => match Settings::from_toml(&text) {
+                Ok(s) => {
+                    // A settings file from before the first-start questions: this unit is already
+                    // set up. Keep every value, mark it answered, keep a copy of the old file.
+                    if !text.contains("[firstrun]") {
+                        let bak = paths.settings().with_extension("toml.pre-firstrun");
+                        if !bak.exists() {
+                            let _ = std::fs::copy(paths.settings(), &bak);
+                        }
+                        let _ = paths::write_atomic(&paths.settings(), s.to_toml().unwrap_or_default().as_bytes());
+                        eprintln!("settings: existing unit, first-start questions treated as answered (values unchanged)");
+                    }
+                    s
+                }
+                Err(e) => {
+                    let kept = paths::keep_bad_copy(&paths.settings());
+                    eprintln!("settings.toml invalid ({e}); using defaults{}", kept.map(|k| format!(", the broken file is kept as {}", k.display())).unwrap_or_default());
+                    Settings::default()
+                }
+            },
             Err(_) => {
-                let s = Settings::default();
+                // A new unit: the station directory and update checks stay off until the owner
+                // answers the welcome questions (crate firstrun).
+                let s = Settings::fresh();
                 let _ = paths::write_atomic(&paths.settings(), s.to_toml().unwrap_or_default().as_bytes());
                 s
             }
@@ -1293,10 +1310,23 @@ impl App {
         Ok(db)
     }
 
+    /// Record the first-start answers (station directory, update checks) and save.
+    pub fn answer_firstrun(&self, directory: tbase_core::firstrun::Answer, updates: tbase_core::firstrun::Answer, now: &str) -> Result<(Settings, Settings), String> {
+        let mut g = self.inner.lock().unwrap();
+        let was = g.settings.clone();
+        let mut s = was.clone();
+        tbase_core::firstrun::apply(&mut s, directory, updates, now)?;
+        paths::write_atomic(&self.paths.settings(), s.to_toml()?.as_bytes()).map_err(|e| format!("could not save the answers: {e}"))?;
+        g.settings = s.clone();
+        Ok((was, s))
+    }
+
     pub fn put_settings(&self, mut s: Settings) -> Result<Settings, String> {
         let mut g = self.inner.lock().unwrap();
         // "configured" is set only once the NAS account has been verified, not from the UI.
         s.archive.configured = g.settings.archive.configured;
+        // The first-start answer is recorded only by `answer_firstrun`.
+        s.firstrun = g.settings.firstrun.clone();
         if s.recording.location.trim().is_empty() {
             return Err("recording location is empty".into());
         }
@@ -2408,6 +2438,72 @@ mod select_tests {
         // back-compat: scenes without name_locked read as unlocked and do not write it
         let t = toml::to_string(&slot(&a, 1)).unwrap();
         assert!(!t.contains("name_locked"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+    // ---- first start (docs/first-run.md)
+
+    fn bare_app(root: &std::path::Path) -> Arc<App> {
+        let paths = Paths { config: root.join("config"), data: root.join("data") };
+        let shared = Arc::new(RtShared::default());
+        let (b, l, s) = NullBackend::start(shared.clone(), 48_000.0);
+        App::new(paths, 0, Arc::new(b), l, s, shared).unwrap()
+    }
+
+    fn tmp_root(tag: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("tbase-firstrun-{tag}-{}-{}", std::process::id(), rand_tag()))
+    }
+
+    #[test]
+    fn new_unit_is_asked_and_stays_off() {
+        let root = tmp_root("fresh");
+        let a = bare_app(&root);
+        let s = a.settings();
+        assert!(!s.firstrun.done);
+        assert!(!s.network.radio_directory && !s.network.firmware_release);
+        assert_eq!(s.updates.mode, "off");
+        assert!(s.net_allows(tbase_core::netpolicy::Feature::RadioDirectory).is_err());
+        assert!(std::fs::read_to_string(root.join("config/settings.toml")).unwrap().contains("[firstrun]"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn existing_unit_is_not_asked_and_keeps_its_values() {
+        let root = tmp_root("migrated");
+        std::fs::create_dir_all(root.join("config")).unwrap();
+        let old = "[network]\nradio_directory = true\nfirmware_release = false\n\n[updates]\nmode = \"notify\"\nchannel = \"stable\"\n";
+        std::fs::write(root.join("config/settings.toml"), old).unwrap();
+        let a = bare_app(&root);
+        let s = a.settings();
+        assert!(s.firstrun.done && s.firstrun.how == "migrated");
+        assert!(s.network.radio_directory && !s.network.firmware_release);
+        assert_eq!((s.updates.mode.as_str(), s.updates.channel.as_str()), ("notify", "stable"));
+        let now = std::fs::read_to_string(root.join("config/settings.toml")).unwrap();
+        assert!(now.contains("[firstrun]") && now.contains("migrated"));
+        assert_eq!(std::fs::read_to_string(root.join("config/settings.toml.pre-firstrun")).unwrap(), old, "the old file is kept");
+        // and a second start does not change anything
+        drop(a);
+        let b = bare_app(&root);
+        assert_eq!(b.settings().firstrun.how, "migrated");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn answers_are_saved_survive_restart_and_settings_saves_cannot_undo_them() {
+        use tbase_core::firstrun::Answer;
+        let root = tmp_root("answer");
+        let a = bare_app(&root);
+        let (_, s) = a.answer_firstrun(Answer::Allow, Answer::NotNow, "2026-12-08T00:00:00Z").unwrap();
+        assert!(s.firstrun.done && s.network.radio_directory && !s.network.firmware_release);
+        assert!(a.answer_firstrun(Answer::NotNow, Answer::NotNow, "t").unwrap_err().contains("already answered"));
+        // a settings save from an old client that sends the default [firstrun] must not re-open it
+        let mut ns = a.settings();
+        ns.firstrun = tbase_core::firstrun::FirstRun::fresh();
+        let kept = a.put_settings(ns).unwrap();
+        assert!(kept.firstrun.done && kept.firstrun.how == "answered");
+        drop(a);
+        let b = bare_app(&root);
+        let s = b.settings();
+        assert!(s.firstrun.done && s.firstrun.how == "answered" && s.network.radio_directory);
         let _ = std::fs::remove_dir_all(root);
     }
 }

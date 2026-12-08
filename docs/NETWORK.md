@@ -35,6 +35,11 @@ All go through `tbased/src/net.rs` (`net::curl`), which checks the policy first.
 | 9 | `update_cli.rs` (`trillium-base update check / apply / auto`, `tbase-update.timer`) | `api.github.com`, `github.com/.../releases/download/...` | Signed application updates | No | `updates.mode` for the timer; offline mode stops all | **Off** (`updates.mode = "off"`) |
 | 10 | — | — | Online album art or metadata lookup | — | `network.artwork_lookup` (reserved; nothing uses it) | Off |
 
+On a **new unit**, rows 5 to 9 (the station directory, the firmware and application update
+checks) also make no request until the owner answers the two welcome questions
+(docs/first-run.md): the switches start off and the unit refuses them with "Not set up yet".
+A unit set up before that question existed is treated as answered and keeps its switches.
+
 With **offline mode** on, rows 2a to 10 make no request: `net::curl` refuses before a
 command is built, and the console says "Offline mode is on". Row 1 still opens a station
 when the owner presses Play, and says plainly that it may not play.

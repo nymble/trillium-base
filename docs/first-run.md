@@ -79,6 +79,42 @@ bluetooth = false
 The Wi-Fi key and the pairing code are secrets and are deleted from the card after use. Without the file nothing
 changes from today.
 
+## First-start questions (0.4.0-beta.4)
+
+A new unit works fully offline and asks before it uses the internet for two things. The first
+time the console is opened on a new unit, a welcome card appears with two questions, each
+answered **Allow** or **Not now**:
+
+1. *Update the radio station directory from the internet?* Allow turns on `network.radio_directory`
+   (the Radio page's Search directory, radio-browser.info).
+2. *Check for Trillium Base software and firmware updates?* Allow turns on
+   `network.firmware_release` (the firmware release check) and sets `updates.mode` to `notify`
+   (look for new releases and show them in Settings; nothing is installed without the owner).
+   Not now leaves both off.
+
+Until both are answered nothing is fetched for either feature: a new `settings.toml` starts with the
+switches off and `updates.mode = "off"`, and the unit refuses those requests ("Not set up yet")
+even if a switch is turned on by hand. *Ask me next time* closes the card without answering.
+Radio playback, local libraries, Radio cover art and every other switch under Settings,
+Internet use are unaffected by the questions.
+
+The answers and a done flag are stored under `[firstrun]` in `settings.toml`. Both choices can be
+changed later in Settings (Internet use, Updates); changing them there does not ask again.
+
+| Where | How |
+| --- | --- |
+| Console | Welcome card on first open |
+| CLI | `trillium-base firstrun` (state) and `trillium-base firstrun answer --radio-directory allow\|not-now --updates allow\|not-now` |
+| API | `GET /api/v1/firstrun`; `POST /api/v1/firstrun` with `{"radio_directory": "allow"\|"not_now", "updates": "allow"\|"not_now"}`. Both fields are required; anything else is a 400 with the reason; once answered it is a 409 |
+
+**Units that are already set up are not asked.** A unit that starts with a `settings.toml` that has no
+`[firstrun]` table was set up by an earlier build. It is *migrated*: `firstrun.done` is true with
+`how = "migrated"`, every value it had (network switches, updates mode, channel and the rest) is
+kept exactly, the file is rewritten once with the new table, and the old file is kept beside it as
+`settings.toml.pre-firstrun`. A `settings.toml` that cannot be read is treated the same way
+(the broken file is kept, defaults are used, no questions). Only a unit with **no** `settings.toml`
+is new. `trillium-base firstrun` shows "not asked (this unit was already set up)" on a migrated unit.
+
 ## Success measures
 
 - Flash to first sound without a terminal, median under ten minutes, on a Mac and on a phone.
