@@ -317,6 +317,11 @@ dialog.dlg::backdrop { background: color-mix(in srgb, var(--bg, #0C0C0D) 70%, tr
 dialog.dlg h3 { font-family: var(--font-display); font-weight: 400; margin: 0 0 8px; }
 dialog.dlg .dlg-body p { margin: 6px 0; color: var(--text-2); }
 dialog.dlg input { width: 100%; margin-top: 8px; }
+dialog.dlg .switch input { width: 0; margin: 0; }
+/* the switch track is the same grey as the dialog; give the off state an outline */
+dialog.dlg .switch span { background: var(--panel-deep); box-shadow: inset 0 0 0 1px var(--line-strong); }
+dialog.dlg .switch input:checked + span { background: var(--text); box-shadow: none; }
+dialog.dlg .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 table.storage tr.sub td:first-child { padding-left: 18px; }
 .meter-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--panel-deep); vertical-align: middle; margin-right: 6px; overflow: hidden; }
 .meter-bar i { display: block; height: 100%; background: var(--text-2); }

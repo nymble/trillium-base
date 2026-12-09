@@ -1310,12 +1310,12 @@ impl App {
         Ok(db)
     }
 
-    /// Record the first-start answers (station directory, update checks) and save.
-    pub fn answer_firstrun(&self, directory: tbase_core::firstrun::Answer, updates: tbase_core::firstrun::Answer, now: &str) -> Result<(Settings, Settings), String> {
+    /// Record the first-start answers (one per network feature) and save.
+    pub fn answer_firstrun(&self, answers: &tbase_core::firstrun::Answers, now: &str) -> Result<(Settings, Settings), String> {
         let mut g = self.inner.lock().unwrap();
         let was = g.settings.clone();
         let mut s = was.clone();
-        tbase_core::firstrun::apply(&mut s, directory, updates, now)?;
+        tbase_core::firstrun::apply(&mut s, answers, now)?;
         paths::write_atomic(&self.paths.settings(), s.to_toml()?.as_bytes()).map_err(|e| format!("could not save the answers: {e}"))?;
         g.settings = s.clone();
         Ok((was, s))
@@ -2499,12 +2499,16 @@ mod select_tests {
 
     #[test]
     fn answers_are_saved_survive_restart_and_settings_saves_cannot_undo_them() {
-        use tbase_core::firstrun::Answer;
+        use tbase_core::firstrun::{Answer, Answers};
         let root = tmp_root("answer");
         let a = bare_app(&root);
-        let (_, s) = a.answer_firstrun(Answer::Allow, Answer::NotNow, "2026-12-08T00:00:00Z").unwrap();
-        assert!(s.firstrun.done && s.network.radio_directory && !s.network.firmware_release);
-        assert!(a.answer_firstrun(Answer::NotNow, Answer::NotNow, "t").unwrap_err().contains("already answered"));
+        let mut ans = Answers::defaults();
+        ans.set("firmware_release", Answer::NotNow);
+        ans.set("radio_art", Answer::NotNow);
+        let (_, s) = a.answer_firstrun(&ans, "2026-12-08T00:00:00Z").unwrap();
+        assert!(s.firstrun.done && s.network.radio_directory && !s.network.firmware_release && !s.network.radio_art && s.network.web_links);
+        let none = Answers { radio_art: Answer::NotNow, artwork_lookup: Answer::NotNow, radio_directory: Answer::NotNow, firmware_release: Answer::NotNow, web_links: Answer::NotNow };
+        assert!(a.answer_firstrun(&none, "t").unwrap_err().contains("already answered"));
         // a settings save from an old client that sends the default [firstrun] must not re-open it
         let mut ns = a.settings();
         ns.firstrun = tbase_core::firstrun::FirstRun::fresh();

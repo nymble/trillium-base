@@ -366,8 +366,8 @@ impl Settings {
     /// Whether `f` may reach the internet under this unit's network policy.
     pub fn net_allows(&self, f: crate::netpolicy::Feature) -> Result<(), String> {
         use crate::netpolicy::Feature;
-        if !self.firstrun.done && matches!(f, Feature::RadioDirectory | Feature::FirmwareRelease | Feature::Updates) {
-            return Err("Not set up yet: answer the welcome questions in the console first (station directory and update checks stay off until then)".into());
+        if !self.firstrun.done && matches!(f, Feature::RadioArt | Feature::ArtworkLookup | Feature::RadioDirectory | Feature::FirmwareRelease | Feature::Updates) {
+            return Err("Not set up yet: answer the welcome questions in the console first (cover art, artwork lookup, the station directory and update checks stay off until then)".into());
         }
         self.network.allows(f, self.radio_checks_on())
     }

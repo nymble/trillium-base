@@ -79,33 +79,40 @@ bluetooth = false
 The Wi-Fi key and the pairing code are secrets and are deleted from the card after use. Without the file nothing
 changes from today.
 
-## First-start questions (0.4.0-beta.4)
+## First-start questions (five features; changed after 0.4.0-beta.4)
 
-A new unit works fully offline and asks before it uses the internet for two things. The first
-time the console is opened on a new unit, a welcome card appears with two questions, each
-answered **Allow** or **Not now**:
+A new unit works fully offline and asks before it uses the internet, one network feature at a
+time. The first time the console is opened on a new unit, a welcome card lists five questions.
+Each has its own switch, **pre-set to today's default** (`Network::default()`), and the owner
+saves the choices once:
 
-1. *Update the radio station directory from the internet?* Allow turns on `network.radio_directory`
-   (the Radio page's Search directory, radio-browser.info).
-2. *Check for Trillium Base software and firmware updates?* Allow turns on
-   `network.firmware_release` (the firmware release check) and sets `updates.mode` to `notify`
-   (look for new releases and show them in Settings; nothing is installed without the owner).
-   Not now leaves both off.
+| # | Question | `settings.toml` | Pre-set |
+| --- | --- | --- | --- |
+| 1 | Fetch radio cover art from the internet? | `network.radio_art` | Allow |
+| 2 | Look up album art and track details online? | `network.artwork_lookup` | Not now |
+| 3 | Search the public radio station directory? | `network.radio_directory` (the Radio page's Search directory, radio-browser.info) | Allow |
+| 4 | Check for Trillium Base software and firmware updates? | `network.firmware_release` (the firmware release check) and `updates.mode` = `notify` (look for new releases and show them in Settings; nothing is installed without the owner) | Allow |
+| 5 | Show links to websites? | `network.web_links` (a link loads nothing until it is clicked) | Allow |
 
-Until both are answered nothing is fetched for either feature: a new `settings.toml` starts with the
-switches off and `updates.mode = "off"`, and the unit refuses those requests ("Not set up yet")
-even if a switch is turned on by hand. *Ask me next time* closes the card without answering.
-Radio playback, local libraries, Radio cover art and every other switch under Settings,
+Allow turns the feature on; Not now leaves it off. Answering 4 Not now leaves both
+`firmware_release` and `updates.mode` off.
+
+Until all five are answered nothing is fetched for questions 1 to 4: a new `settings.toml` starts
+with all five switches off and `updates.mode = "off"`, and the unit refuses those requests
+("Not set up yet") even if a switch is turned on by hand. *Ask me next time* closes the card
+without answering. Radio playback, local libraries and every other switch under Settings,
 Internet use are unaffected by the questions.
 
-The answers and a done flag are stored under `[firstrun]` in `settings.toml`. Both choices can be
+The answers and a done flag are stored under `[firstrun]` in `settings.toml`. Every choice can be
 changed later in Settings (Internet use, Updates); changing them there does not ask again.
+Beta.4 asked only questions 3 and 4; a unit that already answered them is not asked again and
+keeps its answers (radio art, artwork lookup and links keep today's defaults for it).
 
 | Where | How |
 | --- | --- |
-| Console | Welcome card on first open |
-| CLI | `trillium-base firstrun` (state) and `trillium-base firstrun answer --radio-directory allow\|not-now --updates allow\|not-now` |
-| API | `GET /api/v1/firstrun`; `POST /api/v1/firstrun` with `{"radio_directory": "allow"\|"not_now", "updates": "allow"\|"not_now"}`. Both fields are required; anything else is a 400 with the reason; once answered it is a 409 |
+| Console | Welcome card on first open: five switches, then *Save my choices* |
+| CLI | `trillium-base firstrun` (state); `trillium-base firstrun ask` goes through the five questions one by one, Enter keeps the pre-set answer; `trillium-base firstrun answer --radio-art A --artwork-lookup A --radio-directory A --firmware-release A --web-links A` with A = `allow` or `not-now` (`--defaults` fills any you leave out with today's defaults; `--updates` is the beta.4 name of `--firmware-release`) |
+| API | `GET /api/v1/firstrun` (the questions with their `default`, and the current switches); `POST /api/v1/firstrun` with `{"radio_art": "allow"\|"not_now", "artwork_lookup": ..., "radio_directory": ..., "firmware_release": ..., "web_links": ...}`. All five are required (`updates` is read as `firmware_release`); anything else is a 400 with the reason; once answered it is a 409 |
 
 **Units that are already set up are not asked.** A unit that starts with a `settings.toml` that has no
 `[firstrun]` table was set up by an earlier build. It is *migrated*: `firstrun.done` is true with
