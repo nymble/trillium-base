@@ -82,6 +82,11 @@ pub struct Graph {
     pub sources: Vec<(String, String)>,
     /// Input ports (id, channel) of the recorder's player capture, while a take records it.
     pub rec_ins: Vec<(u32, String)>,
+    /// Output chain virtual sinks (`tbase-oc-<id>`), kept out of `sinks` so they never show in
+    /// the speaker picker or count as a speaker (see eq.rs).
+    pub chain_sinks: Vec<Sink>,
+    /// Output chain playback streams (`tbase-oc-<id>.out`): node name, output ports (id, channel).
+    pub chain_outs: Vec<(String, Vec<(u32, String)>)>,
 }
 
 /// node.name of the recorder's capture of the player (see `record.rs`).
@@ -313,10 +318,16 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
         } else if class == "Stream/Output/Audio" && is_player_stream(&name) {
             let outs: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "output").map(|x| (x.0, x.2.clone())).collect();
             g.players.push((id, name, outs));
+        } else if class == "Stream/Output/Audio" && name.starts_with(crate::eq::NODE_PREFIX) && name.ends_with(".out") {
+            let outs: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "output").map(|x| (x.0, x.2.clone())).collect();
+            g.chain_outs.push((name, outs));
         } else if class == "Stream/Input/Audio" && name == REC_NODE {
             g.rec_ins = ps.iter().filter(|x| x.1 == "input").map(|x| (x.0, x.2.clone())).collect();
         }
     }
+    let (chain_sinks, sinks): (Vec<Sink>, Vec<Sink>) = std::mem::take(&mut g.sinks).into_iter().partition(|s| s.name.starts_with(crate::eq::NODE_PREFIX));
+    g.sinks = sinks;
+    g.chain_sinks = chain_sinks;
     drop_non_speakers(&mut g, &airplay_models());
     g.sinks.sort_by(|a, b| (a.kind != "dac", a.label.clone()).cmp(&(b.kind != "dac", b.label.clone())));
     g
@@ -354,29 +365,53 @@ pub fn targets_for_source(_source: Source, common: &[String]) -> Vec<String> {
     common.to_vec()
 }
 
+/// The input port of `sk` for each output port `outs` (channel match, else by position; a
+/// one-input sink gets every channel).
+fn pair_ports(outs: &[(u32, String)], sk: &Sink) -> Vec<(u32, u32)> {
+    let mut v = vec![];
+    if sk.ports.is_empty() {
+        return v;
+    }
+    for (i, (op, och)) in outs.iter().enumerate() {
+        let ip = sk
+            .ports
+            .iter()
+            .find(|p| chan_key(&p.1) == chan_key(och))
+            .map(|p| p.0)
+            .or_else(|| if sk.ports.len() == 1 { Some(sk.ports[0].0) } else { sk.ports.get(i).map(|x| x.0) })
+            .unwrap_or(sk.ports[sk.ports.len() - 1].0);
+        v.push((*op, ip));
+    }
+    v
+}
+
+/// Targets with each speaker that has a running Output chain replaced by the chain's sink.
+/// A chain is used only when both its sink and its output stream are in the graph; otherwise
+/// the speaker is linked directly, as it is with no chain.
+pub fn through_chains(g: &Graph, targets: &[String], routes: &[crate::eq::Route]) -> Vec<String> {
+    targets
+        .iter()
+        .map(|t| {
+            let key = level_key(t);
+            match routes.iter().find(|r| r.key == key) {
+                Some(r) if g.chain_sinks.iter().any(|s| s.name == r.node) && g.chain_outs.iter().any(|o| o.0 == format!("{}.out", r.node)) => r.node.clone(),
+                _ => t.clone(),
+            }
+        })
+        .collect()
+}
+
 pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut want: BTreeSet<(u32, u32)> = BTreeSet::new();
     for (_, _, outs) in &g.players {
         for t in targets {
-            let Some(sk) = g.sinks.iter().find(|s| &s.name == t) else { continue };
-            if sk.ports.is_empty() {
-                continue;
-            }
-            for (i, (op, och)) in outs.iter().enumerate() {
-                let ip = sk
-                    .ports
-                    .iter()
-                    .find(|p| chan_key(&p.1) == chan_key(och))
-                    .map(|p| p.0)
-                    .or_else(|| if sk.ports.len() == 1 { Some(sk.ports[0].0) } else { sk.ports.get(i).map(|x| x.0) })
-                    .unwrap_or(sk.ports[sk.ports.len() - 1].0);
-                want.insert((*op, ip));
-            }
+            let Some(sk) = g.sinks.iter().chain(g.chain_sinks.iter()).find(|s| &s.name == t) else { continue };
+            want.extend(pair_ports(outs, sk));
         }
     }
     let player_ports: BTreeSet<u32> = g.players.iter().flat_map(|p| p.2.iter().map(|x| x.0)).collect();
     // Only links into sinks are ours to manage (the console's meters also tap the player).
-    let sink_ports: BTreeSet<u32> = g.sinks.iter().flat_map(|s| s.ports.iter().map(|p| p.0)).collect();
+    let sink_ports: BTreeSet<u32> = g.sinks.iter().chain(g.chain_sinks.iter()).flat_map(|s| s.ports.iter().map(|p| p.0)).collect();
     let mine = |l: &&Link| player_ports.contains(&l.out_port) && sink_ports.contains(&l.in_port);
     let have: BTreeSet<(u32, u32)> = g.links.iter().filter(mine).map(|l| (l.out_port, l.in_port)).collect();
     let add = want.difference(&have).cloned().collect();
@@ -384,10 +419,36 @@ pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
     (add, rm)
 }
 
-/// Sinks the player currently feeds (by links).
+/// Links from each running Output chain's output stream to its speaker (and nowhere else).
+pub fn plan_chains(g: &Graph, routes: &[crate::eq::Route]) -> (Vec<(u32, u32)>, Vec<u32>) {
+    let mut want: BTreeSet<(u32, u32)> = BTreeSet::new();
+    for r in routes {
+        let Some((_, outs)) = g.chain_outs.iter().find(|o| o.0 == format!("{}.out", r.node)) else { continue };
+        let Some(sk) = g.sinks.iter().find(|s| level_key(&s.name) == r.key) else { continue };
+        want.extend(pair_ports(outs, sk));
+    }
+    let out_ports: BTreeSet<u32> = g.chain_outs.iter().flat_map(|o| o.1.iter().map(|x| x.0)).collect();
+    let sink_ports: BTreeSet<u32> = g.sinks.iter().flat_map(|s| s.ports.iter().map(|p| p.0)).collect();
+    let mine = |l: &&Link| out_ports.contains(&l.out_port) && sink_ports.contains(&l.in_port);
+    let have: BTreeSet<(u32, u32)> = g.links.iter().filter(mine).map(|l| (l.out_port, l.in_port)).collect();
+    let add = want.difference(&have).cloned().collect();
+    let rm = g.links.iter().filter(mine).filter(|l| !want.contains(&(l.out_port, l.in_port))).map(|l| l.id).collect();
+    (add, rm)
+}
+
+/// Sinks the player currently feeds (by links), including through an Output chain: a chain the
+/// player feeds counts as the speaker its output is linked to.
 pub fn active(g: &Graph) -> Vec<String> {
-    let player_ports: BTreeSet<u32> = g.players.iter().flat_map(|p| p.2.iter().map(|x| x.0)).collect();
-    let ins: BTreeSet<u32> = g.links.iter().filter(|l| player_ports.contains(&l.out_port)).map(|l| l.in_port).collect();
+    let mut srcs: BTreeSet<u32> = g.players.iter().flat_map(|p| p.2.iter().map(|x| x.0)).collect();
+    let direct: BTreeSet<u32> = g.links.iter().filter(|l| srcs.contains(&l.out_port)).map(|l| l.in_port).collect();
+    for cs in &g.chain_sinks {
+        if cs.ports.iter().any(|p| direct.contains(&p.0)) {
+            if let Some((_, outs)) = g.chain_outs.iter().find(|o| o.0 == format!("{}.out", cs.name)) {
+                srcs.extend(outs.iter().map(|x| x.0));
+            }
+        }
+    }
+    let ins: BTreeSet<u32> = g.links.iter().filter(|l| srcs.contains(&l.out_port)).map(|l| l.in_port).collect();
     g.sinks.iter().filter(|s| s.ports.iter().any(|p| ins.contains(&p.0))).map(|s| s.name.clone()).collect()
 }
 
@@ -413,15 +474,37 @@ pub fn route_gap(g: &Graph, targets: &[String]) -> Option<String> {
     Some(format!("could not route music to {}", labels_for(g, &missing)))
 }
 
-/// Links to add so that every player stream also feeds the recorder's capture (while a take
-/// records the player). Never removes anything: the capture's links go when it closes.
+/// The streams a take records: every player stream (the clean source, default), or, when the
+/// recording tap is "heard" and an Output chain the player feeds is running, that chain's output.
+fn rec_sources(g: &Graph, heard: bool) -> Vec<&Vec<(u32, String)>> {
+    if heard {
+        let player_ports: BTreeSet<u32> = g.players.iter().flat_map(|p| p.2.iter().map(|x| x.0)).collect();
+        let fed: BTreeSet<u32> = g.links.iter().filter(|l| player_ports.contains(&l.out_port)).map(|l| l.in_port).collect();
+        for cs in &g.chain_sinks {
+            if cs.ports.iter().any(|p| fed.contains(&p.0)) {
+                if let Some((_, outs)) = g.chain_outs.iter().find(|o| o.0 == format!("{}.out", cs.name)) {
+                    return vec![outs];
+                }
+            }
+        }
+    }
+    g.players.iter().map(|p| &p.2).collect()
+}
+
+/// Links to add so that the recorded streams also feed the recorder's capture (while a take
+/// records the player; see `rec_sources`). Never removes anything: the capture's links go when
+/// it closes.
 pub fn plan_rec(g: &Graph) -> Vec<(u32, u32)> {
+    plan_rec_tap(g, crate::eq::tap() == "heard")
+}
+
+fn plan_rec_tap(g: &Graph, heard: bool) -> Vec<(u32, u32)> {
     let mut add = vec![];
     if g.rec_ins.is_empty() {
         return add;
     }
     let have: BTreeSet<(u32, u32)> = g.links.iter().map(|l| (l.out_port, l.in_port)).collect();
-    for (_, _, outs) in &g.players {
+    for outs in rec_sources(g, heard) {
         for (i, (op, och)) in outs.iter().enumerate() {
             let ip = g.rec_ins.iter().find(|p| chan_key(&p.1) == chan_key(och)).map(|p| p.0).or_else(|| g.rec_ins.get(i.min(g.rec_ins.len() - 1)).map(|p| p.0));
             if let Some(ip) = ip {
@@ -728,7 +811,13 @@ impl Out {
         let g = parse(&v, &dac);
         // One routing for every source (see `targets_for_source`).
         let targets = targets_for_source(Source::Player, &effective(&g, &self.wanted(), &dac));
-        let (add, rm) = plan(&g, &targets);
+        // A speaker with a running Output chain is fed through it (eq.rs); with none, nothing changes.
+        let routes = crate::eq::routes();
+        let routed = through_chains(&g, &targets, &routes);
+        let (mut add, mut rm) = plan(&g, &routed);
+        let (cadd, crm) = plan_chains(&g, &routes);
+        add.extend(cadd);
+        rm.extend(crm);
         // Moving a playing stream from one device's clock to another's made the synth's
         // graph stall once and left a USB input stuck re-syncing (bursts of synth xruns on
         // the Pi, DAC <- Scarlett). Pause the player across the move so its stream leaves
@@ -1150,5 +1239,111 @@ mod tests {
         // The recorder's links are never the output picker's to remove.
         let (_, rm) = plan(&g, &[]);
         assert!(rm.is_empty());
+    }
+
+    // ---- Output chains (eq.rs)
+
+    /// The DAC, the player, and a running chain for the DAC: player ports 1,2; chain sink in 41,42
+    /// (node 400); chain output ports 51,52 (node 401); DAC inputs 10,11; the recorder 3,4.
+    fn chain_fixture(player_to_chain: bool) -> Value {
+        let mut v = vec![
+            json!({"id": 96, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": DAC, "node.description": "Built-in Audio Stereo", "device.api": "alsa", "alsa.card_name": "Allo Katana"}}}),
+            json!({"id": 165, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "mpd.Trillium Base player"}}}),
+            json!({"id": 400, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": "tbase-oc-dac", "node.description": "Output chain: DAC"}}}),
+            json!({"id": 401, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "tbase-oc-dac.out"}}}),
+            json!({"id": 170, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Input/Audio", "node.name": REC_NODE}}}),
+        ];
+        let port = |id: u32, node: u32, dir: &str, ch: &str| json!({"id": id, "type": "PipeWire:Interface:Port", "info": {"direction": dir, "props": {"node.id": node, "audio.channel": ch}}});
+        v.extend([port(1, 165, "output", "FL"), port(2, 165, "output", "FR"), port(10, 96, "input", "FL"), port(11, 96, "input", "FR")]);
+        v.extend([port(41, 400, "input", "FL"), port(42, 400, "input", "FR"), port(51, 401, "output", "FL"), port(52, 401, "output", "FR")]);
+        v.extend([port(3, 170, "input", "FL"), port(4, 170, "input", "FR")]);
+        let link = |id: u32, o: u32, i: u32| json!({"id": id, "type": "PipeWire:Interface:Link", "info": {"output-port-id": o, "input-port-id": i}});
+        if player_to_chain {
+            v.extend([link(900, 1, 41), link(901, 2, 42), link(902, 51, 10), link(903, 52, 11)]);
+        } else {
+            v.extend([link(910, 1, 10), link(911, 2, 11)]);
+        }
+        Value::Array(v)
+    }
+
+    fn dac_route() -> Vec<crate::eq::Route> {
+        vec![crate::eq::Route { id: "dac".into(), node: "tbase-oc-dac".into(), key: DAC.into() }]
+    }
+
+    #[test]
+    fn chain_nodes_stay_out_of_the_speaker_list() {
+        let g = parse(&chain_fixture(false), DAC);
+        assert_eq!(g.sinks.len(), 1);
+        assert_eq!(g.sinks[0].name, DAC);
+        assert_eq!(g.chain_sinks.len(), 1);
+        assert_eq!(g.chain_sinks[0].name, "tbase-oc-dac");
+        assert_eq!(g.chain_outs.len(), 1);
+        assert_eq!(g.chain_outs[0].0, "tbase-oc-dac.out");
+        assert_eq!(g.players.len(), 1, "the chain's output stream is not a player");
+    }
+
+    #[test]
+    fn with_no_chain_routing_is_unchanged() {
+        let g = parse(&chain_fixture(false), DAC);
+        let t = vec![DAC.to_string()];
+        assert_eq!(through_chains(&g, &t, &[]), t);
+        assert_eq!(plan_chains(&g, &[]), (vec![], vec![]));
+        // The player is already on the DAC: nothing to do.
+        assert_eq!(plan(&g, &t), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_running_chain_takes_the_player_and_feeds_the_speaker() {
+        let g = parse(&chain_fixture(false), DAC);
+        let routed = through_chains(&g, &[DAC.to_string()], &dac_route());
+        assert_eq!(routed, vec!["tbase-oc-dac".to_string()]);
+        let (add, rm) = plan(&g, &routed);
+        assert_eq!(add, vec![(1, 41), (2, 42)]);
+        assert_eq!(rm, vec![910, 911], "the direct links to the speaker go");
+        let (cadd, crm) = plan_chains(&g, &dac_route());
+        assert_eq!(cadd, vec![(51, 10), (52, 11)]);
+        assert!(crm.is_empty());
+    }
+
+    #[test]
+    fn once_routed_through_the_chain_nothing_more_changes() {
+        let g = parse(&chain_fixture(true), DAC);
+        let routed = through_chains(&g, &[DAC.to_string()], &dac_route());
+        assert_eq!(plan(&g, &routed), (vec![], vec![]));
+        assert_eq!(plan_chains(&g, &dac_route()), (vec![], vec![]));
+        assert_eq!(active(&g), vec![DAC.to_string()], "the speaker the chain feeds is the one reported");
+    }
+
+    #[test]
+    fn a_chain_that_is_gone_puts_the_speaker_back_on_the_player() {
+        // The chain was turned off: its sink, stream and links are gone, but a stale route is listed.
+        let mut v = chain_fixture(true);
+        let gone = [400, 401, 41, 42, 51, 52, 900, 901, 902, 903];
+        v.as_array_mut().unwrap().retain(|o| !gone.contains(&o["id"].as_u64().unwrap()));
+        let g = parse(&v, DAC);
+        assert!(g.chain_sinks.is_empty());
+        let routed = through_chains(&g, &[DAC.to_string()], &dac_route());
+        assert_eq!(routed, vec![DAC.to_string()], "a chain whose nodes are missing is not used");
+        assert_eq!(plan(&g, &routed).0, vec![(1, 10), (2, 11)]);
+    }
+
+    #[test]
+    fn the_recorder_taps_the_chain_only_when_asked_and_fed() {
+        let g = parse(&chain_fixture(true), DAC);
+        // Default (source): the player's own streams.
+        assert_eq!(plan_rec_tap(&g, false), vec![(1, 3), (2, 4)]);
+        // Heard: the chain's output instead.
+        assert_eq!(plan_rec_tap(&g, true), vec![(51, 3), (52, 4)]);
+        // Heard, but nothing goes through a chain: falls back to the source.
+        let g2 = parse(&chain_fixture(false), DAC);
+        assert_eq!(plan_rec_tap(&g2, true), vec![(1, 3), (2, 4)]);
+    }
+
+    #[test]
+    fn the_chains_own_links_are_not_the_players_to_remove() {
+        let g = parse(&chain_fixture(true), DAC);
+        let (_, rm) = plan(&g, &[]);
+        // With no targets the player's links go; the chain's output link to the speaker stays.
+        assert_eq!(rm, vec![900, 901]);
     }
 }

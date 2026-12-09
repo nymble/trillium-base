@@ -24,6 +24,8 @@ files! {
     "/radio.css" => "text/css; charset=utf-8",
     "/firmware.js" => "text/javascript; charset=utf-8",
     "/firmware.css" => "text/css; charset=utf-8",
+    "/eq.js" => "text/javascript; charset=utf-8",
+    "/eq.css" => "text/css; charset=utf-8",
     "/apps/spoken/spoken.js" => "text/javascript; charset=utf-8",
     "/apps/spoken/spoken.css" => "text/css; charset=utf-8",
     "/apps/spoken/icon.svg" => "image/svg+xml",

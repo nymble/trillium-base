@@ -200,6 +200,21 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/aoip/off", post(aoip_off))
         .route("/aoip/discover", post(aoip_discover))
         .route("/net/ptp", get(net_ptp))
+        .route("/eq", get(eq_get))
+        .route("/eq/outputs/{id}", put(eq_put).delete(eq_delete))
+        .route("/eq/outputs/{id}/enabled", post(eq_enabled))
+        .route("/eq/outputs/{id}/flat", post(eq_flat))
+        .route("/eq/outputs/{id}/import", post(eq_import))
+        .route("/eq/outputs/{id}/export", get(eq_export))
+        .route("/eq/outputs/{id}/check", post(eq_check))
+        .route("/eq/tap", put(eq_tap))
+        .route("/eq/mic", get(eq_mic))
+        .route("/eq/calibration", post(eq_cal_import))
+        .route("/eq/calibration/{id}", get(eq_cal_get).delete(eq_cal_delete))
+        .route("/eq/measure", get(eq_measure_get).post(eq_measure_start))
+        .route("/eq/measure/cancel", post(eq_measure_cancel))
+        .route("/eq/measurements", get(eq_measurements))
+        .route("/eq/measurements/{id}", get(eq_measurement_get).delete(eq_measurement_delete))
         .route("/record", post(record_toggle))
         .route("/recordings", get(recordings))
         .route("/recordings/{id}/audio", get(recording_audio))
@@ -377,7 +392,7 @@ async fn info(State(app): S) -> Json<Value> {
 }
 
 async fn endpoints() -> Json<Value> {
-    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).chain(crate::aoip::ENDPOINTS).chain(crate::radio_state::ENDPOINTS).chain(crate::updates::ENDPOINTS).chain(crate::storage::ENDPOINTS).chain(crate::firstrun::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
+    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).chain(crate::aoip::ENDPOINTS).chain(crate::eq::ENDPOINTS).chain(crate::eqmeasure::ENDPOINTS).chain(crate::radio_state::ENDPOINTS).chain(crate::updates::ENDPOINTS).chain(crate::storage::ENDPOINTS).chain(crate::firstrun::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
 }
 
 async fn ws(State(app): S, up: WebSocketUpgrade) -> Response {
@@ -1040,6 +1055,119 @@ async fn aoip_off(State(app): S) -> R {
 async fn aoip_discover() -> R {
     crate::aoip::discover();
     ok(json!({ "ok": true, "seconds": 60 }))
+}
+
+// ---- Output chain (eq.rs) and measurement (eqmeasure.rs). Anything that talks to systemd or
+// PipeWire runs on a blocking thread so the console stays responsive.
+
+async fn eq_get(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eq::status_json(&app)).await.map_err(bad)?)
+}
+
+async fn eq_put(State(app): S, Path(id): Path<String>, Json(mut c): Json<crate::eq::Chain>) -> R {
+    c.id = id;
+    ok(tokio::task::spawn_blocking(move || crate::eq::put_chain(&app, c)).await.map_err(bad)?.map_err(bad)?)
+}
+
+async fn eq_delete(State(app): S, Path(id): Path<String>) -> R {
+    tokio::task::spawn_blocking(move || crate::eq::delete_chain(&app, &id)).await.map_err(bad)?.map_err(bad)?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct OnBody {
+    on: bool,
+}
+
+async fn eq_enabled(State(app): S, Path(id): Path<String>, Json(b): Json<OnBody>) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eq::set_enabled(&app, &id, b.on)).await.map_err(bad)?.map_err(bad)?)
+}
+
+async fn eq_flat(State(app): S, Path(id): Path<String>) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eq::flat(&app, &id)).await.map_err(bad)?.map_err(bad)?)
+}
+
+#[derive(Deserialize)]
+struct EqImportBody {
+    text: String,
+    #[serde(default = "eq_yes")]
+    replace: bool,
+}
+
+fn eq_yes() -> bool {
+    true
+}
+
+async fn eq_import(State(app): S, Path(id): Path<String>, Json(b): Json<EqImportBody>) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eq::import_text(&app, &id, &b.text, b.replace)).await.map_err(bad)?.map_err(bad)?)
+}
+
+async fn eq_export(Path(id): Path<String>) -> R {
+    let t = crate::eq::export_text(&id).map_err(bad)?;
+    ok(json!({ "text": t }))
+}
+
+async fn eq_check(Path(id): Path<String>) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eq::check(&id)).await.map_err(bad)?.map_err(bad)?)
+}
+
+#[derive(Deserialize)]
+struct TapBody {
+    tap: String,
+}
+
+async fn eq_tap(State(app): S, Json(b): Json<TapBody>) -> R {
+    ok(crate::eq::set_tap(&app, &b.tap).map_err(bad)?)
+}
+
+async fn eq_mic(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eqmeasure::mic_json(&app)).await.map_err(bad)?)
+}
+
+#[derive(Deserialize)]
+struct CalBody {
+    text: String,
+    #[serde(default)]
+    orientation: String,
+}
+
+async fn eq_cal_import(State(app): S, Json(b): Json<CalBody>) -> R {
+    let o = if b.orientation.is_empty() { "0deg".to_string() } else { b.orientation };
+    ok(crate::eqmeasure::import_cal(&app, &b.text, &o).map_err(bad)?)
+}
+
+async fn eq_cal_get(State(app): S, Path(id): Path<String>) -> R {
+    ok(crate::eqmeasure::cal_json(&app, &id).map_err(bad)?)
+}
+
+async fn eq_cal_delete(State(app): S, Path(id): Path<String>) -> R {
+    crate::eqmeasure::delete_cal(&app, &id).map_err(bad)?;
+    ok(json!({ "ok": true }))
+}
+
+async fn eq_measure_get() -> R {
+    ok(crate::eqmeasure::job_json())
+}
+
+async fn eq_measure_start(State(app): S, Json(r): Json<crate::eqmeasure::Request>) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eqmeasure::start(&app, r)).await.map_err(bad)?.map_err(bad)?)
+}
+
+async fn eq_measure_cancel() -> R {
+    ok(crate::eqmeasure::cancel().map_err(bad)?)
+}
+
+async fn eq_measurements(State(app): S) -> R {
+    ok(json!({ "measurements": crate::eqmeasure::list(&app) }))
+}
+
+async fn eq_measurement_get(State(app): S, Path(id): Path<String>) -> R {
+    ok(crate::eqmeasure::get(&app, &id).map_err(bad)?)
+}
+
+async fn eq_measurement_delete(State(app): S, Path(id): Path<String>) -> R {
+    crate::eqmeasure::delete(&app, &id).map_err(bad)?;
+    ok(json!({ "ok": true }))
 }
 
 async fn net_ptp(State(app): S) -> R {

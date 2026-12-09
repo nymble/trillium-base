@@ -132,6 +132,8 @@ pub struct Inputs {
     /// The Spoken player's stream is running. It shares the DAC graph and is resampled (and
     /// time-stretched at any speed other than 1.0), so music is never reported bit-perfect then.
     pub spoken: bool,
+    /// An Output chain (EQ, delay) is running: the path is processed, never bit-perfect.
+    pub chain: bool,
 }
 
 /// The graph rate to use and why: Ok(rate) when music should play at its own rate.
@@ -162,6 +164,9 @@ pub fn decide(i: &Inputs) -> Result<u32, &'static str> {
     }
     if i.spoken {
         return Err("the Spoken player is playing");
+    }
+    if i.chain {
+        return Err("an Output chain is on (processed)");
     }
     if i.voices > 0 || i.synth_ago.map(|s| s < IDLE_S).unwrap_or(false) {
         return Err("the synth is in use");
@@ -396,6 +401,7 @@ fn run(app: Arc<App>, conf: PathBuf) {
             dac_only,
             usb_capture: crate::pwgraph::usb_capture_linked().unwrap_or(true),
             spoken: crate::spoken::is_playing(),
+            chain: crate::eq::any_live(),
         };
         let want = decide(&inputs);
         // The graph rate this wants: the file's rate, or 48 kHz (unforced).
@@ -456,7 +462,7 @@ mod tests {
     }
 
     fn base() -> Inputs {
-        Inputs { mode: true, player_native: true, playing: true, volume: 100, rate: 44_100, synth_ago: None, voices: 0, recording: false, monitoring: false, dac_only: true, usb_capture: false, spoken: false }
+        Inputs { mode: true, player_native: true, playing: true, volume: 100, rate: 44_100, synth_ago: None, voices: 0, recording: false, monitoring: false, dac_only: true, usb_capture: false, spoken: false, chain: false }
     }
 
     #[test]

@@ -469,9 +469,9 @@ window.addEventListener("hashchange", () => {
   render();
 });
 
-const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", firmware: "Firmware", settings: "Settings" };
+const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", firmware: "Firmware", eq: "Output chain", settings: "Settings" };
 // Views reached from inside another view: the nav highlights the parent, and the page shows a way back.
-const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds" };
+const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds", eq: "settings" };
 function render() {
   // Console apps own sub-routes under their page ("#spoken/item/…"); the nav highlights the page.
   const navView = PARENT[S.view] || (S.view.includes("/") ? S.view.split("/")[0] : S.view);
@@ -479,7 +479,7 @@ function render() {
   document.body.dataset.view = navView;
   $$("#nav a").forEach((a) => { const on = a.dataset.view === navView; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   document.title = `${VIEW_TITLE[S.view] || VIEW_TITLE[navView] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
-  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, settings: renderSettings };
+  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, eq: renderEq, settings: renderSettings };
   const app = APPS.list.find((a) => a.page === navView && a.enabled);
   if (app && !views[S.view]) {
     if (APPS.pages[navView]) APPS.pages[navView](S.view.slice(navView.length + 1));
@@ -1429,7 +1429,7 @@ function renderSignalsNoFetch() {
       <div class="pp-side dst"><div class="pp-h"><span></span><span></span><span>Input</span><span class="r">Destination</span></div>${model.R.map((g) => groupHtml(g, "in", model)).join("") || empty("No destinations match.")}</div>
       <svg id="pp-svg"></svg>
     </div></div>
-    <div class="muted small pp-foot">Solid jack: has at least one cable. Ring: free. Dimmed while dragging: wrong type or direction. Route jacks on captures go to the Record bus and Monitor/master (logical; kept in sync with Devices). Effects, sidechain and control destinations are coming. A take writes a master WAV plus a stem per armed input. Hardware MIDI sources are connected to <span class="mono">${esc(SYN())}:in_N</span> automatically; other apps can use <span class="mono">${esc(SYN())}:midi_in</span>. The current Music output is tagged on the right. Volumes never go above 100% (no boost), so the synth's −6 dBFS cap and limiter still bound the DAC.</div>
+    <div class="muted small pp-foot">Solid jack: has at least one cable. Ring: free. Dimmed while dragging: wrong type or direction. Route jacks on captures go to the Record bus and Monitor/master (logical; kept in sync with Devices). Effects, sidechain and control destinations are coming. A take writes a master WAV plus a stem per armed input. Hardware MIDI sources are connected to <span class="mono">${esc(SYN())}:in_N</span> automatically; other apps can use <span class="mono">${esc(SYN())}:midi_in</span>. The current Music output is tagged on the right. Per-speaker EQ and delay: <a href="#eq">Output chain</a>. Volumes never go above 100% (no boost), so the synth's −6 dBFS cap and limiter still bound the DAC.</div>
   </div>`;
   SP.model = model;
   main.scrollTop = sc;
@@ -3040,6 +3040,7 @@ async function renderSettings() {
     <section class="pcard"><h2>Advanced</h2>
       <div class="adv">
         <a href="#signals"><b>Patch panel</b><span>Audio and MIDI connections between programs and devices</span></a>
+        <a href="#eq"><b>Output chain</b><span>EQ, delay and trim per speaker, and speaker measurement</span></a>
         <a href="#overview"><b>System</b><span>CPU, audio engine, services, network ports, storage</span></a>
         <a href="#scenes"><b>Scenes</b><span>Save, load and duplicate whole setups</span></a>
         <a href="#midimap"><b>Scene MIDI map</b><span>Which inputs and channels play which sound slot</span></a>
