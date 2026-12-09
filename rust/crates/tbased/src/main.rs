@@ -17,6 +17,9 @@ mod console_apps;
 mod devices;
 mod firmware;
 mod engines;
+mod eq;
+mod eqdsp;
+mod eqmeasure;
 mod router;
 mod zeromic;
 mod identity;
@@ -283,6 +286,7 @@ async fn main() {
     state::spawn_loops(app.clone());
     pwgraph::start();
     aoip::init(app.clone());
+    eq::init(app.clone());
     music::init(app.clone());
     radio_state::start(app.clone());
     console_apps::init(&app);

@@ -1,0 +1,17 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Output chain (docs/eq.md): one PipeWire client per speaker that has an Output chain, so
+# changing one chain never touches the main real-time graph or another speaker. tbased writes
+# ~/.config/pipewire/tbase-eq-<id>.conf and starts this unit only while that chain is on;
+# there is no [Install] section and nothing starts it at boot except tbased.
+[Unit]
+Description=Trillium Base Output chain %i (PipeWire filter-chain client)
+After=pipewire.service wireplumber.service
+Requires=pipewire.service
+
+[Service]
+ExecStart=/usr/bin/pipewire -c tbase-eq-%i.conf
+# Off the isolated audio core.
+CPUAffinity=0-2
+Restart=on-failure
+RestartSec=3

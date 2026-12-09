@@ -65,6 +65,10 @@ pub struct RecordCard {
     pub what: String,
     /// What the player was playing when the take started (title, station).
     pub playing: String,
+    /// Where a player take was recorded: "source" (the player's stream, before any EQ) or
+    /// "heard" (after the speaker's Output chain). Empty on older takes and synth takes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tap: String,
     /// Loudest sample of the master, dBFS (-120 for a silent take). Absent on older takes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peak_dbfs: Option<f64>,
@@ -306,6 +310,7 @@ impl Recorder {
             id: id.clone(),
             what: if player { "player" } else { "synth" }.into(),
             playing: playing.to_string(),
+            tap: if player { crate::eq::tap_in_use() } else { String::new() },
             created: timefmt::iso_local(now),
             created_unix: now,
             sample_rate: self.sr,

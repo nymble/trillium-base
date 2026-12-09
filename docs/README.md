@@ -46,6 +46,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [usb-hotplug.md](usb-hotplug.md) | Plugging in USB audio and MIDI devices |
 | [airplay.md](airplay.md) | AirPlay 2 receiver and sender |
 | [network-audio.md](network-audio.md) | AES67 streams, hub buses and the unit profile |
+| [eq.md](eq.md) | Output chain (per-speaker EQ, delay, trim) and speaker measurement |
 | [latency.md](latency.md) | Gesture-to-sound latency |
 | [trillium-zero.md](trillium-zero.md) | Trillium Zero on Trillium Base |
 | [zero-mapping.md](zero-mapping.md) | Trillium Zero mapping |

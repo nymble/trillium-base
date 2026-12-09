@@ -21,6 +21,7 @@
 //! tbasectl net [status | show | ptp | mode [airplay|multi-device] | discover | off | set FILE|-]   network audio and unit mode
 //! tbasectl storage [list | add | eject | attach | check | repair | rename | set | forget | ignore]   drives (docs/storage.md)
 //! tbasectl update [status | check | apply | rollback | auto] [--source URL [--allow-http]]   signed app updates (docs/updates.md)
+//! tbasectl eq [status | show ID | setup SPEAKER | on|off ID | band ID add|set|rm ... | delay|invert|trim ID V | import|export ID | check ID | tap | mic | cal | measure ... | measurements]   Output chain and speaker measurement (docs/eq.md)
 //! tbasectl music [status | scan | sources | albums | search TEXT | play KIND ID | queue | pause | next | vol N ...]
 //! ```
 
@@ -33,6 +34,8 @@ use std::time::Duration;
 mod apps_cli;
 #[path = "../music_cli.rs"]
 mod music_cli;
+#[path = "../eq_cli.rs"]
+mod eq_cli;
 #[path = "../net.rs"]
 mod net;
 #[path = "../update_cli.rs"]
@@ -247,6 +250,7 @@ fn main() {
         ["midi", rest @ ..] => midi_cli(rest),
         ["engines", rest @ ..] => engines_cli(rest),
         ["music", rest @ ..] => music_cli::run(rest, &http),
+        ["eq", rest @ ..] => eq_cli::run(rest, &|m, p, b| http_timeout(m, p, b, 40)),
         ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
         ["net", "show"] => out(http("GET", "/aoip", None).map(|b| serde_json::from_str::<serde_json::Value>(&b).map(|v| serde_json::to_string_pretty(&v["config"]).unwrap_or_default()).unwrap_or(b))),
         ["net", "ptp"] => out(http("GET", "/net/ptp", None)),
@@ -295,7 +299,7 @@ fn main() {
         ["input", "source-set", id, "monitor", "on"] => out(http("POST", &format!("/input/sources/{id}"), Some("{\"monitor\":true,\"confirm\":true}".into()))),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {}", prog(), music_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {}", prog(), music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
             std::process::exit(2);
         }
     }

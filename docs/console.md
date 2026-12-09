@@ -453,6 +453,11 @@ xruns, xrun_rate, dsp_load, rec, midi[], dirty, scene}` at 15 Hz and `{"t":"sys"
 (the `/system` body) every 2 s. Send `{"t":"midi", "note":60, "vel":90}` (or `bytes`,
 `bend`, `cc`, plus `target`) to play.
 
+### Output chain and speaker measurement
+
+`/api/v1/eq/*` (chains, import and export, tap, microphone, calibration, measurement; page `#eq`,
+CLI `trillium-base eq ...`). Off by default; nothing changes a volume. See [eq.md](./eq.md).
+
 ### Caching and updates
 
 index.html is served `no-cache` and writes the build id (deployed commit plus a hash of the
@@ -510,6 +515,7 @@ tbasectl note 60 90 0.5  # play middle C for half a second through the map
 tbasectl panic
 tbasectl scenes | load NAME | save NAME
 tbasectl record on|off
+tbasectl eq status      # Output chain (per-speaker EQ, delay, trim): docs/eq.md
 tbased bench             # offline cost per voice on this CPU
 journalctl --user -u tbased -f
 ```
