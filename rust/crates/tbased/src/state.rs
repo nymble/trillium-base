@@ -1830,11 +1830,21 @@ impl App {
                 Err(e) => self.event("warn", format!("Trillium Zero Mic source: {e}")),
             }
         } else if !want {
-            if g.is_some() {
-                *g = None;
+            // Stop outside the lock: other callers (device list, meters) take it.
+            let old = g.take();
+            drop(g);
+            if let Some(b) = old {
+                drop(b);
                 self.event("info", "Trillium Zero Mic source stopped");
             }
         }
+    }
+
+    /// Takes the microphone bridge out of its lock, then stops it, so a slow stop
+    /// never blocks the device list or the meters that read the same lock.
+    fn stop_zero_mic_bridge(&self) {
+        let old = self.zeromic.lock().unwrap().take();
+        drop(old);
     }
 
     /// ACTION 7/8 plus the PipeWire source. `confirm` is required to start.
@@ -1859,14 +1869,14 @@ impl App {
         match result {
             Ok(v) => {
                 if !on {
-                    *self.zeromic.lock().unwrap() = None;
+                    self.stop_zero_mic_bridge();
                 }
                 self.event("info", format!("Trillium Zero ({key}): microphone test stream {}", if on { "on" } else { "off" }));
                 Ok(v)
             }
             Err(e) => {
                 if on {
-                    *self.zeromic.lock().unwrap() = None;
+                    self.stop_zero_mic_bridge();
                 }
                 Err(e)
             }

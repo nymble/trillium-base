@@ -120,29 +120,42 @@ impl Drop for Bridge {
     }
 }
 
+/// How long one wait for serial data may take before the stop flag is checked
+/// again. Bounds `Bridge::stop` (and so every caller holding the bridge lock).
+const POLL_MS: i32 = 50;
+
+/// Opens the CDC ACM node non-blocking. It stays non-blocking for its whole life:
+/// a blocking `read` on an idle port never returns, and the Zero sends nothing on
+/// this port once its microphone is off.
+fn open_port(path: &Path) -> std::io::Result<std::fs::File> {
+    OpenOptions::new().read(true).custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK).open(path)
+}
+
+/// Waits up to `POLL_MS` for the port to become readable (or hang up).
+fn wait_readable(file: &std::fs::File) -> bool {
+    let mut pfd = libc::pollfd { fd: std::os::unix::io::AsRawFd::as_raw_fd(file), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one valid pollfd for the duration of the call.
+    let n = unsafe { libc::poll(&mut pfd, 1, POLL_MS) };
+    n > 0
+}
+
 fn read_loop(path: PathBuf, tx: &mut rtrb::Producer<f32>, stop: &AtomicBool) {
     let mut file = loop {
         if stop.load(Ordering::Relaxed) {
             return;
         }
-        match OpenOptions::new().read(true).custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK).open(&path) {
+        match open_port(&path) {
             Ok(f) => break f,
             Err(_) => std::thread::sleep(Duration::from_millis(200)),
-        }
-    };
-    // Prefer blocking reads once we have the fd.
-    let _ = unsafe {
-        let fd = std::os::unix::io::AsRawFd::as_raw_fd(&file);
-        let mut fl = libc::fcntl(fd, libc::F_GETFL, 0);
-        if fl >= 0 {
-            fl &= !libc::O_NONBLOCK;
-            libc::fcntl(fd, libc::F_SETFL, fl);
         }
     };
     let mut buf = [0u8; 1024];
     let mut parser = pcm::Parser::new();
     let mut prev = 0i16;
     while !stop.load(Ordering::Relaxed) {
+        if !wait_readable(&file) {
+            continue;
+        }
         match file.read(&mut buf) {
             Ok(0) => std::thread::sleep(Duration::from_millis(5)),
             Ok(n) => {
@@ -167,10 +180,70 @@ fn read_loop(path: PathBuf, tx: &mut rtrb::Producer<f32>, stop: &AtomicBool) {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(200));
-                if let Ok(f) = OpenOptions::new().read(true).custom_flags(libc::O_NOCTTY).open(&path) {
+                if let Ok(f) = open_port(&path) {
                     file = f;
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CStr;
+    use std::io::Write;
+    use std::os::unix::io::FromRawFd;
+    use std::time::Instant;
+
+    /// A pseudo-terminal stands in for the CDC ACM node: reads on it block
+    /// while nothing is written, like the Zero's PCM port with the mic off.
+    fn pty() -> (std::fs::File, PathBuf) {
+        let (mut master, mut slave) = (0, 0);
+        let mut name = [0 as libc::c_char; 128];
+        // SAFETY: valid out-pointers; default termios and window size.
+        let r = unsafe { libc::openpty(&mut master, &mut slave, name.as_mut_ptr(), std::ptr::null(), std::ptr::null()) };
+        assert_eq!(r, 0, "openpty");
+        // SAFETY: the slave is reopened by path below; this fd is not needed.
+        unsafe { libc::close(slave) };
+        // SAFETY: openpty wrote a NUL-terminated path.
+        let path = unsafe { CStr::from_ptr(name.as_ptr()) }.to_string_lossy().into_owned();
+        // SAFETY: master is a fresh fd owned by the returned File.
+        (unsafe { std::fs::File::from_raw_fd(master) }, PathBuf::from(path))
+    }
+
+    #[test]
+    fn stop_returns_promptly_on_an_idle_port() {
+        let (_master, path) = pty();
+        let (mut tx, _rx) = rtrb::RingBuffer::<f32>::new(RING);
+        let stop = Arc::new(AtomicBool::new(false));
+        let s = stop.clone();
+        let h = std::thread::spawn(move || read_loop(path, &mut tx, &s));
+        std::thread::sleep(Duration::from_millis(300));
+        let t = Instant::now();
+        stop.store(true, Ordering::Relaxed);
+        h.join().unwrap();
+        assert!(t.elapsed() < Duration::from_millis(500), "stop took {:?}", t.elapsed());
+    }
+
+    #[test]
+    fn stop_returns_promptly_after_the_stream_goes_quiet() {
+        // Mic on (frames arrive), then mic off (silence), then stop: repeated.
+        for _ in 0..5 {
+            let (mut master, path) = pty();
+            // Bytes end in a newline so the pty's default line discipline passes them on.
+            let (mut tx, rx) = rtrb::RingBuffer::<f32>::new(RING);
+            let stop = Arc::new(AtomicBool::new(false));
+            let s = stop.clone();
+            let h = std::thread::spawn(move || read_loop(path, &mut tx, &s));
+            std::thread::sleep(Duration::from_millis(100));
+            let _ = master.write_all(b"noise\n");
+            std::thread::sleep(Duration::from_millis(150));
+            let t = Instant::now();
+            stop.store(true, Ordering::Relaxed);
+            h.join().unwrap();
+            assert!(t.elapsed() < Duration::from_millis(500), "stop took {:?}", t.elapsed());
+            drop(rx);
         }
     }
 }
