@@ -2079,12 +2079,24 @@ async function renderSettingsBase() {
         </div>
       </details>
     </div>
+    <div class="card" id="dt-card">
+      <div class="card-head"><h3>Drive tests</h3><span class="spacer"></span><span class="badge off" id="dt-state">idle</span></div>
+      <div class="muted small">Step-by-step tests of the drive manager for a person standing at the unit: unplug without Eject, a drive that fails its check, repair, and exFAT, ext4 and NTFS drives. It tells you what to do ("Unplug the drive now"), detects each event, checks the result and keeps a report. It never formats a drive and never writes a file to one; the drive 5TB_01 is never used. Use a spare drive.</div>
+      <div id="dt-body" style="margin-top:12px"><div class="muted small">Loading…</div></div>
+      <details class="zraw"><summary class="muted small">How to use</summary>
+        <div class="muted small">
+          <p>Pick a case and a registered drive (the NTFS case takes a plugged-in drive that is not registered). Type the drive's name to confirm, then press Start. Follow the prompts; each one waits until the unit sees what you did.</p>
+          <p>Command line: <code>trillium-base drivetest list | run CASE DRIVE | status | abort | report</code>. Reports are kept on the unit in <code>~/.local/share/trillium-base/drivetests/</code>. Help: docs/drivetest.md.</p>
+        </div>
+      </details>
+    </div>
   </div>`;
   $("#arc-en").addEventListener("change", (e) => toast(e.target.checked ? "Archival on: copies recordings to the NAS share once it is configured. It is not configured yet, so nothing will be copied." : "Archival off: recordings stay on this device."));
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
   renderNetAudio();
   renderUpdates();
   renderDrives();
+  renderDriveTest();
   const modeHelp = () => { const el = $("#sys-profile-help"); if (el) el.textContent = $("#sys-profile").value === "multi-device" ? "Multi-device: units share a clock over PTP, AirPlay 2 receive stops, and Energy-Efficient Ethernet is switched off on eth0. That can drop the network link for a few seconds." : "AirPlay (default): phones and Macs can play to this unit; the shared clock is off; Energy-Efficient Ethernet is left as negotiated (or turned back on if this unit switched it off)."; };
   modeHelp();
   $("#sys-profile").addEventListener("change", modeHelp);
@@ -2193,6 +2205,67 @@ async function renderDrives() {
   box.querySelectorAll("[data-unignore]").forEach((a) => a.addEventListener("click", async (e) => { e.preventDefault(); try { await post("/storage/ignore", { uuid: a.dataset.unignore, undo: true }); renderDrives(); } catch (er) { fail(er); } }));
   if ((v.drives || []).some((d) => d.busy || ["checking", "ejecting"].includes(d.state))) drvTimer = setTimeout(renderDrives, 1500);
   else drvTimer = setTimeout(renderDrives, 8000);
+}
+
+// ------------------------------------------------------------------ drive tests (Settings card)
+// Drive tests with human prompts (docs/drivetest.md). The script runs on the unit; this card
+// shows the current instruction, the steps so far and the report, and asks for the drive name
+// before a repair. The command line shows the same run (trillium-base drivetest).
+let dtTimer;
+const dtMark = { pass: "ok", fail: "FAIL", note: "note", skipped: "skip", active: "now", pending: "" };
+async function renderDriveTest() {
+  const box = $("#dt-body"); if (!box) return;
+  clearTimeout(dtTimer);
+  let v, dv;
+  try { [v, dv] = await Promise.all([get("/storage/drivetest"), get("/storage/drives")]); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message || e)}</div>`; return; }
+  if (!$("#dt-body")) return;
+  const run = v.run, active = !!(run && !run.outcome);
+  const badge = $("#dt-state");
+  if (badge) { badge.className = "badge " + (active ? "caution" : run && run.outcome === "pass" ? "ok" : run && run.outcome ? "err" : "off"); badge.textContent = active ? "running" : run && run.outcome ? run.outcome : "idle"; }
+  const steps = (run ? run.steps : []).map((st) => `<div class="row" style="gap:8px;align-items:baseline"><span class="mono small muted" style="min-width:3.2em;${st.status === "fail" ? "color:var(--rec)" : ""}">${dtMark[st.status] || ""}</span><span class="small" style="${st.status === "active" ? "color:var(--text)" : ""}">${esc(st.text)}${st.note ? `<div class="muted small">${esc(st.note)}</div>` : ""}</span></div>`).join("");
+  if (active) {
+    box.innerHTML = `<div class="lbl">${esc(run.title)}: ${esc(run.drive)} (step ${run.step} of ${run.of})</div>
+      ${run.prompt ? `<div class="risk caution" style="margin:8px 0"><b>Now:</b> ${esc(run.prompt)}${run.waiting_for && !run.needs_confirm ? `<div class="muted small" style="margin-top:4px">Waiting for ${esc(run.waiting_for)}…</div>` : ""}</div>` : `<div class="muted small" style="margin:8px 0">Working… nothing for you to do yet.</div>`}
+      ${run.needs_confirm ? `<div class="row" style="gap:8px;margin:6px 0"><input class="input mono small" id="dt-confirm" placeholder="${esc(run.needs_confirm)}" style="width:14em" autocomplete="off"><button class="btn small primary" id="dt-go">Go ahead</button></div>` : ""}
+      <div style="margin:8px 0">${steps}</div>
+      <button class="btn small ghost" id="dt-abort">Abort the test</button>`;
+    const go = $("#dt-go");
+    if (go) go.addEventListener("click", async () => { try { await post("/storage/drivetest/confirm", { text: $("#dt-confirm").value }); } catch (e) { fail(e); } renderDriveTest(); });
+    $("#dt-abort").addEventListener("click", async () => { try { await post("/storage/drivetest/abort"); } catch (e) { fail(e); } renderDriveTest(); });
+    dtTimer = setTimeout(renderDriveTest, 1000);
+    return;
+  }
+  const registered = (dv.drives || []);
+  const fresh = (dv.new || []);
+  const opts = (cs) => {
+    const c = v.cases.find((x) => x.id === cs);
+    if (c && c.unregistered) return fresh.length ? fresh.map((n) => `<option value="${esc(n.uuid)}" data-name="${esc(n.label || n.uuid)}">${esc((n.label || n.uuid) + " (" + (n.fstype || "?") + ", not registered)")}</option>`).join("") : `<option value="">no unregistered drive plugged in</option>`;
+    return registered.length ? registered.map((d) => `<option value="${esc(d.name)}" data-name="${esc(d.name)}">${esc(d.name + " (" + (d.fstype || "not connected") + ", " + d.access + ")")}</option>`).join("") : `<option value="">no registered drives</option>`;
+  };
+  box.innerHTML = `${run ? `<div class="lbl">Last test: ${esc(run.title)}: ${esc(run.drive)}: ${esc(run.outcome)}</div><div style="margin:8px 0">${steps}</div>` : ""}
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+      <select class="small" id="dt-case">${v.cases.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select>
+      <select class="small" id="dt-drive">${opts(v.cases[0].id)}</select>
+    </div>
+    <div class="muted small" id="dt-needs" style="margin:6px 0">${esc(v.cases[0].needs)}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <input class="input mono small" id="dt-name" placeholder="type the drive name to confirm" style="width:16em" autocomplete="off">
+      <button class="btn small primary" id="dt-start">Start</button>
+    </div>
+    <div class="muted small" style="margin-top:6px">Starting ejects and unplugs the drive you pick and stops anything playing from it. Never pick 5TB_01 (it is refused) or the drive your library lives on while anyone is listening.</div>
+    ${(v.reports || []).length ? `<div class="lbl" style="margin-top:12px">Reports</div>${v.reports.map((r) => `<div class="row" style="gap:8px"><a href="#" data-rep="${esc(r.id)}" class="mono small">${esc(r.id)}</a><span class="muted small">${esc(r.outcome || "")}</span></div>`).join("")}<pre class="mono small hidden" id="dt-rep" style="white-space:pre-wrap;margin-top:8px"></pre>` : ""}`;
+  const sel = () => { const o = $("#dt-drive").selectedOptions[0]; return o ? { value: o.value, name: o.dataset.name || o.value } : { value: "", name: "" }; };
+  $("#dt-case").addEventListener("change", () => { const c = v.cases.find((x) => x.id === $("#dt-case").value); $("#dt-drive").innerHTML = opts(c.id); $("#dt-needs").textContent = c.needs; });
+  $("#dt-start").addEventListener("click", async () => {
+    const d = sel();
+    if (!d.value) return toast("Pick a drive first", true);
+    try { await post("/storage/drivetest", { case: $("#dt-case").value, drive: d.value, confirm: $("#dt-name").value.trim() }); } catch (e) { return fail(e); }
+    renderDriveTest();
+  });
+  box.querySelectorAll("[data-rep]").forEach((a) => a.addEventListener("click", async (e) => {
+    e.preventDefault();
+    try { const r = await get(`/storage/drivetest/reports/${encodeURIComponent(a.dataset.rep)}`); const pre = $("#dt-rep"); pre.textContent = r.text + "\nSaved on the unit: " + r.path; pre.classList.remove("hidden"); } catch (er) { fail(er); }
+  }));
 }
 
 // ------------------------------------------------------------------ updates (Settings card)

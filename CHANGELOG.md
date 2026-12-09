@@ -3,6 +3,13 @@
 
 The workspace version is the Trillium Console / pilabd version advertised on the LAN. API remains `/api/v1`. This file is the release notes for software builds. An SD image, git tag or GitHub release is a separate step and is not made from this entry alone.
 
+## Unreleased
+
+- **First start asks about each network feature.** The welcome card (and `trillium-base firstrun`, `GET/POST /api/v1/firstrun`) now asks you to approve each network feature one by one: album art from radio streams, artwork lookup, the radio station directory, firmware and software release checks, and web links. Every question is pre-set to the default (radio directory and firmware release checks on, artwork lookup off) so Enter or Done keeps today's behaviour. A unit that was already set up is still never asked. `trillium-base firstrun answer --defaults` accepts all the defaults. See docs/first-run.md.
+- **Drive tests with human prompts (PL-31).** `trillium-base drivetest` and Settings > Drive tests walk a person through unplugging without Eject, a failed check, repair, and exFAT, ext4 and NTFS drives, step by step ("Unplug the drive now"), detect each event, check the result and keep a report. It never formats or writes to a drive, and never uses 5TB_01. See docs/drivetest.md.
+- Fixed: setting the Zero microphone on or off over the config port could hang (the PCM reader blocked in read and the bridge was stopped while a lock was held). It is now polled with a timeout and the bridge is stopped outside the lock (PR #7).
+- The releases for 0.4.0-beta.2 and 0.4.0-beta.3 were withdrawn on 8 December 2026 (tags kept); use 0.4.0-beta.4.
+
 ## 0.4.0-beta.4 (2026-12-08)
 
 **Test build, development signing key.** This pre-release is signed with the project's development update key, not a production key.
@@ -13,9 +20,13 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## 0.4.0-beta.3 (2026-12-05)
 
+*Withdrawn: the GitHub release was deleted on 8 December 2026 (the tag is kept). Use 0.4.0-beta.4.*
+
 - **Updates from GitHub Releases work.** The updater looked for the signature next to the address a download was redirected to; GitHub sends release downloads to one-off storage addresses, so 0.4.0-beta.2 could not check for or install updates from GitHub ("signature file unreadable"). The signature and files are now found next to the release address. Units on 0.4.0-beta.2 need this build installed once by hand (Settings > Updates cannot fetch it); later updates work from the console.
 
 ## 0.4.0-beta.2 (2026-12-05)
+
+*Withdrawn: the GitHub release was deleted on 8 December 2026 (the tag is kept). Use 0.4.0-beta.4.*
 
 First published pre-release (beta channel). It includes everything below that was previously listed as unreleased.
 

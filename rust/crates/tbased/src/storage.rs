@@ -24,6 +24,8 @@ use tbase_core::storage::{self as model, Action, DriveCfg, Obs, Registry, Seen, 
 
 use crate::state::App;
 
+mod drivetest;
+
 pub const HELPER: &str = "/usr/local/sbin/tbase-storage-helper";
 const POLL: Duration = Duration::from_secs(2);
 const BUSY_WAIT: Duration = Duration::from_secs(15);
@@ -38,6 +40,11 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/storage/drives/{id}/edit", "Rename or change role, access, auto-mount {name?, role?, access?, auto?}"),
     ("POST", "/api/v1/storage/drives/{id}/forget", "Unregister {confirm: true} (ejects first if mounted; files are not touched)"),
     ("POST", "/api/v1/storage/ignore", "Ignore a new drive {uuid} (or {uuid, undo: true})"),
+    ("GET", "/api/v1/storage/drivetest", "Drive tests with human prompts: the cases, the running or last test (prompt, steps, outcome), recent reports (docs/drivetest.md)"),
+    ("POST", "/api/v1/storage/drivetest", "Start a drive test {case, drive, confirm}: confirm repeats the drive name; never formats, never touches a protected drive"),
+    ("POST", "/api/v1/storage/drivetest/confirm", "Answer a confirmation step {text}: the drive name, to go ahead with a repair"),
+    ("POST", "/api/v1/storage/drivetest/abort", "Stop the running drive test"),
+    ("GET", "/api/v1/storage/drivetest/reports/{id}", "A finished test's report: {json, text}"),
 ];
 
 #[derive(Clone, Debug, Serialize)]
@@ -699,21 +706,25 @@ async fn op(UrlPath((id, action)): UrlPath<(String, String)>, body: Option<Json<
             if !b.confirm {
                 return Err(bad("Forget unregisters the drive (its files are not touched). Send confirm: true to go ahead."));
             }
-            start(&m, &cfg, "forget", |m, c| {
-                let mounted_ours = m.seen(&c.uuid).is_some_and(|s| s.mountpoint == c.mount_path());
-                if mounted_ours {
-                    m.eject_inner(c, false)?;
-                }
-                m.reg.lock().unwrap().drive.retain(|d| d.uuid != c.uuid);
-                m.save()?;
-                m.rt.lock().unwrap().remove(&c.uuid);
-                m.app.event("info", format!("drive {} forgotten", c.name));
-                Ok(())
-            })?;
+            start(&m, &cfg, "forget", forget_op)?;
         }
         _ => return Err(bad("unknown action")),
     }
     Ok(Json(status_json(&m)))
+}
+
+/// Unregister a drive (ejecting it first if it is mounted at its own mount point). Files are
+/// not touched.
+fn forget_op(m: &Arc<Mgr>, c: &DriveCfg) -> Result<(), String> {
+    let mounted_ours = m.seen(&c.uuid).is_some_and(|s| s.mountpoint == c.mount_path());
+    if mounted_ours {
+        m.eject_inner(c, false)?;
+    }
+    m.reg.lock().unwrap().drive.retain(|d| d.uuid != c.uuid);
+    m.save()?;
+    m.rt.lock().unwrap().remove(&c.uuid);
+    m.app.event("info", format!("drive {} forgotten", c.name));
+    Ok(())
 }
 
 fn start(m: &Arc<Mgr>, cfg: &DriveCfg, op: &'static str, f: fn(&Arc<Mgr>, &DriveCfg) -> Result<(), String>) -> Result<(), (StatusCode, Json<Value>)> {
@@ -752,4 +763,5 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/storage/drives", get(get_all).post(add))
         .route("/storage/drives/{id}/{action}", post(op))
         .route("/storage/ignore", post(ignore))
+        .merge(drivetest::routes())
 }

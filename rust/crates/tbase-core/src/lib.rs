@@ -4,6 +4,7 @@
 
 pub mod apps;
 pub mod devices;
+pub mod drivetest;
 pub mod glob;
 pub mod input;
 pub mod legacy;

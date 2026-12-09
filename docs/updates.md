@@ -29,13 +29,13 @@ these assets:
 {
   "schema": 1,
   "product": "trillium-base",
-  "version": "0.4.0-beta.2",
+  "version": "0.4.0-beta.4",
   "channel": "beta",
   "commit": "abc1234",
   "released": "2026-12-05T12:00:00Z",
   "min_image": "0.3.0-beta.1",
   "arch": "aarch64-linux",
-  "notes": "Trillium Base 0.4.0-beta.2",
+  "notes": "Trillium Base 0.4.0-beta.4",
   "entitlement": { "product": "trillium-base", "tier": "beta", "required": false },
   "files": [
     { "name": "tbased", "install": "tbased", "sha256": "…", "size": 22556304 }
@@ -148,7 +148,7 @@ nice) with `TBASE_VERSION` set to the release version, writes `manifest.json`, s
 with minisign, verifies the signature against `keys/update-signing.pub`, and either
 stops (`--local`) or creates the GitHub release (`--publish draft|prerelease|release`;
 beta versions must be pre-releases). Publishing needs a clean tree at a commit on
-`origin/main` and the owner's approval. No release has been published yet.
+`origin/main` and the owner's approval. The current release is `v0.4.0-beta.4` (a pre-release). The releases for `v0.4.0-beta.2` and `v0.4.0-beta.3` were deleted on 8 December 2026 and their tags kept, so only the latest release is listed.
 
 Testing a release on a unit without publishing it: copy the `--local` directory to the
 unit, serve it on loopback (`python3 -m http.server -b 127.0.0.1 8765`), and run
@@ -162,10 +162,15 @@ still checked.
   installs it at `/usr/share/trillium-base/update-signing.pub`).
 - The key committed today is a **development key**. Its secret half is on the release
   machine only, unencrypted, mode 600, outside the repository.
-- **Before the first public release:** generate a production key with a passphrase, keep
-  its secret half offline (for example an encrypted USB key in a safe, plus a sealed
-  paper backup of the passphrase), sign releases on a machine that has the key only for
-  the signing step, and replace `keys/update-signing.pub`. To be decided with the owner.
+- **Decision (owner, 8 December 2026):** early signing keys have low security value, so the
+  development key may be used in any manner for now (any build, any machine, any pre-release).
+  Treat everything signed with it as a test build.
+- **Pre-launch item (scheduled):** before the first public release, generate a strong
+  production key with a passphrase, keep its secret half offline (for example an encrypted USB
+  key in a safe, plus a sealed paper backup of the passphrase), sign releases on a machine that
+  has the key only for the signing step, and **rotate the root**: replace
+  `keys/update-signing.pub` using the rotation below, so no unit in the field trusts the
+  development key. Units that only ever ran test builds need no migration.
 - Rotation: ship a release, signed with the old key, whose build trusts both keys
   (`BUILTIN_KEYS` in `tbase-core/src/update.rs`); later releases are signed with the new
   key only.
