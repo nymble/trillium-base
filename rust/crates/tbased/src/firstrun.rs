@@ -1,8 +1,9 @@
 // Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! First-start questions (docs/first-run.md): `GET/POST /api/v1/firstrun`. The console shows a
-//! welcome card the first time it is opened on a new unit; the answers turn the station
-//! directory and the update checks on or leave them off. The rules live in
+//! welcome card the first time it is opened on a new unit; it asks for each network feature
+//! one by one (cover art, artwork lookup, station directory, update checks, website links),
+//! each pre-checked with today's default. The rules live in
 //! `tbase_core::firstrun`.
 
 use std::sync::Arc;
@@ -12,7 +13,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{json, Value};
-use tbase_core::firstrun::Answer;
+use tbase_core::firstrun::{Answer, Answers, QUESTIONS};
 use tbase_core::settings::Settings;
 
 use crate::state::App;
@@ -46,8 +47,8 @@ fn now_utc() -> String {
 }
 
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
-    ("GET", "/api/v1/firstrun", "First-start state: answered or not, the two questions, the current switches"),
-    ("POST", "/api/v1/firstrun", "Answer both questions: {radio_directory, updates} = allow | not_now (409 once answered)"),
+    ("GET", "/api/v1/firstrun", "First-start state: answered or not, the five questions with their defaults, the current switches"),
+    ("POST", "/api/v1/firstrun", "Answer every question: {radio_art, artwork_lookup, radio_directory, firmware_release, web_links} = allow | not_now (409 once answered)"),
 ];
 
 pub fn routes() -> Router<Arc<App>> {
@@ -55,19 +56,25 @@ pub fn routes() -> Router<Arc<App>> {
 }
 
 fn view(s: &Settings) -> Value {
+    let defaults = Answers::defaults();
+    let n = &s.network;
+    let questions: Vec<Value> = QUESTIONS
+        .iter()
+        .map(|q| json!({ "id": q.id, "text": q.text, "why": q.why, "default": defaults.get(q.id).map(|a| a.name()) }))
+        .collect();
     json!({
         "done": s.firstrun.done,
         "how": s.firstrun.how,
         "at": s.firstrun.at,
-        "questions": [
-            { "id": "radio_directory", "text": "Update the radio station directory from the internet?" },
-            { "id": "updates", "text": "Check for Trillium Base software and firmware updates?" },
-        ],
+        "questions": questions,
         "current": {
-            "radio_directory": s.network.radio_directory,
-            "firmware_release": s.network.firmware_release,
+            "radio_art": n.radio_art,
+            "artwork_lookup": n.artwork_lookup,
+            "radio_directory": n.radio_directory,
+            "firmware_release": n.firmware_release,
+            "web_links": n.web_links,
             "updates_mode": s.updates.mode,
-            "offline": s.network.offline,
+            "offline": n.offline,
         },
     })
 }
@@ -76,34 +83,50 @@ async fn get_state(State(app): S) -> R {
     ok(view(&app.settings()))
 }
 
-/// Both answers are required and must be "allow" or "not_now".
-pub fn parse_body(b: &Value) -> Result<(Answer, Answer), String> {
-    let obj = b.as_object().ok_or("send a JSON object: {\"radio_directory\": \"allow\", \"updates\": \"not_now\"}")?;
+/// Every question needs its own answer, "allow" or "not_now". `updates` is the beta.4 name
+/// for `firmware_release` and is still read.
+pub fn parse_body(b: &Value) -> Result<Answers, String> {
+    let ids = tbase_core::firstrun::question_ids().join(", ");
+    let obj = b.as_object().ok_or_else(|| format!("send a JSON object with an answer for each of: {ids}"))?;
     for k in obj.keys() {
-        if k != "radio_directory" && k != "updates" {
-            return Err(format!("unknown field {k:?}; expected radio_directory and updates"));
+        if k != "updates" && Answers::defaults().get(k).is_none() {
+            return Err(format!("unknown field {k:?}; expected {ids}"));
         }
     }
-    let get = |k: &str| -> Result<Answer, String> {
-        match obj.get(k) {
-            Some(Value::String(v)) => Answer::parse(k, v),
-            Some(_) => Err(format!("{k} must be \"allow\" or \"not_now\"")),
-            None => Err(format!("{k} is missing: answer both questions")),
-        }
-    };
-    Ok((get("radio_directory")?, get("updates")?))
+    if obj.contains_key("updates") && obj.contains_key("firmware_release") {
+        return Err("send firmware_release or updates, not both".into());
+    }
+    let mut out = Answers::defaults();
+    for id in tbase_core::firstrun::question_ids() {
+        let key = if id == "firmware_release" && obj.contains_key("updates") { "updates" } else { id };
+        let a = match obj.get(key) {
+            Some(Value::String(v)) => Answer::parse(id, v)?,
+            Some(_) => return Err(format!("{id} must be \"allow\" or \"not_now\"")),
+            None => return Err(format!("{id} is missing: answer every question ({ids})")),
+        };
+        out.set(id, a);
+    }
+    Ok(out)
 }
 
 async fn post_answer(State(app): S, Json(b): Json<Value>) -> R {
-    let (dir, upd) = parse_body(&b).map_err(bad)?;
+    let ans = parse_body(&b).map_err(bad)?;
     if app.settings().firstrun.done {
         return Err((StatusCode::CONFLICT, Json(json!({ "error": "The first-start questions are already answered. Change them in Settings." }))));
     }
     let now = now_utc();
-    let (was, now_s) = app.answer_firstrun(dir, upd, &now).map_err(bad)?;
+    let (was, now_s) = app.answer_firstrun(&ans, &now).map_err(bad)?;
+    let word = |a: Answer| if a == Answer::Allow { "allowed" } else { "not now" };
     app.event(
         "info",
-        format!("first start: station directory {}, update checks {}", if now_s.network.radio_directory { "allowed" } else { "not now" }, if now_s.network.firmware_release { "allowed" } else { "not now" }),
+        format!(
+            "first start: cover art {}, artwork lookup {}, station directory {}, update checks {}, website links {}",
+            word(ans.radio_art),
+            word(ans.artwork_lookup),
+            word(ans.radio_directory),
+            word(ans.firmware_release),
+            word(ans.web_links)
+        ),
     );
     if (was.updates.mode == "off") != (now_s.updates.mode == "off") {
         crate::updates::sync_timer(now_s.updates.mode.clone());
@@ -115,21 +138,55 @@ async fn post_answer(State(app): S, Json(b): Json<Value>) -> R {
 mod tests {
     use super::*;
 
+    fn full(v: &str) -> Value {
+        json!({"radio_art": v, "artwork_lookup": v, "radio_directory": v, "firmware_release": v, "web_links": v})
+    }
+
     #[test]
     fn body_validation() {
-        assert_eq!(parse_body(&json!({"radio_directory": "allow", "updates": "not_now"})).unwrap(), (Answer::Allow, Answer::NotNow));
+        let a = parse_body(&json!({"radio_art": "allow", "artwork_lookup": "not_now", "radio_directory": "allow", "firmware_release": "not_now", "web_links": "allow"})).unwrap();
+        assert_eq!(a.radio_art, Answer::Allow);
+        assert_eq!(a.artwork_lookup, Answer::NotNow);
+        assert_eq!(a.radio_directory, Answer::Allow);
+        assert_eq!(a.firmware_release, Answer::NotNow);
+        assert_eq!(a.web_links, Answer::Allow);
+        let mut bad_value = full("allow");
+        bad_value["radio_art"] = json!("yes");
+        let mut not_text = full("allow");
+        not_text["web_links"] = json!(true);
+        let mut extra = full("allow");
+        extra["extra"] = json!(1);
+        let mut both = full("allow");
+        both["updates"] = json!("allow");
         for (b, want) in [
-            (json!({}), "radio_directory is missing"),
-            (json!({"radio_directory": "allow"}), "updates is missing"),
-            (json!({"radio_directory": "yes", "updates": "allow"}), "radio_directory must be"),
-            (json!({"radio_directory": true, "updates": "allow"}), "radio_directory must be"),
-            (json!({"radio_directory": "allow", "updates": 1}), "updates must be"),
-            (json!({"radio_directory": "allow", "updates": "allow", "extra": 1}), "unknown field"),
+            (json!({}), "radio_art is missing"),
+            (json!({"radio_art": "allow"}), "artwork_lookup is missing"),
+            (json!({"radio_art": "allow", "artwork_lookup": "allow", "radio_directory": "allow", "firmware_release": "allow"}), "web_links is missing"),
+            (bad_value, "radio_art must be"),
+            (not_text, "web_links must be"),
+            (extra, "unknown field"),
+            (both, "not both"),
             (json!(["allow"]), "JSON object"),
         ] {
             let e = parse_body(&b).unwrap_err();
             assert!(e.contains(want), "{b}: {e}");
         }
+    }
+
+    #[test]
+    fn every_question_needs_its_own_answer() {
+        for id in tbase_core::firstrun::question_ids() {
+            let mut b = full("allow");
+            b.as_object_mut().unwrap().remove(id);
+            let e = parse_body(&b).unwrap_err();
+            assert!(e.contains(&format!("{id} is missing")), "{e}");
+        }
+    }
+
+    #[test]
+    fn the_beta4_updates_name_still_answers_the_update_question() {
+        let a = parse_body(&json!({"radio_art": "allow", "artwork_lookup": "not_now", "radio_directory": "allow", "updates": "not-now", "web_links": "allow"})).unwrap();
+        assert_eq!(a.firmware_release, Answer::NotNow);
     }
 
     #[test]
@@ -140,14 +197,20 @@ mod tests {
     }
 
     #[test]
-    fn view_reports_questions_and_state() {
+    fn view_reports_questions_defaults_and_state() {
         let v = view(&Settings::fresh());
         assert_eq!(v["done"], false);
-        assert_eq!(v["questions"].as_array().unwrap().len(), 2);
-        assert_eq!(v["questions"][0]["text"], "Update the radio station directory from the internet?");
-        assert_eq!(v["current"]["radio_directory"], false);
+        let q = v["questions"].as_array().unwrap();
+        let ids: Vec<&str> = q.iter().map(|x| x["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["radio_art", "artwork_lookup", "radio_directory", "firmware_release", "web_links"]);
+        let defaults: Vec<&str> = q.iter().map(|x| x["default"].as_str().unwrap()).collect();
+        assert_eq!(defaults, ["allow", "not_now", "allow", "allow", "allow"], "today's defaults: directory and firmware checks are on");
+        assert!(q.iter().all(|x| !x["text"].as_str().unwrap().is_empty() && !x["why"].as_str().unwrap().is_empty()));
+        assert_eq!(v["current"]["radio_directory"], false, "nothing is on before the answers");
+        assert_eq!(v["current"]["web_links"], false);
         let m = view(&Settings::default());
         assert_eq!(m["done"], true);
         assert_eq!(m["how"], "migrated");
+        assert_eq!(m["current"]["radio_directory"], true);
     }
 }
