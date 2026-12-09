@@ -81,6 +81,10 @@ impl Paths {
     pub fn measurements(&self) -> PathBuf {
         self.data.join("measurements")
     }
+    /// Drive-test reports (docs/drivetest.md): one .json and one .txt per run.
+    pub fn drivetests(&self) -> PathBuf {
+        self.data.join("drivetests")
+    }
     /// Sample library root (holds samples/index.json): user, drive, then base tier.
     pub fn samples_root(&self) -> PathBuf {
         let cands = [

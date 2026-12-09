@@ -93,6 +93,12 @@ The same tools are available to scripts on a paired computer:
   `POST /api/v1/storage/drives/{id}/{eject|attach|check|repair|edit|forget}`
   (`repair` and `forget` need `{"confirm": true}`), `POST /api/v1/storage/ignore`.
 
+## Testing with a person at the unit
+
+`trillium-base drivetest` and Settings > Drive tests walk you through unplugging, a failed
+check, repair and exFAT, ext4 and NTFS drives with prompts, and write a report
+(docs/drivetest.md). It never formats or writes to a drive, and never uses 5TB_01.
+
 ## Not yet
 
 - Pinning a drive item to the SD card for listening while the drive is away.
