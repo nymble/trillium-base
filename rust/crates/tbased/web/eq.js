@@ -156,7 +156,7 @@ function eqPaintEditor() {
   const samples = Math.round(c.delay_ms / 1000 * EQ_RATE), cm = (c.delay_ms / 1000 * 343 * 100);
   el.innerHTML = `<div class="card eq-card">
     <div class="card-head"><h3>${esc(c.label || c.id)}</h3><span class="badge ${cls}" id="eq-state">${esc(lbl)}</span><span class="spacer"></span>
-      <span class="muted small">On</span><label class="switch"><input type="checkbox" id="eq-on" ${c.enabled ? "checked" : ""} aria-label="Output chain on"><span></span></label></div>
+      <label class="switch"><input type="checkbox" id="eq-on" ${c.enabled ? "checked" : ""} aria-label="Output chain on"><span></span></label></div>
     ${c.error ? `<div class="risk caution"><b>!</b> ${esc(c.error)}</div>` : ""}
     <div id="eq-plot">${eqPlot(c, EQ.overlay)}</div>
     <div class="tbl-scroll eq-bands"><table><thead><tr><th>On</th><th>Type</th><th>Hz</th><th>Q</th><th>dB</th><th>Channel</th><th></th></tr></thead><tbody id="eq-rows">${c.bands.map((b, i) => eqBandRow(b, i, lim)).join("") || `<tr><td colspan="7" class="empty muted">Flat: no bands yet.</td></tr>`}</tbody></table></div>
@@ -292,7 +292,8 @@ function eqPaintMeas() {
   const prev = { out: $("#em-out") && $("#em-out").value, ch: $("#em-ch") && $("#em-ch").value, mic: $("#em-mic") && $("#em-mic").value, cal: $("#em-cal") && $("#em-cal").value, pos: $("#em-pos") && $("#em-pos").value, lvl: $("#em-lvl") && $("#em-lvl").value, thr: $("#em-thr") && $("#em-thr").checked };
   const outs = [...st.chains.map((c) => [c.id, `${c.label || c.id} (chain)`]), ...st.speakers.filter((s) => !s.chain).map((s) => [s.name, s.label || s.name])];
   const sel = (v, def) => (prev[v] !== undefined && prev[v] !== null && prev[v] !== "" ? prev[v] : def);
-  const jobHtml = j.state && j.state !== "idle" ? `<div class="risk ${j.state === "error" ? "caution" : ""}" style="margin-top:10px">${
+  const recent = running || (j.started_unix && Date.now() / 1000 - j.started_unix < 600);
+  const jobHtml = j.state && j.state !== "idle" && recent ? `<div class="risk ${j.state === "error" ? "caution" : ""}" style="margin-top:10px">${
     running ? `<span><b>●</b> Measuring: ${esc(j.phase || "preparing")}… ${j.seconds ? j.seconds.toFixed(0) + " s" : ""} <button class="btn ghost small" id="em-cancel">Cancel</button></span>`
       : j.state === "done" ? `<span>Done. The result is saved below.</span>`
         : j.state === "cancelled" ? `<span>Cancelled.</span>` : `<span><b>!</b> ${esc(j.error || "stopped")}</span>`}</div>` : "";

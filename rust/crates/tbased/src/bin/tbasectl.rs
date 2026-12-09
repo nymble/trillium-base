@@ -250,7 +250,7 @@ fn main() {
         ["midi", rest @ ..] => midi_cli(rest),
         ["engines", rest @ ..] => engines_cli(rest),
         ["music", rest @ ..] => music_cli::run(rest, &http),
-        ["eq", rest @ ..] => eq_cli::run(rest, &http),
+        ["eq", rest @ ..] => eq_cli::run(rest, &|m, p, b| http_timeout(m, p, b, 40)),
         ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
         ["net", "show"] => out(http("GET", "/aoip", None).map(|b| serde_json::from_str::<serde_json::Value>(&b).map(|v| serde_json::to_string_pretty(&v["config"]).unwrap_or_default()).unwrap_or(b))),
         ["net", "ptp"] => out(http("GET", "/net/ptp", None)),

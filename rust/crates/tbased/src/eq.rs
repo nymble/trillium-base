@@ -730,7 +730,19 @@ fn unit_active(id: &str) -> bool {
 
 /// Replace or create one chain, apply it, and report what happened. A chain that cannot
 /// start is saved off, with the reason in the error.
-pub fn put_chain(app: &Arc<App>, mut c: Chain) -> Result<Value, String> {
+/// One change at a time: each reads the settings, changes them and saves, so two at once
+/// (a second click, a slow request retried) would lose an edit or fight over the file.
+fn edit_lock() -> std::sync::MutexGuard<'static, ()> {
+    static L: Mutex<()> = Mutex::new(());
+    L.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn put_chain(app: &Arc<App>, c: Chain) -> Result<Value, String> {
+    let _g = edit_lock();
+    put_chain_locked(app, c)
+}
+
+fn put_chain_locked(app: &Arc<App>, mut c: Chain) -> Result<Value, String> {
     if c.label.is_empty() {
         c.label = c.id.clone();
     }
@@ -759,6 +771,7 @@ pub fn put_chain(app: &Arc<App>, mut c: Chain) -> Result<Value, String> {
 }
 
 pub fn delete_chain(app: &Arc<App>, id: &str) -> Result<(), String> {
+    let _g = edit_lock();
     let mut next = config();
     let n = next.chains.len();
     next.chains.retain(|c| c.id != id);
@@ -774,18 +787,20 @@ pub fn delete_chain(app: &Arc<App>, id: &str) -> Result<(), String> {
 }
 
 pub fn set_enabled(app: &Arc<App>, id: &str, on: bool) -> Result<Value, String> {
+    let _g = edit_lock();
     let mut c = config().chains.into_iter().find(|c| c.id == id).ok_or("no such Output chain")?;
     c.enabled = on;
-    put_chain(app, c)
+    put_chain_locked(app, c)
 }
 
 pub fn flat(app: &Arc<App>, id: &str) -> Result<Value, String> {
+    let _g = edit_lock();
     let mut c = config().chains.into_iter().find(|c| c.id == id).ok_or("no such Output chain")?;
     c.bands.clear();
     c.delay_ms = 0.0;
     c.invert = false;
     c.trim_db = 0.0;
-    put_chain(app, c)
+    put_chain_locked(app, c)
 }
 
 pub fn import_text(app: &Arc<App>, id: &str, text: &str, replace: bool) -> Result<Value, String> {
@@ -793,13 +808,14 @@ pub fn import_text(app: &Arc<App>, id: &str, text: &str, replace: bool) -> Resul
         return Err("that text is too long for a list of bands".into());
     }
     let (bands, preamp) = parse_apo(text)?;
+    let _g = edit_lock();
     let mut c = config().chains.into_iter().find(|c| c.id == id).ok_or("no such Output chain")?;
     if replace {
         c.bands = bands.clone();
     } else {
         c.bands.extend(bands.clone());
     }
-    let mut v = put_chain(app, c)?;
+    let mut v = put_chain_locked(app, c)?;
     v["imported"] = json!(bands.len());
     if let Some(p) = preamp {
         v["preamp_db"] = json!(p);
@@ -821,6 +837,7 @@ pub fn set_tap(app: &Arc<App>, t: &str) -> Result<Value, String> {
     if app.recorder.is_recording() {
         return Err("a take is recording; change the tap between takes".into());
     }
+    let _g = edit_lock();
     let mut next = config();
     next.tap = t.to_string();
     save(app, &next)?;

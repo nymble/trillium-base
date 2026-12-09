@@ -191,6 +191,7 @@ is the work list, not a promise that every lab extra ships in v0.
 | Library drive `/data/tbase` | yes (Drives card, `tbase-storage-helper`) | [docs/storage.md](../storage.md) | the drive is registered by UUID on first start; the old fstab line is retired with a backup | Done in 0.4.0-beta.2 (section 9) |
 | NAS music mount | no | `tbase-library-helper` | credentials under `/etc/trillium-base/` | Settings-driven consume (section 5) |
 | PTP, AES67, hub mix, zone delay, phylos peers | no | this folder; a separate change is adding AES67/RTP in `tbased` | not on the lab unit | Multi-unit suites and the settings profile; no apply/backup work yet |
+| Output chain (per-speaker EQ, delay, trim) and speaker measurement | in `tbased` (`tbase-eq@.service`, off until a chain is on) | [docs/eq.md](../eq.md) | not part of the image config | Off by default; Program EQ and FIR time alignment are later stages |
 | `linuxptp`, chrony, EEE off | no | plan only | not installed / not changed | Settings; first apply needs approval |
 
 Until those gaps close, a tester can still start from the image for the core

@@ -7,6 +7,9 @@ are **off by default**. A unit in AirPlay mode (the default; also the older name
 `standalone`) behaves as a living-room player: phones and Macs can play to it, and
 the three AirPlay speakers still work as destinations.
 
+A per-speaker EQ, delay and trim on a speaker's output is the separate [Output chain](eq.md). It is
+not a bus and does not touch AES67 streams.
+
 ## What it does
 
 | Piece | How | Notes |

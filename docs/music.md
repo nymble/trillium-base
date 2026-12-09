@@ -229,6 +229,8 @@ may still be added to a Music playlist.
   changes rate while a USB capture device is linked (a rate switch made the Yeti Nano re-sync
   dozens of times and set off the DAC watchdog), and at a forced rate the cycle is pinned at
   64 frames (`clock.force-quantum`), so 44.1 kHz does not drop to a 32-frame cycle.
+- An Output chain (docs/eq.md) vetoes bit-perfect while it is running: the sound is processed, so
+  the status line says so and the graph stays at 48 kHz. Turning the chain off lifts the veto.
 - Keeping the synth clean: MPD runs with `CPUAffinity=0-1` (off the synth's CPU 3 and the
   PipeWire driver's usual CPU 2), `Nice=10` and idle I/O. Measured on the Pi 5 (quantum 64):
   with the first config (output reopened per rate, CPUs 0-2) about one synth xrun per

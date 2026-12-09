@@ -96,9 +96,11 @@ def cpu_ticks(pid):
 
 
 def main():
-    conf_path = os.path.abspath(sys.argv[1])
-    conf = open(conf_path).read()
+    conf = open(os.path.abspath(sys.argv[1])).read().replace("tbase-oc-test", "tbase-bench-test")
+    # Not a tbase-oc-* node: tbased owns the links of those, and would take down the bench's.
     work = tempfile.mkdtemp(prefix="eqbench-")
+    conf_path = work + "/chain.conf"
+    open(conf_path, "w").write(conf)
     open(work + "/null.conf", "w").write(NULL_CONF)
     procs = []
     try:
@@ -106,13 +108,13 @@ def main():
             procs.append(subprocess.Popen(["taskset", "-c", "0-2", "pipewire", "-c", c], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         for _ in range(50):
             ports = sh("pw-link", "-i").stdout + sh("pw-link", "-o").stdout
-            if "tbase-oc-test:playback_FL" in ports and "tbase-oc-test.out:output_FL" in ports and "tbase-test-null:playback_FL" in ports and "tbase-test-mic:capture_FL" in ports:
+            if "tbase-bench-test:playback_FL" in ports and "tbase-bench-test.out:output_FL" in ports and "tbase-test-null:playback_FL" in ports and "tbase-test-mic:capture_FL" in ports:
                 break
             time.sleep(0.2)
         else:
             sys.exit("nodes did not appear:\n" + ports)
         for ch in ("FL", "FR"):
-            r = sh("pw-link", "tbase-oc-test.out:output_" + ch, "tbase-test-null:playback_" + ch)
+            r = sh("pw-link", "tbase-bench-test.out:output_" + ch, "tbase-test-null:playback_" + ch)
             if r.returncode:
                 sys.exit("link failed: " + r.stderr)
         chain_pid = procs[1].pid
@@ -123,7 +125,7 @@ def main():
         lead = np.zeros(int(0.5 * RATE)); tail = np.zeros(int(1.5 * RATE))
         sig = np.concatenate([lead, x * 0.1, tail])
         open(work + "/sweep.raw", "wb").write(stereo(sig))
-        rec, p = play(work + "/sweep.raw", "tbase-oc-test", work + "/rec.raw", 0)
+        rec, p = play(work + "/sweep.raw", "tbase-bench-test", work + "/rec.raw", 0)
         p.wait(); time.sleep(0.5); rec.terminate(); rec.wait()
         y = np.frombuffer(open(work + "/rec.raw", "rb").read(), "<f4").reshape(-1, 2)[:, 0].astype(float)
         print("recorded %.1f s, peak %.1f dBFS" % (len(y) / RATE, 20 * np.log10(max(abs(y).max(), 1e-9))))
@@ -154,7 +156,7 @@ def main():
         # 2. CPU
         noise = (np.random.RandomState(1).randn(RATE * 12) * 0.05).clip(-0.5, 0.5)
         open(work + "/noise.raw", "wb").write(stereo(noise))
-        rec, p = play(work + "/noise.raw", "tbase-oc-test", work + "/rec2.raw", 0)
+        rec, p = play(work + "/noise.raw", "tbase-bench-test", work + "/rec2.raw", 0)
         time.sleep(2)
         t0, w0 = cpu_ticks(chain_pid), time.time()
         main_pw = [int(q) for q in sh("pgrep", "-x", "pipewire").stdout.split() if int(q) not in (procs[0].pid, procs[1].pid)]
@@ -169,11 +171,11 @@ def main():
 
         # 3. live change clicks
         ids = {o["info"]["props"].get("node.name"): o["id"] for o in json.loads(sh("pw-dump").stdout) if o.get("type") == "PipeWire:Interface:Node"}
-        nid = ids["tbase-oc-test"]
+        nid = ids["tbase-bench-test"]
         t = np.arange(RATE * 8) / RATE
         tone = 0.25 * np.sin(2 * np.pi * 1000 * t)
         open(work + "/tone.raw", "wb").write(stereo(tone))
-        rec, p = play(work + "/tone.raw", "tbase-oc-test", work + "/rec3.raw", 0)
+        rec, p = play(work + "/tone.raw", "tbase-bench-test", work + "/rec3.raw", 0)
         time.sleep(2.0)
         t_change = []
         for g in (6.0, -6.0, 3.0, -3.0, 6.0, -6.0):
@@ -190,6 +192,30 @@ def main():
         print("live parameter change (800 Hz bell, 6 changes, tone 1 kHz at -12 dBFS):")
         print("  steady-state |second difference| max %.5f (sine A=0.25: %.5f)" % (steady.max(), 0.25 * (2 * math.pi * 1000 / RATE) ** 2))
         print("  over the whole run, max %.5f  -> %s" % (d2[int(1.0 * RATE):-int(0.5 * RATE)].max(), "no audible discontinuity expected" if d2[int(1.0 * RATE):-int(0.5 * RATE)].max() < steady.max() * 3 else "a step at each change (PipeWire resets the filter state): apply on release, not while dragging"))
+
+        # 4. latency of the chain: one player stream feeds the chain with its right channel and the
+        # speaker directly with its left channel, so both reach the microphone from one clock.
+        sh("pw-cli", "set-param", str(nid), "Props", '{ params = [ "dl:Delay (s)" 0.0 "dr:Delay (s)" 0.0 ] }')
+        imp = np.zeros(RATE * 3); imp[RATE:RATE + 3] = [0.5, -0.5, 0.5]
+        open(work + "/imp.raw", "wb").write(stereo(imp))
+        rec = subprocess.Popen(["pw-cat", "-r", "--raw", "--format", "f32", "--channels", "2", "--rate", str(RATE), "--target", "tbase-test-mic", "-"], stdout=open(work + "/rec4.raw", "wb"), stderr=subprocess.DEVNULL)
+        time.sleep(0.8)
+        pl = subprocess.Popen(["pw-cat", "-p", "--raw", "--format", "f32", "--channels", "2", "--rate", str(RATE), "--target", "0", "-P", "{ node.name = lat-player node.autoconnect = false }", "-"], stdin=open(work + "/imp.raw", "rb"), stderr=subprocess.DEVNULL)
+        for _ in range(40):
+            if "lat-player:output_FL" in sh("pw-link", "-o").stdout:
+                break
+            time.sleep(0.05)
+        links = [("lat-player:output_FL", "tbase-test-null:playback_FR"), ("lat-player:output_FR", "tbase-bench-test:playback_FL")]
+        # the chain's own left output already goes to the left input of the speaker
+        for a, b in links:
+            r = sh("pw-link", a, b)
+            if r.returncode:
+                print("  latency test: link failed", a, b, r.stderr.strip())
+        pl.wait(); time.sleep(0.5); rec.terminate(); rec.wait()
+        w = np.frombuffer(open(work + "/rec4.raw", "rb").read(), "<f4").reshape(-1, 2).astype(float)
+        direct, via = w[:, 1], w[:, 0]
+        i_d = int(np.argmax(np.abs(direct))); i_c = int(np.argmax(np.abs(via)))
+        print("latency: the chain adds %d samples (%.2f ms at 48 kHz) over the direct path (delay set to 0; the 20 EQ slots here are the sample chain's)" % (i_c - i_d, (i_c - i_d) / RATE * 1000))
     finally:
         for q in procs:
             q.terminate()

@@ -31,6 +31,7 @@
 .eq-checks li.bad b { color: var(--meter); }
 .eq-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; }
 .eq-form select, .eq-form .input { width: 100%; }
-.eq-text { width: min(560px, 80vw); resize: vertical; }
+.dlg:has(.eq-text) { width: min(600px, 92vw); }
+.eq-text { width: 100%; box-sizing: border-box; resize: vertical; }
 .eq-meas td { vertical-align: top; }
 .eq-meas .nowrap { white-space: nowrap; }
