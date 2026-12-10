@@ -2,43 +2,13 @@
 
 **Trillium Base** is a Raspberry Pi 5 sound module in the Trillium family (Trillium, an Ambient Lab project): a tuned real-time Linux machine running **Trillium Synth**, controlled from **Trillium Console** (the web console now; a Mac app later). This repository holds its config, rebuild notes and software, with a later path toward packet radio, security tools (own gear only), and local AI. Roadmap: [docs/roadmap-base.md](./docs/roadmap-base.md).
 
-Names that stay as they are (infrastructure and compatibility): the lab unit's hostname `pilab` (`pilab.local`) and user `lab`, the mDNS type `_pilab._tcp` (alongside `_trillium-base._tcp`), the AirPlay receiver name "pilab", the `pilab-library/` folder name on attached drives, and the NAS share and account names used for recordings. Everything else was renamed from `pilab` on 2026-11-28; see "Rename from pilab" below.
 
-This repository is the versioned record of the process. It is not a disk image. Image snapshots, if taken later, stay out of git.
 
-Repository: [github.com/nymble/trillium-base](https://github.com/nymble/trillium-base) (formerly `nymble/pilab`; the old URL redirects).
-
-## Rename from pilab (2026-11-28)
-
-| Was | Now |
-|---|---|
-| `pilabd`, `pilabctl` (`trillium-base` alias) | `tbased`, `tbasectl` (`trillium-base` alias) |
-| `pilabd.service`, `pilab-mpd.service`, `pilab-airplay-sender.service`, `pilab-fluidsynth.service`, `pilab-zynaddsubfx.service` | `tbased.service`, `tbase-mpd.service`, `tbase-airplay-sender.service`, `tbase-fluidsynth.service`, `tbase-zynaddsubfx.service` |
-| `~/.config/pilab`, `~/.local/share/pilab`, `~/.local/state/pilab`, `~/.cache/pilab` | the same under `trillium-base` |
-| `/etc/pilab`, `/var/lib/pilab`, `/usr/local/share/pilab` | the same under `trillium-base` |
-| `pilab-airplay`, `pilab-bench` | `tbase-airplay`, `tbase-bench` |
-| crates `pilab-core`, `pilab-synth`, `pilab-music`, `pilabd` | `tbase-core`, `tbase-synth`, `tbase-music`, `tbased` |
-| `PILAB_*` environment variables | `TBASE_*` |
-| `pilab.manifest/v1`, `pilab.sources/v1`, `pilab.pack/v1`, `pilab.roots/v1`, `pilab://` | `tbase.manifest/v1`, `tbase.sources/v1`, `tbase.pack/v1`, `tbase.roots/v1`, `tbase://` |
-| new take ids `pilab-rec-…` | `tbase-rec-…` |
-| `~/src/pilab` (deploy tree) | `~/src/trillium-base` |
-
-`scripts/install-console.sh` (run by `scripts/deploy-console.sh`) moves an existing unit across
-with `scripts/migrate-legacy-names.sh`: directories are moved, not copied, and the old name is left as
-a symlink; the library index, `settings.toml` and the other config files that hold paths are
-rewritten once (the originals are kept as `*.pre-rename`); old units and binary names keep working.
-Nothing in the library, recordings, art cache or sources is lost or renamed on disk.
-
-Kept for one release, then removed: the old directory symlinks, the `pilabd` / `pilabctl` / `pilab-airplay` /
-`pilab-bench` names (links), the `pilabd.service` / `pilab-mpd.service` unit aliases, `PILAB_*` variables,
-`PILAB_HOST` for the deploy script, `pilab-rec-…` takes and folders (read and played as before), scene files
-with `format = "pilab-scene"`, `pilab.*` manifest ids, and the browser's `pilab.*` local settings (copied to
-`tbase.*` on first load, so a paired browser stays paired).
 
 ## Hardware and software (as of 2026-11-18)
 
 - Raspberry Pi 5, booting from a 32 GB SD card
-- HiFi DAC Pro HAT with an ES9038Q2M chip (headphone and balanced outputs, up to 384 kHz / 32-bit). The in-tree overlay is `allo-katana-dac-audio`. ALSA shows the card as **Allo Katana**; the card number can change, so always address it by name. In PipeWire the sink is currently node "Built-in Audio Stereo" (`alsa_output.platform-soc_107c000000_sound.stereo-fallback`).
+- HiFi DAC Pro HAT with an ES9038Q2M chip (headphone and balanced outputs, up to 384 kHz / 32-bit). The in-tree overlay is `allo-katana-dac-audio`.  In PipeWire the sink is currently node "Built-in Audio Stereo" (`alsa_output.platform-soc_107c000000_sound.stereo-fallback`).
 - Raspberry Pi OS Lite 64-bit, Trixie (image `2026-10-06-raspios-trixie-arm64-lite`, Debian 13)
 - Official PREEMPT_RT kernel: `linux-image-rpi-v8-rt` 6.18.60, booted with `kernel=kernel8_rt.img` under `[pi5]`
 - PipeWire 1.4.2 with `pipewire-jack`, quantum 64 at 48 kHz, plus WirePlumber and rtkit
@@ -125,7 +95,6 @@ The script does not change anything on the Pi. It scrubs SSH public keys out of 
 
 - No radio transmitting, and no flashing of cards, without explicit approval.
 - Security tools only against this lab's own gear.
-- GitHub only as `nymble`.
 - No personal names in code, comments, config, or docs (an optional copyright line is the only exception).
 - Never commit secrets, private keys, SSH host keys, passwords, or disk images.
 
