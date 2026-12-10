@@ -11,6 +11,8 @@ The SD image has fewer services than the lab unit; where they differ the tables 
 Department owns hardening baselines, the network and backups: the items that are theirs are
 listed at the end rather than repeated here.
 
+The checkable assurances and their status are in [assurance](assurance/README.md).
+
 ## Assets and attackers
 
 | Asset | Why it matters |

@@ -85,7 +85,7 @@ The login user is `lab` (key-only SSH, passwordless sudo). Hostname is `pilab` (
 `http://pilab.local:8410/` on the home LAN. Get the pairing token in a terminal on the Pi
 with `trillium-base pair` (same as `tbasectl pair`). The synth starts quiet (−18 dBFS at most, with a fade-in and an
 output limiter). Details in [docs/console.md](./docs/console.md); security notes in
-[docs/security.md](./docs/security.md).
+[docs/security.md](./docs/security.md); assurance claims and how to verify them in [docs/assurance](./docs/assurance/README.md).
 
 ## Licence
 
