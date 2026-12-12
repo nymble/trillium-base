@@ -1,10 +1,10 @@
-# Rebuilding Trillium Base (lab unit `pilab`) from a blank card
+# Rebuilding Trillium Base (lab unit `tbase`) from a blank card
 
 This is the path that produced the running machine on 2026-11-18, reconstructed from the files and packages that are actually on the Pi. Later this should become an Ansible playbook. Until then, follow the steps in order.
 
 Do not flash a card from this document until that work is approved. This repo does not contain an image file; the recipe for the Trillium Base SD card image (rpi-image-gen) is in `image/`, with flashing and first-boot instructions in `docs/image.md`.
 
-The login user is `lab`. SSH is key-only. The Pi is reached as `lab@pilab.local`.
+The login user is `lab`. SSH is key-only. The Pi is reached as `lab@tbase.local`.
 
 ## 1. Image
 
@@ -54,7 +54,7 @@ Copy `boot/user-data` to the boot partition as `user-data`. Replace `<YOUR_SSH_P
 
 What the file does:
 
-- Hostname `pilab`, `manage_etc_hosts: true`, timezone `America/Los_Angeles`, US keyboard
+- Hostname `tbase`, `manage_etc_hosts: true`, timezone `America/Los_Angeles`, US keyboard
 - User `lab` in `users,adm,dialout,audio,netdev,video,plugdev,cdrom,games,input,gpio,spi,i2c,render,sudo`
 - `lock_passwd: true`, `ssh_pwauth: false`, `enable_ssh: true`
 - Passwordless sudo: `ALL=(ALL) NOPASSWD:ALL`
@@ -68,7 +68,7 @@ Do not copy `cmdline.txt` from another card. The stock command line is fine; the
 Boot the Pi with Ethernet. From a machine that holds the matching private key:
 
 ```sh
-ssh lab@pilab.local
+ssh lab@tbase.local
 sudo apt-get -y -q -o Dpkg::Options::=--force-confold full-upgrade
 sudo reboot
 ```
@@ -99,7 +99,7 @@ Back up `config.txt` first (the running machine has `config.txt.pre-rt`). Reboot
 
 ```sh
 uname -a
-# Linux pilab 6.18.60+rpt-rpi-v8-rt #1 SMP PREEMPT_RT Debian 1:6.18.60-1+rpt1 (2026-11-03) aarch64 GNU/Linux
+# Linux tbase 6.18.60+rpt-rpi-v8-rt #1 SMP PREEMPT_RT Debian 1:6.18.60-1+rpt1 (2026-11-03) aarch64 GNU/Linux
 ```
 
 After this, a `tbase-bench` run on 2026-11-18 recorded a worst-case of **94 µs** under the same load (idle max 14 µs). See `bench/20261118-1835-6.18.60+rpt-rpi-v8-rt.txt`. Temperature was 58.2 °C, `throttled=0x0`.
@@ -269,7 +269,7 @@ ss -ltn | grep 5900                                          # 127.0.0.1:5900
 
 TigerVNC Viewer is required. Copy `mac/tbase-desktop.command` to `~/bin/` and to the Desktop (or any convenient place), then double-click it. The script:
 
-1. Opens `ssh -L 5901:127.0.0.1:5900 lab@pilab.local` if nothing is already listening on 5901
+1. Opens `ssh -L 5901:127.0.0.1:5900 lab@tbase.local` if nothing is already listening on 5901
 2. Launches `/Applications/TigerVNC.app/Contents/MacOS/vncviewer localhost::5901`
 3. Closes the throwaway Terminal window that a `.command` file leaves behind
 
@@ -334,7 +334,7 @@ faust-gui --stop
 
 The HTTP control page listens on all interfaces at port 5510 by default:
 
-    http://pilab.local:5510/
+    http://tbase.local:5510/
 
 OSC is also enabled (UDP ports 5510–5512). Ctrl-C, or `faust-gui --stop`, quits a running instance.
 
@@ -351,11 +351,11 @@ For instrument panels, Trillium Base runs the **Cabbage 2 IDE** (2.10.7, tag `v2
 Build and install (about 13 minutes with `-j3`, 850 MB of sources and objects in `~/src/cabbage2`, about 50 MB installed):
 
 ```sh
-scp scripts/build-cabbage.sh patches/cabbage-linux-aarch64.patch lab@pilab.local:/tmp/
-ssh lab@pilab.local 'sh /tmp/build-cabbage.sh /tmp/cabbage-linux-aarch64.patch'
-ssh lab@pilab.local 'sudo tee /usr/local/bin/cabbage >/dev/null && sudo chmod 755 /usr/local/bin/cabbage' < bin/cabbage
-ssh lab@pilab.local 'mkdir -p ~/.local/share/applications ~/csound && cat > ~/.local/share/applications/cabbage.desktop' < home/applications/cabbage.desktop
-scp home/csound/*.csd lab@pilab.local:csound/
+scp scripts/build-cabbage.sh patches/cabbage-linux-aarch64.patch lab@tbase.local:/tmp/
+ssh lab@tbase.local 'sh /tmp/build-cabbage.sh /tmp/cabbage-linux-aarch64.patch'
+ssh lab@tbase.local 'sudo tee /usr/local/bin/cabbage >/dev/null && sudo chmod 755 /usr/local/bin/cabbage' < bin/cabbage
+ssh lab@tbase.local 'mkdir -p ~/.local/share/applications ~/csound && cat > ~/.local/share/applications/cabbage.desktop' < home/applications/cabbage.desktop
+scp home/csound/*.csd lab@tbase.local:csound/
 ```
 
 The script installs the apt build deps, clones Cabbage and JUCE, applies Cabbage's own JUCE patches (as its `build.py` does), applies `patches/cabbage-linux-aarch64.patch`, builds only the IDE target with Ninja, and installs:
@@ -395,24 +395,24 @@ Full notes, ports, test results and licensing: [docs/airplay.md](./docs/airplay.
 Build the receiver (nqptp 1.2.9 and shairport-sync 5.6.3 with AirPlay 2 and the PipeWire backend; about 1 minute):
 
 ```sh
-scp scripts/build-airplay.sh lab@pilab.local:/tmp/ && ssh lab@pilab.local 'sh /tmp/build-airplay.sh'
+scp scripts/build-airplay.sh lab@tbase.local:/tmp/ && ssh lab@tbase.local 'sh /tmp/build-airplay.sh'
 ```
 
 Install the config, units and toggle:
 
 ```sh
-scp etc/shairport-sync.conf lab@pilab.local:/tmp/ && ssh lab@pilab.local 'sudo install -m 644 /tmp/shairport-sync.conf /etc/shairport-sync.conf'
-ssh lab@pilab.local 'mkdir -p ~/.config/systemd/user ~/.config/pipewire'
-scp home/.config/systemd/user/shairport-sync.service home/.config/systemd/user/tbase-airplay-sender.service lab@pilab.local:.config/systemd/user/
-scp home/.config/pipewire/tbase-airplay-sender.conf lab@pilab.local:.config/pipewire/
-ssh lab@pilab.local 'sudo tee /usr/local/bin/tbase-airplay >/dev/null && sudo chmod 755 /usr/local/bin/tbase-airplay' < bin/tbase-airplay
-ssh lab@pilab.local 'systemctl --user daemon-reload'
+scp etc/shairport-sync.conf lab@tbase.local:/tmp/ && ssh lab@tbase.local 'sudo install -m 644 /tmp/shairport-sync.conf /etc/shairport-sync.conf'
+ssh lab@tbase.local 'mkdir -p ~/.config/systemd/user ~/.config/pipewire'
+scp home/.config/systemd/user/shairport-sync.service home/.config/systemd/user/tbase-airplay-sender.service lab@tbase.local:.config/systemd/user/
+scp home/.config/pipewire/tbase-airplay-sender.conf lab@tbase.local:.config/pipewire/
+ssh lab@tbase.local 'sudo tee /usr/local/bin/tbase-airplay >/dev/null && sudo chmod 755 /usr/local/bin/tbase-airplay' < bin/tbase-airplay
+ssh lab@tbase.local 'systemctl --user daemon-reload'
 ```
 
 Both stay off until switched on:
 
 ```sh
-tbase-airplay receiver on     # advertises "pilab"; plays into the default sink (the DAC)
+tbase-airplay receiver on     # advertises "tbase"; plays into the default sink (the DAC)
 tbase-airplay sender on       # also builds ~/.local/lib/tbase-pw-modules (HomePod User-Agent fix)
 tbase-airplay status
 ```
@@ -452,7 +452,7 @@ Check:
 systemctl --user status tbased
 tbasectl status
 pw-jack jack_lsp -c 'Trillium Synth'   # out_l/out_r linked to the DAC, MIDI sources on in_N
-avahi-browse -rt _pilab._tcp
+avahi-browse -rt _trillium-base._tcp
 ```
 
 Then pair a browser with `trillium-base pair` (alias of `tbasectl pair`) and follow docs/console-test-plan.md.

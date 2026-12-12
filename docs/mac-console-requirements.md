@@ -10,7 +10,7 @@ API and must not need anything the web console does not.
 
 - R1.1 Browse `_trillium-base._tcp` and `_pilab._tcp` (older units) with Bonjour
   (`NWBrowser` or `NetServiceBrowser`). Show each instance's name (e.g.
-  `Trillium Base (pilab)`), host, `id` and `version` TXT values.
+  `Trillium Base (tbase)`), host, `id` and `version` TXT values.
 - R1.2 De-duplicate by the `id` TXT record (one device can appear on IPv4, IPv6 and several
   interfaces, and its name can change after a conflict).
 - R1.3 Fallbacks when browsing finds nothing: a manual URL or address field, the last

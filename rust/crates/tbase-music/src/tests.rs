@@ -165,11 +165,11 @@ fn fixture(root: &Path) -> (Vec<SourceCfg>, ArtCache) {
     wav(&a3.join("02. Second Thing.wav"), 44100, 0.2);
     std::fs::write(a3.join("notes.txt"), "not audio").unwrap();
 
-    let r = root.join("recordings/pilab-rec-20261124-213005");
-    wav(&r.join("pilab-rec-20261124-213005.wav"), 48000, 0.3);
+    let r = root.join("recordings/tbase-rec-20261124-213005");
+    wav(&r.join("tbase-rec-20261124-213005.wav"), 48000, 0.3);
     std::fs::write(
         r.join("record.toml"),
-        "id = \"pilab-rec-20261124-213005\"\ncreated = \"2026-11-24T21:30:05\"\ncreated_unix = 1795000000\nduration_s = 0.3\nsource = \"synth\"\nscene = \"Pad study\"\nrole = \"take\"\nfiled = false\n",
+        "id = \"tbase-rec-20261124-213005\"\ncreated = \"2026-11-24T21:30:05\"\ncreated_unix = 1795000000\nduration_s = 0.3\nsource = \"synth\"\nscene = \"Pad study\"\nrole = \"take\"\nfiled = false\n",
     )
     .unwrap();
     let m3u = root.join("streams.m3u");
@@ -297,7 +297,7 @@ fn scan_builds_albums_artists_tracks_takes_streams() {
 
     // Recordings stay out of the music collection.
     let takes = ix.takes().unwrap();
-    assert_eq!(takes[0].id, "pilab-rec-20261124-213005");
+    assert_eq!(takes[0].id, "tbase-rec-20261124-213005");
     assert_eq!(takes[0].session, "2026-11-24");
     assert_eq!(takes[0].title, "Take 21:30:05");
     assert_eq!(takes[0].scene, "Pad study");
@@ -415,7 +415,7 @@ fn playlists_crud_and_playables() {
         ("track".to_string(), tr[0].to_string(), String::new()),
         (
             "take".to_string(),
-            "pilab-rec-20261124-213005".to_string(),
+            "tbase-rec-20261124-213005".to_string(),
             String::new(),
         ),
         (
@@ -463,7 +463,7 @@ fn playlists_crud_and_playables() {
     let path = index::path_from_uri(&pl[0].uri).unwrap();
     assert_eq!(ix.lookup_uri(&path).unwrap().unwrap().kind, "track");
     let take = ix
-        .take_playable("pilab-rec-20261124-213005")
+        .take_playable("tbase-rec-20261124-213005")
         .unwrap()
         .unwrap();
     assert_eq!(ix.lookup_uri(&take.uri).unwrap().unwrap().kind, "take");

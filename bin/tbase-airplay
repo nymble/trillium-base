@@ -4,7 +4,7 @@
 # tbase-airplay: switch the AirPlay receiver and sender on or off, send audio
 # to an AirPlay speaker, and show what is running and listening.
 #
-#   tbase-airplay receiver on|off       AirPlay 2 receiver "pilab" -> PipeWire -> DAC
+#   tbase-airplay receiver on|off       AirPlay 2 receiver "tbase" -> PipeWire -> DAC
 #   tbase-airplay sender on|off         discover AirPlay speakers as PipeWire sinks
 #   tbase-airplay speakers              list discovered AirPlay speakers
 #   tbase-airplay send <speaker> [node] [--volume 0.0-1.0]
@@ -111,7 +111,7 @@ receiver() {
             systemctl --user enable --now "$RECEIVER_UNIT" >/dev/null 2>&1 || true
             sleep 2
             [ "$(ustate $RECEIVER_UNIT)" = active ] || die "receiver failed to start: journalctl --user -u $RECEIVER_UNIT"
-            echo "receiver: on (advertised as 'pilab', plays into the default PipeWire sink)";;
+            echo "receiver: on (advertised as 'tbase', plays into the default PipeWire sink)";;
         off)
             systemctl --user disable --now "$RECEIVER_UNIT" >/dev/null 2>&1 || true
             sudo systemctl disable --now "$NQPTP_UNIT" >/dev/null 2>&1 || true
@@ -209,7 +209,7 @@ status() {
     fi
     echo
     if [ "$(ustate $RECEIVER_UNIT)" = active ]; then
-        echo "ADVERTISED: $(avahi-browse -tp _airplay._tcp 2>/dev/null | awk -F';' '$4=="pilab"' | wc -l) _airplay._tcp record(s) for 'pilab'"
+        echo "ADVERTISED: $(avahi-browse -tp _airplay._tcp 2>/dev/null | awk -F';' '$4=="tbase"' | wc -l) _airplay._tcp record(s) for 'tbase'"
     fi
     echo
     speakers

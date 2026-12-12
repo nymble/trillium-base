@@ -139,8 +139,8 @@ trillium-base update auto            what the timer runs (obeys mode and window)
 ## Making a release
 
 ```sh
-tools/release.sh --key SECRET.key --build-host lab@pilab.local --local --out /tmp/rel
-tools/release.sh --key SECRET.key --build-host lab@pilab.local --publish prerelease
+tools/release.sh --key SECRET.key --build-host lab@tbase.local --local --out /tmp/rel
+tools/release.sh --key SECRET.key --build-host lab@tbase.local --publish prerelease
 ```
 
 The script builds `tbased`, `tbasectl` and `tbase-fw` on an aarch64 host (CPUs 0–2,

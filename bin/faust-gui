@@ -284,7 +284,7 @@ if [ "$with_web" -eq 1 ]; then
     fi
     port=${port:-$HTTP_PORT_DEFAULT}
     addr=$(listen_addr "$port" || true)
-    url="http://pilab.local:$port/"
+    url="http://tbase.local:$port/"
     echo "web UI: $url"
     if [ -n "${addr:-}" ] && [ "$addr" = "127.0.0.1" ]; then
         echo "warning: HTTP control is bound to localhost only" >&2

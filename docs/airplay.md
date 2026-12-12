@@ -8,7 +8,7 @@ AirPlay is for listening, not for playing live. Both directions add about 1.5 to
 
 ```sh
 tbase-airplay status                  # services, listening ports, discovered speakers
-tbase-airplay receiver on|off         # "pilab" appears in Apple AirPlay menus
+tbase-airplay receiver on|off         # "tbase" appears in Apple AirPlay menus
 tbase-airplay sender on|off           # AirPlay speakers appear as PipeWire sinks
 tbase-airplay speakers                # list them
 tbase-airplay send "Speaker A"             # 6 s, 440 Hz, -20 dBFS test tone at speaker volume 0.25
@@ -25,29 +25,29 @@ Every subcommand is idempotent. `on` also enables the unit so the choice survive
 | --- | --- |
 | `shairport-sync` 5.6.3, built from source | AirPlay 2 receiver. Debian's 4.3.7 package is classic AirPlay only. |
 | `nqptp` 1.2.9, built from source | PTP clock helper that AirPlay 2 needs. Debian 13 has no package. |
-| `/etc/shairport-sync.conf` | Name `pilab`, `service_type = "airplay2"`, PipeWire backend, output fixed at 48 kHz, soxr interpolation, default volume -24 dB |
+| `/etc/shairport-sync.conf` | Name `tbase`, `service_type = "airplay2"`, PipeWire backend, output fixed at 48 kHz, soxr interpolation, default volume -24 dB |
 | `~/.config/systemd/user/shairport-sync.service` | User unit, because PipeWire is a user service. It waits up to 10 s for `nqptp.service`. |
 | `nqptp.service` (system) | Installed by `make install` with `DynamicUser=yes` and `CAP_NET_BIND_SERVICE` (it binds UDP 319/320) |
 
-Audio arrives as a PipeWire stream called **AirPlay (pilab)** (node `airplay-receiver`). It follows the default sink, the Katana DAC, and mixes with whatever else is playing. Output is pinned to 48 kHz so an AirPlay session never switches the DAC's rate under the synths. AirPlay 2 sends 44.1 kHz or 48 kHz, and shairport-sync resamples it with soxr. Volume comes from the sender's slider. `volume_range_db = 60` maps the slider to 60 dB of attenuation in software, applied before PipeWire.
+Audio arrives as a PipeWire stream called **AirPlay (tbase)** (node `airplay-receiver`). It follows the default sink, the Katana DAC, and mixes with whatever else is playing. Output is pinned to 48 kHz so an AirPlay session never switches the DAC's rate under the synths. AirPlay 2 sends 44.1 kHz or 48 kHz, and shairport-sync resamples it with soxr. Volume comes from the sender's slider. `volume_range_db = 60` maps the slider to 60 dB of attenuation in software, applied before PipeWire.
 
-`service_type` is pinned to `airplay2`. With the default `auto`, shairport-sync silently falls back to classic AirPlay (TCP 5000, name "pilab (Classic)") if nqptp is not up yet. That happened on the first start, when both units started at the same moment.
+`service_type` is pinned to `airplay2`. With the default `auto`, shairport-sync silently falls back to classic AirPlay (TCP 5000, name "tbase (Classic)") if nqptp is not up yet. That happened on the first start, when both units started at the same moment.
 
 Build: `scripts/build-airplay.sh` (see BUILD.md section 10).
 
 ### How to try it
 
-- **Mac:** Control Center → Sound → pick **pilab**, or System Settings → Sound → Output → **pilab**. In Music, use the AirPlay button.
-- **iPhone/iPad:** Control Center → the AirPlay icon on the Now Playing tile → **pilab**.
+- **Mac:** Control Center → Sound → pick **tbase**, or System Settings → Sound → Output → **tbase**. In Music, use the AirPlay button.
+- **iPhone/iPad:** Control Center → the AirPlay icon on the Now Playing tile → **tbase**.
 - A pairing code is not needed (`acl=0`, no password).
 
 What can be checked without a sender (all done on 2026-11-19):
 
 ```sh
 tbase-airplay status                         # receiver active, TCP 7000 listening
-avahi-browse -rt _airplay._tcp | grep -A3 pilab
-dns-sd -B _airplay._tcp                      # on the Mac: "pilab" is listed
-nc -z pilab.local 7000                       # on the Mac: port reachable
+avahi-browse -rt _airplay._tcp | grep -A3 tbase
+dns-sd -B _airplay._tcp                      # on the Mac: "tbase" is listed
+nc -z tbase.local 7000                       # on the Mac: port reachable
 # GET /info over RTSP/1.0 on port 7000 returns 200 and a ~1.3 kB capability plist
 ```
 
@@ -105,7 +105,7 @@ A default build has no host firewall (no nftables rules, no ufw), so the LAN can
 | Receiver | `shairport-sync` | ephemeral TCP and UDP **during a session only** | AirPlay 2 event, buffered-audio and realtime-audio channels, negotiated in `SETUP` |
 | Receiver | `nqptp` (dynamic system user) | **UDP 319, 320**, all interfaces | PTP event and general messages |
 | Receiver | `nqptp` | UDP 9000 on 127.0.0.1 and ::1 only | control from shairport-sync |
-| Receiver | `avahi-daemon` (already running) | UDP 5353 | advertises `_airplay._tcp` and `_raop._tcp` as **pilab** |
+| Receiver | `avahi-daemon` (already running) | UDP 5353 | advertises `_airplay._tcp` and `_raop._tcp` as **tbase** |
 | Sender | `pipewire -c tbase-airplay-sender.conf` | nothing while idle | mDNS browse only, through avahi |
 | Sender | same | **during a send:** UDP 6001 (control, connected to the speaker), UDP 6002 (timing, listens on 0.0.0.0), one ephemeral UDP port (audio) | outbound TCP to the speaker's port 7000 (RTSP) |
 

@@ -4,7 +4,7 @@
 # Music page player: install MPD (no recommends), keep Debian's system and user MPD units
 # masked so nothing else opens the DAC, render ~/.config/trillium-base/mpd.conf, enable the
 # tbase-mpd user unit, seed the stream list and fetch the demo albums if missing.
-# Run by scripts/install-console.sh on the Pi (after the pilab-*.service units are installed).
+# Run by scripts/install-console.sh on the Pi (after the tbase-*.service units are installed).
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/trillium-base

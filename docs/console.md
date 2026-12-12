@@ -11,7 +11,7 @@ and TXT, Overview, API `device`), `SYNTH_NAME` = Trillium Synth. Internal ids us
 `tbase` prefix: `tbased`, `tbasectl` (alias `trillium-base`, a symlink installed next to
 it), `tbase-core`, `tbase-synth`, `~/.config/trillium-base`. Units are `tbased.service` and
 `tbase-mpd.service`. mDNS keeps `_pilab._tcp` next to `_trillium-base._tcp`. The old names
-still work for one release; see "Rename from pilab" in the README.
+still work for one release; `scripts/install-console.sh` and `scripts/migrate-legacy-names.sh` move an older unit across.
 
 ## Architecture
 
@@ -346,7 +346,7 @@ jack centre to jack centre.
   below the configured floor. The console warns when takes stay unfiled past a limit.
   Arm inputs on Signals (or the Devices picker). The limiter and master cap are unchanged.
 - **Archive to NAS** (off by default): target share set in the console (e.g. `//<nas-host>/Recordings`, empty by default) as account
-  `pilab-rec`, credentials in a root-only file the service never reads into the UI. v0
+  `tbase-rec`, credentials in a root-only file the service never reads into the UI. v0
   reports **not configured** and mounts nothing. Local may be enough for many uses.
 
 ## Services view

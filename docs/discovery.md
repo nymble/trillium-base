@@ -14,10 +14,10 @@ finds a Trillium Base (and its Trillium Console) on a network, what holds up, wh
 | `_pilab._tcp` | 8410 | the same (kept so existing clients and scripts keep finding the device) |
 | `_http._tcp` | 8410 | the same plus `path=/` (so generic browsers and Bonjour tools show it) |
 
-Instance name: `Trillium Base (<hostname>)`, e.g. `Trillium Base (pilab)` (until v0.1.0:
+Instance name: `Trillium Base (<hostname>)`, e.g. `Trillium Base (tbase)` (until v0.1.0:
 `pilab console on <hostname>`). New clients should browse `_trillium-base._tcp` and fall
 back to `_pilab._tcp`; both carry the same TXT, so de-duplicate by `id`. Avahi also keeps advertising the host name
-`pilab.local`, `_ssh._tcp`, `_sftp-ssh._tcp`, `_workstation._tcp` and the AirPlay
+`tbase.local`, `_ssh._tcp`, `_sftp-ssh._tcp`, `_workstation._tcp` and the AirPlay
 receiver (`_raop`, `_airplay`) when it is on. Those are unchanged.
 
 `id` is a stable 12-hex hash of `/etc/machine-id`. It survives renames and IP changes and
@@ -54,14 +54,14 @@ answers; `/api/v1/status` without a token answers 401.
 | Mesh or "smart" access points that rate-limit multicast | Records appear late or flap | Re-browse; keep the last good address per `id` |
 | VLANs or a second subnet | mDNS does not cross routers | Avahi reflector (not enabled), unicast DNS-SD, or Tailscale |
 | IPv6: global plus link-local addresses resolve | Clients may pick an address that is filtered | Clients try IPv4 first, then IPv6 |
-| Duplicate host or instance names (two Pis named `pilab`) | Avahi renames to `pilab-2.local` / `#2` | Key on `id`; set a unique hostname per device |
+| Duplicate host or instance names (two Pis named `tbase`) | Avahi renames to `tbase-2.local` / `#2` | Key on `id`; set a unique hostname per device |
 | Pi on Ethernet and the controller on Wi-Fi, separate SSIDs or guest network | Same as VLANs | Same network for controller and Pi |
 | Avahi stopped | Nothing advertised; SSH and the console still work by IP | `systemctl status avahi-daemon` |
 | Loopback entry (`lo`) | Shown only on the Pi itself | Ignore |
 
 ## Fallbacks, in order
 
-1. **Printed URL and token.** `trillium-base pair` (alias of `tbasectl pair`) on the Pi prints `http://pilab.local:8410/`
+1. **Printed URL and token.** `trillium-base pair` (alias of `tbasectl pair`) on the Pi prints `http://tbase.local:8410/`
    and each LAN address. A QR code of the URL (never the token) is planned for the
    console's Settings page.
 2. **Static or reserved IP.** Reserve a fixed address (e.g. 192.0.2.10) for the Pi in the router's DHCP

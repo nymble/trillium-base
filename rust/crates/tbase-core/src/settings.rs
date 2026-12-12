@@ -192,7 +192,7 @@ pub struct Archive {
     pub enabled: bool,
     /// "manual" or "after-each".
     pub mode: String,
-    /// SMB share for recordings (the dedicated PilabRecordings share).
+    /// SMB share for recordings (a dedicated recordings share).
     pub target: String,
     /// NAS account that may write only to that share.
     pub account: String,
@@ -208,7 +208,7 @@ impl Default for Archive {
             enabled: false,
             mode: "manual".into(),
             target: String::new(), // e.g. "//<nas-host>/Recordings"; set in the console
-            account: "pilab-rec".into(),
+            account: "tbase-rec".into(),
             credentials_file: "/etc/trillium-base/secrets/nas-rec.cred".into(),
             configured: false,
         }

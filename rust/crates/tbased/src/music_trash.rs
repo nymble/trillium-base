@@ -6,7 +6,7 @@
 //! the same disk: instant, nothing copied, nothing lost). It can be restored until the trash
 //! is emptied, which is the only permanent step and needs an explicit confirm. Only sources in
 //! the Recordings collection qualify: published music (the Music collection) is never moved
-//! or deleted from here. A take that is a folder (`pilab-rec-…/` with its WAV and
+//! or deleted from here. A take that is a folder (`tbase-rec-…/` with its WAV and
 //! `record.toml`) moves as a whole. The library scan skips dot folders, so trashed takes drop
 //! out of Recordings and come back on restore.
 
@@ -216,14 +216,14 @@ mod tests {
     #[test]
     fn folder_take_round_trip() {
         let root = tmp("rt");
-        let take = root.join("pilab-rec-20261125-084304");
+        let take = root.join("tbase-rec-20261125-084304");
         std::fs::create_dir_all(&take).unwrap();
-        std::fs::write(take.join("pilab-rec-20261125-084304.wav"), b"RIFFdata").unwrap();
+        std::fs::write(take.join("tbase-rec-20261125-084304.wav"), b"RIFFdata").unwrap();
         std::fs::write(take.join("record.toml"), b"id = \"x\"\n").unwrap();
         let e = trash(
-            &take.join("pilab-rec-20261125-084304.wav"),
+            &take.join("tbase-rec-20261125-084304.wav"),
             &root,
-            "pilab-rec-20261125-084304",
+            "tbase-rec-20261125-084304",
             "Take 08:43:04",
             100,
         )
@@ -237,7 +237,7 @@ mod tests {
         assert!(list(&roots).is_empty());
         // Trash then empty for good.
         let e = trash(
-            &take.join("pilab-rec-20261125-084304.wav"),
+            &take.join("tbase-rec-20261125-084304.wav"),
             &root,
             "t",
             "t",

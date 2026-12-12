@@ -1,6 +1,6 @@
 # ZPOD convergence
 
-Trillium Synth (in this repository, nymble/pilab) reuses ZPOD crates instead of forking them. This page records what is
+Trillium Synth (in this repository, nymble/trillium-base) reuses ZPOD crates instead of forking them. This page records what is
 used, what Trillium Base adds on its side, and the API changes proposed to ZPOD so the two code
 bases converge. Nothing in the ZPOD crates is modified here.
 

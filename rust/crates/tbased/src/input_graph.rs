@@ -119,8 +119,8 @@ mod tests {
             port("Yeti Nano Analog Stereo:capture_FR", "out"),
             port("Yeti Nano Analog Stereo:monitor_FL", "out"),
             port("USB Composite Device Mono:capture_MONO", "out"),
-            port("AirPlay (pilab)/airplay-receiver:output_FL", "out"),
-            port("AirPlay (pilab)/airplay-receiver:output_FR", "out"),
+            port("AirPlay (tbase)/airplay-receiver:output_FL", "out"),
+            port("AirPlay (tbase)/airplay-receiver:output_FR", "out"),
             port("fluidsynth-midi:left", "out"),
             port("Trillium Synth:out_l", "out"),
             port("Trillium Synth:input_l", "in"),
@@ -129,7 +129,7 @@ mod tests {
         let labels: Vec<_> = g.iter().map(|s| s.info.label.as_str()).collect();
         assert!(labels.contains(&"Yeti Nano"));
         assert!(labels.contains(&"USB capture (Nordic, 8 kHz mono)"));
-        assert!(labels.contains(&"AirPlay receiver (pilab)"));
+        assert!(labels.contains(&"AirPlay receiver"));
         assert!(labels.contains(&"FluidSynth"));
         assert!(!g.iter().any(|s| s.client == "Trillium Synth"));
         let yeti = g.iter().find(|s| s.info.id == "yeti-nano").unwrap();

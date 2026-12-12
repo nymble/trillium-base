@@ -30,9 +30,9 @@ roots:
   - id: drive
     kind: drive
     device: UUID=0000-EXAMPLE        # existing, non-empty disk; UUID pinned when added in the console
-    mountpoint: /mnt/pilab-drive
-    path: /mnt/pilab-drive/pilab-library   # Trillium Base works only inside this folder; bind-mounted at /srv/library
-    write_scope: pilab-library/      # nothing outside it is read, listed, moved or deleted
+    mountpoint: /mnt/tbase-drive
+    path: /mnt/tbase-drive/tbase-library   # Trillium Base works only inside this folder; bind-mounted at /srv/library
+    write_scope: tbase-library/      # nothing outside it is read, listed, moved or deleted
     never_format: true               # no mkfs, repartition, relabel, fsck -y, chown of the disk root
     types: [waveforms, samples, soundfont, dataset, books, recordings, presets]
     read_only: false
@@ -42,7 +42,7 @@ roots:
     network_profiles: [any]
     cache_budget_gib: 200            # capped by free space, not disk size
     free_space_floor: "min(10%, 20GiB)"  # stop writing below this so other data keeps room
-    risk: "Shared disk with other data. Trillium Base stays inside pilab-library/. Anyone with physical access can unplug and read it."
+    risk: "Shared disk with other data. Trillium Base stays inside tbase-library/. Anyone with physical access can unplug and read it."
 
   - id: nas-media
     kind: smb
@@ -73,13 +73,13 @@ roots:
     mount: on-demand
     network_profiles: [home]
     smb: { version: "3.1.1", seal: true, signing: required }
-    credentials_ref: nas-archive-pilab
+    credentials_ref: nas-archive-tbase
     risk: "Writes recordings to the NAS Archive. Scoped account; nothing else on Archive is visible."
 
   - id: mac-studio-share
     kind: ssh                        # rsync over SSH; no SMB or AFP to a laptop
     host: studio-mac.local
-    user: pilab-sync
+    user: tbase-sync
     path: ~/PilabShare
     types: [samples, recordings]
     read_only: true
@@ -87,24 +87,24 @@ roots:
     mount: never                     # fetch with rsync only; nothing is mounted
     network_profiles: [home]
     host_key_ref: studio-mac         # pinned host key; refuse on mismatch
-    credentials_ref: pilab-sync-key
+    credentials_ref: tbase-sync-key
     risk: "Pulls files from a laptop on the home LAN. Pinned host key; refuses on a new key."
 
-  - id: pilab-peer
+  - id: tbase-peer
     kind: tbase                      # another Trillium Base or a ZPOD serving its manifests over HTTPS
-    host: pilab-2.local
-    url: https://pilab-2.local:8443/library/
+    host: tbase-2.local
+    url: https://tbase-2.local:8443/library/
     types: [waveforms, samples, presets]
     read_only: true
     trust: home
     mount: never
     network_profiles: [home, venue]
-    pinned_cert_ref: pilab-2
+    pinned_cert_ref: tbase-2
     risk: "Read-only manifests and files from a paired unit. Pairing pins its certificate; unpaired peers only show in discovery."
 
   - id: packs-internet
     kind: http
-    url: https://packs.example.invalid/pilab/
+    url: https://packs.example.invalid/tbase/
     types: [samples, soundfont, waveforms, books, music, dataset]
     read_only: true
     trust: public
