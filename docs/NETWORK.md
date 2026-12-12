@@ -33,6 +33,7 @@ All go through `tbased/src/net.rs` (`net::curl`), which checks the policy first.
 | 7 | `firmware.rs` `fetch` (release) | The release's UF2 asset on GitHub | Store a published firmware image | No | `network.firmware_release` | On (owner presses the button) |
 | 8 | `firmware.rs` `fetch` (ci) via `gh` | GitHub Actions artifacts | Store a CI firmware build | No (needs `gh` and a login; not on a product unit) | `network.firmware_release` | On (owner presses the button) |
 | 9 | `update_cli.rs` (`trillium-base update check / apply / auto`, `tbase-update.timer`) | `api.github.com`, `github.com/.../releases/download/...` | Signed application updates | No | `updates.mode` for the timer; offline mode stops all | **Off** (`updates.mode = "off"`) |
+| 11 | `eqmeasure.rs` `fetch_cal`, **Fetch** in Measure a speaker, `trillium-base eq cal fetch SERIAL` | `www.minidsp.com/scripts/umikcal/umik.php/SERIAL.txt` and `umik90.php/SERIAL_90deg.txt` | A UMIK-1's calibration files, kept on the unit | Yes: import the file by hand | Offline mode (`Feature::MicCalibration`; the owner's own request) | On (owner presses Fetch) |
 | 10 | — | — | Online album art or metadata lookup | — | `network.artwork_lookup` (reserved; nothing uses it) | Off |
 
 On a **new unit**, rows 5 to 9 (the station directory, the firmware and application update

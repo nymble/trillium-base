@@ -36,10 +36,14 @@ pub enum Feature {
     /// Application updates. `updates.mode` (off by default) decides whether the unit checks
     /// on a timer; Check now in Settings is the owner's own request.
     Updates,
+    /// Download a measurement microphone's calibration file from its maker (miniDSP, by the
+    /// serial number the owner types) when the owner presses Fetch. Stopped by offline mode;
+    /// importing the file by hand always works.
+    MicCalibration,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 8] = [
+    pub const ALL: [Feature; 9] = [
         Feature::RadioPlay,
         Feature::StationAdded,
         Feature::RadioCheck,
@@ -48,6 +52,7 @@ impl Feature {
         Feature::RadioDirectory,
         Feature::FirmwareRelease,
         Feature::Updates,
+        Feature::MicCalibration,
     ];
 
     pub fn name(self) -> &'static str {
@@ -60,6 +65,7 @@ impl Feature {
             Feature::RadioDirectory => "station directory",
             Feature::FirmwareRelease => "firmware release check",
             Feature::Updates => "updates",
+            Feature::MicCalibration => "microphone calibration download",
         }
     }
 }
@@ -106,6 +112,7 @@ impl Network {
             Feature::RadioDirectory => self.radio_directory,
             Feature::FirmwareRelease => self.firmware_release,
             Feature::Updates => true,
+            Feature::MicCalibration => true,
         };
         if self.offline && f != Feature::RadioPlay {
             return Err(format!("Offline mode is on: {} is not used (Settings, Internet use)", f.name()));
@@ -136,7 +143,7 @@ mod tests {
         for f in [Feature::ArtworkLookup, Feature::RadioCheck] {
             assert!(n.allows(f, false).is_err(), "{f:?} must be off by default");
         }
-        for f in [Feature::RadioArt, Feature::RadioPlay, Feature::StationAdded, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates] {
+        for f in [Feature::RadioArt, Feature::RadioPlay, Feature::StationAdded, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates, Feature::MicCalibration] {
             assert!(n.allows(f, false).is_ok(), "{f:?} is started by the owner");
         }
     }

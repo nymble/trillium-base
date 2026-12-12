@@ -12,7 +12,7 @@ type Http<'a> = &'a dyn Fn(&str, &str, Option<String>) -> Result<String, String>
 pub const USAGE: &str = "eq [status | show ID | setup SPEAKER [--id ID] [--label TEXT] | on ID | off ID | rm ID --yes | flat ID --yes | \
 band ID add TYPE HZ Q DB [--ch both|left|right] | band ID set N key=value.. | band ID rm N | band ID on|off N | \
 delay ID MS | invert ID on|off | trim ID DB | import ID FILE|- [--add] | export ID [FILE] | check ID | tap [source|heard] | \
-mic | cal [list | import FILE [--angle 0|90] | rm ID] | measure SPEAKER|ID left|right|both --yes [--mic NODE] [--cal ID] [--label TEXT] [--position TEXT] [--level DBFS] [--through-chain] | \
+mic | cal [list | fetch SERIAL | import FILE [--angle 0|90] | show ID [--points|--json] | rm ID] | measure SPEAKER|ID left|right|both --yes [--mic NODE] [--cal ID] [--label TEXT] [--position TEXT] [--level DBFS] [--through-chain] | \
 measurements [list | show ID | rm ID]]";
 
 fn die(e: impl std::fmt::Display) -> ! {
@@ -256,6 +256,46 @@ pub fn run(args: &[&str], http: Http) {
             };
             let r = call(http, "POST", "/eq/calibration", Some(json!({ "text": text, "orientation": angle })));
             println!("imported calibration {} (serial {}, {} points)", r["id"].as_str().unwrap_or(""), r["serial"].as_str().unwrap_or("?"), r["points"]);
+        }
+        ["cal", "fetch", serial] => {
+            let sn: String = serial.chars().filter(|c| !matches!(c, '-' | ' ')).collect();
+            if sn.len() != 7 || !sn.bytes().all(|b| b.is_ascii_digit()) {
+                die(format!("a UMIK-1 serial number is 7 digits, like 722-1506 (got \"{serial}\")"));
+            }
+            println!("downloading the 0° and 90° calibration files for {}-{} from miniDSP", &sn[..3], &sn[3..]);
+            let r = call(http, "POST", "/eq/calibration/fetch", Some(json!({ "serial": sn })));
+            for c in r["imported"].as_array().cloned().unwrap_or_default() {
+                let sens = c["sens_db"].as_f64().map(|v| format!("{v:+.3} dB")).unwrap_or_else(|| "?".into());
+                println!("imported calibration {}  ({}, sensitivity {}, {} points, {}-{} Hz)", c["id"].as_str().unwrap_or(""), c["orientation"].as_str().unwrap_or(""), sens, c["points"], c["lo_hz"], c["hi_hz"]);
+            }
+            for w in r["warnings"].as_array().cloned().unwrap_or_default() {
+                println!("note: {}", w.as_str().unwrap_or(""));
+            }
+        }
+        ["cal", "show", id, rest @ ..] => {
+            let c = call(http, "GET", &format!("/eq/calibration/{}", qenc(id)), None);
+            if rest.contains(&"--json") {
+                println!("{}", serde_json::to_string_pretty(&c).unwrap_or_default());
+            } else {
+                let f = |k: &str| c[k].as_f64().unwrap_or(f64::NAN);
+                println!("{}", c["id"].as_str().unwrap_or(""));
+                println!("  serial       {}", c["serial"].as_str().filter(|s| !s.is_empty()).unwrap_or("(not in the file)"));
+                println!("  angle        {}", if c["angle"] == 90 { "90° (mic pointing at the ceiling)" } else { "0° (mic pointing at the speaker)" });
+                println!("  sensitivity  {}", c["sensitivity_db"].as_f64().map(|v| format!("{v:+.3} dB")).unwrap_or_else(|| "(not in the file)".into()));
+                println!("  range        {} Hz to {} Hz, {} points", f("min_hz"), f("max_hz"), c["point_count"]);
+                println!("  correction   {:+.2} dB to {:+.2} dB", f("min_db"), f("max_db"));
+                for h in c["header"].as_array().cloned().unwrap_or_default() {
+                    println!("  header       {}", h.as_str().unwrap_or(""));
+                }
+                if rest.contains(&"--points") {
+                    println!("  {:>12}  {:>13}", "frequency_hz", "correction_db");
+                    for p in c["points"].as_array().cloned().unwrap_or_default() {
+                        println!("  {:>12}  {:>+13.3}", p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0));
+                    }
+                } else {
+                    println!("  (--points for the full table, --json for everything)");
+                }
+            }
         }
         ["cal", "rm", id] => {
             call(http, "DELETE", &format!("/eq/calibration/{}", qenc(id)), None);

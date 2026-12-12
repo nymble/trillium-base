@@ -7,7 +7,7 @@
 // app.js; uses its helpers (get, post, put, api, ask, toast, fail, head, esc, $, $$).
 "use strict";
 
-const EQ = { st: null, sel: "", draft: null, mic: null, job: null, meas: [], overlay: null, poll: 0, jobPoll: 0, busy: false, tick: 0 };
+const EQ = { calData: {}, calView: "", calCmp: false, calRaw: false, calSerial: "", calFile: null, calOrient: "0deg", calFetching: false, calFetchMsg: null, st: null, sel: "", draft: null, mic: null, job: null, meas: [], overlay: null, poll: 0, jobPoll: 0, busy: false, tick: 0 };
 const EQ_RATE = 48000;
 const EQ_TYPES = [["peak", "Bell"], ["lowshelf", "Low shelf"], ["highshelf", "High shelf"], ["lowpass", "Low pass"], ["highpass", "High pass"], ["notch", "Notch"], ["allpass", "All pass"]];
 const eqNoGain = (t) => ["lowpass", "highpass", "notch", "allpass"].includes(t);
@@ -297,14 +297,29 @@ function eqPaintMeas() {
     running ? `<span><b>●</b> Measuring: ${esc(j.phase || "preparing")}… ${j.seconds ? j.seconds.toFixed(0) + " s" : ""} <button class="btn ghost small" id="em-cancel">Cancel</button></span>`
       : j.state === "done" ? `<span>Done. The result is saved below.</span>`
         : j.state === "cancelled" ? `<span>Cancelled.</span>` : `<span><b>!</b> ${esc(j.error || "stopped")}</span>`}</div>` : "";
-  const calRows = cals.map((c) => `<tr><td class="mono">${esc(c.id)}</td><td>${esc(c.serial || "—")}</td><td>${esc(c.orientation)}</td><td>${c.points} pts, ${Math.round(c.lo_hz)}–${Math.round(c.hi_hz)} Hz</td><td><button class="btn ghost small" data-cal-del="${esc(c.id)}" aria-label="Delete calibration ${esc(c.id)}">Delete</button></td></tr>`).join("");
+  const rawEl = $(".eq-cal-raw"), rawTop = rawEl ? rawEl.scrollTop : 0;
+  if (EQ.calView && !cals.some((c) => c.id === EQ.calView)) EQ.calView = "";
+  const calRows = cals.map((c) => `<tr class="${EQ.calView === c.id ? "sel" : ""}"><td class="mono">${esc(c.id)}</td><td>${esc(c.serial ? eqSerial(c.serial) : "—")}</td><td>${c.orientation === "90deg" ? "90° (ceiling)" : "0° (on axis)"}</td><td>${eqSens(c.sens_db)}</td><td>${c.points} pts, ${eqHz(c.lo_hz)} – ${eqHz(c.hi_hz)}</td><td class="nowrap"><button class="btn ghost small" data-cal-view="${esc(c.id)}" aria-expanded="${EQ.calView === c.id}">${EQ.calView === c.id ? "Close" : "Review"}</button> <button class="btn ghost small" data-cal-del="${esc(c.id)}" aria-label="Remove calibration ${esc(c.id)}">Remove</button></td></tr>`).join("");
   const measRows = EQ.meas.map((x) => `<tr><td>${esc(x.label)}<div class="muted small">${esc(x.created)}${x.position ? " · " + esc(x.position) : ""}${x.through_chain ? " · through the chain" : ""}</div></td><td>${x.snr_db !== undefined && x.snr_db !== null ? x.snr_db.toFixed(0) + " dB SNR" : ""}${x.warnings && x.warnings.length ? `<div class="muted small">${x.warnings.map(esc).join("; ")}</div>` : ""}</td><td>${x.calibration ? `<span class="badge ok">calibrated</span>` : `<span class="badge caution">no calibration</span>`}</td><td class="nowrap"><button class="btn ghost small" data-m-show="${esc(x.id)}">${EQ.overlayId === x.id ? "Hide" : "Show"}</button> <button class="btn ghost small" data-m-del="${esc(x.id)}" aria-label="Delete measurement ${esc(x.label)}">Delete</button></td></tr>`).join("");
   el.innerHTML = `<div class="card eq-meas">
     <div class="card-head"><h3>Measure a speaker</h3><span class="spacer"></span><span class="badge ${um ? "ok" : "off"}">${um ? "UMIK-1 found" : "no UMIK-1"}</span></div>
     <div class="muted small">${um ? esc(um.label) : "Plug in the miniDSP UMIK-1 and it shows up here. Until then you can set everything else up."} ${esc(m.note || "")}</div>
-    <div class="lbl" style="margin:14px 0 4px">Microphone calibration file</div>
-    ${cals.length ? `<table><thead><tr><th>File</th><th>Serial</th><th>Angle</th><th>Contents</th><th></th></tr></thead><tbody>${calRows}</tbody></table>` : `<div class="risk"><span>No calibration file yet. Each UMIK-1 has its own: download it for your serial number from miniDSP (the 0° file for pointing at the speaker) and import it here. A measurement without one is shown as uncalibrated.</span></div>`}
-    <div class="row" style="margin-top:8px;flex-wrap:wrap"><label class="btn ghost small" for="em-calfile">Import a calibration file…</label><input type="file" id="em-calfile" accept=".txt,.cal,text/plain" hidden><select id="em-orient" aria-label="Orientation of the file"><option value="0deg">0° (on axis)</option><option value="90deg">90°</option></select></div>
+    <div class="lbl" style="margin:14px 0 4px">Microphone calibration</div>
+    <div class="muted small">Each UMIK-1 has its own correction file, made by miniDSP for its serial number (printed on the mic and its box, like 722-1506). Fetch it by serial, or import a file you already have. The 0° file is for the mic pointing at a speaker, the 90° file for the mic pointing at the ceiling.</div>
+    <div class="eq-cal-get">
+      <div class="eq-cal-box">
+        <div class="lbl">Fetch a UMIK-1 file by serial</div>
+        <div class="row tight"><input class="input mono" id="em-serial" inputmode="numeric" maxlength="9" placeholder="722-1506" aria-label="UMIK-1 serial number" value="${esc(EQ.calSerial)}"><button class="btn small" id="em-fetch" ${EQ.calFetching ? "disabled" : ""}>${EQ.calFetching ? "Fetching…" : "Fetch"}</button></div>
+        <div class="small eq-cal-msg ${EQ.calFetchMsg && !EQ.calFetchMsg.ok ? "bad" : "muted"}" role="status">${EQ.calFetchMsg ? (EQ.calFetchMsg.ok ? "" : "<b>!</b> ") + esc(EQ.calFetchMsg.text) : "Downloads the 0° and 90° files from miniDSP. Needs the internet; not used in offline mode."}</div>
+      </div>
+      <div class="eq-cal-box">
+        <div class="lbl">Import a calibration file</div>
+        <div class="row tight" style="flex-wrap:wrap"><label class="btn ghost small" for="em-calfile">Choose file…</label><input type="file" id="em-calfile" accept=".txt,.cal,text/plain" hidden><select id="em-orient" aria-label="Angle of the file"><option value="0deg" ${EQ.calOrient === "0deg" ? "selected" : ""}>0° (on axis)</option><option value="90deg" ${EQ.calOrient === "90deg" ? "selected" : ""}>90° (ceiling)</option></select><button class="btn small" id="em-import" ${EQ.calFile ? "" : "disabled"}>Import</button></div>
+        <div class="muted small">${EQ.calFile ? "Chosen: <span class=\"mono\">" + esc(EQ.calFile.name) + "</span>. Check the angle, then Import." : "Works without the internet: a .txt file from miniDSP, copied from a computer or USB stick."}</div>
+      </div>
+    </div>
+    ${cals.length ? `<table><thead><tr><th>File</th><th>Serial</th><th>Angle</th><th>Sensitivity</th><th>Contents</th><th></th></tr></thead><tbody>${calRows}</tbody></table>` : `<div class="risk"><span>No calibration yet. A measurement without one is shown as uncalibrated.</span></div>`}
+    <div id="em-calview"></div>
     <div class="lbl" style="margin:16px 0 4px">Sweep</div>
     <div class="eq-form">
       <div class="field"><label for="em-out">Speaker</label><select id="em-out">${outs.map(([v, l]) => `<option value="${esc(v)}" ${sel("out", EQ.sel) === v ? "selected" : ""}>${esc(l)}</option>`).join("") || `<option value="">none present</option>`}</select></div>
@@ -321,11 +336,34 @@ function eqPaintMeas() {
     ${EQ.meas.length ? `<table><tbody>${measRows}</tbody></table>` : `<div class="muted small">None yet. A measurement is saved after each sweep and can be drawn over the curve above.</div>`}
     <div class="muted small" style="margin-top:8px">Correction suggestions, a guided multi-position flow and per-speaker results come in later stages; this stage captures and shows the response.</div>
   </div>`;
-  $("#em-calfile").onchange = async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try { const r = await post("/eq/calibration", { text: await f.text(), orientation: $("#em-orient").value }); toast(`Calibration ${r.id || ""} imported`); EQ.mic = await get("/eq/mic"); eqPaintMeas(); } catch (er) { fail(er); }
+  $("#em-serial").oninput = (e) => { EQ.calSerial = e.target.value; };
+  $("#em-serial").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); eqCalFetch(); } };
+  $("#em-fetch").onclick = eqCalFetch;
+  $("#em-orient").onchange = (e) => { EQ.calOrient = e.target.value; };
+  $("#em-calfile").onchange = (e) => {
+    const f = e.target.files[0]; EQ.calFile = f || null;
+    if (f) EQ.calOrient = /90/.test(f.name) ? "90deg" : "0deg";
+    eqBlur(); eqPaintMeas();
   };
-  $$("[data-cal-del]").forEach((b) => b.onclick = async () => { if (!(await ask("Delete this calibration file?", "The measurements already saved keep their result. You can import the file again.", "Delete"))) return; try { await api("DELETE", `/eq/calibration/${encodeURIComponent(b.dataset.calDel)}`); EQ.mic = await get("/eq/mic"); eqPaintMeas(); } catch (e) { fail(e); } });
+  $("#em-import").onclick = async () => {
+    const f = EQ.calFile; if (!f) return;
+    try {
+      const r = await post("/eq/calibration", { text: await f.text(), orientation: EQ.calOrient });
+      EQ.calFile = null; toast(`Calibration ${r.id || ""} imported`);
+      EQ.mic = await get("/eq/mic"); delete EQ.calData[r.id]; EQ.calView = r.id; await eqCalLoad(r.id);
+    } catch (er) { fail(er); }
+    eqBlur(); eqPaintMeas();
+  };
+  $$("[data-cal-view]").forEach((b) => b.onclick = async () => {
+    const id = b.dataset.calView;
+    if (EQ.calView === id) { EQ.calView = ""; eqPaintMeas(); return; }
+    EQ.calView = id; eqPaintMeas();
+    try { await eqCalLoad(id); } catch (e) { fail(e); EQ.calView = ""; }
+    eqPaintMeas();
+  });
+  $$("[data-cal-del]").forEach((b) => b.onclick = async () => { if (!(await ask("Remove this calibration file?", "The measurements already saved keep their result. You can fetch or import the file again.", "Remove"))) return; try { const id = b.dataset.calDel; await api("DELETE", `/eq/calibration/${encodeURIComponent(id)}`); delete EQ.calData[id]; if (EQ.calView === id) EQ.calView = ""; EQ.mic = await get("/eq/mic"); eqPaintMeas(); } catch (e) { fail(e); } });
+  eqCalView();
+  const rawNew = $(".eq-cal-raw"); if (rawNew) rawNew.scrollTop = rawTop;
   $$("[data-m-del]").forEach((b) => b.onclick = async () => { if (!(await ask("Delete this measurement?", "It is removed from the Base.", "Delete"))) return; try { await api("DELETE", `/eq/measurements/${encodeURIComponent(b.dataset.mDel)}`); if (EQ.overlayId === b.dataset.mDel) { EQ.overlay = null; EQ.overlayId = ""; eqRepaintPlot(); } await eqLoad(false); } catch (e) { fail(e); } });
   $$("[data-m-show]").forEach((b) => b.onclick = async () => {
     if (EQ.overlayId === b.dataset.mShow) { EQ.overlay = null; EQ.overlayId = ""; } else { try { EQ.overlay = await get(`/eq/measurements/${encodeURIComponent(b.dataset.mShow)}`); EQ.overlayId = b.dataset.mShow; } catch (e) { fail(e); return; } }
@@ -342,6 +380,76 @@ function eqPaintMeas() {
     } catch (e) { fail(e); }
   };
   if (running) eqJobPoll();
+}
+
+// ---- microphone calibration: fetch by serial, review
+function eqBlur() { const a = document.activeElement; if (a && a.blur) a.blur(); }
+function eqSerial(s) { return /^\d{7}$/.test(s) ? `${s.slice(0, 3)}-${s.slice(3)}` : s; }
+function eqSens(v) { return v === null || v === undefined ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(3)} dB`; }
+function eqHz(f) { return f >= 1000 ? `${+(f / 1000).toFixed(f % 1000 ? 1 : 0)} kHz` : `${+f.toFixed(f < 100 && f % 1 ? 1 : 0)} Hz`; }
+async function eqCalLoad(id) { if (!EQ.calData[id]) EQ.calData[id] = await get(`/eq/calibration/${encodeURIComponent(id)}`); return EQ.calData[id]; }
+async function eqCalFetch() {
+  const d = (EQ.calSerial || "").replace(/[\s-]/g, "");
+  if (!/^\d{7}$/.test(d)) { EQ.calFetchMsg = { ok: false, text: "A UMIK-1 serial number is 7 digits, like 722-1506 (printed on the mic and its box)." }; eqBlur(); eqPaintMeas(); return; }
+  EQ.calFetching = true; EQ.calFetchMsg = { ok: true, text: `Downloading the files for ${eqSerial(d)} from miniDSP…` }; eqBlur(); eqPaintMeas();
+  try {
+    const r = await post("/eq/calibration/fetch", { serial: d });
+    const ids = (r.imported || []).map((x) => x.id);
+    ids.forEach((i) => delete EQ.calData[i]);
+    EQ.calFetchMsg = { ok: true, text: `Imported ${ids.join(" and ")} from miniDSP.` + ((r.warnings || []).length ? " " + r.warnings.join("; ") : "") };
+    EQ.mic = await get("/eq/mic");
+    if (ids[0]) { EQ.calView = ids[0]; await eqCalLoad(ids[0]); }
+  } catch (e) { EQ.calFetchMsg = { ok: false, text: (e && e.message) || String(e) }; }
+  EQ.calFetching = false; eqPaintMeas();
+}
+function eqCalTwin(c) { return c && c.serial ? `${c.serial.toLowerCase()}-${c.orientation === "90deg" ? "0deg" : "90deg"}` : ""; }
+function eqCalPlot(c, twin) {
+  const W = 760, H = 220, L = 40, R = 10, T = 10, B = 24;
+  const pts = (x) => x.points.filter((p) => p[0] >= 20 && p[0] <= 20000);
+  const a = pts(c), b = twin ? pts(twin) : null;
+  const m = Math.max(3, ...[...a, ...(b || [])].map((p) => Math.abs(p[1])));
+  const step = m > 12 ? 6 : m > 6 ? 3 : 1, span = Math.ceil(m / step) * step + (m % step === 0 ? step : 0);
+  const ymin = -span, ymax = span;
+  const X = (f) => L + (Math.log10(f / 20) / 3) * (W - L - R), Y = (d) => T + (1 - (d - ymin) / (ymax - ymin)) * (H - T - B);
+  const path = (ps) => ps.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  let grid = "";
+  for (let d = ymin; d <= ymax; d += step) grid += `<line x1="${L}" x2="${W - R}" y1="${Y(d)}" y2="${Y(d)}" class="${d === 0 ? "zero" : ""}"/><text x="${L - 6}" y="${Y(d) + 4}" text-anchor="end">${d > 0 ? "+" : ""}${d}</text>`;
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) grid += `<line x1="${X(f)}" x2="${X(f)}" y1="${T}" y2="${H - B}"/><text x="${X(f)}" y="${H - 8}" text-anchor="middle">${f >= 1000 ? f / 1000 + "k" : f}</text>`;
+  const an = (x) => (x.orientation === "90deg" ? "90°" : "0°");
+  return `<svg class="eq-plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calibration curve of ${esc(c.id)}, 20 hertz to 20 kilohertz, decibels">
+    <g class="eq-grid">${grid}</g>
+    ${b ? `<path class="eq-r" d="${path(b)}"/>` : ""}
+    <path class="eq-l" d="${path(a)}"/>
+  </svg>
+  <div class="eq-legend small muted"><span class="k l"></span>${an(c)} file (the mic's own deviation, dB)${b ? ` <span class="k r"></span>${an(twin)} file` : ""}</div>`;
+}
+function eqCalView() {
+  const el = $("#em-calview"); if (!el) return;
+  const id = EQ.calView, c = id && EQ.calData[id];
+  if (!id) { el.innerHTML = ""; return; }
+  if (!c) { el.innerHTML = `<div class="muted small" style="margin-top:8px">Loading ${esc(id)}…</div>`; return; }
+  const twinId = eqCalTwin(c), twinOk = (EQ.mic.calibrations || []).some((x) => x.id === twinId);
+  const twin = EQ.calCmp && twinOk ? EQ.calData[twinId] : null;
+  const stat = (k, v) => `<div><span class="lbl">${k}</span><b>${v}</b></div>`;
+  const rows = c.points.map((p) => `<tr><td>${p[0].toFixed(3)}</td><td>${p[1] > 0 ? "+" : ""}${p[1].toFixed(3)}</td></tr>`).join("");
+  el.innerHTML = `<div class="eq-cal-view">
+    <div class="card-head"><h4>Review ${esc(c.id)}</h4><span class="spacer"></span>${twinOk ? `<label class="row tight small"><input type="checkbox" id="em-cmp" ${EQ.calCmp ? "checked" : ""}> Compare with the ${c.angle === 90 ? "0°" : "90°"} file</label>` : ""}</div>
+    <div class="eq-cal-stats">
+      ${stat("Serial", esc(c.serial ? eqSerial(c.serial) : "not in the file"))}
+      ${stat("Angle", c.angle === 90 ? "90° (ceiling)" : "0° (on axis)")}
+      ${stat("Sensitivity", eqSens(c.sensitivity_db))}
+      ${stat("Range", `${eqHz(c.min_hz)} – ${eqHz(c.max_hz)}`)}
+      ${stat("Correction", `${c.min_db > 0 ? "+" : ""}${c.min_db.toFixed(2)} to ${c.max_db > 0 ? "+" : ""}${c.max_db.toFixed(2)} dB`)}
+      ${stat("Points", c.point_count)}
+    </div>
+    ${eqCalPlot(c, twin)}
+    <details id="em-raw" ${EQ.calRaw ? "open" : ""}><summary class="small">Raw data: ${c.point_count} points</summary><div class="eq-cal-raw"><table class="mono small"><thead><tr><th>Frequency (Hz)</th><th>Correction (dB)</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+    ${(c.header || []).length ? `<div class="muted small mono" style="margin-top:6px">File header: ${c.header.map(esc).join(" ")}</div>` : ""}
+    <div class="muted small" style="margin-top:6px">This curve describes the microphone itself. Trillium Base subtracts it from every measurement made with this file; it changes nothing in what you hear.</div>
+  </div>`;
+  const cmp = $("#em-cmp");
+  if (cmp) cmp.onchange = async () => { EQ.calCmp = cmp.checked; if (EQ.calCmp) { try { await eqCalLoad(twinId); } catch (e) { fail(e); EQ.calCmp = false; } } eqBlur(); eqCalView(); };
+  const raw = $("#em-raw"); if (raw) raw.ontoggle = () => { EQ.calRaw = raw.open; };
 }
 
 function eqJobPoll() {
