@@ -82,11 +82,17 @@ impl Spoken {
     }
 
     /// Read-modify-write the manifest; `f` returns whether to save.
-    pub fn with_manifest<T>(&self, f: impl FnOnce(&mut Manifest) -> (T, bool)) -> Result<T, String> {
+    pub fn with_manifest<T>(
+        &self,
+        f: impl FnOnce(&mut Manifest) -> (T, bool),
+    ) -> Result<T, String> {
         let _g = self.jobs.manifest.lock().unwrap();
         let l = self.cfg.read().unwrap().local.clone();
         if !l.available() {
-            return Err(format!("{} is not there (the drive is not mounted)", l.dir_path().display()));
+            return Err(format!(
+                "{} is not there (the drive is not mounted)",
+                l.dir_path().display()
+            ));
         }
         let mut m = Manifest::load(&l.manifest_path());
         let (v, save) = f(&mut m);
@@ -104,7 +110,10 @@ impl Spoken {
         tbase_music::spoken::local::sync_index(&mut ix, &cfg, &mf);
         *self.index.write().unwrap() = Arc::new(ix.clone());
         self.covers.lock().unwrap().clear();
-        let _ = crate::paths::write_atomic(&self.dir.join("index.json"), &serde_json::to_vec(&ix).unwrap_or_default());
+        let _ = crate::paths::write_atomic(
+            &self.dir.join("index.json"),
+            &serde_json::to_vec(&ix).unwrap_or_default(),
+        );
     }
 
     /// The item playing now (never evicted or removed while it plays).
@@ -145,7 +154,15 @@ impl Spoken {
                 let mut g = self.jobs.inner.lock().unwrap();
                 match g.queue.pop_front() {
                     Some(t) => {
-                        g.current = Some((t.clone(), Progress { item_id: t.id.clone(), title: t.title.clone(), phase: "starting".into(), ..Default::default() }));
+                        g.current = Some((
+                            t.clone(),
+                            Progress {
+                                item_id: t.id.clone(),
+                                title: t.title.clone(),
+                                phase: "starting".into(),
+                                ..Default::default()
+                            },
+                        ));
                         t
                     }
                     None => {
@@ -161,9 +178,28 @@ impl Spoken {
                 Ok(m) => (true, m),
                 Err(e) => (false, if cancelled { "cancelled".into() } else { e }),
             };
-            self.app.event(if ok { "info" } else { "warn" }, format!("spoken: {} {}: {}", if task.tier == "pinned" { "pin" } else { "keep offline" }, task.title, msg));
+            self.app.event(
+                if ok { "info" } else { "warn" },
+                format!(
+                    "spoken: {} {}: {}",
+                    if task.tier == "pinned" {
+                        "pin"
+                    } else {
+                        "keep offline"
+                    },
+                    task.title,
+                    msg
+                ),
+            );
             let mut g = self.jobs.inner.lock().unwrap();
-            g.done.push_front(Done { id: task.id, title: task.title, tier: task.tier, ok, msg, at: lc::now() });
+            g.done.push_front(Done {
+                id: task.id,
+                title: task.title,
+                tier: task.tier,
+                ok,
+                msg,
+                at: lc::now(),
+            });
             g.done.truncate(40);
             g.current = None;
         }
@@ -198,16 +234,39 @@ impl Spoken {
         let keep = [tid.clone(), self.playing_id().unwrap_or_default()];
         let evicted = self.with_manifest(|m| {
             m.items.insert(tid.clone(), entry);
-            let gone = if t.tier == "temp" { lc::evict(&cfg.local, m, &keep) } else { vec![] };
+            let gone = if t.tier == "temp" {
+                lc::evict(&cfg.local, m, &keep)
+            } else {
+                vec![]
+            };
             (gone, true)
         })?;
         self.refresh_local();
-        Ok(format!("{} copied and verified{}", lc::human(bytes), if evicted.is_empty() { String::new() } else { format!("; evicted {} older temporary cop{}", evicted.len(), if evicted.len() == 1 { "y" } else { "ies" }) }))
+        Ok(format!(
+            "{} copied and verified{}",
+            lc::human(bytes),
+            if evicted.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; evicted {} older temporary cop{}",
+                    evicted.len(),
+                    if evicted.len() == 1 { "y" } else { "ies" }
+                )
+            }
+        ))
     }
 }
 
 fn ids_of(v: &Value) -> Vec<String> {
-    v.get("item_ids").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+    v.get("item_ids")
+        .and_then(|a| a.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn mode_of(v: &Value) -> Result<String, (axum::http::StatusCode, Json<Value>)> {
@@ -265,17 +324,28 @@ async fn pull(Json(b): Json<Value>) -> R {
         let mut queued = 0;
         {
             let mut g = s.jobs.inner.lock().unwrap();
-            for it in p.items.iter().filter(|i| i.action == "copy" || i.action == "promote") {
-                let busy = g.queue.iter().any(|t| t.id == it.id) || g.current.as_ref().is_some_and(|(t, _)| t.id == it.id);
+            for it in p
+                .items
+                .iter()
+                .filter(|i| i.action == "copy" || i.action == "promote")
+            {
+                let busy = g.queue.iter().any(|t| t.id == it.id)
+                    || g.current.as_ref().is_some_and(|(t, _)| t.id == it.id);
                 if !busy {
-                    g.queue.push_back(Task { id: it.id.clone(), title: it.title.clone(), tier: mode.clone() });
+                    g.queue.push_back(Task {
+                        id: it.id.clone(),
+                        title: it.title.clone(),
+                        tier: mode.clone(),
+                    });
                     queued += 1;
                 }
             }
         }
         s.jobs.cancel.store(false, Ordering::Relaxed);
         s.kick();
-        Ok(Json(json!({ "queued": queued, "plan": p, "jobs": jobs_json(&s) })))
+        Ok(Json(
+            json!({ "queued": queued, "plan": p, "jobs": jobs_json(&s) }),
+        ))
     })
     .await
 }
@@ -307,12 +377,17 @@ async fn remove(Json(b): Json<RemoveBody>) -> R {
         let mut results = vec![];
         for id in &b.item_ids {
             let r = s.with_manifest(|m| {
-                let Some(e) = m.items.get(id).cloned() else { return (Err("no managed local copy".to_string()), false) };
+                let Some(e) = m.items.get(id).cloned() else {
+                    return (Err("no managed local copy".to_string()), false);
+                };
                 if playing.as_deref() == Some(id.as_str()) {
                     return (Err("playing now".to_string()), false);
                 }
                 if e.tier == "pinned" && !b.pinned_ok {
-                    return (Err("pinned (archive) copy: confirm to remove it".to_string()), false);
+                    return (
+                        Err("pinned (archive) copy: confirm to remove it".to_string()),
+                        false,
+                    );
                 }
                 match lc::remove_entry(&lroot, &e, &m.items) {
                     Ok(freed) => {
@@ -323,7 +398,9 @@ async fn remove(Json(b): Json<RemoveBody>) -> R {
                 }
             });
             match r.and_then(|x| x) {
-                Ok(freed) => results.push(json!({ "item_id": id, "ok": true, "freed_bytes": freed })),
+                Ok(freed) => {
+                    results.push(json!({ "item_id": id, "ok": true, "freed_bytes": freed }))
+                }
                 Err(e) => results.push(json!({ "item_id": id, "ok": false, "error": e })),
             }
         }

@@ -139,12 +139,16 @@ pub struct State {
 
 impl State {
     pub fn load(dir: &Path) -> State {
-        fs::read_to_string(dir.join("state.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        fs::read_to_string(dir.join("state.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
     }
     pub fn save(&self, dir: &Path) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let tmp = dir.join("state.json.tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap_or_default()).map_err(|e| e.to_string())?;
+        fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap_or_default())
+            .map_err(|e| e.to_string())?;
         fs::rename(&tmp, dir.join("state.json")).map_err(|e| e.to_string())
     }
 }
@@ -161,10 +165,12 @@ pub enum Outcome {
 /// Verify `sig` (minisign text) over `bytes` with any trusted key, then parse and
 /// validate the manifest. Nothing is trusted before this returns Ok.
 pub fn verify_manifest(bytes: &[u8], sig: &str, keys: &[String]) -> Result<Manifest, String> {
-    let sig = minisign_verify::Signature::decode(sig).map_err(|e| format!("signature file unreadable: {e}"))?;
+    let sig = minisign_verify::Signature::decode(sig)
+        .map_err(|e| format!("signature file unreadable: {e}"))?;
     let mut ok = false;
     for k in keys {
-        let pk = minisign_verify::PublicKey::decode(k.trim()).or_else(|_| minisign_verify::PublicKey::from_base64(k.trim()));
+        let pk = minisign_verify::PublicKey::decode(k.trim())
+            .or_else(|_| minisign_verify::PublicKey::from_base64(k.trim()));
         if let Ok(pk) = pk {
             if pk.verify(bytes, &sig, false).is_ok() {
                 ok = true;
@@ -182,7 +188,10 @@ pub fn verify_manifest(bytes: &[u8], sig: &str, keys: &[String]) -> Result<Manif
 
 pub fn validate(m: &Manifest) -> Result<(), String> {
     if m.schema != SCHEMA {
-        return Err(format!("manifest schema {} is not supported (this build reads {SCHEMA})", m.schema));
+        return Err(format!(
+            "manifest schema {} is not supported (this build reads {SCHEMA})",
+            m.schema
+        ));
     }
     if m.product != PRODUCT {
         return Err(format!("manifest is for {:?}, not {PRODUCT}", m.product));
@@ -198,12 +207,18 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
         return Err("manifest lists no files".into());
     }
     for f in &m.files {
-        let safe = !f.name.is_empty() && !f.name.contains('/') && !f.name.contains('\\') && !f.name.starts_with('.');
+        let safe = !f.name.is_empty()
+            && !f.name.contains('/')
+            && !f.name.contains('\\')
+            && !f.name.starts_with('.');
         if !safe {
             return Err(format!("unsafe file name {:?}", f.name));
         }
         if !INSTALLABLE.contains(&f.install.as_str()) {
-            return Err(format!("{:?} is not something an update may install", f.install));
+            return Err(format!(
+                "{:?} is not something an update may install",
+                f.install
+            ));
         }
         if f.sha256.len() != 64 || !f.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("{}: bad sha256", f.name));
@@ -213,7 +228,8 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
 }
 
 pub fn parse_version(v: &str) -> Result<semver::Version, String> {
-    semver::Version::parse(v.trim().trim_start_matches('v')).map_err(|e| format!("version {v:?}: {e}"))
+    semver::Version::parse(v.trim().trim_start_matches('v'))
+        .map_err(|e| format!("version {v:?}: {e}"))
 }
 
 pub fn cmp_versions(a: &str, b: &str) -> Result<Ordering, String> {
@@ -224,11 +240,17 @@ pub fn cmp_versions(a: &str, b: &str) -> Result<Ordering, String> {
 /// downgrade). `Ok(false)`: same version. Errors explain a refusal.
 pub fn check_offer(m: &Manifest, ctx: &Ctx, allow_downgrade: bool) -> Result<bool, String> {
     if ctx.channel == "stable" && m.channel != "stable" {
-        return Err(format!("{} is a {} release; this unit follows stable", m.version, m.channel));
+        return Err(format!(
+            "{} is a {} release; this unit follows stable",
+            m.version, m.channel
+        ));
     }
     if let (Some(min), Some(img)) = (&m.min_image, &ctx.image_version) {
         if cmp_versions(img, min)? == Ordering::Less {
-            return Err(format!("{} needs image {min} or later; this unit runs image {img}", m.version));
+            return Err(format!(
+                "{} needs image {min} or later; this unit runs image {img}",
+                m.version
+            ));
         }
     }
     match cmp_versions(&m.version, &ctx.current_version)? {
@@ -248,13 +270,22 @@ pub fn check_offer(m: &Manifest, ctx: &Ctx, allow_downgrade: bool) -> Result<boo
 pub fn check_entitlement(m: &Manifest) -> Result<String, String> {
     Ok(match &m.entitlement {
         None => "no entitlement needed".into(),
-        Some(e) if e.required => format!("entitlement {}/{} requested; not enforced in this version", e.product, e.tier),
-        Some(e) => format!("entitlement {}/{} (optional); not enforced", e.product, e.tier),
+        Some(e) if e.required => format!(
+            "entitlement {}/{} requested; not enforced in this version",
+            e.product, e.tier
+        ),
+        Some(e) => format!(
+            "entitlement {}/{} (optional); not enforced",
+            e.product, e.tier
+        ),
     })
 }
 
 pub fn sha256_hex(b: &[u8]) -> String {
-    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+    Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
 }
 
 /// The asset URL for `name` next to a manifest URL.
@@ -272,16 +303,28 @@ pub fn in_window(window: &str, minute_of_day: u32) -> Result<bool, String> {
         return Ok(true);
     }
     let parse = |s: &str| -> Result<u32, String> {
-        let (h, m) = s.trim().split_once(':').ok_or_else(|| format!("bad time {s:?} (use HH:MM)"))?;
-        let (h, m): (u32, u32) = (h.parse().map_err(|_| format!("bad hour in {s:?}"))?, m.parse().map_err(|_| format!("bad minute in {s:?}"))?);
+        let (h, m) = s
+            .trim()
+            .split_once(':')
+            .ok_or_else(|| format!("bad time {s:?} (use HH:MM)"))?;
+        let (h, m): (u32, u32) = (
+            h.parse().map_err(|_| format!("bad hour in {s:?}"))?,
+            m.parse().map_err(|_| format!("bad minute in {s:?}"))?,
+        );
         if h > 23 || m > 59 {
             return Err(format!("bad time {s:?}"));
         }
         Ok(h * 60 + m)
     };
-    let (a, b) = w.split_once('-').ok_or_else(|| format!("bad window {w:?} (use HH:MM-HH:MM)"))?;
+    let (a, b) = w
+        .split_once('-')
+        .ok_or_else(|| format!("bad window {w:?} (use HH:MM-HH:MM)"))?;
     let (a, b) = (parse(a)?, parse(b)?);
-    Ok(if a <= b { (a..b).contains(&minute_of_day) } else { minute_of_day >= a || minute_of_day < b })
+    Ok(if a <= b {
+        (a..b).contains(&minute_of_day)
+    } else {
+        minute_of_day >= a || minute_of_day < b
+    })
 }
 
 /// The manifest URL for a source: `github:owner/repo` or a direct http(s) URL.
@@ -292,15 +335,22 @@ pub fn manifest_url(source: &str, channel: &str, host: &dyn Host) -> Result<Stri
     if source.starts_with("https://") || source.starts_with("http://") {
         return Ok(source.to_string());
     }
-    let repo = source.strip_prefix("github:").ok_or_else(|| format!("unknown update source {source:?}"))?;
+    let repo = source
+        .strip_prefix("github:")
+        .ok_or_else(|| format!("unknown update source {source:?}"))?;
     if repo.split('/').count() != 2 {
         return Err(format!("bad GitHub repo {repo:?}"));
     }
     if channel == "stable" {
-        return Ok(format!("https://github.com/{repo}/releases/latest/download/{MANIFEST_NAME}"));
+        return Ok(format!(
+            "https://github.com/{repo}/releases/latest/download/{MANIFEST_NAME}"
+        ));
     }
-    let (body, _) = host.fetch(&format!("https://api.github.com/repos/{repo}/releases?per_page=20"))?;
-    let list: serde_json::Value = serde_json::from_slice(&body).map_err(|e| format!("release list: {e}"))?;
+    let (body, _) = host.fetch(&format!(
+        "https://api.github.com/repos/{repo}/releases?per_page=20"
+    ))?;
+    let list: serde_json::Value =
+        serde_json::from_slice(&body).map_err(|e| format!("release list: {e}"))?;
     for r in list.as_array().into_iter().flatten() {
         if r["draft"].as_bool().unwrap_or(false) {
             continue;
@@ -341,11 +391,19 @@ pub fn stage(m: &Manifest, base_url: &str, ctx: &Ctx, host: &dyn Host) -> Result
         }
         let (b, _) = host.fetch(&sibling_url(base_url, &f.name))?;
         if b.len() as u64 != f.size {
-            return Err(format!("{}: size {} does not match the manifest ({})", f.name, b.len(), f.size));
+            return Err(format!(
+                "{}: size {} does not match the manifest ({})",
+                f.name,
+                b.len(),
+                f.size
+            ));
         }
         let h = sha256_hex(&b);
         if h != f.sha256.to_lowercase() {
-            return Err(format!("{}: sha256 {h} does not match the manifest", f.name));
+            return Err(format!(
+                "{}: sha256 {h} does not match the manifest",
+                f.name
+            ));
         }
         fs::write(&p, &b).map_err(|e| format!("{}: {e}", p.display()))?;
         host.log(&format!("staged {} ({} bytes, sha256 ok)", f.name, f.size));
@@ -357,7 +415,8 @@ fn set_exec(p: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(p, fs::Permissions::from_mode(0o755)).map_err(|e| format!("{}: {e}", p.display()))?;
+        fs::set_permissions(p, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("{}: {e}", p.display()))?;
     }
     Ok(())
 }
@@ -389,7 +448,10 @@ pub fn install(m: &Manifest, staged: &Path, ctx: &Ctx) -> Result<Vec<Installed>,
             place(&dst, &prev_of(&dst))?;
         }
         place(&staged.join(&f.name), &dst)?;
-        done.push(Installed { install: f.install.clone(), had_prev });
+        done.push(Installed {
+            install: f.install.clone(),
+            had_prev,
+        });
     }
     Ok(done)
 }
@@ -401,7 +463,11 @@ pub fn restore(installed: &[Installed], ctx: &Ctx) -> Result<(), String> {
         if i.had_prev {
             let prev = prev_of(&dst);
             if !prev.exists() {
-                return Err(format!("{} is missing; cannot roll back {}", prev.display(), i.install));
+                return Err(format!(
+                    "{} is missing; cannot roll back {}",
+                    prev.display(),
+                    i.install
+                ));
             }
             place(&prev, &dst)?;
         } else {
@@ -418,7 +484,12 @@ fn finish(ctx: &Ctx, st: &mut State, action: &str, r: &Result<Outcome, String>, 
         Ok(Outcome::RolledBack { to }) => (true, format!("rolled back to {to}")),
         Err(e) => (false, e.clone()),
     };
-    st.last_result = Some(LastResult { action: action.into(), ok, message, at: now.into() });
+    st.last_result = Some(LastResult {
+        action: action.into(),
+        ok,
+        message,
+        at: now.into(),
+    });
     let _ = st.save(&ctx.state_dir);
 }
 
@@ -429,19 +500,38 @@ pub fn check(ctx: &Ctx, source: &str, host: &dyn Host, now: &str) -> Result<Opti
         let url = manifest_url(source, &ctx.channel, host)?;
         let (m, final_url) = fetch_manifest(&url, ctx, host)?;
         let newer = check_offer(&m, ctx, false).unwrap_or(false);
-        Ok::<_, String>(newer.then_some(Offer { version: m.version, channel: m.channel, notes: m.notes, released: m.released, manifest_url: final_url }))
+        Ok::<_, String>(newer.then_some(Offer {
+            version: m.version,
+            channel: m.channel,
+            notes: m.notes,
+            released: m.released,
+            manifest_url: final_url,
+        }))
     })();
     st.last_check = now.into();
     match &r {
         Ok(o) => {
             st.available = o.clone();
-            let msg = o.as_ref().map(|o| format!("{} available", o.version)).unwrap_or_else(|| format!("up to date ({})", ctx.current_version));
+            let msg = o
+                .as_ref()
+                .map(|o| format!("{} available", o.version))
+                .unwrap_or_else(|| format!("up to date ({})", ctx.current_version));
             host.log(&format!("check: {msg}"));
-            st.last_result = Some(LastResult { action: "check".into(), ok: true, message: msg, at: now.into() });
+            st.last_result = Some(LastResult {
+                action: "check".into(),
+                ok: true,
+                message: msg,
+                at: now.into(),
+            });
         }
         Err(e) => {
             host.log(&format!("check failed: {e}"));
-            st.last_result = Some(LastResult { action: "check".into(), ok: false, message: e.clone(), at: now.into() });
+            st.last_result = Some(LastResult {
+                action: "check".into(),
+                ok: false,
+                message: e.clone(),
+                at: now.into(),
+            });
         }
     }
     let _ = st.save(&ctx.state_dir);
@@ -449,7 +539,13 @@ pub fn check(ctx: &Ctx, source: &str, host: &dyn Host, now: &str) -> Result<Opti
 }
 
 /// Fetch, verify, stage, swap, restart, health-check; roll back on a failed check.
-pub fn apply(ctx: &Ctx, source: &str, host: &dyn Host, allow_downgrade: bool, now: &str) -> Result<Outcome, String> {
+pub fn apply(
+    ctx: &Ctx,
+    source: &str,
+    host: &dyn Host,
+    allow_downgrade: bool,
+    now: &str,
+) -> Result<Outcome, String> {
     let mut st = State::load(&ctx.state_dir);
     let r = apply_inner(ctx, source, host, allow_downgrade, &mut st);
     match &r {
@@ -460,10 +556,19 @@ pub fn apply(ctx: &Ctx, source: &str, host: &dyn Host, allow_downgrade: bool, no
     r
 }
 
-fn apply_inner(ctx: &Ctx, source: &str, host: &dyn Host, allow_downgrade: bool, st: &mut State) -> Result<Outcome, String> {
+fn apply_inner(
+    ctx: &Ctx,
+    source: &str,
+    host: &dyn Host,
+    allow_downgrade: bool,
+    st: &mut State,
+) -> Result<Outcome, String> {
     let url = manifest_url(source, &ctx.channel, host)?;
     let (m, final_url) = fetch_manifest(&url, ctx, host)?;
-    host.log(&format!("manifest {} ({}) verified from {final_url}", m.version, m.channel));
+    host.log(&format!(
+        "manifest {} ({}) verified from {final_url}",
+        m.version, m.channel
+    ));
     if !check_offer(&m, ctx, allow_downgrade)? {
         st.available = None;
         return Ok(Outcome::UpToDate(m.version));
@@ -471,7 +576,10 @@ fn apply_inner(ctx: &Ctx, source: &str, host: &dyn Host, allow_downgrade: bool, 
     host.log(&check_entitlement(&m)?);
     let staged = stage(&m, &final_url, ctx, host)?;
     let installed = install(&m, &staged, ctx).map_err(|e| format!("install: {e}"))?;
-    host.log(&format!("installed {} file(s); restarting tbased", installed.len()));
+    host.log(&format!(
+        "installed {} file(s); restarting tbased",
+        installed.len()
+    ));
     let restarted = host.restart();
     if restarted.is_ok() && host.healthy(HEALTH_TIMEOUT) {
         st.previous_version = ctx.current_version.clone();
@@ -479,14 +587,29 @@ fn apply_inner(ctx: &Ctx, source: &str, host: &dyn Host, allow_downgrade: bool, 
         st.installed = installed;
         st.available = None;
         let _ = fs::remove_dir_all(&staged);
-        return Ok(Outcome::Installed { from: ctx.current_version.clone(), to: m.version });
+        return Ok(Outcome::Installed {
+            from: ctx.current_version.clone(),
+            to: m.version,
+        });
     }
-    let why = restarted.err().unwrap_or_else(|| format!("console did not answer 200 within {} s", HEALTH_TIMEOUT.as_secs()));
+    let why = restarted.err().unwrap_or_else(|| {
+        format!(
+            "console did not answer 200 within {} s",
+            HEALTH_TIMEOUT.as_secs()
+        )
+    });
     host.log(&format!("health check failed ({why}); rolling back"));
     restore(&installed, ctx)?;
     host.restart()?;
-    let back = if host.healthy(HEALTH_TIMEOUT) { "previous build is running" } else { "previous build restored but not answering yet" };
-    Err(format!("{} failed its health check ({why}); rolled back, {back}", m.version))
+    let back = if host.healthy(HEALTH_TIMEOUT) {
+        "previous build is running"
+    } else {
+        "previous build restored but not answering yet"
+    };
+    Err(format!(
+        "{} failed its health check ({why}); rolled back, {back}",
+        m.version
+    ))
 }
 
 /// Explicit rollback to the `.prev` builds of the last update (or of a manual deploy).
@@ -497,7 +620,10 @@ pub fn rollback(ctx: &Ctx, host: &dyn Host, now: &str) -> Result<Outcome, String
             INSTALLABLE
                 .iter()
                 .filter(|n| prev_of(&ctx.bin_dir.join(n)).exists())
-                .map(|n| Installed { install: n.to_string(), had_prev: true })
+                .map(|n| Installed {
+                    install: n.to_string(),
+                    had_prev: true,
+                })
                 .collect()
         } else {
             st.installed.clone()
@@ -508,9 +634,16 @@ pub fn rollback(ctx: &Ctx, host: &dyn Host, now: &str) -> Result<Outcome, String
         restore(&installed, ctx)?;
         host.restart()?;
         if !host.healthy(HEALTH_TIMEOUT) {
-            return Err(format!("rolled back, but the console did not answer 200 within {} s", HEALTH_TIMEOUT.as_secs()));
+            return Err(format!(
+                "rolled back, but the console did not answer 200 within {} s",
+                HEALTH_TIMEOUT.as_secs()
+            ));
         }
-        let to = if st.previous_version.is_empty() { "the previous build".to_string() } else { st.previous_version.clone() };
+        let to = if st.previous_version.is_empty() {
+            "the previous build".to_string()
+        } else {
+            st.previous_version.clone()
+        };
         st.installed_version = st.previous_version.clone();
         st.previous_version.clear();
         st.installed.clear();

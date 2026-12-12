@@ -33,7 +33,13 @@ fn good_manifest_parses_with_defaults() {
 
 #[test]
 fn problems_are_all_reported() {
-    let bad = GOOD.replace("airplay-receiver", "Air Play").replace("MIT", "").replace("risk = \"Anyone on this network can play audio unless a password is set.\"", "");
+    let bad = GOOD
+        .replace("airplay-receiver", "Air Play")
+        .replace("MIT", "")
+        .replace(
+            "risk = \"Anyone on this network can play audio unless a password is set.\"",
+            "",
+        );
     let e = Manifest::parse(&bad).unwrap_err();
     assert!(e.contains("app.id"), "{e}");
     assert!(e.contains("app.license"), "{e}");
@@ -42,7 +48,13 @@ fn problems_are_all_reported() {
 
 #[test]
 fn unit_names_cannot_smuggle_arguments() {
-    for u in ["x.service --now", "../x.service", "x.timer", "-x.service", "x y.service"] {
+    for u in [
+        "x.service --now",
+        "../x.service",
+        "x.timer",
+        "-x.service",
+        "x y.service",
+    ] {
         let m = GOOD.replace("shairport-sync.service", u);
         assert!(Manifest::parse(&m).is_err(), "{u:?} must be refused");
     }

@@ -66,7 +66,10 @@ files! {
 }
 
 pub fn get(path: &str) -> Option<(&'static str, &'static [u8])> {
-    FILES.iter().find(|(p, _, _)| *p == path).map(|(_, m, b)| (*m, *b))
+    FILES
+        .iter()
+        .find(|(p, _, _)| *p == path)
+        .map(|(_, m, b)| (*m, *b))
 }
 
 /// Build id used to version asset URLs: the deployed commit plus a hash of every embedded
@@ -89,7 +92,9 @@ pub fn build_id() -> &'static str {
 /// index.html with the product name and build id filled in (the single naming point is
 /// `brand.rs`). Asset URLs carry `?v={{BUILD}}`.
 pub fn index_html() -> String {
-    let raw = get("/index.html").map(|(_, b)| String::from_utf8_lossy(b).to_string()).unwrap_or_default();
+    let raw = get("/index.html")
+        .map(|(_, b)| String::from_utf8_lossy(b).to_string())
+        .unwrap_or_default();
     raw.replace("{{PRODUCT_NAME}}", PRODUCT_NAME)
         .replace("{{DEVICE_NAME}}", DEVICE_NAME)
         .replace("{{TAGLINE}}", PRODUCT_TAGLINE)
@@ -102,6 +107,13 @@ pub fn index_html() -> String {
 /// fall back to the folder name without the prefix.
 pub fn akwf_name(group: &str) -> String {
     static CAT: OnceLock<serde_json::Value> = OnceLock::new();
-    let cat = CAT.get_or_init(|| get("/data/akwf-catalog.json").and_then(|(_, b)| serde_json::from_slice(b).ok()).unwrap_or_default());
-    cat["groups"][group]["name"].as_str().map(str::to_string).unwrap_or_else(|| group.trim_start_matches("AKWF_").replace('_', " "))
+    let cat = CAT.get_or_init(|| {
+        get("/data/akwf-catalog.json")
+            .and_then(|(_, b)| serde_json::from_slice(b).ok())
+            .unwrap_or_default()
+    });
+    cat["groups"][group]["name"]
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| group.trim_start_matches("AKWF_").replace('_', " "))
 }

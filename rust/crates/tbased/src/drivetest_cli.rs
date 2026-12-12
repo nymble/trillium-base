@@ -17,15 +17,23 @@ type Http = fn(&str, &str, Option<String>) -> Result<String, String>;
 
 fn err_text(e: &str) -> String {
     let j = e.split_once(": ").map(|(_, j)| j).unwrap_or(e);
-    serde_json::from_str::<Value>(j).or_else(|_| serde_json::from_str::<Value>(e)).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or_else(|| e.to_string())
+    serde_json::from_str::<Value>(j)
+        .or_else(|_| serde_json::from_str::<Value>(e))
+        .ok()
+        .and_then(|v| v["error"].as_str().map(String::from))
+        .unwrap_or_else(|| e.to_string())
 }
 
 fn get(http: Http, path: &str) -> Result<Value, String> {
-    http("GET", path, None).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).map_err(|e| err_text(&e))
+    http("GET", path, None)
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+        .map_err(|e| err_text(&e))
 }
 
 fn post(http: Http, path: &str, body: Value) -> Result<Value, String> {
-    http("POST", path, Some(body.to_string())).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).map_err(|e| err_text(&e))
+    http("POST", path, Some(body.to_string()))
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+        .map_err(|e| err_text(&e))
 }
 
 /// One line for a step that just finished, or None while it is pending or active.
@@ -37,14 +45,27 @@ pub fn step_line(s: &Value) -> Option<String> {
         "skipped" => "skip",
         _ => return None,
     };
-    let note = s["note"].as_str().filter(|n| !n.is_empty()).map(|n| format!("\n           {n}")).unwrap_or_default();
-    Some(format!("  [{mark}] {}{note}", s["text"].as_str().unwrap_or("")))
+    let note = s["note"]
+        .as_str()
+        .filter(|n| !n.is_empty())
+        .map(|n| format!("\n           {n}"))
+        .unwrap_or_default();
+    Some(format!(
+        "  [{mark}] {}{note}",
+        s["text"].as_str().unwrap_or("")
+    ))
 }
 
 fn show_list(v: &Value, drives: &Value) {
     println!("Cases (trillium-base drivetest run CASE DRIVE):");
     for c in v["cases"].as_array().into_iter().flatten() {
-        println!("  {:<13} {}\n  {:<13} needs: {}", c["id"].as_str().unwrap_or(""), c["title"].as_str().unwrap_or(""), "", c["needs"].as_str().unwrap_or(""));
+        println!(
+            "  {:<13} {}\n  {:<13} needs: {}",
+            c["id"].as_str().unwrap_or(""),
+            c["title"].as_str().unwrap_or(""),
+            "",
+            c["needs"].as_str().unwrap_or("")
+        );
     }
     println!("\nRegistered drives:");
     for d in drives["drives"].as_array().into_iter().flatten() {
@@ -58,17 +79,38 @@ fn show_list(v: &Value, drives: &Value) {
         );
     }
     for n in drives["new"].as_array().into_iter().flatten() {
-        println!("  new (not registered): {} {} {}", n["label"].as_str().unwrap_or("(no label)"), n["uuid"].as_str().unwrap_or(""), n["fstype"].as_str().unwrap_or(""));
+        println!(
+            "  new (not registered): {} {} {}",
+            n["label"].as_str().unwrap_or("(no label)"),
+            n["uuid"].as_str().unwrap_or(""),
+            n["fstype"].as_str().unwrap_or("")
+        );
     }
-    println!("\nNever tested: {}. A test never formats a drive and never writes a file to one.", v["protected"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "));
+    println!(
+        "\nNever tested: {}. A test never formats a drive and never writes a file to one.",
+        v["protected"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
 }
 
 fn show_run(r: &Value) {
-    println!("{} on {}: {}", r["title"].as_str().unwrap_or(""), r["drive"].as_str().unwrap_or(""), r["outcome"].as_str().unwrap_or("running"));
+    println!(
+        "{} on {}: {}",
+        r["title"].as_str().unwrap_or(""),
+        r["drive"].as_str().unwrap_or(""),
+        r["outcome"].as_str().unwrap_or("running")
+    );
     for s in r["steps"].as_array().into_iter().flatten() {
         match step_line(s) {
             Some(l) => println!("{l}"),
-            None if s["status"] == "active" => println!("  [ >> ] {}", s["text"].as_str().unwrap_or("")),
+            None if s["status"] == "active" => {
+                println!("  [ >> ] {}", s["text"].as_str().unwrap_or(""))
+            }
             None => {}
         }
     }
@@ -86,8 +128,18 @@ fn read_line(input: &mut dyn BufRead) -> Option<String> {
 }
 
 /// Start a test and follow it to the end. `input` answers the questions.
-pub fn follow(http: Http, case: &str, drive: &str, confirm: Option<String>, input: &mut dyn BufRead, out: &mut dyn Write, poll: Duration) -> i32 {
-    let before = get(http, "/storage/drivetest").ok().and_then(|v| v["reports"][0]["id"].as_str().map(String::from));
+pub fn follow(
+    http: Http,
+    case: &str,
+    drive: &str,
+    confirm: Option<String>,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    poll: Duration,
+) -> i32 {
+    let before = get(http, "/storage/drivetest")
+        .ok()
+        .and_then(|v| v["reports"][0]["id"].as_str().map(String::from));
     let confirm = match confirm {
         Some(c) => c,
         None => {
@@ -102,14 +154,23 @@ pub fn follow(http: Http, case: &str, drive: &str, confirm: Option<String>, inpu
             }
         }
     };
-    let mut cur = match post(http, "/storage/drivetest", json!({ "case": case, "drive": drive, "confirm": confirm })) {
+    let mut cur = match post(
+        http,
+        "/storage/drivetest",
+        json!({ "case": case, "drive": drive, "confirm": confirm }),
+    ) {
         Ok(v) => v,
         Err(e) => {
             let _ = writeln!(out, "drivetest: {e}");
             return 2;
         }
     };
-    let _ = writeln!(out, "\n{}  (step 1 of {})", cur["title"].as_str().unwrap_or(""), cur["of"]);
+    let _ = writeln!(
+        out,
+        "\n{}  (step 1 of {})",
+        cur["title"].as_str().unwrap_or(""),
+        cur["of"]
+    );
     let mut printed_steps = 0usize;
     let mut last_prompt = String::new();
     let mut bad_confirms = 0;
@@ -142,7 +203,8 @@ pub fn follow(http: Http, case: &str, drive: &str, confirm: Option<String>, inpu
                 let _ = write!(out, "    > ");
                 let _ = out.flush();
                 match read_line(input) {
-                    Some(t) => match post(http, "/storage/drivetest/confirm", json!({ "text": t })) {
+                    Some(t) => match post(http, "/storage/drivetest/confirm", json!({ "text": t }))
+                    {
                         Ok(v) => cur = v,
                         Err(e) => {
                             let _ = writeln!(out, "    {e}");
@@ -184,8 +246,14 @@ pub fn follow(http: Http, case: &str, drive: &str, confirm: Option<String>, inpu
         if let Ok(v) = get(http, "/storage/drivetest") {
             let id = v["reports"][0]["id"].as_str().map(String::from);
             if id.is_some() && id != before {
-                if let Ok(r) = get(http, &format!("/storage/drivetest/reports/{}", id.unwrap_or_default())) {
-                    text = Some((r["text"].as_str().unwrap_or("").to_string(), r["path"].as_str().unwrap_or("").to_string()));
+                if let Ok(r) = get(
+                    http,
+                    &format!("/storage/drivetest/reports/{}", id.unwrap_or_default()),
+                ) {
+                    text = Some((
+                        r["text"].as_str().unwrap_or("").to_string(),
+                        r["path"].as_str().unwrap_or("").to_string(),
+                    ));
                     break;
                 }
             }
@@ -198,17 +266,28 @@ pub fn follow(http: Http, case: &str, drive: &str, confirm: Option<String>, inpu
             let _ = writeln!(out, "{t}\nReport saved on the unit: {path}");
         }
         None => {
-            let _ = writeln!(out, "Result: {}", cur["outcome"].as_str().unwrap_or("unknown"));
+            let _ = writeln!(
+                out,
+                "Result: {}",
+                cur["outcome"].as_str().unwrap_or("unknown")
+            );
         }
     }
-    if cur["outcome"] == "pass" { 0 } else { 1 }
+    if cur["outcome"] == "pass" {
+        0
+    } else {
+        1
+    }
 }
 
 pub fn run(args: &[&str], http: Http) -> i32 {
     let json_out = args.contains(&"--json");
     let a: Vec<&str> = args.iter().copied().filter(|x| *x != "--json").collect();
     match a.as_slice() {
-        [] | ["list"] => match (get(http, "/storage/drivetest"), get(http, "/storage/drives")) {
+        [] | ["list"] => match (
+            get(http, "/storage/drivetest"),
+            get(http, "/storage/drives"),
+        ) {
             (Ok(v), Ok(d)) => {
                 if json_out {
                     println!("{}", json!({ "drivetest": v, "drives": d }));
@@ -254,7 +333,11 @@ pub fn run(args: &[&str], http: Http) -> i32 {
                     println!("{}", v["reports"]);
                 } else {
                     for r in v["reports"].as_array().into_iter().flatten() {
-                        println!("{:<60} {}", r["id"].as_str().unwrap_or(""), r["outcome"].as_str().unwrap_or(""));
+                        println!(
+                            "{:<60} {}",
+                            r["id"].as_str().unwrap_or(""),
+                            r["outcome"].as_str().unwrap_or("")
+                        );
                     }
                 }
                 0
@@ -267,7 +350,10 @@ pub fn run(args: &[&str], http: Http) -> i32 {
         ["report", rest @ ..] => {
             let id = match rest.first() {
                 Some(id) => id.to_string(),
-                None => match get(http, "/storage/drivetest").ok().and_then(|v| v["reports"][0]["id"].as_str().map(String::from)) {
+                None => match get(http, "/storage/drivetest")
+                    .ok()
+                    .and_then(|v| v["reports"][0]["id"].as_str().map(String::from))
+                {
                     Some(i) => i,
                     None => {
                         eprintln!("drivetest: no reports yet");
@@ -280,7 +366,11 @@ pub fn run(args: &[&str], http: Http) -> i32 {
                     if json_out {
                         println!("{v}");
                     } else {
-                        println!("{}\nSaved on the unit: {}", v["text"].as_str().unwrap_or(""), v["path"].as_str().unwrap_or(""));
+                        println!(
+                            "{}\nSaved on the unit: {}",
+                            v["text"].as_str().unwrap_or(""),
+                            v["path"].as_str().unwrap_or("")
+                        );
                     }
                     0
                 }
@@ -291,10 +381,22 @@ pub fn run(args: &[&str], http: Http) -> i32 {
             }
         }
         ["run", case, drive, rest @ ..] => {
-            let confirm = rest.iter().position(|x| *x == "--confirm").and_then(|i| rest.get(i + 1)).map(|s| s.to_string());
+            let confirm = rest
+                .iter()
+                .position(|x| *x == "--confirm")
+                .and_then(|i| rest.get(i + 1))
+                .map(|s| s.to_string());
             let stdin = std::io::stdin();
             let mut lock = stdin.lock();
-            follow(http, case, drive, confirm, &mut lock, &mut std::io::stdout(), Duration::from_millis(700))
+            follow(
+                http,
+                case,
+                drive,
+                confirm,
+                &mut lock,
+                &mut std::io::stdout(),
+                Duration::from_millis(700),
+            )
         }
         _ => {
             eprintln!("usage: trillium-base {USAGE}");
@@ -310,9 +412,20 @@ mod tests {
 
     #[test]
     fn step_lines() {
-        assert_eq!(step_line(&json!({"status": "pass", "text": "Attach", "note": ""})).unwrap(), "  [ok  ] Attach");
-        assert!(step_line(&json!({"status": "fail", "text": "Check", "note": "timed out"})).unwrap().contains("[FAIL] Check\n           timed out"));
-        assert!(step_line(&json!({"status": "note", "text": "x", "note": ""})).unwrap().contains("[note]"));
+        assert_eq!(
+            step_line(&json!({"status": "pass", "text": "Attach", "note": ""})).unwrap(),
+            "  [ok  ] Attach"
+        );
+        assert!(
+            step_line(&json!({"status": "fail", "text": "Check", "note": "timed out"}))
+                .unwrap()
+                .contains("[FAIL] Check\n           timed out")
+        );
+        assert!(
+            step_line(&json!({"status": "note", "text": "x", "note": ""}))
+                .unwrap()
+                .contains("[note]")
+        );
         assert!(step_line(&json!({"status": "pending", "text": "x"})).is_none());
         assert!(step_line(&json!({"status": "active", "text": "x"})).is_none());
     }
@@ -332,11 +445,18 @@ mod tests {
 
     fn fake(method: &str, path: &str, body: Option<String>) -> Result<String, String> {
         if method == "POST" {
-            POSTS.lock().unwrap().push((path.to_string(), body.clone().unwrap_or_default()));
+            POSTS
+                .lock()
+                .unwrap()
+                .push((path.to_string(), body.clone().unwrap_or_default()));
             let s = SCRIPT.lock().unwrap();
             if path == "/storage/drivetest/confirm" {
                 let b: Value = serde_json::from_str(&body.unwrap()).unwrap();
-                return if b["text"] == "spare" { Ok(s.first().cloned().unwrap_or_default().to_string()) } else { Err("{\"error\":\"Type the drive name exactly (spare)\"}".into()) };
+                return if b["text"] == "spare" {
+                    Ok(s.first().cloned().unwrap_or_default().to_string())
+                } else {
+                    Err("{\"error\":\"Type the drive name exactly (spare)\"}".into())
+                };
             }
             if path == "/storage/drivetest" {
                 return Ok(s.first().cloned().unwrap_or_default().to_string());
@@ -348,8 +468,16 @@ mod tests {
                 return Ok(json!({"run": null, "reports": []}).to_string()); // before the test starts
             }
             let mut s = SCRIPT.lock().unwrap();
-            let cur = if s.len() > 1 { s.remove(0) } else { s[0].clone() };
-            let reports = if cur["outcome"].is_string() { json!([{"id": "r1"}]) } else { json!([]) };
+            let cur = if s.len() > 1 {
+                s.remove(0)
+            } else {
+                s[0].clone()
+            };
+            let reports = if cur["outcome"].is_string() {
+                json!([{"id": "r1"}])
+            } else {
+                json!([])
+            };
             return Ok(json!({"run": cur, "reports": reports}).to_string());
         }
         if path == "/storage/drivetest/reports/r1" {
@@ -358,7 +486,12 @@ mod tests {
         Err("unexpected".into())
     }
 
-    fn run_state(prompt: Option<&str>, confirm: Option<&str>, steps: Vec<(&str, &str)>, outcome: Option<&str>) -> Value {
+    fn run_state(
+        prompt: Option<&str>,
+        confirm: Option<&str>,
+        steps: Vec<(&str, &str)>,
+        outcome: Option<&str>,
+    ) -> Value {
         json!({
             "title": "Unplug without Eject", "drive": "spare", "of": 3, "prompt": prompt, "needs_confirm": confirm, "waiting_for": prompt.map(|_| "the drive to be unplugged"),
             "outcome": outcome,
@@ -370,21 +503,58 @@ mod tests {
     fn follow_prints_prompts_steps_and_the_report_and_exits_by_outcome() {
         let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         *SCRIPT.lock().unwrap() = vec![
-            run_state(Some("Pull the cable out now WITHOUT pressing Eject."), None, vec![("Attach", "pass"), ("Pull", "active"), ("Done", "pending")], None),
-            run_state(None, None, vec![("Attach", "pass"), ("Pull", "pass"), ("Done", "active")], None),
-            run_state(None, None, vec![("Attach", "pass"), ("Pull", "pass"), ("Done", "pass")], Some("pass")),
+            run_state(
+                Some("Pull the cable out now WITHOUT pressing Eject."),
+                None,
+                vec![("Attach", "pass"), ("Pull", "active"), ("Done", "pending")],
+                None,
+            ),
+            run_state(
+                None,
+                None,
+                vec![("Attach", "pass"), ("Pull", "pass"), ("Done", "active")],
+                None,
+            ),
+            run_state(
+                None,
+                None,
+                vec![("Attach", "pass"), ("Pull", "pass"), ("Done", "pass")],
+                Some("pass"),
+            ),
         ];
         POSTS.lock().unwrap().clear();
         let mut out = Vec::new();
-        let code = follow(fake, "unplug", "spare", Some("spare".into()), &mut "".as_bytes(), &mut out, Duration::from_millis(1));
+        let code = follow(
+            fake,
+            "unplug",
+            "spare",
+            Some("spare".into()),
+            &mut "".as_bytes(),
+            &mut out,
+            Duration::from_millis(1),
+        );
         let out = String::from_utf8(out).unwrap();
         assert_eq!(code, 0, "{out}");
-        assert!(out.contains(">>> Pull the cable out now WITHOUT pressing Eject."), "{out}");
-        assert!(out.contains("(waiting for the drive to be unplugged)"), "{out}");
-        assert!(out.contains("[ok  ] Pull") && out.contains("Result: PASS") && out.contains("/tmp/r1.txt"), "{out}");
+        assert!(
+            out.contains(">>> Pull the cable out now WITHOUT pressing Eject."),
+            "{out}"
+        );
+        assert!(
+            out.contains("(waiting for the drive to be unplugged)"),
+            "{out}"
+        );
+        assert!(
+            out.contains("[ok  ] Pull")
+                && out.contains("Result: PASS")
+                && out.contains("/tmp/r1.txt"),
+            "{out}"
+        );
         let posts = POSTS.lock().unwrap();
         assert_eq!(posts[0].0, "/storage/drivetest");
-        assert!(posts[0].1.contains("\"confirm\":\"spare\"") && posts[0].1.contains("\"case\":\"unplug\""));
+        assert!(
+            posts[0].1.contains("\"confirm\":\"spare\"")
+                && posts[0].1.contains("\"case\":\"unplug\"")
+        );
     }
 
     #[test]
@@ -393,26 +563,65 @@ mod tests {
         *SCRIPT.lock().unwrap() = vec![run_state(None, None, vec![], Some("pass"))];
         POSTS.lock().unwrap().clear();
         let mut out = Vec::new();
-        let code = follow(fake, "unplug", "spare", None, &mut "".as_bytes(), &mut out, Duration::from_millis(1));
+        let code = follow(
+            fake,
+            "unplug",
+            "spare",
+            None,
+            &mut "".as_bytes(),
+            &mut out,
+            Duration::from_millis(1),
+        );
         assert_eq!(code, 2);
-        assert!(POSTS.lock().unwrap().is_empty(), "nothing is started without the typed name");
-        assert!(String::from_utf8(out).unwrap().contains("Type the drive name (spare)"));
+        assert!(
+            POSTS.lock().unwrap().is_empty(),
+            "nothing is started without the typed name"
+        );
+        assert!(String::from_utf8(out)
+            .unwrap()
+            .contains("Type the drive name (spare)"));
     }
 
     #[test]
     fn follow_reads_a_confirmation_and_retries_a_wrong_one() {
         let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         *SCRIPT.lock().unwrap() = vec![
-            run_state(Some("Repair rewrites ... Type the drive name (spare) to go ahead."), Some("spare"), vec![("Check", "pass"), ("Confirm", "active")], None),
-            run_state(None, None, vec![("Check", "pass"), ("Confirm", "pass")], Some("pass")),
+            run_state(
+                Some("Repair rewrites ... Type the drive name (spare) to go ahead."),
+                Some("spare"),
+                vec![("Check", "pass"), ("Confirm", "active")],
+                None,
+            ),
+            run_state(
+                None,
+                None,
+                vec![("Check", "pass"), ("Confirm", "pass")],
+                Some("pass"),
+            ),
         ];
         POSTS.lock().unwrap().clear();
         let mut out = Vec::new();
-        let code = follow(fake, "repair", "spare", Some("spare".into()), &mut "wrong\nspare\n".as_bytes(), &mut out, Duration::from_millis(1));
+        let code = follow(
+            fake,
+            "repair",
+            "spare",
+            Some("spare".into()),
+            &mut "wrong\nspare\n".as_bytes(),
+            &mut out,
+            Duration::from_millis(1),
+        );
         let out = String::from_utf8(out).unwrap();
         assert_eq!(code, 0, "{out}");
-        assert!(out.contains("Type the drive name exactly (spare)"), "the wrong answer is explained: {out}");
-        let confirms = POSTS.lock().unwrap().iter().filter(|p| p.0.ends_with("/confirm")).count();
+        assert!(
+            out.contains("Type the drive name exactly (spare)"),
+            "the wrong answer is explained: {out}"
+        );
+        let confirms = POSTS
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|p| p.0.ends_with("/confirm"))
+            .count();
         assert_eq!(confirms, 2);
     }
 
@@ -421,6 +630,17 @@ mod tests {
         let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         *SCRIPT.lock().unwrap() = vec![run_state(None, None, vec![("Pull", "fail")], Some("fail"))];
         let mut out = Vec::new();
-        assert_eq!(follow(fake, "unplug", "spare", Some("spare".into()), &mut "".as_bytes(), &mut out, Duration::from_millis(1)), 1);
+        assert_eq!(
+            follow(
+                fake,
+                "unplug",
+                "spare",
+                Some("spare".into()),
+                &mut "".as_bytes(),
+                &mut out,
+                Duration::from_millis(1)
+            ),
+            1
+        );
     }
 }

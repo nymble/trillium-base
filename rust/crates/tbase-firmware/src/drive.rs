@@ -49,20 +49,34 @@ pub fn parse_info(text: &str) -> Info {
 
 /// "S140 7.3.0" == "S140 version 7.3.0" (as the Python tool tolerates).
 pub fn softdevice_ok(found: &str, want: &str) -> bool {
-    let norm = |s: &str| s.replace("version", "").split_whitespace().map(str::to_string).collect::<Vec<_>>();
+    let norm = |s: &str| {
+        s.replace("version", "")
+            .split_whitespace()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
     norm(found) == norm(want)
 }
 
 /// Same rules as `xiao_uf2.py require_target`, with the expected Board-ID from the profile.
 pub fn require_target(p: &uf2::Profile, i: &Info) -> Result<(), String> {
-    if !format!("{} {}", i.board_id, i.model).to_lowercase().contains(&p.chip.to_lowercase()) {
-        return Err(format!("Board-ID/Model {:?} / {:?} do not identify a {} board", i.board_id, i.model, p.chip));
+    if !format!("{} {}", i.board_id, i.model)
+        .to_lowercase()
+        .contains(&p.chip.to_lowercase())
+    {
+        return Err(format!(
+            "Board-ID/Model {:?} / {:?} do not identify a {} board",
+            i.board_id, i.model, p.chip
+        ));
     }
     if !softdevice_ok(&i.softdevice, &p.softdevice) {
         return Err(format!("SoftDevice is {:?}, expected {:?}; the 0x{:X} application address is only valid for it", i.softdevice, p.softdevice, p.app_start));
     }
     if i.board_id != p.board_id {
-        return Err(format!("drive Board-ID {:?} is not the allow-listed {:?}", i.board_id, p.board_id));
+        return Err(format!(
+            "drive Board-ID {:?} is not the allow-listed {:?}",
+            i.board_id, p.board_id
+        ));
     }
     Ok(())
 }
@@ -78,14 +92,23 @@ pub struct Drive {
 }
 
 fn block_size(dev: &str) -> u64 {
-    std::fs::read_to_string(format!("/sys/class/block/{dev}/size")).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0) * 512
+    std::fs::read_to_string(format!("/sys/class/block/{dev}/size"))
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+        * 512
 }
 
 fn mount_of(device: &str) -> Option<String> {
-    std::fs::read_to_string("/proc/mounts").ok()?.lines().find_map(|l| {
-        let mut it = l.split_whitespace();
-        (it.next()? == device).then(|| it.next().map(|m| m.replace("\\040", " "))).flatten()
-    })
+    std::fs::read_to_string("/proc/mounts")
+        .ok()?
+        .lines()
+        .find_map(|l| {
+            let mut it = l.split_whitespace();
+            (it.next()? == device)
+                .then(|| it.next().map(|m| m.replace("\\040", " ")))
+                .flatten()
+        })
 }
 
 /// The bootloader drive of a USB device that is in its bootloader (by USB id).
@@ -95,15 +118,26 @@ pub fn of_device(board: &Board, dev: &UsbDevice) -> Option<Drive> {
     }
     let disk = dev.disks.first()?;
     // A partitioned disk: take its first partition; the XIAO exposes a bare FAT volume.
-    let part = std::fs::read_dir(format!("/sys/class/block/{disk}")).ok().and_then(|rd| {
-        let mut p: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with(disk.as_str()) && n.len() > disk.len()).collect();
-        p.sort();
-        p.into_iter().next()
-    });
+    let part = std::fs::read_dir(format!("/sys/class/block/{disk}"))
+        .ok()
+        .and_then(|rd| {
+            let mut p: Vec<String> = rd
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .filter(|n| n.starts_with(disk.as_str()) && n.len() > disk.len())
+                .collect();
+            p.sort();
+            p.into_iter().next()
+        });
     let name = part.unwrap_or_else(|| disk.clone());
     let device = format!("/dev/{name}");
     let bytes = block_size(&name);
-    Some(Drive { port: dev.port.clone(), mounted_at: mount_of(&device), device, bytes })
+    Some(Drive {
+        port: dev.port.clone(),
+        mounted_at: mount_of(&device),
+        device,
+        bytes,
+    })
 }
 
 /// A drive mounted for the duration of one operation. Unmounts on drop if we mounted it.
@@ -114,12 +148,24 @@ pub struct Mounted {
 }
 
 fn run(sudo: bool, args: &[&str]) -> Result<(), String> {
-    let mut c = if sudo { let mut c = Command::new("sudo"); c.arg("-n").args(args); c } else { let mut c = Command::new(args[0]); c.args(&args[1..]); c };
+    let mut c = if sudo {
+        let mut c = Command::new("sudo");
+        c.arg("-n").args(args);
+        c
+    } else {
+        let mut c = Command::new(args[0]);
+        c.args(&args[1..]);
+        c
+    };
     let o = c.output().map_err(|e| format!("{}: {e}", args[0]))?;
     if o.status.success() {
         Ok(())
     } else {
-        Err(format!("{} failed: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim()))
+        Err(format!(
+            "{} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&o.stderr).trim()
+        ))
     }
 }
 
@@ -128,38 +174,63 @@ impl Mounted {
     /// mount. Refuses anything that is not small enough to be a bootloader drive.
     pub fn open(d: &Drive, runtime: &Path, write: bool) -> Result<Mounted, String> {
         if d.bytes == 0 || d.bytes > MAX_DRIVE_BYTES {
-            return Err(format!("{} is {} bytes: not a UF2 bootloader drive; nothing mounted", d.device, d.bytes));
+            return Err(format!(
+                "{} is {} bytes: not a UF2 bootloader drive; nothing mounted",
+                d.device, d.bytes
+            ));
         }
         if let Some(m) = &d.mounted_at {
-            return Ok(Mounted { dir: PathBuf::from(m), ours: false, sudo: false });
+            return Ok(Mounted {
+                dir: PathBuf::from(m),
+                ours: false,
+                sudo: false,
+            });
         }
         std::fs::create_dir_all(runtime).map_err(|e| format!("{}: {e}", runtime.display()))?;
         let _ = std::fs::set_permissions(runtime, std::fs::Permissions::from_mode(0o700));
         let dir = runtime.join(format!("uf2-{}-{}", d.port, std::process::id()));
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
         let meta = std::fs::metadata(&dir).map_err(|e| e.to_string())?;
         let sudo = meta.uid() != 0;
-        let opts = format!("uid={},gid={},umask=077,nosuid,nodev,noexec,sync{}", meta.uid(), meta.gid(), if write { "" } else { ",ro" });
+        let opts = format!(
+            "uid={},gid={},umask=077,nosuid,nodev,noexec,sync{}",
+            meta.uid(),
+            meta.gid(),
+            if write { "" } else { ",ro" }
+        );
         let dirs = dir.to_string_lossy().to_string();
-        if let Err(e) = run(sudo, &["mount", "-t", "vfat", "-o", &opts, &d.device, &dirs]) {
+        if let Err(e) = run(
+            sudo,
+            &["mount", "-t", "vfat", "-o", &opts, &d.device, &dirs],
+        ) {
             let _ = std::fs::remove_dir(&dir);
             return Err(e);
         }
-        Ok(Mounted { dir, ours: true, sudo })
+        Ok(Mounted {
+            dir,
+            ours: true,
+            sudo,
+        })
     }
 
     pub fn info(&self) -> Result<Info, String> {
         let p = self.dir.join("INFO_UF2.TXT");
-        let meta = std::fs::metadata(&p).map_err(|_| "no INFO_UF2.TXT: not a UF2 bootloader drive".to_string())?;
+        let meta = std::fs::metadata(&p)
+            .map_err(|_| "no INFO_UF2.TXT: not a UF2 bootloader drive".to_string())?;
         if meta.len() > 64 * 1024 {
             return Err("INFO_UF2.TXT is too large".into());
         }
-        Ok(parse_info(&String::from_utf8_lossy(&std::fs::read(&p).map_err(|e| e.to_string())?)))
+        Ok(parse_info(&String::from_utf8_lossy(
+            &std::fs::read(&p).map_err(|e| e.to_string())?,
+        )))
     }
 
     pub fn current(&self) -> Result<Vec<u8>, String> {
-        std::fs::read(self.dir.join("CURRENT.UF2")).map_err(|_| "the drive has no CURRENT.UF2, so the current firmware can't be backed up".into())
+        std::fs::read(self.dir.join("CURRENT.UF2")).map_err(|_| {
+            "the drive has no CURRENT.UF2, so the current firmware can't be backed up".into()
+        })
     }
 
     /// Copy the image onto the drive. The bootloader restarts the board as soon as the last
@@ -167,10 +238,13 @@ impl Mounted {
     pub fn write(&self, name: &str, image: &[u8]) -> Result<String, String> {
         use std::io::Write;
         let dest = self.dir.join(name);
-        let mut f = std::fs::File::create(&dest).map_err(|e| format!("could not create {name} on the drive: {e}"))?;
+        let mut f = std::fs::File::create(&dest)
+            .map_err(|e| format!("could not create {name} on the drive: {e}"))?;
         match f.write_all(image).and_then(|_| f.sync_all()) {
             Ok(()) => Ok("written".into()),
-            Err(e) => Ok(format!("drive went away during/after the write ({e}); normal once every block has arrived")),
+            Err(e) => Ok(format!(
+                "drive went away during/after the write ({e}); normal once every block has arrived"
+            )),
         }
     }
 
@@ -220,8 +294,25 @@ mod tests {
 
     #[test]
     fn only_bootloader_ids_have_drives() {
-        let b = crate::config::Config::load(None).unwrap().board("trillium-xiao-sense").unwrap().clone();
-        let disk = UsbDevice { port: "2-1".into(), usb_id: "0bc2:a003".into(), manufacturer: String::new(), product: String::new(), serial: String::new(), bcd_device: String::new(), cards: vec![], ttys: vec![], disks: vec!["sda".into()] };
-        assert!(of_device(&b, &disk).is_none(), "a USB hard disk is never a bootloader drive");
+        let b = crate::config::Config::load(None)
+            .unwrap()
+            .board("trillium-xiao-sense")
+            .unwrap()
+            .clone();
+        let disk = UsbDevice {
+            port: "2-1".into(),
+            usb_id: "0bc2:a003".into(),
+            manufacturer: String::new(),
+            product: String::new(),
+            serial: String::new(),
+            bcd_device: String::new(),
+            cards: vec![],
+            ttys: vec![],
+            disks: vec!["sda".into()],
+        };
+        assert!(
+            of_device(&b, &disk).is_none(),
+            "a USB hard disk is never a bootloader drive"
+        );
     }
 }

@@ -32,12 +32,26 @@ static A: Counting = Counting;
 #[test]
 fn process_midi_and_apply_do_not_allocate() {
     let mut e = Engine::new(48_000.0);
-    let cycle: Vec<f32> = (0..600).map(|i| (i as f32 / 600.0 * std::f32::consts::TAU).sin()).collect();
+    let cycle: Vec<f32> = (0..600)
+        .map(|i| (i as f32 / 600.0 * std::f32::consts::TAU).sin())
+        .collect();
     let table = std::sync::Arc::new(Wavetable::from_cycle("t", &cycle).unwrap());
     let mut rt = Box::new(RouteTable::new());
-    rt.push(CompiledRoute { port_mask: u32::MAX, slot: 0, ..Default::default() });
-    rt.push(CompiledRoute { port_mask: u32::MAX, slot: 1, ..Default::default() });
-    rt.push(CompiledRoute { port_mask: u32::MAX, slot: 2, ..Default::default() });
+    rt.push(CompiledRoute {
+        port_mask: u32::MAX,
+        slot: 0,
+        ..Default::default()
+    });
+    rt.push(CompiledRoute {
+        port_mask: u32::MAX,
+        slot: 1,
+        ..Default::default()
+    });
+    rt.push(CompiledRoute {
+        port_mask: u32::MAX,
+        slot: 2,
+        ..Default::default()
+    });
     let smp: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.0575).sin()).collect();
     let mut z = sampler::Zone::full(0, 4800, 60.0);
     z.loop_mode = sampler::LoopMode::Sustain;
@@ -50,18 +64,47 @@ fn process_midi_and_apply_do_not_allocate() {
     z2.off_by = 1;
     let inst = std::sync::Arc::new(sampler::instrument(
         "t",
-        vec![sampler::Sample { data: smp, channels: 1, frames: 4800, rate: 44_100.0 }],
+        vec![sampler::Sample {
+            data: smp,
+            channels: 1,
+            frames: 4800,
+            rate: 44_100.0,
+        }],
         vec![z, z2],
     ));
     let saw: Vec<f32> = (0..600).map(|i| i as f32 / 300.0 - 1.0).collect();
     let set = std::sync::Arc::new(TableSet {
         name: "set".into(),
-        frames: vec![Wavetable::from_cycle("a", &cycle).unwrap(), Wavetable::from_cycle("b", &saw).unwrap()],
+        frames: vec![
+            Wavetable::from_cycle("a", &cycle).unwrap(),
+            Wavetable::from_cycle("b", &saw).unwrap(),
+        ],
     });
-    rt.push(CompiledRoute { port_mask: u32::MAX, slot: 3, ..Default::default() });
-    let slot_set = SlotParams { wave: Waveform::Table, position: 0.3, pos_lfo: 0.5, pos_env: 0.4, pos_mod: 0.2, warp: Warp::Bend, warp_amount: 0.4, unison: 3, drive: 0.5, ..Default::default() };
-    let slot_sampler = SlotParams { wave: Waveform::Sampler, ..Default::default() };
-    let slot_table = SlotParams { wave: Waveform::Table, ..Default::default() };
+    rt.push(CompiledRoute {
+        port_mask: u32::MAX,
+        slot: 3,
+        ..Default::default()
+    });
+    let slot_set = SlotParams {
+        wave: Waveform::Table,
+        position: 0.3,
+        pos_lfo: 0.5,
+        pos_env: 0.4,
+        pos_mod: 0.2,
+        warp: Warp::Bend,
+        warp_amount: 0.4,
+        unison: 3,
+        drive: 0.5,
+        ..Default::default()
+    };
+    let slot_sampler = SlotParams {
+        wave: Waveform::Sampler,
+        ..Default::default()
+    };
+    let slot_table = SlotParams {
+        wave: Waveform::Table,
+        ..Default::default()
+    };
     let (mut l, mut r) = (vec![0f32; 1024], vec![0f32; 1024]);
     let cmds = vec![
         Cmd::SetSlot(1, slot_table),
@@ -92,7 +135,11 @@ fn process_midi_and_apply_do_not_allocate() {
     e.apply(Cmd::Panic);
     e.process(&mut l, &mut r);
     ARMED.store(false, Ordering::SeqCst);
-    assert_eq!(COUNT.load(Ordering::SeqCst), 0, "allocations in the realtime path");
+    assert_eq!(
+        COUNT.load(Ordering::SeqCst),
+        0,
+        "allocations in the realtime path"
+    );
     drop(it);
     drop(garbage);
 }

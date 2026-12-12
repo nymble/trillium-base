@@ -26,7 +26,15 @@ pub struct Source {
 
 impl Default for Source {
     fn default() -> Self {
-        Source { repo: String::new(), branch: "main".into(), workflow: "CI".into(), artifact: String::new(), file: String::new(), version_file: "Cargo.toml".into(), image_prefix: "fw-".into() }
+        Source {
+            repo: String::new(),
+            branch: "main".into(),
+            workflow: "CI".into(),
+            artifact: String::new(),
+            file: String::new(),
+            version_file: "Cargo.toml".into(),
+            image_prefix: "fw-".into(),
+        }
     }
 }
 
@@ -49,15 +57,22 @@ pub struct Board {
 
 impl Board {
     pub fn matches_app(&self, usb_id: &str) -> bool {
-        self.app_usb_ids.iter().any(|u| u.eq_ignore_ascii_case(usb_id))
+        self.app_usb_ids
+            .iter()
+            .any(|u| u.eq_ignore_ascii_case(usb_id))
     }
     pub fn matches_bootloader(&self, usb_id: &str) -> bool {
-        self.bootloader_usb_ids.iter().any(|u| u.eq_ignore_ascii_case(usb_id))
+        self.bootloader_usb_ids
+            .iter()
+            .any(|u| u.eq_ignore_ascii_case(usb_id))
     }
     /// Why this board may not be written, or None when it may.
     pub fn not_flashable(&self) -> Option<String> {
         if !self.flashable {
-            return Some(format!("{} is read-only here (flashable = false)", self.label));
+            return Some(format!(
+                "{} is read-only here (flashable = false)",
+                self.label
+            ));
         }
         match &self.uf2 {
             None => Some(format!("{} has no UF2 profile", self.label)),
@@ -82,7 +97,10 @@ impl Config {
         let mut ids = std::collections::HashSet::new();
         for b in &c.boards {
             if b.id.is_empty() || !ids.insert(b.id.clone()) {
-                return Err(format!("boards.toml: board id {:?} is empty or repeated", b.id));
+                return Err(format!(
+                    "boards.toml: board id {:?} is empty or repeated",
+                    b.id
+                ));
             }
         }
         Ok(c)
@@ -91,7 +109,9 @@ impl Config {
     /// `path` if it exists, else the built-in allow-list.
     pub fn load(path: Option<&Path>) -> Result<Config, String> {
         match path {
-            Some(p) if p.exists() => Config::parse(&std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?),
+            Some(p) if p.exists() => Config::parse(
+                &std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?,
+            ),
             _ => Config::parse(DEFAULT_BOARDS),
         }
     }
@@ -113,13 +133,21 @@ pub struct Paths {
 impl Paths {
     /// Everything under one directory: `<root>/` images, `<root>/backups`, `<root>/mnt`.
     pub fn under(root: &Path) -> Paths {
-        Paths { images: root.to_path_buf(), backups: root.join("backups"), runtime: root.join("mnt") }
+        Paths {
+            images: root.to_path_buf(),
+            backups: root.join("backups"),
+            runtime: root.join("mnt"),
+        }
     }
 
     /// XDG defaults for a stand-alone install: `$XDG_DATA_HOME/<app>/firmware`.
     pub fn xdg(app: &str) -> Paths {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
-        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/tmp"));
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local/share"));
         let mut p = Paths::under(&data.join(app).join("firmware"));
         if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR") {
             p.runtime = PathBuf::from(rt).join(format!("{app}-firmware"));
@@ -141,7 +169,10 @@ mod tests {
         assert_eq!(x.uf2.as_ref().unwrap(), &uf2::Profile::default());
         let z = c.board("trillium-zero-nordic").unwrap();
         assert!(z.matches_app("1915:1025"));
-        assert!(z.not_flashable().is_some(), "the Zero must be read-only by default");
+        assert!(
+            z.not_flashable().is_some(),
+            "the Zero must be read-only by default"
+        );
         assert!(c.boards.iter().all(|b| !b.matches_app("2886:0045")));
     }
 

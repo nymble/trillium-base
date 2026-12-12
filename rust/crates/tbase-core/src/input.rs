@@ -63,7 +63,10 @@ impl SourceKind {
 
     /// Monitoring this kind to the DAC can feed back, so the console asks first.
     pub fn needs_monitor_confirm(self) -> bool {
-        matches!(self, SourceKind::Mic | SourceKind::Interface | SourceKind::ZeroMic | SourceKind::Capture)
+        matches!(
+            self,
+            SourceKind::Mic | SourceKind::Interface | SourceKind::ZeroMic | SourceKind::Capture
+        )
     }
 }
 
@@ -97,7 +100,11 @@ pub fn slug(name: &str) -> String {
         }
     }
     let s = out.trim_matches('-').to_string();
-    if s.is_empty() { "input".into() } else { s }
+    if s.is_empty() {
+        "input".into()
+    } else {
+        s
+    }
 }
 
 /// Human sentence for rate / channel / bit depth, e.g. "24-bit stereo 48 kHz".
@@ -129,7 +136,11 @@ pub fn format_detail(fmt: FormatHint) -> String {
 }
 
 fn format_detail_n(fmt: FormatHint, n: u32) -> String {
-    let bits = if fmt.bits > 0 { format!("{}-bit ", fmt.bits) } else { String::new() };
+    let bits = if fmt.bits > 0 {
+        format!("{}-bit ", fmt.bits)
+    } else {
+        String::new()
+    };
     let rate = if fmt.rate == 0 {
         String::new()
     } else if fmt.rate % 1000 == 0 {
@@ -152,9 +163,14 @@ pub fn default_glob(client: &str) -> String {
 
 fn looks_like_engine(s: &str) -> bool {
     let l = s.to_ascii_lowercase();
-    l.contains("fluidsynth") || l.contains("zynaddsubfx") || l.contains("zynadd")
-        || l.contains("mpd") || l.contains("music player daemon")
-        || l.contains("scsynth") || l.contains("supercol") || l.contains("faust")
+    l.contains("fluidsynth")
+        || l.contains("zynaddsubfx")
+        || l.contains("zynadd")
+        || l.contains("mpd")
+        || l.contains("music player daemon")
+        || l.contains("scsynth")
+        || l.contains("supercol")
+        || l.contains("faust")
         || l.contains("cabbage")
 }
 
@@ -194,33 +210,59 @@ fn looks_like_nordic(s: &str, fmt: Option<FormatHint>) -> bool {
 pub fn classify(client: &str, ports: &[&str], fmt: Option<FormatHint>) -> SourceInfo {
     let blob = format!("{client} {}", ports.join(" "));
     let (kind, label, glob_tail) = if looks_like_zero_mic(&blob) {
-        (SourceKind::ZeroMic, "Trillium Zero Mic".to_string(), "*:capture_*")
+        (
+            SourceKind::ZeroMic,
+            "Trillium Zero Mic".to_string(),
+            "*:capture_*",
+        )
     } else if looks_like_yeti(&blob) {
-        let label = if client.to_ascii_lowercase().contains("yeti nano") || blob.to_ascii_lowercase().contains("yeti nano") {
+        let label = if client.to_ascii_lowercase().contains("yeti nano")
+            || blob.to_ascii_lowercase().contains("yeti nano")
+        {
             "Yeti Nano"
         } else {
             "Yeti"
         };
         (SourceKind::Mic, label.to_string(), "*:capture_*")
     } else if looks_like_scarlett(&blob) {
-        (SourceKind::Interface, if client.is_empty() { "Scarlett".into() } else { short_client(client) }, "*:capture_*")
+        (
+            SourceKind::Interface,
+            if client.is_empty() {
+                "Scarlett".into()
+            } else {
+                short_client(client)
+            },
+            "*:capture_*",
+        )
     } else if looks_like_nordic(&blob, fmt) {
-        (SourceKind::Capture, "USB capture (Nordic, 8 kHz mono)".to_string(), "*:capture_*")
+        (
+            SourceKind::Capture,
+            "USB capture (Nordic, 8 kHz mono)".to_string(),
+            "*:capture_*",
+        )
     } else if looks_like_airplay_rx(&blob) {
-        (SourceKind::AirplayRx, "AirPlay receiver (pilab)".to_string(), "*:output_*")
+        (
+            SourceKind::AirplayRx,
+            "AirPlay receiver (pilab)".to_string(),
+            "*:output_*",
+        )
     } else if looks_like_engine(&blob) {
         let label = if blob.to_ascii_lowercase().contains("fluid") {
             "FluidSynth".to_string()
         } else if blob.to_ascii_lowercase().contains("zyn") {
             "ZynAddSubFX".to_string()
-        } else if blob.to_ascii_lowercase().contains("mpd") || blob.to_ascii_lowercase().contains("music player") {
+        } else if blob.to_ascii_lowercase().contains("mpd")
+            || blob.to_ascii_lowercase().contains("music player")
+        {
             "Music player".to_string()
         } else {
             short_client(client)
         };
         (SourceKind::Engine, label, ":*")
     } else {
-        let kind = if blob.to_ascii_lowercase().contains("capture") || blob.to_ascii_lowercase().contains("mic") {
+        let kind = if blob.to_ascii_lowercase().contains("capture")
+            || blob.to_ascii_lowercase().contains("mic")
+        {
             SourceKind::Mic
         } else {
             SourceKind::Capture
@@ -247,7 +289,11 @@ pub fn classify(client: &str, ports: &[&str], fmt: Option<FormatHint>) -> Source
 
 fn short_client(client: &str) -> String {
     let c = client.split('/').next().unwrap_or(client).trim();
-    if c.is_empty() { "Input".into() } else { c.to_string() }
+    if c.is_empty() {
+        "Input".into()
+    } else {
+        c.to_string()
+    }
 }
 
 /// File name for a stem inside a take folder (`stem-<id>.wav`).
@@ -256,8 +302,17 @@ pub fn stem_filename(id: &str) -> String {
 }
 
 /// If `sources` is empty, copy the legacy single-source fields into it.
-pub fn ensure_sources(source: &str, gain_db: f32, record: bool, monitor: bool, sources: &mut Vec<InputSource>) {
-    if sources.iter().any(|s| !s.match_glob.trim().is_empty() || !s.id.is_empty()) {
+pub fn ensure_sources(
+    source: &str,
+    gain_db: f32,
+    record: bool,
+    monitor: bool,
+    sources: &mut Vec<InputSource>,
+) {
+    if sources
+        .iter()
+        .any(|s| !s.match_glob.trim().is_empty() || !s.id.is_empty())
+    {
         for s in sources.iter_mut() {
             if s.id.is_empty() && !s.match_glob.is_empty() {
                 s.id = slug(&s.match_glob);
@@ -285,9 +340,15 @@ pub fn primary_index(source: &str, sources: &[InputSource]) -> Option<usize> {
     if want.is_empty() {
         return sources.iter().position(|s| s.enabled);
     }
-    sources.iter().position(|s| s.match_glob == want).or_else(|| {
-        sources.iter().position(|s| crate::glob::matches(want, &s.match_glob) || crate::glob::matches(&s.match_glob, want))
-    })
+    sources
+        .iter()
+        .position(|s| s.match_glob == want)
+        .or_else(|| {
+            sources.iter().position(|s| {
+                crate::glob::matches(want, &s.match_glob)
+                    || crate::glob::matches(&s.match_glob, want)
+            })
+        })
 }
 
 /// Apply a simple-picker change to the matching `sources` row (creating it if needed).
@@ -324,7 +385,13 @@ pub fn apply_primary(
 }
 
 /// Keep the legacy single-source fields in sync with the primary row.
-pub fn sync_legacy(src: &InputSource, source: &mut String, gain_db: &mut f32, record: &mut bool, monitor: &mut bool) {
+pub fn sync_legacy(
+    src: &InputSource,
+    source: &mut String,
+    gain_db: &mut f32,
+    record: &mut bool,
+    monitor: &mut bool,
+) {
     *source = src.match_glob.clone();
     *gain_db = src.gain_db;
     *record = src.record;
@@ -340,18 +407,30 @@ pub fn source_matches(cfg: &InputSource, id: &str, match_glob: &str, ports: &[St
     if !cfg.match_glob.is_empty() && cfg.match_glob == match_glob {
         return true;
     }
-    if !cfg.match_glob.is_empty() && ports.iter().any(|p| crate::glob::matches(&cfg.match_glob, p)) {
+    if !cfg.match_glob.is_empty()
+        && ports
+            .iter()
+            .any(|p| crate::glob::matches(&cfg.match_glob, p))
+    {
         return true;
     }
-    if !cfg.match_glob.is_empty() && !match_glob.is_empty()
-        && (crate::glob::matches(&cfg.match_glob, match_glob) || crate::glob::matches(match_glob, &cfg.match_glob)) {
-            return true;
-        }
+    if !cfg.match_glob.is_empty()
+        && !match_glob.is_empty()
+        && (crate::glob::matches(&cfg.match_glob, match_glob)
+            || crate::glob::matches(match_glob, &cfg.match_glob))
+    {
+        return true;
+    }
     false
 }
 
 pub fn slot_map(sources: &[InputSource]) -> Vec<(usize, &InputSource)> {
-    sources.iter().filter(|s| s.enabled && !s.match_glob.trim().is_empty()).take(INPUT_SLOTS).enumerate().collect()
+    sources
+        .iter()
+        .filter(|s| s.enabled && !s.match_glob.trim().is_empty())
+        .take(INPUT_SLOTS)
+        .enumerate()
+        .collect()
 }
 
 /// JACK short names for one input slot. Slot 0 keeps the historical `input_l` / `input_r`.
@@ -379,7 +458,10 @@ pub fn record_source_line(synth: bool, armed: &[String]) -> String {
         return master.into();
     }
     let inputs = armed.join(", ");
-    format!("{master} and input stem{}: {inputs}", if armed.len() == 1 { "" } else { "s" })
+    format!(
+        "{master} and input stem{}: {inputs}",
+        if armed.len() == 1 { "" } else { "s" }
+    )
 }
 
 #[cfg(test)]
@@ -389,22 +471,54 @@ mod tests {
     #[test]
     fn slugs_and_stems() {
         assert_eq!(slug("Yeti Nano"), "yeti-nano");
-        assert_eq!(slug("USB capture (Nordic, 8 kHz mono)"), "usb-capture-nordic-8-khz-mono");
+        assert_eq!(
+            slug("USB capture (Nordic, 8 kHz mono)"),
+            "usb-capture-nordic-8-khz-mono"
+        );
         assert_eq!(stem_filename("Yeti Nano"), "stem-yeti-nano.wav");
         assert_eq!(slug("***"), "input");
     }
 
     #[test]
     fn format_details() {
-        assert_eq!(format_detail(FormatHint { rate: 48000, channels: 2, bits: 24 }), "24-bit stereo 48 kHz");
-        assert_eq!(format_detail(FormatHint { rate: 8000, channels: 1, bits: 16 }), "16-bit mono 8 kHz");
-        assert_eq!(format_detail(FormatHint { rate: 44100, channels: 2, bits: 16 }), "16-bit stereo 44100 Hz");
+        assert_eq!(
+            format_detail(FormatHint {
+                rate: 48000,
+                channels: 2,
+                bits: 24
+            }),
+            "24-bit stereo 48 kHz"
+        );
+        assert_eq!(
+            format_detail(FormatHint {
+                rate: 8000,
+                channels: 1,
+                bits: 16
+            }),
+            "16-bit mono 8 kHz"
+        );
+        assert_eq!(
+            format_detail(FormatHint {
+                rate: 44100,
+                channels: 2,
+                bits: 16
+            }),
+            "16-bit stereo 44100 Hz"
+        );
         assert_eq!(format_detail(FormatHint::default()), "");
     }
 
     #[test]
     fn classifies_known_devices() {
-        let y = classify("Yeti Nano Analog Stereo", &["Yeti Nano Analog Stereo:capture_FL"], Some(FormatHint { rate: 48000, channels: 2, bits: 24 }));
+        let y = classify(
+            "Yeti Nano Analog Stereo",
+            &["Yeti Nano Analog Stereo:capture_FL"],
+            Some(FormatHint {
+                rate: 48000,
+                channels: 2,
+                bits: 24,
+            }),
+        );
         assert_eq!(y.id, "yeti-nano");
         assert_eq!(y.label, "Yeti Nano");
         assert_eq!(y.kind, SourceKind::Mic);
@@ -412,16 +526,36 @@ mod tests {
         assert_eq!(y.detail, "24-bit stereo 48 kHz");
         assert!(y.match_glob.contains("Yeti Nano"));
 
-        let n = classify("USB Composite Device Mono", &["USB Composite Device Mono:capture_MONO"], Some(FormatHint { rate: 8000, channels: 1, bits: 16 }));
+        let n = classify(
+            "USB Composite Device Mono",
+            &["USB Composite Device Mono:capture_MONO"],
+            Some(FormatHint {
+                rate: 8000,
+                channels: 1,
+                bits: 16,
+            }),
+        );
         assert_eq!(n.label, "USB capture (Nordic, 8 kHz mono)");
         assert_eq!(n.kind, SourceKind::Capture);
         assert!(n.needs_monitor_confirm);
 
-        let z = classify("Trillium Zero Mic", &["Trillium Zero Mic:capture_FL"], Some(FormatHint { rate: 48000, channels: 2, bits: 16 }));
+        let z = classify(
+            "Trillium Zero Mic",
+            &["Trillium Zero Mic:capture_FL"],
+            Some(FormatHint {
+                rate: 48000,
+                channels: 2,
+                bits: 16,
+            }),
+        );
         assert_eq!(z.kind, SourceKind::ZeroMic);
         assert_eq!(z.label, "Trillium Zero Mic");
 
-        let a = classify("AirPlay (pilab)", &["AirPlay (pilab)/airplay-receiver:output_FL"], None);
+        let a = classify(
+            "AirPlay (pilab)",
+            &["AirPlay (pilab)/airplay-receiver:output_FL"],
+            None,
+        );
         assert_eq!(a.kind, SourceKind::AirplayRx);
         assert!(!a.needs_monitor_confirm);
         assert_eq!(a.label, "AirPlay receiver (pilab)");
@@ -431,7 +565,15 @@ mod tests {
         assert_eq!(f.label, "FluidSynth");
         assert!(!f.needs_monitor_confirm);
 
-        let s = classify("Scarlett 2i2", &["Scarlett 2i2:capture_FL"], Some(FormatHint { rate: 48000, channels: 2, bits: 24 }));
+        let s = classify(
+            "Scarlett 2i2",
+            &["Scarlett 2i2:capture_FL"],
+            Some(FormatHint {
+                rate: 48000,
+                channels: 2,
+                bits: 24,
+            }),
+        );
         assert_eq!(s.kind, SourceKind::Interface);
         assert!(s.needs_monitor_confirm);
         assert!(s.label.contains("Scarlett"));
@@ -454,8 +596,22 @@ mod tests {
     #[test]
     fn primary_picker_does_not_drop_other_sources() {
         let mut srcs = vec![
-            InputSource { id: "yeti-nano".into(), match_glob: "Yeti Nano*:capture_*".into(), enabled: true, gain_db: 0.0, record: true, monitor: false },
-            InputSource { id: "airplay-receiver-pilab".into(), match_glob: "airplay-receiver:output_*".into(), enabled: true, gain_db: -3.0, record: true, monitor: false },
+            InputSource {
+                id: "yeti-nano".into(),
+                match_glob: "Yeti Nano*:capture_*".into(),
+                enabled: true,
+                gain_db: 0.0,
+                record: true,
+                monitor: false,
+            },
+            InputSource {
+                id: "airplay-receiver-pilab".into(),
+                match_glob: "airplay-receiver:output_*".into(),
+                enabled: true,
+                gain_db: -3.0,
+                record: true,
+                monitor: false,
+            },
         ];
         apply_primary("Yeti Nano*:capture_*", 2.0, false, false, true, &mut srcs);
         assert_eq!(srcs.len(), 2);
@@ -463,7 +619,14 @@ mod tests {
         assert!(!srcs[0].record);
         assert_eq!(srcs[1].gain_db, -3.0);
         assert!(srcs[1].record);
-        apply_primary("USB Composite Device*:capture_*", 0.0, true, false, true, &mut srcs);
+        apply_primary(
+            "USB Composite Device*:capture_*",
+            0.0,
+            true,
+            false,
+            true,
+            &mut srcs,
+        );
         assert_eq!(srcs.len(), 3);
         assert!(srcs[0].enabled);
         assert!(srcs[1].enabled);
@@ -471,12 +634,14 @@ mod tests {
 
     #[test]
     fn slot_map_caps_and_skips_disabled() {
-        let srcs: Vec<_> = (0..10).map(|i| InputSource {
-            id: format!("s{i}"),
-            match_glob: format!("s{i}:*"),
-            enabled: i != 1,
-            ..Default::default()
-        }).collect();
+        let srcs: Vec<_> = (0..10)
+            .map(|i| InputSource {
+                id: format!("s{i}"),
+                match_glob: format!("s{i}:*"),
+                enabled: i != 1,
+                ..Default::default()
+            })
+            .collect();
         let map = slot_map(&srcs);
         assert_eq!(map.len(), INPUT_SLOTS);
         assert_eq!(map[0].1.id, "s0");
@@ -493,20 +658,48 @@ mod tests {
             "Trillium Synth output (post master, limiter)"
         );
         assert!(record_source_line(true, &["yeti-nano".into()]).contains("stem: yeti-nano"));
-        assert!(record_source_line(true, &["yeti-nano".into(), "nordic".into()]).contains("stems:"));
+        assert!(
+            record_source_line(true, &["yeti-nano".into(), "nordic".into()]).contains("stems:")
+        );
     }
 
     #[test]
     fn source_matches_legacy_glob_to_live_ports() {
-        let cfg = InputSource { id: "yeti-nano-capture".into(), match_glob: "Yeti Nano*:capture_*".into(), enabled: true, ..Default::default() };
-        let ports = vec!["Yeti Nano Analog Stereo:capture_FL".into(), "Yeti Nano Analog Stereo:capture_FR".into()];
-        assert!(source_matches(&cfg, "yeti-nano", "Yeti Nano Analog Stereo*:capture_*", &ports));
-        assert!(!source_matches(&cfg, "nordic", "USB Composite Device Mono*:capture_*", &["USB Composite Device Mono:capture_MONO".into()]));
+        let cfg = InputSource {
+            id: "yeti-nano-capture".into(),
+            match_glob: "Yeti Nano*:capture_*".into(),
+            enabled: true,
+            ..Default::default()
+        };
+        let ports = vec![
+            "Yeti Nano Analog Stereo:capture_FL".into(),
+            "Yeti Nano Analog Stereo:capture_FR".into(),
+        ];
+        assert!(source_matches(
+            &cfg,
+            "yeti-nano",
+            "Yeti Nano Analog Stereo*:capture_*",
+            &ports
+        ));
+        assert!(!source_matches(
+            &cfg,
+            "nordic",
+            "USB Composite Device Mono*:capture_*",
+            &["USB Composite Device Mono:capture_MONO".into()]
+        ));
     }
 
     #[test]
     fn nordic_name_wins_over_a_mismatched_format_hint() {
-        let info = classify("USB Composite Device Mono", &["USB Composite Device Mono:capture_MONO"], Some(FormatHint { channels: 2, rate: 48000, bits: 24 }));
+        let info = classify(
+            "USB Composite Device Mono",
+            &["USB Composite Device Mono:capture_MONO"],
+            Some(FormatHint {
+                channels: 2,
+                rate: 48000,
+                bits: 24,
+            }),
+        );
         assert_eq!(info.label, "USB capture (Nordic, 8 kHz mono)");
         assert_eq!(info.kind, SourceKind::Capture);
     }

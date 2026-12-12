@@ -84,14 +84,29 @@ pub fn looks_chatty(s: &str) -> bool {
     if CHAT_PHRASES.iter().any(|p| lower.contains(p)) {
         return true;
     }
-    let lines: Vec<&str> = lower.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = lower
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     let numbered = lines
         .iter()
-        .filter(|l| l.chars().next().is_some_and(|c| c.is_ascii_digit()) && l.find(['.', ')']).is_some_and(|i| i <= 3))
+        .filter(|l| {
+            l.chars().next().is_some_and(|c| c.is_ascii_digit())
+                && l.find(['.', ')']).is_some_and(|i| i <= 3)
+        })
         .count();
     let pros = lower.contains("pros:") || lower.contains("cons:");
-    let headings = ["engine a:", "engine b:", "side-by-side", "architecture comparison", "recommended rust crate"];
-    (numbered >= 3 && lines.len() >= 6) || (pros && lines.len() >= 4) || headings.iter().any(|h| lower.contains(h))
+    let headings = [
+        "engine a:",
+        "engine b:",
+        "side-by-side",
+        "architecture comparison",
+        "recommended rust crate",
+    ];
+    (numbered >= 3 && lines.len() >= 6)
+        || (pros && lines.len() >= 4)
+        || headings.iter().any(|h| lower.contains(h))
 }
 
 /// True for text that is a paragraph or more rather than a name: several lines with content,
@@ -154,7 +169,8 @@ pub fn stream_title(raw: &str) -> String {
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("www.") {
         return String::new();
     }
-    t.trim_matches(|c: char| c == '-' || c.is_whitespace()).to_string()
+    t.trim_matches(|c: char| c == '-' || c.is_whitespace())
+        .to_string()
 }
 
 /// A Spoken book description, in plain text: a few paragraphs, at most
@@ -196,7 +212,10 @@ pub fn description(raw: &str) -> String {
     let keep = match end {
         Some(e) if e >= DESCRIPTION_MAX / 2 => e,
         // No sentence end in the second half: cut at a word boundary.
-        _ => cut.iter().rposition(|c| c.is_whitespace()).unwrap_or(cut.len()),
+        _ => cut
+            .iter()
+            .rposition(|c| c.is_whitespace())
+            .unwrap_or(cut.len()),
     };
     let mut out: String = cut[..keep].iter().collect();
     out = out.trim_end().to_string();
@@ -220,7 +239,11 @@ fn strip_html(s: &str) -> String {
             break;
         };
         let tag = rest[i + 1..i + j].trim().to_ascii_lowercase();
-        let name = tag.trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
+        let name = tag
+            .trim_start_matches('/')
+            .split(|c: char| c.is_whitespace() || c == '/')
+            .next()
+            .unwrap_or("");
         match name {
             "script" | "style" => {
                 // Drop the element's contents too.
@@ -238,7 +261,12 @@ fn strip_html(s: &str) -> String {
         rest = &rest[i + j + 1..];
     }
     out.push_str(rest);
-    out.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ")
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
 }
 
 /// Byte index of the first ` key="` attribute in `s`, if any.
@@ -280,15 +308,30 @@ mod tests {
     fn iheart_style_titles() {
         let raw = r#"Aerosmith - text="Rag Doll" song_spot="M" MediaBaseId="1087416" itunesTrackId="0" amgArtworkURL="http://assets.iheart.com/images/1080/MI0003824145" length="00:04:15""#;
         assert_eq!(stream_title(raw), "Aerosmith - Rag Doll");
-        assert_eq!(stream_title(r#"text="Spot Block" song_spot="T""#), "Spot Block");
-        assert_eq!(stream_title(r#"Lit - My Own Worst Enemy length="00:03:00""#), "Lit - My Own Worst Enemy");
+        assert_eq!(
+            stream_title(r#"text="Spot Block" song_spot="T""#),
+            "Spot Block"
+        );
+        assert_eq!(
+            stream_title(r#"Lit - My Own Worst Enemy length="00:03:00""#),
+            "Lit - My Own Worst Enemy"
+        );
     }
 
     #[test]
     fn plain_titles_pass() {
-        assert_eq!(stream_title("  Miles Davis - So What "), "Miles Davis - So What");
-        assert_eq!(stream_title("Bach: Goldberg Variations, BWV 988"), "Bach: Goldberg Variations, BWV 988");
-        assert_eq!(tag("Kind of Blue (Legacy Edition)"), "Kind of Blue (Legacy Edition)");
+        assert_eq!(
+            stream_title("  Miles Davis - So What "),
+            "Miles Davis - So What"
+        );
+        assert_eq!(
+            stream_title("Bach: Goldberg Variations, BWV 988"),
+            "Bach: Goldberg Variations, BWV 988"
+        );
+        assert_eq!(
+            tag("Kind of Blue (Legacy Edition)"),
+            "Kind of Blue (Legacy Edition)"
+        );
         assert_eq!(stream_title(""), "");
         assert_eq!(stream_title("https://station.example/now"), "");
     }
@@ -297,24 +340,38 @@ mod tests {
     fn plain_text_one_line() {
         assert_eq!(line("A\tB\u{0007}C\r\nD", 50), "A B C D");
         assert_eq!(line("Right\u{202E}to\u{200B}left", 50), "Righttoleft");
-        assert_eq!(line("<b>bold</b>", 50), "<b>bold</b>", "markup stays text; the page renders it as text");
+        assert_eq!(
+            line("<b>bold</b>", 50),
+            "<b>bold</b>",
+            "markup stays text; the page renders it as text"
+        );
     }
 
     #[test]
     fn descriptions_keep_paragraphs_and_stay_plain() {
-        let d = description("<p>A boy and his dog.</p><p>Set in   rural\nGeorgia.</p><script>x()</script>");
+        let d = description(
+            "<p>A boy and his dog.</p><p>Set in   rural\nGeorgia.</p><script>x()</script>",
+        );
         assert_eq!(d, "A boy and his dog.\n\nSet in rural Georgia.");
         assert_eq!(description("One line."), "One line.");
         assert_eq!(description("A\u{200B}B\u{202E}C\u{0007}"), "ABC");
-        assert_eq!(description("Fish &amp; Chips<br><br>Next"), "Fish & Chips\n\nNext");
+        assert_eq!(
+            description("Fish &amp; Chips<br><br>Next"),
+            "Fish & Chips\n\nNext"
+        );
     }
 
     #[test]
     fn descriptions_trim_at_a_sentence() {
-        let sentence = "The family moves to a small town in Georgia, where the boy meets his best friend. ";
+        let sentence =
+            "The family moves to a small town in Georgia, where the boy meets his best friend. ";
         let long = sentence.repeat(40);
         let d = description(&long);
-        assert!(d.chars().count() <= DESCRIPTION_MAX + 1, "{}", d.chars().count());
+        assert!(
+            d.chars().count() <= DESCRIPTION_MAX + 1,
+            "{}",
+            d.chars().count()
+        );
         assert!(d.ends_with("friend.…"), "{}", &d[d.len() - 20..]);
         let d = description(&"word ".repeat(600));
         assert!(d.chars().count() <= DESCRIPTION_MAX && d.ends_with("word…"));
@@ -325,13 +382,28 @@ mod tests {
     #[test]
     fn chat_answers_are_dropped() {
         assert_eq!(description(ESSAY), "");
-        assert_eq!(description("A fine novel. Would you like me to suggest similar books?"), "");
-        assert_eq!(description("Summary of the plot. Let me know if you want more detail!"), "");
-        assert_eq!(description("As an AI language model, I cannot listen to audio."), "");
-        let listed = "Overview\n1. First part\n2. Second part\n3. Third part\nPros:\n- clear\nCons:\n- long";
+        assert_eq!(
+            description("A fine novel. Would you like me to suggest similar books?"),
+            ""
+        );
+        assert_eq!(
+            description("Summary of the plot. Let me know if you want more detail!"),
+            ""
+        );
+        assert_eq!(
+            description("As an AI language model, I cannot listen to audio."),
+            ""
+        );
+        let listed =
+            "Overview\n1. First part\n2. Second part\n3. Third part\nPros:\n- clear\nCons:\n- long";
         assert_eq!(description(listed), "");
-        assert_eq!(description(r#"Lit - text="My Own Worst Enemy" song_spot="M" MediaBaseId="1""#), "");
-        assert!(!looks_chatty("A moving story of two sisters in wartime France."));
+        assert_eq!(
+            description(r#"Lit - text="My Own Worst Enemy" song_spot="M" MediaBaseId="1""#),
+            ""
+        );
+        assert!(!looks_chatty(
+            "A moving story of two sisters in wartime France."
+        ));
         assert!(!looks_chatty("Chapter 1. The Beginning"));
     }
 

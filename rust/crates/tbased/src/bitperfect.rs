@@ -36,7 +36,9 @@ pub const IDLE_S: f64 = 10.0;
 /// The synth's (and the graph's default) rate.
 pub const BASE_RATE: u32 = 48_000;
 /// Rates the graph may be switched to (PipeWire's clock.allowed-rates on this unit).
-pub const RATES: [u32; 8] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
+pub const RATES: [u32; 8] = [
+    44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000,
+];
 /// The fixed-rate line in mpd.conf, and the marker added when it is commented out.
 const FIXED_FORMAT: &str = "\"48000:f:2\"";
 const NATIVE_MARK: &str = "# bit-perfect mode (set by the console)";
@@ -142,7 +144,9 @@ pub fn decide(i: &Inputs) -> Result<u32, &'static str> {
         return Err("off");
     }
     if !i.player_native {
-        return Err("waiting for the player to restart (happens when playback is stopped or paused)");
+        return Err(
+            "waiting for the player to restart (happens when playback is stopped or paused)",
+        );
     }
     if !i.playing {
         return Err("not playing");
@@ -192,7 +196,15 @@ pub const QUANTUM: u32 = 64;
 
 fn set_meta(key: &str, value: u32) -> bool {
     Command::new("timeout")
-        .args(["3", "pw-metadata", "-n", "settings", "0", key, &value.to_string()])
+        .args([
+            "3",
+            "pw-metadata",
+            "-n",
+            "settings",
+            "0",
+            key,
+            &value.to_string(),
+        ])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
@@ -214,7 +226,15 @@ fn set_force_rate(rate: u32) -> bool {
 
 fn set_force_rate_only(rate: u32) -> bool {
     let ok = Command::new("timeout")
-        .args(["3", "pw-metadata", "-n", "settings", "0", "clock.force-rate", &rate.to_string()])
+        .args([
+            "3",
+            "pw-metadata",
+            "-n",
+            "settings",
+            "0",
+            "clock.force-rate",
+            &rate.to_string(),
+        ])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
@@ -265,9 +285,16 @@ pub fn dac_exact_in(v: &Value, dac: &str) -> bool {
         if o["info"]["props"]["node.name"].as_str() != Some(dac) {
             continue;
         }
-        for p in o["info"]["params"]["Props"].as_array().into_iter().flatten() {
+        for p in o["info"]["params"]["Props"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
             if let Some(sv) = p["softVolumes"].as_array() {
-                let unity = !sv.is_empty() && sv.iter().all(|x| (x.as_f64().unwrap_or(0.0) - 1.0).abs() < 1e-6);
+                let unity = !sv.is_empty()
+                    && sv
+                        .iter()
+                        .all(|x| (x.as_f64().unwrap_or(0.0) - 1.0).abs() < 1e-6);
                 let unmuted = p["softMute"].as_bool() != Some(true);
                 return unity && unmuted;
             }
@@ -280,10 +307,22 @@ pub fn dac_exact_in(v: &Value, dac: &str) -> bool {
 
 fn mpd_started_unix() -> Option<u64> {
     let o = Command::new("systemctl")
-        .args(["--user", "show", "-p", "ExecMainStartTimestamp", "--timestamp=unix", "--value", "tbase-mpd.service"])
+        .args([
+            "--user",
+            "show",
+            "-p",
+            "ExecMainStartTimestamp",
+            "--timestamp=unix",
+            "--value",
+            "tbase-mpd.service",
+        ])
         .output()
         .ok()?;
-    String::from_utf8_lossy(&o.stdout).trim().trim_start_matches('@').parse().ok()
+    String::from_utf8_lossy(&o.stdout)
+        .trim()
+        .trim_start_matches('@')
+        .parse()
+        .ok()
 }
 
 fn mtime_unix(p: &Path) -> Option<u64> {
@@ -299,7 +338,9 @@ fn mtime_unix(p: &Path) -> Option<u64> {
 /// Whether the running player uses the native config: the file's mode if the player started
 /// after the file was last written, else the other mode (only this module edits the line).
 fn player_native(conf: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(conf) else { return false };
+    let Ok(text) = std::fs::read_to_string(conf) else {
+        return false;
+    };
     let native = conf_is_native(&text);
     match (mtime_unix(conf), mpd_started_unix()) {
         (Some(m), Some(s)) if m > s => !native,
@@ -325,7 +366,9 @@ fn run(app: Arc<App>, conf: PathBuf) {
     let mut native_running = player_native(&conf);
     // The running player's mode differs from mpd.conf: a restart is owed.
     let mut pending = native_running
-        != std::fs::read_to_string(&conf).map(|t| conf_is_native(&t)).unwrap_or(false);
+        != std::fs::read_to_string(&conf)
+            .map(|t| conf_is_native(&t))
+            .unwrap_or(false);
     let mut release_at: Option<Instant> = None;
     let mut last_restart: Option<Instant> = None;
     loop {
@@ -365,11 +408,15 @@ fn run(app: Arc<App>, conf: PathBuf) {
             if last_check.elapsed() >= Duration::from_secs(5) {
                 last_check = Instant::now();
                 native_running = player_native(&conf);
-                let file_native = std::fs::read_to_string(&conf).map(|t| conf_is_native(&t)).unwrap_or(false);
+                let file_native = std::fs::read_to_string(&conf)
+                    .map(|t| conf_is_native(&t))
+                    .unwrap_or(false);
                 pending = native_running != file_native;
             }
             // Restart the player only when it is not playing, so a song is never cut.
-            let may_restart = last_restart.map(|t| t.elapsed() >= Duration::from_secs(60)).unwrap_or(true);
+            let may_restart = last_restart
+                .map(|t| t.elapsed() >= Duration::from_secs(60))
+                .unwrap_or(true);
             if pending && may_restart && !player.0.is_empty() && player.0 != "play" {
                 last_restart = Some(Instant::now());
                 crate::music::restart_player_quiet("to apply the bit-perfect setting");
@@ -381,7 +428,11 @@ fn run(app: Arc<App>, conf: PathBuf) {
             }
         }
         let last = LAST_SYNTH_NS.load(Ordering::Relaxed);
-        let synth_ago = if last == 0 { None } else { Some((now_ns().saturating_sub(last)) as f64 / 1e9) };
+        let synth_ago = if last == 0 {
+            None
+        } else {
+            Some((now_ns().saturating_sub(last)) as f64 / 1e9)
+        };
         let input = &s.input;
         let monitoring = input.monitor || input.sources.iter().any(|c| c.enabled && c.monitor);
         let dac = s.audio.dac_sink.clone();
@@ -413,14 +464,23 @@ fn run(app: Arc<App>, conf: PathBuf) {
             if set_force_rate(target) {
                 *FORCED.lock().unwrap() = target;
                 release_at = None;
-                app.event("info", format!("bit-perfect music: DAC graph at {target} Hz"));
+                app.event(
+                    "info",
+                    format!("bit-perfect music: DAC graph at {target} Hz"),
+                );
             }
         } else if target == 0 && forced != 0 {
             // Back to 48 kHz now; drop the forced value a moment later (the graph stays at 48).
             if set_force_rate(BASE_RATE) {
                 *FORCED.lock().unwrap() = 0;
                 release_at = Some(Instant::now() + Duration::from_millis(600));
-                app.event("info", format!("bit-perfect music: DAC graph back at {BASE_RATE} Hz ({})", want.err().unwrap_or("")));
+                app.event(
+                    "info",
+                    format!(
+                        "bit-perfect music: DAC graph back at {BASE_RATE} Hz ({})",
+                        want.err().unwrap_or("")
+                    ),
+                );
             }
         }
         if let Some(t) = release_at {
@@ -462,25 +522,99 @@ mod tests {
     }
 
     fn base() -> Inputs {
-        Inputs { mode: true, player_native: true, playing: true, volume: 100, rate: 44_100, synth_ago: None, voices: 0, recording: false, monitoring: false, dac_only: true, usb_capture: false, spoken: false, chain: false }
+        Inputs {
+            mode: true,
+            player_native: true,
+            playing: true,
+            volume: 100,
+            rate: 44_100,
+            synth_ago: None,
+            voices: 0,
+            recording: false,
+            monitoring: false,
+            dac_only: true,
+            usb_capture: false,
+            spoken: false,
+            chain: false,
+        }
     }
 
     #[test]
     fn decisions() {
         assert_eq!(decide(&base()), Ok(44_100));
-        assert_eq!(decide(&Inputs { mode: false, ..base() }), Err("off"));
-        assert!(decide(&Inputs { volume: 99, ..base() }).is_err());
-        assert!(decide(&Inputs { spoken: true, ..base() }).is_err());
-        assert!(decide(&Inputs { voices: 1, ..base() }).is_err());
-        assert!(decide(&Inputs { synth_ago: Some(2.0), ..base() }).is_err());
-        assert_eq!(decide(&Inputs { synth_ago: Some(IDLE_S + 1.0), ..base() }), Ok(44_100));
-        assert!(decide(&Inputs { player_native: false, ..base() }).is_err());
-        assert!(decide(&Inputs { dac_only: false, ..base() }).is_err());
-        assert!(decide(&Inputs { recording: true, ..base() }).is_err());
-        assert!(decide(&Inputs { monitoring: true, ..base() }).is_err());
-        assert_eq!(decide(&Inputs { usb_capture: true, ..base() }), Err("a USB input is connected"));
-        assert!(decide(&Inputs { rate: 22_050, ..base() }).is_err());
-        assert_eq!(decide(&Inputs { rate: 96_000, ..base() }), Ok(96_000));
+        assert_eq!(
+            decide(&Inputs {
+                mode: false,
+                ..base()
+            }),
+            Err("off")
+        );
+        assert!(decide(&Inputs {
+            volume: 99,
+            ..base()
+        })
+        .is_err());
+        assert!(decide(&Inputs {
+            spoken: true,
+            ..base()
+        })
+        .is_err());
+        assert!(decide(&Inputs {
+            voices: 1,
+            ..base()
+        })
+        .is_err());
+        assert!(decide(&Inputs {
+            synth_ago: Some(2.0),
+            ..base()
+        })
+        .is_err());
+        assert_eq!(
+            decide(&Inputs {
+                synth_ago: Some(IDLE_S + 1.0),
+                ..base()
+            }),
+            Ok(44_100)
+        );
+        assert!(decide(&Inputs {
+            player_native: false,
+            ..base()
+        })
+        .is_err());
+        assert!(decide(&Inputs {
+            dac_only: false,
+            ..base()
+        })
+        .is_err());
+        assert!(decide(&Inputs {
+            recording: true,
+            ..base()
+        })
+        .is_err());
+        assert!(decide(&Inputs {
+            monitoring: true,
+            ..base()
+        })
+        .is_err());
+        assert_eq!(
+            decide(&Inputs {
+                usb_capture: true,
+                ..base()
+            }),
+            Err("a USB input is connected")
+        );
+        assert!(decide(&Inputs {
+            rate: 22_050,
+            ..base()
+        })
+        .is_err());
+        assert_eq!(
+            decide(&Inputs {
+                rate: 96_000,
+                ..base()
+            }),
+            Ok(96_000)
+        );
     }
 
     #[test]

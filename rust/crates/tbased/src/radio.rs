@@ -46,7 +46,9 @@ const SEARCH_TTL: Duration = Duration::from_secs(600);
 const DIRECTORY: &[&str] = &["de1", "de2", "fi1", "nl1", "at1"];
 
 pub fn routes() -> Router<Arc<App>> {
-    Router::new().route("/radio/art", get(art)).route("/radio/search", get(search))
+    Router::new()
+        .route("/radio/art", get(art))
+        .route("/radio/search", get(search))
 }
 
 type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
@@ -60,7 +62,19 @@ fn fail(code: StatusCode, msg: &str) -> (StatusCode, Json<Value>) {
 fn curl(st: &Settings, f: Feature, args: &[&str]) -> Option<Vec<u8>> {
     let out = crate::net::curl(st, f, true)
         .ok()?
-        .args(["-sSLf", "-m", "15", "--max-redirs", "4", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", UA])
+        .args([
+            "-sSLf",
+            "-m",
+            "15",
+            "--max-redirs",
+            "4",
+            "--proto",
+            "=http,https",
+            "--proto-redir",
+            "=http,https",
+            "-A",
+            UA,
+        ])
         .args(args)
         .output()
         .ok()?;
@@ -88,7 +102,10 @@ pub fn public_url(u: &str) -> bool {
     if u.len() > 600 || u.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return false;
     }
-    let rest = match u.strip_prefix("https://").or_else(|| u.strip_prefix("http://")) {
+    let rest = match u
+        .strip_prefix("https://")
+        .or_else(|| u.strip_prefix("http://"))
+    {
         Some(r) => r,
         None => return false,
     };
@@ -96,13 +113,37 @@ pub fn public_url(u: &str) -> bool {
     if auth.is_empty() || auth.contains('@') || auth.starts_with('[') {
         return false;
     }
-    let host = auth.rsplit_once(':').map(|(h, p)| if p.chars().all(|c| c.is_ascii_digit()) { h } else { auth }).unwrap_or(auth).to_ascii_lowercase();
-    if host.is_empty() || host == "localhost" || host.ends_with(".local") || host.ends_with(".localdomain") || host.ends_with(".internal") || host.ends_with(".lan") || !host.contains('.') {
+    let host = auth
+        .rsplit_once(':')
+        .map(|(h, p)| {
+            if p.chars().all(|c| c.is_ascii_digit()) {
+                h
+            } else {
+                auth
+            }
+        })
+        .unwrap_or(auth)
+        .to_ascii_lowercase();
+    if host.is_empty()
+        || host == "localhost"
+        || host.ends_with(".local")
+        || host.ends_with(".localdomain")
+        || host.ends_with(".internal")
+        || host.ends_with(".lan")
+        || !host.contains('.')
+    {
         return false;
     }
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
         return match ip {
-            std::net::IpAddr::V4(v) => !(v.is_private() || v.is_loopback() || v.is_link_local() || v.is_unspecified() || v.is_broadcast() || v.octets()[0] == 100 && (64..128).contains(&v.octets()[1])),
+            std::net::IpAddr::V4(v) => {
+                !(v.is_private()
+                    || v.is_loopback()
+                    || v.is_link_local()
+                    || v.is_unspecified()
+                    || v.is_broadcast()
+                    || v.octets()[0] == 100 && (64..128).contains(&v.octets()[1]))
+            }
             std::net::IpAddr::V6(_) => false,
         };
     }
@@ -124,7 +165,8 @@ pub fn sniff(b: &[u8]) -> Option<&'static str> {
     } else {
         let head = String::from_utf8_lossy(&b[..b.len().min(512)]).to_ascii_lowercase();
         let t = head.trim_start_matches('\u{feff}').trim_start();
-        (t.starts_with("<svg") || (t.starts_with("<?xml") && t.contains("<svg"))).then_some("image/svg+xml")
+        (t.starts_with("<svg") || (t.starts_with("<?xml") && t.contains("<svg")))
+            .then_some("image/svg+xml")
     }
 }
 
@@ -139,7 +181,10 @@ fn image_response(ct: &'static str, bytes: Vec<u8>) -> Response {
             (header::CONTENT_TYPE, ct),
             (header::CACHE_CONTROL, "private, max-age=2592000, immutable"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            ),
         ],
         bytes,
     )
@@ -149,7 +194,10 @@ fn image_response(ct: &'static str, bytes: Vec<u8>) -> Response {
 /// Keep the cache bounded: when it holds more than MAX_CACHED files, drop the oldest quarter.
 fn prune(d: &Path) {
     let Ok(rd) = std::fs::read_dir(d) else { return };
-    let mut files: Vec<(SystemTime, PathBuf)> = rd.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+    let mut files: Vec<(SystemTime, PathBuf)> = rd
+        .flatten()
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
     if files.len() <= MAX_CACHED {
         return;
     }
@@ -249,9 +297,18 @@ pub enum Art {
 }
 
 fn recent_miss(miss: &Path) -> bool {
-    let Ok(m) = std::fs::metadata(miss) else { return false };
-    let ttl = if std::fs::read(miss).map(|b| b == b"net").unwrap_or(false) { NET_MISS_TTL } else { MISS_TTL };
-    m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < ttl)
+    let Ok(m) = std::fs::metadata(miss) else {
+        return false;
+    };
+    let ttl = if std::fs::read(miss).map(|b| b == b"net").unwrap_or(false) {
+        NET_MISS_TTL
+    } else {
+        MISS_TTL
+    };
+    m.modified()
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < ttl)
 }
 
 /// One short fetch: 3 s to connect, 8 s in all, at most MAX_IMG bytes, http(s) only.
@@ -259,7 +316,25 @@ fn recent_miss(miss: &Path) -> bool {
 fn fetch_art(st: &Settings, url: &str) -> Result<Vec<u8>, Option<i32>> {
     let max = MAX_IMG.to_string();
     let mut c = crate::net::curl(st, Feature::RadioArt, true).map_err(|_| None)?;
-    c.args(["-sSf", "-L", "--connect-timeout", "3", "-m", "8", "--max-redirs", "4", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", UA, "--max-filesize", &max, url]);
+    c.args([
+        "-sSf",
+        "-L",
+        "--connect-timeout",
+        "3",
+        "-m",
+        "8",
+        "--max-redirs",
+        "4",
+        "--proto",
+        "=http,https",
+        "--proto-redir",
+        "=http,https",
+        "-A",
+        UA,
+        "--max-filesize",
+        &max,
+        url,
+    ]);
     let o = c.output().map_err(|_| None)?;
     if o.status.success() {
         Ok(o.stdout)
@@ -293,7 +368,11 @@ pub fn announced_art(raw_title: &str) -> Option<String> {
             let rest = &raw_title[i + key.len()..];
             let u = rest.split(['"', '\'']).next().unwrap_or("").trim();
             let lower = u.to_ascii_lowercase();
-            let looks_image = [".jpg", ".jpeg", ".png", ".webp", ".gif"].iter().any(|e| lower.split(['?', '#']).next().unwrap_or("").ends_with(e)) || key.starts_with("amg") || key.starts_with("artwork");
+            let looks_image = [".jpg", ".jpeg", ".png", ".webp", ".gif"]
+                .iter()
+                .any(|e| lower.split(['?', '#']).next().unwrap_or("").ends_with(e))
+                || key.starts_with("amg")
+                || key.starts_with("artwork");
             if public_url(u) && looks_image {
                 return Some(u.to_string());
             }
@@ -330,19 +409,37 @@ fn cache() -> &'static Mutex<HashMap<String, (Instant, Value)>> {
 
 /// Trim one radio-browser record to what a card needs; None when it can't be played here.
 fn card(r: &Value) -> Option<Value> {
-    let s = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let s = |k: &str| {
+        r.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
     let url = s("url_resolved");
     let url = if url.is_empty() { s("url") } else { url };
-    if !(url.starts_with("http://") || url.starts_with("https://")) || r.get("hls").and_then(Value::as_i64).unwrap_or(0) != 0 {
+    if !(url.starts_with("http://") || url.starts_with("https://"))
+        || r.get("hls").and_then(Value::as_i64).unwrap_or(0) != 0
+    {
         return None;
     }
     let name = s("name");
     if name.is_empty() {
         return None;
     }
-    let tags: Vec<String> = s("tags").split(',').map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty() && t.len() < 24).take(4).collect();
+    let tags: Vec<String> = s("tags")
+        .split(',')
+        .map(|t| t.trim().to_lowercase())
+        .filter(|t| !t.is_empty() && t.len() < 24)
+        .take(4)
+        .collect();
     let (state, country) = (s("state"), s("country"));
-    let place = [state, country].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(", ");
+    let place = [state, country]
+        .iter()
+        .filter(|x| !x.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
     let logo = s("favicon");
     Some(json!({
         "name": name,
@@ -360,16 +457,26 @@ fn card(r: &Value) -> Option<Value> {
 
 async fn search(State(app): State<Arc<App>>, Query(q): Query<SearchQ>) -> R {
     let st = app.settings();
-    st.net_allows(Feature::RadioDirectory).map_err(|e| fail(StatusCode::FORBIDDEN, &e))?;
+    st.net_allows(Feature::RadioDirectory)
+        .map_err(|e| fail(StatusCode::FORBIDDEN, &e))?;
     let text = q.q.unwrap_or_default().trim().to_string();
     let tag = q.tag.unwrap_or_default().trim().to_string();
     let cc = q.country.unwrap_or_default().trim().to_ascii_uppercase();
     let limit = q.limit.unwrap_or(40).clamp(5, 80);
-    if text.chars().count() > 80 || tag.chars().count() > 40 || !(cc.is_empty() || (cc.len() == 2 && cc.chars().all(|c| c.is_ascii_alphabetic()))) {
-        return Err(fail(StatusCode::BAD_REQUEST, "search is too long or the country is not a two-letter code"));
+    if text.chars().count() > 80
+        || tag.chars().count() > 40
+        || !(cc.is_empty() || (cc.len() == 2 && cc.chars().all(|c| c.is_ascii_alphabetic())))
+    {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "search is too long or the country is not a two-letter code",
+        ));
     }
     if text.is_empty() && tag.is_empty() && cc.is_empty() {
-        return Err(fail(StatusCode::BAD_REQUEST, "type a station name, a genre or a country"));
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "type a station name, a genre or a country",
+        ));
     }
     let ck = format!("{text}\u{1}{tag}\u{1}{cc}\u{1}{limit}");
     if let Some((at, v)) = cache().lock().unwrap().get(&ck) {
@@ -377,7 +484,10 @@ async fn search(State(app): State<Arc<App>>, Query(q): Query<SearchQ>) -> R {
             return Ok(Json(v.clone()));
         }
     }
-    let mut qs = format!("hidebroken=true&order=clickcount&reverse=true&limit={}", limit * 2);
+    let mut qs = format!(
+        "hidebroken=true&order=clickcount&reverse=true&limit={}",
+        limit * 2
+    );
     if !text.is_empty() {
         qs += &format!("&name={}", pct(&text));
     }
@@ -387,17 +497,45 @@ async fn search(State(app): State<Arc<App>>, Query(q): Query<SearchQ>) -> R {
     if !cc.is_empty() {
         qs += &format!("&countrycode={cc}");
     }
-    let _slot = net_slots().acquire().await.map_err(|_| fail(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    let _slot = net_slots()
+        .acquire()
+        .await
+        .map_err(|_| fail(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
     let body = tokio::task::spawn_blocking(move || {
-        DIRECTORY.iter().find_map(|h| curl(&st, Feature::RadioDirectory, &["--max-filesize", "4000000", &format!("https://{h}.api.radio-browser.info/json/stations/search?{qs}")]))
+        DIRECTORY.iter().find_map(|h| {
+            curl(
+                &st,
+                Feature::RadioDirectory,
+                &[
+                    "--max-filesize",
+                    "4000000",
+                    &format!("https://{h}.api.radio-browser.info/json/stations/search?{qs}"),
+                ],
+            )
+        })
     })
     .await
     .ok()
     .flatten()
-    .ok_or_else(|| fail(StatusCode::BAD_GATEWAY, "the station directory (radio-browser.info) did not answer"))?;
-    let list: Vec<Value> = serde_json::from_slice(&body).map_err(|_| fail(StatusCode::BAD_GATEWAY, "the station directory sent something unexpected"))?;
+    .ok_or_else(|| {
+        fail(
+            StatusCode::BAD_GATEWAY,
+            "the station directory (radio-browser.info) did not answer",
+        )
+    })?;
+    let list: Vec<Value> = serde_json::from_slice(&body).map_err(|_| {
+        fail(
+            StatusCode::BAD_GATEWAY,
+            "the station directory sent something unexpected",
+        )
+    })?;
     let mut seen = std::collections::HashSet::new();
-    let stations: Vec<Value> = list.iter().filter_map(card).filter(|c| seen.insert(c["url"].as_str().unwrap_or("").to_string())).take(limit).collect();
+    let stations: Vec<Value> = list
+        .iter()
+        .filter_map(card)
+        .filter(|c| seen.insert(c["url"].as_str().unwrap_or("").to_string()))
+        .take(limit)
+        .collect();
     let v = json!({ "stations": stations, "source": "radio-browser.info" });
     let mut c = cache().lock().unwrap();
     if c.len() > 64 {
@@ -417,19 +555,55 @@ mod tests {
     fn art_network_failures_retry_soon() {
         // 6 DNS, 7 no route / refused, 28 timeout, 35 TLS, 52 empty reply, 56 reset; None: curl
         // could not run (or the policy refused).
-        for code in [Some(5), Some(6), Some(7), Some(28), Some(35), Some(52), Some(55), Some(56), None] {
-            assert_eq!(judge_art(Err(code)), Art::Miss(MissWhy::Network), "{code:?}");
+        for code in [
+            Some(5),
+            Some(6),
+            Some(7),
+            Some(28),
+            Some(35),
+            Some(52),
+            Some(55),
+            Some(56),
+            None,
+        ] {
+            assert_eq!(
+                judge_art(Err(code)),
+                Art::Miss(MissWhy::Network),
+                "{code:?}"
+            );
         }
     }
 
     #[test]
     fn art_bad_answers_are_remembered() {
-        assert_eq!(judge_art(Err(Some(22))), Art::Miss(MissWhy::Bad), "HTTP error");
-        assert_eq!(judge_art(Err(Some(63))), Art::Miss(MissWhy::Bad), "over --max-filesize");
+        assert_eq!(
+            judge_art(Err(Some(22))),
+            Art::Miss(MissWhy::Bad),
+            "HTTP error"
+        );
+        assert_eq!(
+            judge_art(Err(Some(63))),
+            Art::Miss(MissWhy::Bad),
+            "over --max-filesize"
+        );
         assert_eq!(judge_art(Ok(vec![])), Art::Miss(MissWhy::Bad), "empty");
-        assert_eq!(judge_art(Ok(b"<html><body>Not found</body></html>".to_vec())), Art::Miss(MissWhy::Bad), "a web page");
-        assert_eq!(judge_art(Ok(b"Executive Summary\n\nFor a Raspberry Pi 5 audio system...".to_vec())), Art::Miss(MissWhy::Bad), "text");
-        assert_eq!(judge_art(Ok(b"{\"error\":\"x\"}".to_vec())), Art::Miss(MissWhy::Bad), "json");
+        assert_eq!(
+            judge_art(Ok(b"<html><body>Not found</body></html>".to_vec())),
+            Art::Miss(MissWhy::Bad),
+            "a web page"
+        );
+        assert_eq!(
+            judge_art(Ok(
+                b"Executive Summary\n\nFor a Raspberry Pi 5 audio system...".to_vec()
+            )),
+            Art::Miss(MissWhy::Bad),
+            "text"
+        );
+        assert_eq!(
+            judge_art(Ok(b"{\"error\":\"x\"}".to_vec())),
+            Art::Miss(MissWhy::Bad),
+            "json"
+        );
         let mut big = PNG.to_vec();
         big.resize(MAX_IMG + 1, 0);
         assert_eq!(judge_art(Ok(big)), Art::Miss(MissWhy::Bad), "oversized");
@@ -437,8 +611,14 @@ mod tests {
 
     #[test]
     fn art_images_pass() {
-        assert!(matches!(judge_art(Ok(PNG.to_vec())), Art::Image("image/png", _)));
-        assert!(matches!(judge_art(Ok(vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 0])), Art::Image("image/jpeg", _)));
+        assert!(matches!(
+            judge_art(Ok(PNG.to_vec())),
+            Art::Image("image/png", _)
+        ));
+        assert!(matches!(
+            judge_art(Ok(vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 0])),
+            Art::Image("image/jpeg", _)
+        ));
     }
 
     #[test]
@@ -450,7 +630,10 @@ mod tests {
         std::fs::write(&b, MissWhy::Bad.marker()).unwrap();
         assert!(recent_miss(&n) && recent_miss(&b));
         assert!(!recent_miss(&d.join("absent.none")));
-        assert!(NET_MISS_TTL < MISS_TTL, "a network failure is retried sooner than a bad answer");
+        assert!(
+            NET_MISS_TTL < MISS_TTL,
+            "a network failure is retried sooner than a bad answer"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -463,7 +646,11 @@ mod tests {
         st.network.offline = false;
         st.network.radio_art = false;
         assert_eq!(fetch_art(&st, "https://example.org/a.png"), Err(None));
-        assert_eq!(judge_art(Err(None)), Art::Miss(MissWhy::Network), "and the page keeps its logo or placeholder");
+        assert_eq!(
+            judge_art(Err(None)),
+            Art::Miss(MissWhy::Network),
+            "and the page keeps its logo or placeholder"
+        );
     }
 
     /// One-shot local HTTP server answering `head` then `body`; returns its URL.
@@ -475,7 +662,13 @@ mod tests {
             if let Ok((mut c, _)) = l.accept() {
                 let mut buf = [0u8; 2048];
                 let _ = c.read(&mut buf);
-                let _ = c.write_all(format!("{head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+                let _ = c.write_all(
+                    format!(
+                        "{head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
                 let _ = c.write_all(&body);
             }
         });
@@ -483,7 +676,12 @@ mod tests {
     }
 
     fn have_tools() -> bool {
-        ["curl", "taskset", "nice"].iter().all(|t| std::process::Command::new(t).arg("--version").output().is_ok())
+        ["curl", "taskset", "nice"].iter().all(|t| {
+            std::process::Command::new(t)
+                .arg("--version")
+                .output()
+                .is_ok()
+        })
     }
 
     /// Real fetches against a local server: every failure ends in a Miss (logo or placeholder).
@@ -500,35 +698,114 @@ mod tests {
             drop(l);
             format!("http://127.0.0.1:{p}/a.png")
         };
-        assert_eq!(judge_art(fetch_art(&st, &refused)), Art::Miss(MissWhy::Network), "no one listening");
+        assert_eq!(
+            judge_art(fetch_art(&st, &refused)),
+            Art::Miss(MissWhy::Network),
+            "no one listening"
+        );
         // Direct: curl exit 6, a network miss. Behind a (transparent) proxy the proxy answers
         // with an HTTP error instead. Either way: no art, the page keeps its placeholder.
-        assert!(matches!(judge_art(fetch_art(&st, "http://no-such-host.invalid/a.png")), Art::Miss(_)), "DNS failure");
-        assert_eq!(judge_art(fetch_art(&st, &serve("HTTP/1.1 500 Internal Server Error", b"oops".to_vec()))), Art::Miss(MissWhy::Bad), "HTTP error");
-        assert_eq!(judge_art(fetch_art(&st, &serve("HTTP/1.1 404 Not Found", b"<html>gone</html>".to_vec()))), Art::Miss(MissWhy::Bad), "HTTP 404");
-        assert_eq!(judge_art(fetch_art(&st, &serve("HTTP/1.1 200 OK\r\nContent-Type: image/png", b"<html>not an image</html>".to_vec()))), Art::Miss(MissWhy::Bad), "junk with an image type");
+        assert!(
+            matches!(
+                judge_art(fetch_art(&st, "http://no-such-host.invalid/a.png")),
+                Art::Miss(_)
+            ),
+            "DNS failure"
+        );
+        assert_eq!(
+            judge_art(fetch_art(
+                &st,
+                &serve("HTTP/1.1 500 Internal Server Error", b"oops".to_vec())
+            )),
+            Art::Miss(MissWhy::Bad),
+            "HTTP error"
+        );
+        assert_eq!(
+            judge_art(fetch_art(
+                &st,
+                &serve("HTTP/1.1 404 Not Found", b"<html>gone</html>".to_vec())
+            )),
+            Art::Miss(MissWhy::Bad),
+            "HTTP 404"
+        );
+        assert_eq!(
+            judge_art(fetch_art(
+                &st,
+                &serve(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png",
+                    b"<html>not an image</html>".to_vec()
+                )
+            )),
+            Art::Miss(MissWhy::Bad),
+            "junk with an image type"
+        );
         let mut big = PNG.to_vec();
         big.resize(MAX_IMG + 4096, 0);
-        assert_eq!(judge_art(fetch_art(&st, &serve("HTTP/1.1 200 OK\r\nContent-Type: image/png", big))), Art::Miss(MissWhy::Bad), "oversized");
-        assert!(matches!(judge_art(fetch_art(&st, &serve("HTTP/1.1 200 OK\r\nContent-Type: image/png", PNG.to_vec()))), Art::Image("image/png", _)), "a real image");
+        assert_eq!(
+            judge_art(fetch_art(
+                &st,
+                &serve("HTTP/1.1 200 OK\r\nContent-Type: image/png", big)
+            )),
+            Art::Miss(MissWhy::Bad),
+            "oversized"
+        );
+        assert!(
+            matches!(
+                judge_art(fetch_art(
+                    &st,
+                    &serve("HTTP/1.1 200 OK\r\nContent-Type: image/png", PNG.to_vec())
+                )),
+                Art::Image("image/png", _)
+            ),
+            "a real image"
+        );
     }
 
     #[test]
     fn announced_cover_is_an_address_only() {
         let raw = r#"Aerosmith - text="Rag Doll" song_spot="M" amgArtworkURL="http://assets.iheart.com/images/1080/MI0003824145" length="00:04:15""#;
-        assert_eq!(announced_art(raw).as_deref(), Some("http://assets.iheart.com/images/1080/MI0003824145"));
-        assert_eq!(announced_art(r#"x amgArtworkURL="http://10.0.0.5/a.jpg""#), None, "private address");
+        assert_eq!(
+            announced_art(raw).as_deref(),
+            Some("http://assets.iheart.com/images/1080/MI0003824145")
+        );
+        assert_eq!(
+            announced_art(r#"x amgArtworkURL="http://10.0.0.5/a.jpg""#),
+            None,
+            "private address"
+        );
         assert_eq!(announced_art(r#"x amgArtworkURL="""#), None);
-        assert_eq!(announced_art("StreamUrl='https://station.example/now-playing'"), None, "a web page, not an image");
-        assert_eq!(announced_art("StreamUrl='https://cdn.example/c/123.jpg'").as_deref(), Some("https://cdn.example/c/123.jpg"));
+        assert_eq!(
+            announced_art("StreamUrl='https://station.example/now-playing'"),
+            None,
+            "a web page, not an image"
+        );
+        assert_eq!(
+            announced_art("StreamUrl='https://cdn.example/c/123.jpg'").as_deref(),
+            Some("https://cdn.example/c/123.jpg")
+        );
         assert_eq!(announced_art("Miles Davis - So What"), None);
     }
 
     #[test]
     fn public_urls() {
-        assert!(public_url("https://api.somafm.com/logos/256/groovesalad256.png?v=1"));
+        assert!(public_url(
+            "https://api.somafm.com/logos/256/groovesalad256.png?v=1"
+        ));
         assert!(public_url("http://example.org:8080/a.png"));
-        for bad in ["ftp://example.org/a.png", "http://localhost/a.png", "http://127.0.0.1/a.png", "http://10.1.2.3/a.png", "http://192.168.1.5/a.png", "http://169.254.1.1/a", "https://user@example.org/a", "http://[::1]/a", "http://pilab/a", "http://pilab.local/a", "https://example.org/a b", ""] {
+        for bad in [
+            "ftp://example.org/a.png",
+            "http://localhost/a.png",
+            "http://127.0.0.1/a.png",
+            "http://10.1.2.3/a.png",
+            "http://192.168.1.5/a.png",
+            "http://169.254.1.1/a",
+            "https://user@example.org/a",
+            "http://[::1]/a",
+            "http://pilab/a",
+            "http://pilab.local/a",
+            "https://example.org/a b",
+            "",
+        ] {
             assert!(!public_url(bad), "{bad}");
         }
     }
@@ -536,7 +813,10 @@ mod tests {
     #[test]
     fn sniffing() {
         assert_eq!(sniff(&[0x89, b'P', b'N', b'G', 1, 2]), Some("image/png"));
-        assert_eq!(sniff(b"<?xml version='1.0'?><svg></svg>"), Some("image/svg+xml"));
+        assert_eq!(
+            sniff(b"<?xml version='1.0'?><svg></svg>"),
+            Some("image/svg+xml")
+        );
         assert_eq!(sniff(b"<html><svg>"), None);
         assert_eq!(sniff(b"hello"), None);
     }

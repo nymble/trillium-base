@@ -13,6 +13,7 @@
 //! The image rules are those of the Trillium repository's `tools/xiao_uf2.py` and of the
 //! Trillium app (`TrillKit/UF2.swift`, `FirmwareInstall.swift`); see [`uf2`] and [`flash`].
 
+pub mod cli;
 pub mod config;
 pub mod drive;
 pub mod fetch;
@@ -23,7 +24,6 @@ pub mod sysex;
 pub mod uf2;
 pub mod usb;
 pub mod version;
-pub mod cli;
 
 pub use config::{Board, Config, Paths};
 pub use flash::{flash, plan, plan_restore, scan, Env, Found, Outcome, Plan};

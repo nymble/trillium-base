@@ -1017,7 +1017,10 @@ fn run_job(
                     r.mismatch, r.checked
                 ))
             } else {
-                Ok(format!("verified {} files; {} without a checksum; {} missing", r.ok, r.no_checksum, r.missing))
+                Ok(format!(
+                    "verified {} files; {} without a checksum; {} missing",
+                    r.ok, r.no_checksum, r.missing
+                ))
             }
         }
         "uncache" => {

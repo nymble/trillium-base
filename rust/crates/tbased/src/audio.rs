@@ -11,9 +11,9 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tbase_synth::{Cmd, Engine, Garbage, Stats};
 use serde::Serialize;
 use tbase_core::input::{slot_port_names, INPUT_SLOTS};
+use tbase_synth::{Cmd, Engine, Garbage, Stats};
 
 pub const CLIENT_NAME: &str = crate::brand::SYNTH_NAME;
 /// Hidden meter inputs (4 stereo pairs). Never shown in the graph.
@@ -22,18 +22,25 @@ pub const METER_PREFIX: &str = "meter_";
 
 /// Port name with the pre-rename client name mapped to the current one.
 pub fn canon_port(name: &str) -> String {
-    match name.strip_prefix(crate::brand::LEGACY_SYNTH_CLIENT).and_then(|r| r.strip_prefix(':')) {
+    match name
+        .strip_prefix(crate::brand::LEGACY_SYNTH_CLIENT)
+        .and_then(|r| r.strip_prefix(':'))
+    {
         Some(rest) => format!("{CLIENT_NAME}:{rest}"),
         None => name.to_string(),
     }
 }
 
 fn is_meter_port(name: &str) -> bool {
-    name.strip_prefix(CLIENT_NAME).and_then(|r| r.strip_prefix(':')).is_some_and(|p| p.starts_with(METER_PREFIX))
+    name.strip_prefix(CLIENT_NAME)
+        .and_then(|r| r.strip_prefix(':'))
+        .is_some_and(|p| p.starts_with(METER_PREFIX))
 }
 /// JACK MIDI input ports, by input slot. Slot 0 is the virtual port other apps connect to.
 /// Audio input strip ports (an external source such as a USB microphone).
-pub const MIDI_PORTS: [&str; 8] = ["midi_in", "in_1", "in_2", "in_3", "in_4", "in_5", "in_6", "in_7"];
+pub const MIDI_PORTS: [&str; 8] = [
+    "midi_in", "in_1", "in_2", "in_3", "in_4", "in_5", "in_6", "in_7",
+];
 /// MIDI output: live Trillium Zero motion and touch, for the patch panel (not auto-routed).
 pub const ZERO_MOTION_PORT: &str = "zero_motion";
 /// MIDI outputs driven by the MIDI router (FluidSynth, ZynAddSubFX, USB MIDI devices).
@@ -41,7 +48,9 @@ pub const ROUTER_OUT_PREFIX: &str = "midi_out_";
 /// Stereo input for external engines (FluidSynth, ZynAddSubFX); mixed before the master
 /// level and limiter, so the master and the headphone-safety ceiling apply to them too.
 pub const ENGINE_PORTS: [&str; 2] = ["engine_l", "engine_r"];
-use tbase_core::midi_router::{Table as RouterTable, DST_SYNTH, MAX_OUTS as ROUTER_OUTS, SRC_ZERO_MOTION};
+use tbase_core::midi_router::{
+    Table as RouterTable, DST_SYNTH, MAX_OUTS as ROUTER_OUTS, SRC_ZERO_MOTION,
+};
 
 #[derive(Clone, Copy)]
 pub struct MidiEv {
@@ -109,7 +118,11 @@ impl RtShared {
     pub fn set_zero_motion(&self, pitch: f32, roll: f32, touch: f32, touching: bool) {
         let p = ((pitch + 90.0) / 180.0 * 127.0).clamp(0.0, 127.0) as u32;
         let r = ((roll + 90.0) / 180.0 * 127.0).clamp(0.0, 127.0) as u32;
-        let t = if touching { (touch.clamp(0.0, 1.0) * 127.0) as u32 } else { 0 };
+        let t = if touching {
+            (touch.clamp(0.0, 1.0) * 127.0) as u32
+        } else {
+            0
+        };
         let f = u32::from(touching);
         let packed = p | (r << 8) | (t << 16) | (f << 24);
         self.zero_cc.store(packed, Ordering::Relaxed);
@@ -142,7 +155,12 @@ pub struct RtHost {
     direct_rx: rtrb::Consumer<[u8; 5]>,
 }
 
-pub fn rt_pair(engine: Engine, shared: Arc<RtShared>, audio_cpu: usize, sr: f32) -> (RtHost, RtLinks) {
+pub fn rt_pair(
+    engine: Engine,
+    shared: Arc<RtShared>,
+    audio_cpu: usize,
+    sr: f32,
+) -> (RtHost, RtLinks) {
     let (cmd_tx, cmd_rx) = rtrb::RingBuffer::new(2048);
     let (gc_tx, gc_rx) = rtrb::RingBuffer::new(256);
     let (mon_tx, mon_rx) = rtrb::RingBuffer::new(1024);
@@ -161,8 +179,31 @@ pub fn rt_pair(engine: Engine, shared: Arc<RtShared>, audio_cpu: usize, sr: f32)
     let (router_gc_tx, router_gc) = rtrb::RingBuffer::new(16);
     let (direct_tx, direct_rx) = rtrb::RingBuffer::new(256);
     (
-        RtHost { engine, cmd_rx, gc_tx, mon_tx, rec_tx, rec_stem_tx, shared, audio_cpu, pinned: false, router: Box::default(), router_rx, router_gc: router_gc_tx, direct_rx },
-        RtLinks { cmd_tx, gc_rx, mon_rx, rec_rx, rec_stem_rx, router_tx, router_gc, direct_tx },
+        RtHost {
+            engine,
+            cmd_rx,
+            gc_tx,
+            mon_tx,
+            rec_tx,
+            rec_stem_tx,
+            shared,
+            audio_cpu,
+            pinned: false,
+            router: Box::default(),
+            router_rx,
+            router_gc: router_gc_tx,
+            direct_rx,
+        },
+        RtLinks {
+            cmd_tx,
+            gc_rx,
+            mon_rx,
+            rec_rx,
+            rec_stem_rx,
+            router_tx,
+            router_gc,
+            direct_tx,
+        },
     )
 }
 
@@ -210,13 +251,19 @@ impl RtHost {
             let mut set: libc::cpu_set_t = core::mem::zeroed();
             libc::CPU_SET(self.audio_cpu, &mut set);
             let r = libc::sched_setaffinity(0, core::mem::size_of::<libc::cpu_set_t>(), &set);
-            let v = if r == 0 { 1 } else { -*libc::__errno_location() };
+            let v = if r == 0 {
+                1
+            } else {
+                -*libc::__errno_location()
+            };
             self.shared.pinned.store(v, Ordering::Relaxed);
             let pol = libc::sched_getscheduler(0);
             self.shared.policy.store(pol, Ordering::Relaxed);
             let mut sp: libc::sched_param = core::mem::zeroed();
             libc::sched_getparam(0, &mut sp);
-            self.shared.rt_prio.store(sp.sched_priority, Ordering::Relaxed);
+            self.shared
+                .rt_prio
+                .store(sp.sched_priority, Ordering::Relaxed);
         }
     }
 
@@ -236,7 +283,13 @@ impl RtHost {
         });
         let mut b = [0u8; 3];
         b[..bytes.len()].copy_from_slice(bytes);
-        let _ = self.mon_tx.push(MidiEv { port, len: bytes.len() as u8, b, t_ns: crate::measure::now_ns(), to });
+        let _ = self.mon_tx.push(MidiEv {
+            port,
+            len: bytes.len() as u8,
+            b,
+            t_ns: crate::measure::now_ns(),
+            to,
+        });
     }
 
     /// Zero motion CCs into the router (source `zero-motion`); not logged (they are continuous).
@@ -268,7 +321,13 @@ impl RtHost {
     /// slot is record-armed, and always write a master mix (synth + monitored
     /// slots + record-only slots). Sums are clamped to ±1.
     #[inline]
-    fn render_ext(&mut self, l: &mut [f32], r: &mut [f32], inputs: &[(&[f32], &[f32])], ext: Option<(&[f32], &[f32])>) {
+    fn render_ext(
+        &mut self,
+        l: &mut [f32],
+        r: &mut [f32],
+        inputs: &[(&[f32], &[f32])],
+        ext: Option<(&[f32], &[f32])>,
+    ) {
         self.engine.process_ext(l, r, ext);
         let n = l.len();
         let rec = self.shared.rec_armed.load(Ordering::Relaxed);
@@ -301,7 +360,9 @@ impl RtHost {
                         let _ = tx.push((ir[i] * g).clamp(-1.0, 1.0));
                     }
                 } else {
-                    self.shared.rec_dropped.fetch_add(n as u64, Ordering::Relaxed);
+                    self.shared
+                        .rec_dropped
+                        .fetch_add(n as u64, Ordering::Relaxed);
                 }
             }
         }
@@ -318,7 +379,8 @@ impl RtHost {
                         if self.shared.in_record[slot].load(Ordering::Relaxed)
                             && !self.shared.in_monitor[slot].load(Ordering::Relaxed)
                         {
-                            let g = f32::from_bits(self.shared.in_gain[slot].load(Ordering::Relaxed));
+                            let g =
+                                f32::from_bits(self.shared.in_gain[slot].load(Ordering::Relaxed));
                             if g.is_finite() && g > 0.0 {
                                 a = (a + il[i] * g).clamp(-1.0, 1.0);
                                 b = (b + ir[i] * g).clamp(-1.0, 1.0);
@@ -329,7 +391,9 @@ impl RtHost {
                     let _ = self.rec_tx.push(b);
                 }
             } else {
-                self.shared.rec_dropped.fetch_add(n as u64, Ordering::Relaxed);
+                self.shared
+                    .rec_dropped
+                    .fetch_add(n as u64, Ordering::Relaxed);
             }
         }
     }
@@ -404,7 +468,8 @@ impl jack::ProcessHandler for Proc {
     fn process(&mut self, _: &jack::Client, ps: &jack::ProcessScope) -> jack::Control {
         // Router outputs: one writer per port for this cycle (no allocation).
         let mut it = self.outs.iter_mut();
-        let mut writers: [Option<jack::MidiWriter>; ROUTER_OUTS] = std::array::from_fn(|_| it.next().map(|p| p.writer(ps)));
+        let mut writers: [Option<jack::MidiWriter>; ROUTER_OUTS] =
+            std::array::from_fn(|_| it.next().map(|p| p.writer(ps)));
         let mut out = |d: u8, b: &[u8], time: u32| {
             if let Some(Some(w)) = writers.get_mut(d as usize - 1) {
                 let _ = w.write(&jack::RawMidi { time, bytes: b });
@@ -424,7 +489,11 @@ impl jack::ProcessHandler for Proc {
                 self.zero_cc_seen = gen;
                 let mut w = self.zero_motion.writer(ps);
                 let packed = self.host.shared.zero_cc.load(Ordering::Relaxed);
-                let (p, r, t) = ((packed & 0xff) as u8, ((packed >> 8) & 0xff) as u8, ((packed >> 16) & 0xff) as u8);
+                let (p, r, t) = (
+                    (packed & 0xff) as u8,
+                    ((packed >> 8) & 0xff) as u8,
+                    ((packed >> 16) & 0xff) as u8,
+                );
                 for m in [[0xB0, 16, p], [0xB0, 17, r], [0xB0, 18, t]] {
                     let _ = w.write(&jack::RawMidi { time: 0, bytes: &m });
                     self.host.motion(&m, &mut out);
@@ -475,44 +544,107 @@ pub struct JackBackend {
 
 impl JackBackend {
     /// Opens the client (never starts a JACK server) and builds the engine at the graph rate.
-    pub fn start(shared: Arc<RtShared>, audio_cpu: usize) -> Result<(JackBackend, RtLinks, Arc<Stats>), String> {
+    pub fn start(
+        shared: Arc<RtShared>,
+        audio_cpu: usize,
+    ) -> Result<(JackBackend, RtLinks, Arc<Stats>), String> {
         let (client, _st) = jack::Client::new(CLIENT_NAME, jack::ClientOptions::NO_START_SERVER)
             .map_err(|e| format!("JACK/PipeWire client: {e:?}"))?;
         let sr = client.sample_rate() as f32;
         let bufsize = client.buffer_size();
         let mut midi = Vec::new();
         for n in MIDI_PORTS {
-            midi.push(client.register_port(n, jack::MidiIn::default()).map_err(|e| format!("{n}: {e:?}"))?);
+            midi.push(
+                client
+                    .register_port(n, jack::MidiIn::default())
+                    .map_err(|e| format!("{n}: {e:?}"))?,
+            );
         }
-        let out_l = client.register_port("out_l", jack::AudioOut::default()).map_err(|e| format!("{e:?}"))?;
-        let out_r = client.register_port("out_r", jack::AudioOut::default()).map_err(|e| format!("{e:?}"))?;
+        let out_l = client
+            .register_port("out_l", jack::AudioOut::default())
+            .map_err(|e| format!("{e:?}"))?;
+        let out_r = client
+            .register_port("out_r", jack::AudioOut::default())
+            .map_err(|e| format!("{e:?}"))?;
         let mut meters = Vec::new();
         for k in 0..METER_PORTS {
-            meters.push(client.register_port(&format!("{METER_PREFIX}{}", k + 1), jack::AudioIn::default()).map_err(|e| format!("meter: {e:?}"))?);
+            meters.push(
+                client
+                    .register_port(
+                        &format!("{METER_PREFIX}{}", k + 1),
+                        jack::AudioIn::default(),
+                    )
+                    .map_err(|e| format!("meter: {e:?}"))?,
+            );
         }
         let mut ins_l_v = Vec::with_capacity(INPUT_SLOTS);
         let mut ins_r_v = Vec::with_capacity(INPUT_SLOTS);
         for k in 0..INPUT_SLOTS {
             let [ln, rn] = slot_port_names(k).expect("slot");
-            ins_l_v.push(client.register_port(ln, jack::AudioIn::default()).map_err(|e| format!("{ln}: {e:?}"))?);
-            ins_r_v.push(client.register_port(rn, jack::AudioIn::default()).map_err(|e| format!("{rn}: {e:?}"))?);
+            ins_l_v.push(
+                client
+                    .register_port(ln, jack::AudioIn::default())
+                    .map_err(|e| format!("{ln}: {e:?}"))?,
+            );
+            ins_r_v.push(
+                client
+                    .register_port(rn, jack::AudioIn::default())
+                    .map_err(|e| format!("{rn}: {e:?}"))?,
+            );
         }
         let ins_l: [jack::Port<jack::AudioIn>; INPUT_SLOTS] = ins_l_v.try_into().ok().unwrap();
         let ins_r: [jack::Port<jack::AudioIn>; INPUT_SLOTS] = ins_r_v.try_into().ok().unwrap();
-        let zero_motion = client.register_port(ZERO_MOTION_PORT, jack::MidiOut::default()).map_err(|e| format!("{e:?}"))?;
+        let zero_motion = client
+            .register_port(ZERO_MOTION_PORT, jack::MidiOut::default())
+            .map_err(|e| format!("{e:?}"))?;
         let mut outs = Vec::new();
         for k in 0..ROUTER_OUTS {
-            outs.push(client.register_port(&format!("{ROUTER_OUT_PREFIX}{}", k + 1), jack::MidiOut::default()).map_err(|e| format!("{e:?}"))?);
+            outs.push(
+                client
+                    .register_port(
+                        &format!("{ROUTER_OUT_PREFIX}{}", k + 1),
+                        jack::MidiOut::default(),
+                    )
+                    .map_err(|e| format!("{e:?}"))?,
+            );
         }
-        let eng_l = client.register_port(ENGINE_PORTS[0], jack::AudioIn::default()).map_err(|e| format!("{e:?}"))?;
-        let eng_r = client.register_port(ENGINE_PORTS[1], jack::AudioIn::default()).map_err(|e| format!("{e:?}"))?;
+        let eng_l = client
+            .register_port(ENGINE_PORTS[0], jack::AudioIn::default())
+            .map_err(|e| format!("{e:?}"))?;
+        let eng_r = client
+            .register_port(ENGINE_PORTS[1], jack::AudioIn::default())
+            .map_err(|e| format!("{e:?}"))?;
         let engine = Engine::new(sr);
         let (host, links) = rt_pair(engine, shared.clone(), audio_cpu, sr);
         let stats = host.stats();
         let active = client
-            .activate_async(Notes { shared }, Proc { host, midi, out_l, out_r, meters, ins_l, ins_r, zero_motion, zero_cc_seen: 0, outs, eng_l, eng_r })
+            .activate_async(
+                Notes { shared },
+                Proc {
+                    host,
+                    midi,
+                    out_l,
+                    out_r,
+                    meters,
+                    ins_l,
+                    ins_r,
+                    zero_motion,
+                    zero_cc_seen: 0,
+                    outs,
+                    eng_l,
+                    eng_r,
+                },
+            )
             .map_err(|e| format!("activate: {e:?}"))?;
-        Ok((JackBackend { client: Mutex::new(Some(active)), sr, bufsize }, links, stats))
+        Ok((
+            JackBackend {
+                client: Mutex::new(Some(active)),
+                sr,
+                bufsize,
+            },
+            links,
+            stats,
+        ))
     }
 
     fn with<T>(&self, f: impl FnOnce(&jack::Client) -> T) -> Option<T> {
@@ -560,12 +692,26 @@ impl AudioBackend for JackBackend {
                 }
                 if let Some(p) = c.port_by_name(&name) {
                     let fl = p.flags();
-                    let (client, short) = name.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((String::new(), name.clone()));
+                    let (client, short) = name
+                        .split_once(':')
+                        .map(|(a, b)| (a.to_string(), b.to_string()))
+                        .unwrap_or((String::new(), name.clone()));
                     out.push(GraphPort {
                         kind: kind_of(&p.port_type().unwrap_or_default()),
-                        dir: if fl.contains(jack::PortFlags::IS_OUTPUT) { "out" } else { "in" },
+                        dir: if fl.contains(jack::PortFlags::IS_OUTPUT) {
+                            "out"
+                        } else {
+                            "in"
+                        },
                         physical: fl.contains(jack::PortFlags::IS_PHYSICAL),
-                        connections: if fl.contains(jack::PortFlags::IS_OUTPUT) { p.get_connections().into_iter().filter(|c| !is_meter_port(c)).collect() } else { vec![] },
+                        connections: if fl.contains(jack::PortFlags::IS_OUTPUT) {
+                            p.get_connections()
+                                .into_iter()
+                                .filter(|c| !is_meter_port(c))
+                                .collect()
+                        } else {
+                            vec![]
+                        },
                         name,
                         client,
                         short,
@@ -580,13 +726,22 @@ impl AudioBackend for JackBackend {
         (k < METER_PORTS).then(|| format!("{CLIENT_NAME}:{METER_PREFIX}{}", k + 1))
     }
     fn input_slot_ports(&self, k: usize) -> Option<[String; 2]> {
-        slot_port_names(k).map(|[a, b]| [format!("{CLIENT_NAME}:{a}"), format!("{CLIENT_NAME}:{b}")])
+        slot_port_names(k)
+            .map(|[a, b]| [format!("{CLIENT_NAME}:{a}"), format!("{CLIENT_NAME}:{b}")])
     }
     fn connect(&self, from: &str, to: &str) -> Result<(), String> {
-        self.with(|c| c.connect_ports_by_name(from, to).map_err(|e| format!("{e:?}"))).unwrap_or(Err("client closed".into()))
+        self.with(|c| {
+            c.connect_ports_by_name(from, to)
+                .map_err(|e| format!("{e:?}"))
+        })
+        .unwrap_or(Err("client closed".into()))
     }
     fn disconnect(&self, from: &str, to: &str) -> Result<(), String> {
-        self.with(|c| c.disconnect_ports_by_name(from, to).map_err(|e| format!("{e:?}"))).unwrap_or(Err("client closed".into()))
+        self.with(|c| {
+            c.disconnect_ports_by_name(from, to)
+                .map_err(|e| format!("{e:?}"))
+        })
+        .unwrap_or(Err("client closed".into()))
     }
     fn midi_sources(&self) -> Vec<String> {
         self.with(|c| {
@@ -610,7 +765,10 @@ impl AudioBackend for JackBackend {
         .unwrap_or_default()
     }
     fn output_ports(&self) -> [String; 2] {
-        [format!("{CLIENT_NAME}:out_l"), format!("{CLIENT_NAME}:out_r")]
+        [
+            format!("{CLIENT_NAME}:out_l"),
+            format!("{CLIENT_NAME}:out_r"),
+        ]
     }
 }
 
@@ -644,7 +802,10 @@ fn load_demo_graph() -> Option<Vec<GraphPort>> {
             .into_iter()
             .map(|p| {
                 let name = canon_port(&p.name);
-                let (client, short) = name.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or_default();
+                let (client, short) = name
+                    .split_once(':')
+                    .map(|(a, b)| (a.to_string(), b.to_string()))
+                    .unwrap_or_default();
                 GraphPort {
                     name,
                     client,
@@ -687,7 +848,15 @@ impl NullBackend {
                 }
             })
             .expect("spawn null audio");
-        (NullBackend { sr, stop, demo: load_demo_graph().map(Mutex::new) }, links, stats)
+        (
+            NullBackend {
+                sr,
+                stop,
+                demo: load_demo_graph().map(Mutex::new),
+            },
+            links,
+            stats,
+        )
     }
 }
 
@@ -716,19 +885,53 @@ impl AudioBackend for NullBackend {
         }
         let mut v: Vec<GraphPort> = MIDI_PORTS
             .iter()
-            .map(|n| GraphPort { name: format!("{CLIENT_NAME}:{n}"), client: CLIENT_NAME.into(), short: n.to_string(), kind: "midi".into(), dir: "in", physical: false, connections: vec![] })
+            .map(|n| GraphPort {
+                name: format!("{CLIENT_NAME}:{n}"),
+                client: CLIENT_NAME.into(),
+                short: n.to_string(),
+                kind: "midi".into(),
+                dir: "in",
+                physical: false,
+                connections: vec![],
+            })
             .collect();
         for n in ["out_l", "out_r"] {
-            v.push(GraphPort { name: format!("{CLIENT_NAME}:{n}"), client: CLIENT_NAME.into(), short: n.into(), kind: "audio".into(), dir: "out", physical: false, connections: vec![] });
+            v.push(GraphPort {
+                name: format!("{CLIENT_NAME}:{n}"),
+                client: CLIENT_NAME.into(),
+                short: n.into(),
+                kind: "audio".into(),
+                dir: "out",
+                physical: false,
+                connections: vec![],
+            });
         }
-        v.push(GraphPort { name: format!("{CLIENT_NAME}:{ZERO_MOTION_PORT}"), client: CLIENT_NAME.into(), short: ZERO_MOTION_PORT.into(), kind: "midi".into(), dir: "out", physical: false, connections: vec![] });
+        v.push(GraphPort {
+            name: format!("{CLIENT_NAME}:{ZERO_MOTION_PORT}"),
+            client: CLIENT_NAME.into(),
+            short: ZERO_MOTION_PORT.into(),
+            kind: "midi".into(),
+            dir: "out",
+            physical: false,
+            connections: vec![],
+        });
         v
     }
     fn connect(&self, from: &str, to: &str) -> Result<(), String> {
-        let d = self.demo.as_ref().ok_or("no audio graph in the null backend")?;
+        let d = self
+            .demo
+            .as_ref()
+            .ok_or("no audio graph in the null backend")?;
         let mut g = d.lock().unwrap();
-        let kind_in = g.iter().find(|p| p.name == to && p.dir == "in").map(|p| p.kind.clone()).ok_or("no such input")?;
-        let src = g.iter_mut().find(|p| p.name == from && p.dir == "out").ok_or("no such output")?;
+        let kind_in = g
+            .iter()
+            .find(|p| p.name == to && p.dir == "in")
+            .map(|p| p.kind.clone())
+            .ok_or("no such input")?;
+        let src = g
+            .iter_mut()
+            .find(|p| p.name == from && p.dir == "out")
+            .ok_or("no such output")?;
         if src.kind != kind_in {
             return Err("port types differ".into());
         }
@@ -739,9 +942,15 @@ impl AudioBackend for NullBackend {
         Ok(())
     }
     fn disconnect(&self, from: &str, to: &str) -> Result<(), String> {
-        let d = self.demo.as_ref().ok_or("no audio graph in the null backend")?;
+        let d = self
+            .demo
+            .as_ref()
+            .ok_or("no audio graph in the null backend")?;
         let mut g = d.lock().unwrap();
-        let src = g.iter_mut().find(|p| p.name == from).ok_or("no such output")?;
+        let src = g
+            .iter_mut()
+            .find(|p| p.name == from)
+            .ok_or("no such output")?;
         src.connections.retain(|c| c != to);
         Ok(())
     }
@@ -752,10 +961,14 @@ impl AudioBackend for NullBackend {
         MIDI_PORTS.get(k).map(|n| format!("{CLIENT_NAME}:{n}"))
     }
     fn input_slot_ports(&self, k: usize) -> Option<[String; 2]> {
-        slot_port_names(k).map(|[a, b]| [format!("{CLIENT_NAME}:{a}"), format!("{CLIENT_NAME}:{b}")])
+        slot_port_names(k)
+            .map(|[a, b]| [format!("{CLIENT_NAME}:{a}"), format!("{CLIENT_NAME}:{b}")])
     }
     fn output_ports(&self) -> [String; 2] {
-        [format!("{CLIENT_NAME}:out_l"), format!("{CLIENT_NAME}:out_r")]
+        [
+            format!("{CLIENT_NAME}:out_l"),
+            format!("{CLIENT_NAME}:out_r"),
+        ]
     }
 }
 
@@ -767,7 +980,10 @@ mod tests {
     fn old_synth_port_names_map_to_the_new_node() {
         assert_eq!(canon_port("tbase-synth:out_l"), "Trillium Synth:out_l");
         assert_eq!(canon_port("tbase-synth:midi_in"), "Trillium Synth:midi_in");
-        assert_eq!(canon_port("Built-in Audio Stereo:playback_FL"), "Built-in Audio Stereo:playback_FL");
+        assert_eq!(
+            canon_port("Built-in Audio Stereo:playback_FL"),
+            "Built-in Audio Stereo:playback_FL"
+        );
         assert_eq!(canon_port("tbase-synthesizer:x"), "tbase-synthesizer:x");
         assert!(is_meter_port("Trillium Synth:meter_3"));
         assert!(!is_meter_port("Trillium Synth:midi_in"));

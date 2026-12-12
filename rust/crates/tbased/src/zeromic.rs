@@ -70,28 +70,54 @@ impl Bridge {
     pub fn start(device: &Path) -> Result<Bridge, String> {
         let path = device.to_path_buf();
         if !path.exists() {
-            return Err(format!("{} is not present (is the Zero plugged in?)", path.display()));
+            return Err(format!(
+                "{} is not present (is the Zero plugged in?)",
+                path.display()
+            ));
         }
         let (client, _st) = jack::Client::new(CLIENT_NAME, jack::ClientOptions::NO_START_SERVER)
             .map_err(|e| format!("PipeWire client: {e:?}"))?;
         if client.sample_rate() != pcm::HOST_HZ {
-            return Err(format!("graph is {} Hz, expected {}", client.sample_rate(), pcm::HOST_HZ));
+            return Err(format!(
+                "graph is {} Hz, expected {}",
+                client.sample_rate(),
+                pcm::HOST_HZ
+            ));
         }
-        let fl = client.register_port("capture_FL", jack::AudioOut::default()).map_err(|e| format!("{e:?}"))?;
-        let fr = client.register_port("capture_FR", jack::AudioOut::default()).map_err(|e| format!("{e:?}"))?;
+        let fl = client
+            .register_port("capture_FL", jack::AudioOut::default())
+            .map_err(|e| format!("{e:?}"))?;
+        let fr = client
+            .register_port("capture_FR", jack::AudioOut::default())
+            .map_err(|e| format!("{e:?}"))?;
         let (mut tx, rx) = rtrb::RingBuffer::<f32>::new(RING);
         let stop = Arc::new(AtomicBool::new(false));
         let dropped = Arc::new(AtomicU64::new(0));
         let peak = Arc::new(AtomicU32::new(0));
         let active = client
-            .activate_async((), Proc { rx, dropped: dropped.clone(), peak: peak.clone(), ports: vec![fl, fr], scratch: [0.0; 2048] })
+            .activate_async(
+                (),
+                Proc {
+                    rx,
+                    dropped: dropped.clone(),
+                    peak: peak.clone(),
+                    ports: vec![fl, fr],
+                    scratch: [0.0; 2048],
+                },
+            )
             .map_err(|e| format!("activate: {e:?}"))?;
         let stop_r = stop.clone();
         let reader = std::thread::Builder::new()
             .name("zero-mic".into())
             .spawn(move || read_loop(path, &mut tx, &stop_r))
             .map_err(|e| e.to_string())?;
-        Ok(Bridge { stop, dropped, peak, reader: Some(reader), _client: Some(active) })
+        Ok(Bridge {
+            stop,
+            dropped,
+            peak,
+            reader: Some(reader),
+            _client: Some(active),
+        })
     }
 
     pub fn dropped(&self) -> u64 {
@@ -128,12 +154,19 @@ const POLL_MS: i32 = 50;
 /// a blocking `read` on an idle port never returns, and the Zero sends nothing on
 /// this port once its microphone is off.
 fn open_port(path: &Path) -> std::io::Result<std::fs::File> {
-    OpenOptions::new().read(true).custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK).open(path)
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK)
+        .open(path)
 }
 
 /// Waits up to `POLL_MS` for the port to become readable (or hang up).
 fn wait_readable(file: &std::fs::File) -> bool {
-    let mut pfd = libc::pollfd { fd: std::os::unix::io::AsRawFd::as_raw_fd(file), events: libc::POLLIN, revents: 0 };
+    let mut pfd = libc::pollfd {
+        fd: std::os::unix::io::AsRawFd::as_raw_fd(file),
+        events: libc::POLLIN,
+        revents: 0,
+    };
     // SAFETY: one valid pollfd for the duration of the call.
     let n = unsafe { libc::poll(&mut pfd, 1, POLL_MS) };
     n > 0
@@ -172,7 +205,10 @@ fn read_loop(path: PathBuf, tx: &mut rtrb::Producer<f32>, stop: &AtomicBool) {
                     }
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::Interrupted => {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::Interrupted =>
+            {
                 std::thread::sleep(Duration::from_millis(2));
             }
             Err(_) => {
@@ -202,14 +238,27 @@ mod tests {
         let (mut master, mut slave) = (0, 0);
         let mut name = [0 as libc::c_char; 128];
         // SAFETY: valid out-pointers; default termios and window size.
-        let r = unsafe { libc::openpty(&mut master, &mut slave, name.as_mut_ptr(), std::ptr::null(), std::ptr::null()) };
+        let r = unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                name.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+        };
         assert_eq!(r, 0, "openpty");
         // SAFETY: the slave is reopened by path below; this fd is not needed.
         unsafe { libc::close(slave) };
         // SAFETY: openpty wrote a NUL-terminated path.
-        let path = unsafe { CStr::from_ptr(name.as_ptr()) }.to_string_lossy().into_owned();
+        let path = unsafe { CStr::from_ptr(name.as_ptr()) }
+            .to_string_lossy()
+            .into_owned();
         // SAFETY: master is a fresh fd owned by the returned File.
-        (unsafe { std::fs::File::from_raw_fd(master) }, PathBuf::from(path))
+        (
+            unsafe { std::fs::File::from_raw_fd(master) },
+            PathBuf::from(path),
+        )
     }
 
     #[test]
@@ -223,7 +272,11 @@ mod tests {
         let t = Instant::now();
         stop.store(true, Ordering::Relaxed);
         h.join().unwrap();
-        assert!(t.elapsed() < Duration::from_millis(500), "stop took {:?}", t.elapsed());
+        assert!(
+            t.elapsed() < Duration::from_millis(500),
+            "stop took {:?}",
+            t.elapsed()
+        );
     }
 
     #[test]
@@ -242,7 +295,11 @@ mod tests {
             let t = Instant::now();
             stop.store(true, Ordering::Relaxed);
             h.join().unwrap();
-            assert!(t.elapsed() < Duration::from_millis(500), "stop took {:?}", t.elapsed());
+            assert!(
+                t.elapsed() < Duration::from_millis(500),
+                "stop took {:?}",
+                t.elapsed()
+            );
             drop(rx);
         }
     }

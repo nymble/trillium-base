@@ -21,7 +21,12 @@ fn run(cmd: &str, args: &[&str]) -> Option<String> {
 }
 
 pub fn temperature_c() -> Option<f32> {
-    fs::read_to_string("/sys/class/thermal/thermal_zone0/temp").ok()?.trim().parse::<f32>().ok().map(|m| m / 1000.0)
+    fs::read_to_string("/sys/class/thermal/thermal_zone0/temp")
+        .ok()?
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .map(|m| m / 1000.0)
 }
 
 #[derive(Default, Clone)]
@@ -34,8 +39,14 @@ impl CpuSampler {
     pub fn sample(&mut self) -> Vec<f32> {
         let s = fs::read_to_string("/proc/stat").unwrap_or_default();
         let mut cur = vec![];
-        for line in s.lines().filter(|l| l.starts_with("cpu") && l.as_bytes().get(3).is_some_and(|c| c.is_ascii_digit())) {
-            let v: Vec<u64> = line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
+        for line in s.lines().filter(|l| {
+            l.starts_with("cpu") && l.as_bytes().get(3).is_some_and(|c| c.is_ascii_digit())
+        }) {
+            let v: Vec<u64> = line
+                .split_whitespace()
+                .skip(1)
+                .filter_map(|x| x.parse().ok())
+                .collect();
             let idle = v.get(3).copied().unwrap_or(0) + v.get(4).copied().unwrap_or(0);
             let total: u64 = v.iter().take(8).sum();
             cur.push((total, idle));
@@ -55,7 +66,13 @@ impl CpuSampler {
 
 pub fn mem_used_pct() -> f32 {
     let s = fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let get = |k: &str| s.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    let get = |k: &str| {
+        s.lines()
+            .find(|l| l.starts_with(k))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
     let (t, a) = (get("MemTotal:"), get("MemAvailable:"));
     if t > 0.0 {
         (100.0 * (1.0 - a / t)) as f32
@@ -65,7 +82,12 @@ pub fn mem_used_pct() -> f32 {
 }
 
 pub fn loadavg() -> String {
-    fs::read_to_string("/proc/loadavg").unwrap_or_default().split_whitespace().take(3).collect::<Vec<_>>().join(" ")
+    fs::read_to_string("/proc/loadavg")
+        .unwrap_or_default()
+        .split_whitespace()
+        .take(3)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[derive(Clone, Debug, Serialize, Default)]
@@ -83,7 +105,12 @@ pub fn sinks() -> Vec<Sink> {
         .filter_map(|l| {
             let c: Vec<&str> = l.split('\t').collect();
             if c.len() >= 5 {
-                Some(Sink { id: c[0].into(), name: c[1].into(), format: c[3].into(), state: c[4].into() })
+                Some(Sink {
+                    id: c[0].into(),
+                    name: c[1].into(),
+                    format: c[3].into(),
+                    state: c[4].into(),
+                })
             } else {
                 None
             }
@@ -93,9 +120,15 @@ pub fn sinks() -> Vec<Sink> {
 
 /// Suspends and resumes a sink (the documented recovery for the DAC dropout state).
 pub fn bounce_sink(name: &str) -> Result<(), String> {
-    let a = Command::new("pactl").args(["suspend-sink", name, "1"]).status().map_err(|e| e.to_string())?;
+    let a = Command::new("pactl")
+        .args(["suspend-sink", name, "1"])
+        .status()
+        .map_err(|e| e.to_string())?;
     std::thread::sleep(std::time::Duration::from_millis(1000));
-    let b = Command::new("pactl").args(["suspend-sink", name, "0"]).status().map_err(|e| e.to_string())?;
+    let b = Command::new("pactl")
+        .args(["suspend-sink", name, "0"])
+        .status()
+        .map_err(|e| e.to_string())?;
     if a.success() && b.success() {
         Ok(())
     } else {
@@ -120,8 +153,12 @@ pub fn listening() -> Vec<Listen> {
             continue;
         }
         let local = c[4];
-        let Some((addr, port)) = local.rsplit_once(':') else { continue };
-        let Ok(port) = port.parse::<u16>() else { continue };
+        let Some((addr, port)) = local.rsplit_once(':') else {
+            continue;
+        };
+        let Ok(port) = port.parse::<u16>() else {
+            continue;
+        };
         let addr = addr.trim_matches(|ch| ch == '[' || ch == ']').to_string();
         let scope = if addr.starts_with("127.") || addr == "::1" {
             "localhost"
@@ -136,8 +173,17 @@ pub fn listening() -> Vec<Listen> {
             continue;
         }
         let service = port_owner(&proto, port).to_string();
-        if !v.iter().any(|x: &Listen| x.proto == proto && x.port == port && x.scope == scope) {
-            v.push(Listen { proto, addr, port, scope, service });
+        if !v
+            .iter()
+            .any(|x: &Listen| x.proto == proto && x.port == port && x.scope == scope)
+        {
+            v.push(Listen {
+                proto,
+                addr,
+                port,
+                scope,
+                service,
+            });
         }
     }
     v.sort_by_key(|x| (x.port, x.proto.clone()));
@@ -215,11 +261,21 @@ fn unit_active(user: bool, unit: &str) -> bool {
         a.push("--user");
     }
     a.extend(["is-active", "--quiet", unit]);
-    Command::new("systemctl").args(&a).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    Command::new("systemctl")
+        .args(&a)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 fn process_running(name: &str) -> bool {
-    Command::new("pgrep").args(["-x", name]).output().map(|o| o.status.success()).unwrap_or(false)
+    Command::new("pgrep")
+        .args(["-x", name])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
 }
 
 /// Typed confirmation required to switch SSH off from the console.
@@ -229,17 +285,33 @@ fn run_status(cmd: &str, args: &[&str], timeout_s: u64) -> Result<String, String
     let mut c = Command::new("timeout");
     c.arg(timeout_s.to_string()).arg(cmd).args(args);
     let out = c.output().map_err(|e| format!("{cmd}: {e}"))?;
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)).trim().to_string();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+    .trim()
+    .to_string();
     if out.status.success() {
         Ok(text)
     } else {
-        Err(if text.is_empty() { format!("{cmd} failed ({})", out.status) } else { text })
+        Err(if text.is_empty() {
+            format!("{cmd} failed ({})", out.status)
+        } else {
+            text
+        })
     }
 }
 
 fn user_unit_reset(unit: &str) {
-    let _ = Command::new("systemctl").args(["--user", "stop", unit]).stderr(std::process::Stdio::null()).status();
-    let _ = Command::new("systemctl").args(["--user", "reset-failed", unit]).stderr(std::process::Stdio::null()).status();
+    let _ = Command::new("systemctl")
+        .args(["--user", "stop", unit])
+        .stderr(std::process::Stdio::null())
+        .status();
+    let _ = Command::new("systemctl")
+        .args(["--user", "reset-failed", unit])
+        .stderr(std::process::Stdio::null())
+        .status();
 }
 
 /// Switches a console-controlled service. Returns the command's message. The Trillium Base synth
@@ -302,7 +374,18 @@ pub fn services(engine_running: bool) -> Vec<Service> {
                 Probe::SystemUnit(u) => unit_active(false, u),
                 Probe::Process(p) => process_running(p),
             };
-            Service { id: d.id, name: d.name, kind: d.kind, ports: d.ports, risk: d.risk, severity: d.severity, control: d.control, how: d.how, active, detail: String::new() }
+            Service {
+                id: d.id,
+                name: d.name,
+                kind: d.kind,
+                ports: d.ports,
+                risk: d.risk,
+                severity: d.severity,
+                control: d.control,
+                how: d.how,
+                active,
+                detail: String::new(),
+            }
         })
         .collect()
 }
@@ -318,10 +401,16 @@ pub struct UsbDev {
 
 pub fn usb_devices() -> Vec<UsbDev> {
     let mut v = vec![];
-    let Ok(rd) = fs::read_dir("/sys/bus/usb/devices") else { return v };
+    let Ok(rd) = fs::read_dir("/sys/bus/usb/devices") else {
+        return v;
+    };
     for e in rd.flatten() {
         let p = e.path();
-        let rd = |f: &str| fs::read_to_string(p.join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
+        let rd = |f: &str| {
+            fs::read_to_string(p.join(f))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        };
         let vid = rd("idVendor");
         if vid.is_empty() || rd("bDeviceClass") == "09" {
             continue; // not a device, or a hub
@@ -340,7 +429,13 @@ pub fn usb_devices() -> Vec<UsbDev> {
                 }
             }
         }
-        v.push(UsbDev { id: format!("{vid}:{}", rd("idProduct")), vendor: rd("manufacturer"), product: rd("product"), midi, audio });
+        v.push(UsbDev {
+            id: format!("{vid}:{}", rd("idProduct")),
+            vendor: rd("manufacturer"),
+            product: rd("product"),
+            midi,
+            audio,
+        });
     }
     v.sort_by(|a, b| a.product.cmp(&b.product));
     v
@@ -362,25 +457,51 @@ pub fn free_mb(path: &std::path::Path) -> Option<u64> {
 }
 
 pub fn lan_addresses() -> Vec<String> {
-    run("hostname", &["-I"]).unwrap_or_default().split_whitespace().filter(|a| !a.starts_with("fe80")).map(|s| s.to_string()).collect()
+    run("hostname", &["-I"])
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter(|a| !a.starts_with("fe80"))
+        .map(|s| s.to_string())
+        .collect()
 }
-
 
 // ---------------------------------------------------------------- versions
 
 fn read_trim(p: &str) -> String {
-    fs::read_to_string(p).map(|s| s.trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string()).unwrap_or_default()
+    fs::read_to_string(p)
+        .map(|s| {
+            s.trim_matches(|c: char| c.is_whitespace() || c == '\0')
+                .to_string()
+        })
+        .unwrap_or_default()
 }
 
 /// Software and hardware versions (no serial numbers).
 pub fn versions() -> serde_json::Value {
     let os = fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let pretty = os.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).unwrap_or("").trim_matches('"').to_string();
+    let pretty = os
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+        .unwrap_or("")
+        .trim_matches('"')
+        .to_string();
     let pw = run("pipewire", &["--version"]).unwrap_or_default();
-    let pw = pw.lines().find_map(|l| l.split("libpipewire ").nth(1)).unwrap_or("").trim().to_string();
+    let pw = pw
+        .lines()
+        .find_map(|l| l.split("libpipewire ").nth(1))
+        .unwrap_or("")
+        .trim()
+        .to_string();
     let fw = run("vcgencmd", &["version"]).unwrap_or_default();
     let fw_date = fw.lines().next().unwrap_or("").trim().to_string();
-    let fw_ver = fw.lines().find_map(|l| l.strip_prefix("version ")).unwrap_or("").split_whitespace().next().unwrap_or("").to_string();
+    let fw_ver = fw
+        .lines()
+        .find_map(|l| l.strip_prefix("version "))
+        .unwrap_or("")
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_string();
     let boot = run("vcgencmd", &["bootloader_version"]).unwrap_or_default();
     let boot = boot.lines().next().unwrap_or("").trim().to_string();
     serde_json::json!({
@@ -399,14 +520,37 @@ pub fn versions() -> serde_json::Value {
 /// Attached disks and partitions from lsblk (sizes in bytes), with drive temperature from
 /// hwmon when the kernel exposes it (NVMe, drivetemp). No root needed.
 pub fn storage() -> serde_json::Value {
-    let raw = run("lsblk", &["-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINT,FSSIZE,FSUSED,FSAVAIL,TRAN,MODEL,RM,RO"]).unwrap_or_default();
-    let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap_or(serde_json::json!({ "blockdevices": [] }));
+    let raw = run(
+        "lsblk",
+        &[
+            "-J",
+            "-b",
+            "-o",
+            "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINT,FSSIZE,FSUSED,FSAVAIL,TRAN,MODEL,RM,RO",
+        ],
+    )
+    .unwrap_or_default();
+    let mut v: serde_json::Value =
+        serde_json::from_str(&raw).unwrap_or(serde_json::json!({ "blockdevices": [] }));
     if let Some(devs) = v.get_mut("blockdevices").and_then(|d| d.as_array_mut()) {
-        devs.retain(|d| !matches!(d["type"].as_str(), Some("loop") | Some("rom")) && !d["name"].as_str().unwrap_or("").starts_with("zram"));
+        devs.retain(|d| {
+            !matches!(d["type"].as_str(), Some("loop") | Some("rom"))
+                && !d["name"].as_str().unwrap_or("").starts_with("zram")
+        });
         for d in devs.iter_mut() {
             let name = d["name"].as_str().unwrap_or("").to_string();
-            d["temp_c"] = disk_temp(&name).map(serde_json::Value::from).unwrap_or(serde_json::Value::Null);
-            d["kind"] = serde_json::Value::from(if name.starts_with("mmcblk") { "SD card" } else if name.starts_with("nvme") { "NVMe" } else if d["tran"].as_str() == Some("usb") { "USB drive" } else { "disk" });
+            d["temp_c"] = disk_temp(&name)
+                .map(serde_json::Value::from)
+                .unwrap_or(serde_json::Value::Null);
+            d["kind"] = serde_json::Value::from(if name.starts_with("mmcblk") {
+                "SD card"
+            } else if name.starts_with("nvme") {
+                "NVMe"
+            } else if d["tran"].as_str() == Some("usb") {
+                "USB drive"
+            } else {
+                "disk"
+            });
         }
     }
     v
@@ -444,13 +588,25 @@ pub fn source_formats() -> Vec<(String, String, tbase_core::input::FormatHint)> 
         if name.ends_with(".monitor") || name.starts_with("raop_sink") {
             continue;
         }
-        let desc = s["description"].as_str().or(s.get("description").and_then(|d| d.as_str())).unwrap_or("").to_string();
+        let desc = s["description"]
+            .as_str()
+            .or(s.get("description").and_then(|d| d.as_str()))
+            .unwrap_or("")
+            .to_string();
         let samp = &s["sample"];
         let rate = samp["rate"].as_u64().unwrap_or(0) as u32;
         let channels = samp["channels"].as_u64().unwrap_or(0) as u32;
         let fmt = samp["format"].as_str().unwrap_or("");
         let bits = format_bits(fmt);
-        out.push((name, desc, tbase_core::input::FormatHint { rate, channels, bits }));
+        out.push((
+            name,
+            desc,
+            tbase_core::input::FormatHint {
+                rate,
+                channels,
+                bits,
+            },
+        ));
     }
     out
 }
@@ -458,7 +614,10 @@ pub fn source_formats() -> Vec<(String, String, tbase_core::input::FormatHint)> 
 fn format_bits(fmt: &str) -> u32 {
     let f = fmt.to_ascii_lowercase();
     for w in [32, 24, 16, 8] {
-        if f.contains(&format!("s{w}")) || f.contains(&format!("f{w}")) || f.contains(&format!("u{w}")) {
+        if f.contains(&format!("s{w}"))
+            || f.contains(&format!("f{w}"))
+            || f.contains(&format!("u{w}"))
+        {
             return w;
         }
     }

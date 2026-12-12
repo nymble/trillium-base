@@ -11,23 +11,42 @@ const SR: f32 = 48_000.0;
 
 fn sine(hz: f32, rate: f32, secs: f32) -> Sample {
     let n = (rate * secs) as usize;
-    let data = (0..n).map(|i| (i as f32 / rate * hz * std::f32::consts::TAU).sin() * 0.5).collect();
-    Sample { data, channels: 1, frames: n, rate }
+    let data = (0..n)
+        .map(|i| (i as f32 / rate * hz * std::f32::consts::TAU).sin() * 0.5)
+        .collect();
+    Sample {
+        data,
+        channels: 1,
+        frames: n,
+        rate,
+    }
 }
 
 fn engine(inst: sampler::Instrument) -> Engine {
     let mut e = Engine::new(SR);
     let p = SlotParams {
         wave: Waveform::Sampler,
-        filter: FilterParams { enabled: false, ..Default::default() },
-        amp_env: Env { a: 0.001, d: 0.1, s: 1.0, r: 0.05 },
+        filter: FilterParams {
+            enabled: false,
+            ..Default::default()
+        },
+        amp_env: Env {
+            a: 0.001,
+            d: 0.1,
+            s: 1.0,
+            r: 0.05,
+        },
         vel_to_amp: 0.0,
         ..Default::default()
     };
     e.apply(Cmd::SetSlot(0, p));
     e.apply(Cmd::SetInstrument(0, Some(Arc::new(inst))));
     let mut rt = RouteTable::new();
-    rt.push(CompiledRoute { port_mask: u32::MAX, slot: 0, ..Default::default() });
+    rt.push(CompiledRoute {
+        port_mask: u32::MAX,
+        slot: 0,
+        ..Default::default()
+    });
     e.apply(Cmd::SetRoutes(Box::new(rt)));
     e.apply(Cmd::Run(true));
     e
@@ -90,7 +109,10 @@ fn sfz_inheritance_and_paths() {
 
 fn write_wav(path: &std::path::Path, s: &[f32], rate: u32, chans: u16) {
     let mut b = vec![];
-    let data: Vec<u8> = s.iter().flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect();
+    let data: Vec<u8> = s
+        .iter()
+        .flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())
+        .collect();
     b.extend(b"RIFF");
     b.extend(((36 + data.len()) as u32).to_le_bytes());
     b.extend(b"WAVEfmt ");
@@ -142,7 +164,11 @@ fn loads_sfz_with_wav_samples_and_selects_zones() {
 fn pitch_follows_key_and_sample_rate() {
     let s = sine(440.0, 44_100.0, 2.0);
     let frames = s.frames as u32;
-    let mut e = engine(sampler::instrument("s", vec![s], vec![Zone::full(0, frames, 69.0)]));
+    let mut e = engine(sampler::instrument(
+        "s",
+        vec![s],
+        vec![Zone::full(0, frames, 69.0)],
+    ));
     e.midi(0, &[0x90, 81, 100]);
     let x = run(&mut e, 0.5);
     let f = hz(&x[4800..]);
@@ -159,7 +185,11 @@ fn unlooped_sample_ends_and_loop_sustains() {
     let s = sine(440.0, SR, 0.1);
     let frames = s.frames as u32;
     let mut z = Zone::full(0, frames, 69.0);
-    let mut e = engine(sampler::instrument("s", vec![sine(440.0, SR, 0.1)], vec![z]));
+    let mut e = engine(sampler::instrument(
+        "s",
+        vec![sine(440.0, SR, 0.1)],
+        vec![z],
+    ));
     e.midi(0, &[0x90, 69, 100]);
     let x = run(&mut e, 0.3);
     assert!(rms(&x[1000..4000]) > 0.01);
@@ -216,10 +246,12 @@ fn round_robin_alternates() {
     z2.seq_position = 2;
     let inst = sampler::instrument("rr", vec![a, b], vec![z1, z2]);
     let mut out = [0u16; 4];
-    let picks: Vec<u16> = (0..4).map(|rr| {
-        inst.select(60, 100, rr, 0.0, &mut out);
-        out[0]
-    }).collect();
+    let picks: Vec<u16> = (0..4)
+        .map(|rr| {
+            inst.select(60, 100, rr, 0.0, &mut out);
+            out[0]
+        })
+        .collect();
     assert_eq!(picks, vec![0, 1, 0, 1]);
     let mut e = engine(inst);
     let mut f = vec![];
@@ -230,12 +262,20 @@ fn round_robin_alternates() {
         e.midi(0, &[0x80, 60, 0]);
         run(&mut e, 0.2);
     }
-    assert!((f[0] - 200.0).abs() < 1.0 && (f[1] - 400.0).abs() < 1.0, "{f:?}");
+    assert!(
+        (f[0] - 200.0).abs() < 1.0 && (f[1] - 400.0).abs() < 1.0,
+        "{f:?}"
+    );
 }
 
 #[test]
 fn hermite_interpolation_is_exact_on_frames_and_smooth_between() {
-    let s = Sample { data: vec![0.0, 1.0, 0.0, -1.0, 0.0, 1.0], channels: 1, frames: 6, rate: SR };
+    let s = Sample {
+        data: vec![0.0, 1.0, 0.0, -1.0, 0.0, 1.0],
+        channels: 1,
+        frames: 6,
+        rate: SR,
+    };
     let z = Zone::full(0, 6, 60.0);
     for k in 0..6 {
         assert!((sampler::read(&s, &z, 0, k as f64, false) - s.data[k]).abs() < 1e-6);
@@ -248,7 +288,11 @@ fn hermite_interpolation_is_exact_on_frames_and_smooth_between() {
 fn replacing_instrument_stops_its_voices() {
     let s = sine(440.0, SR, 1.0);
     let n = s.frames as u32;
-    let mut e = engine(sampler::instrument("s", vec![s], vec![Zone::full(0, n, 69.0)]));
+    let mut e = engine(sampler::instrument(
+        "s",
+        vec![s],
+        vec![Zone::full(0, n, 69.0)],
+    ));
     e.midi(0, &[0x90, 69, 100]);
     run(&mut e, 0.05);
     assert_eq!(e.active_voices(), 1);
@@ -260,10 +304,13 @@ fn replacing_instrument_stops_its_voices() {
 /// Loads real banks when `TBASE_SFZ_CHECK` lists SFZ paths (colon-separated). Skipped otherwise.
 #[test]
 fn loads_external_banks_when_listed() {
-    let Ok(list) = std::env::var("TBASE_SFZ_CHECK") else { return };
+    let Ok(list) = std::env::var("TBASE_SFZ_CHECK") else {
+        return;
+    };
     for p in list.split(':').filter(|p| !p.is_empty()) {
         let t = std::time::Instant::now();
-        let inst = sampler::load_sfz(std::path::Path::new(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+        let inst =
+            sampler::load_sfz(std::path::Path::new(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
         eprintln!(
             "{p}: {} zones, {} samples, {:.1} MiB in RAM, {:?}, unsupported {:?}",
             inst.zones.len(),
