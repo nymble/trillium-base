@@ -47,6 +47,7 @@ The login user is `lab` (key-only SSH, passwordless sudo). Hostname is `pilab` (
 | [docs/architecture/README.md](./docs/architecture/README.md) | Architecture and goals: phylos (distributed core), suites, settings profile, feature gaps for beta testers |
 | [docs/architecture/multi-unit-hub.md](./docs/architecture/multi-unit-hub.md) | Multi-unit plan: leaf, hub and grandmaster, AES67 and PTP, per-zone delay, backup discussion |
 | [docs/image.md](./docs/image.md) | SD image recipe (rpi-image-gen, on `main`); building or flashing still needs approval |
+| [docs/hardware.md](./docs/hardware.md), [docs/install-and-first-boot.md](./docs/install-and-first-boot.md), [docs/sd-lifecycle.md](./docs/sd-lifecycle.md), `bin/tbase-nvme` | Hardware and parts (base and NVMe), install and first boot (one image, optional NVMe), SD card lifecycle, and the NVMe detect-and-provision tool |
 | [docs/network-tools.md](./docs/network-tools.md), [docs/proposals/egress-allowlist.md](./docs/proposals/egress-allowlist.md) | Packet tools (owner's network only) and a proposed egress allowlist (not applied) |
 | [docs/console-test-plan.md](./docs/console-test-plan.md), [docs/mac-console-requirements.md](./docs/mac-console-requirements.md), [docs/zpod-convergence.md](./docs/zpod-convergence.md) | Test plan, native Mac console requirements, ZPOD reuse and proposed API changes |
 

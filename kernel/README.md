@@ -11,6 +11,7 @@ and installed as the default on the lab unit on 2026-12-08, with `nohz_full=3 rc
 | `snapshots/2026-11-20-tbase.txt` | Boot and RT tuning snapshot (`scripts/capture-tuning.sh`, MAC scrubbed) |
 | `trillium-rt.fragment` | Proposed config deltas, each with its reason |
 | `cmdline-proposed.txt` | Kernel command-line additions for CPU 3 isolation (reference) |
+| `irq-affinity.sh` | Steers USB, network, NVMe and PCIe interrupts to CPUs 0-2 at boot (`irq-affinity.service`); never CPU 3 |
 | `cpu-isolation.sh` | Applies/reverts CPU 3 isolation: `cmdline.txt` (with backups) + boot service for IRQs, workqueues, kthreads |
 | `build-deb.sh` | Build recipe: stock config + fragment → `.deb` packages (built 2026-12-08) |
 
@@ -106,6 +107,10 @@ Rollback: set `kernel=kernel8_rt.img` in `config.txt` (and drop the `initramfs` 
 timestamps. The custom image does not replace `kernel8_rt.img`; it sits beside it as
 `kernel8_trillium.img` and `config.txt` selects it. Install it through tryboot as above.
 That step changes the boot partition and needs approval.
+
+## In the image
+
+`image/build.sh` ships this kernel as the default (`TBASE_KERNEL_DEB` = the .deb from `build-deb.sh`): the layer installs it beside the stock RT kernel and copies it to `kernel8_trillium.img` and `initramfs8_trillium`; `config.txt` selects it and the command line carries `nohz_full=3 rcu_nocbs=3 panic=10`. `TBASE_KERNEL=stock` builds the stock-kernel variant. The same rollback applies as above. Not yet built or boot-tested (see [../docs/image.md](../docs/image.md)).
 
 ## Measuring
 
