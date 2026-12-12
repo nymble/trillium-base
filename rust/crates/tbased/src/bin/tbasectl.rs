@@ -206,7 +206,7 @@ fn pair_qr() {
 fn hostname() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .map(|s| s.trim().to_string())
-        .unwrap_or_else(|_| "pilab".into())
+        .unwrap_or_else(|_| "tbase".into())
 }
 
 fn out(r: Result<String, String>) {

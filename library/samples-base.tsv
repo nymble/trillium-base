@@ -1,4 +1,4 @@
-# pilab base-pack sample banks (CC0 only). Fetched by scripts/fetch-samples.sh onto the device, never into git.
+# Trillium Base base-pack sample banks (CC0 only). Fetched by scripts/fetch-samples.sh onto the device, never into git.
 # id	title	category	drum	sha256	bytes	url
 upright-piano-kw	Upright Piano KW (small)	keys	no	e346ef198fcda0694fc66ddb80c2db2a1c700e96e3a1801930e3cebfed37047f	3092715	https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-small-SFZ+FLAC-20190703.7z
 old-piano-fb	Old Piano FB (small)	keys	no	a64989e97383bd98ade08519363a73bf9d1991a13253327f527e1db7b9428545	6506014	https://github.com/freepats/old-piano-FB/releases/download/2020-04-01/PianoFB-small-SFZ+FLAC-20200401.7z

@@ -28,7 +28,7 @@ Files:
    the canonical copy is elsewhere.
 6. Nothing on the network is mounted automatically. Discovery suggests; the console adds.
 7. Trillium Base never formats, repartitions or relabels a disk. It works inside its own
-   `pilab-library/` folder on whatever drive is attached.
+   `tbase-library/` folder on whatever drive is attached.
 8. Licences are recorded, never guessed. Unknown means `LicenseRef-unknown`.
 
 ## Four tiers
@@ -36,7 +36,7 @@ Files:
 | tier | where | size | what | writable |
 | --- | --- | --- | --- | --- |
 | a. base | `/usr/share/trillium-base/library` in the image | budget 256 MiB | starter waveforms, samples, presets, manuals | no |
-| b. drive | `pilab-library/` folder on an attached existing disk, exposed at `/srv/library` | whatever is free | sound packs, books, recordings, cache | yes, inside `pilab-library/` only |
+| b. drive | `tbase-library/` folder on an attached existing disk, exposed at `/srv/library` | whatever is free | sound packs, books, recordings, cache | yes, inside `tbase-library/` only |
 | c. network | hosts on the same LAN: NAS (canonical), Macs, other Trillium Base units, ZPOD | any | read-only mounts or on-demand rsync; one push target for recordings | read-only, except the recordings push |
 | d. external | internet, through the pack installer | any | packs fetched with checksum and licence check | no |
 
@@ -62,10 +62,10 @@ winds, mallets, drums, pads, leads) plus the wavetable oscillator. Anything bigg
 The drive can be an existing disk with other data on it. It is not empty and
 is never reformatted. Rules:
 
-- Mounted by filesystem UUID at `/mnt/pilab-drive` with `nofail,noexec,nodev,nosuid,noatime`.
+- Mounted by filesystem UUID at `/mnt/tbase-drive` with `nofail,noexec,nodev,nosuid,noatime`.
   The UUID is pinned the first time the owner adds the root in the console; another disk
   in the same port is ignored until added.
-- Trillium Base creates and uses one folder, `/mnt/pilab-drive/pilab-library/`, bind-mounted to
+- Trillium Base creates and uses one folder, `/mnt/tbase-drive/tbase-library/`, bind-mounted to
   `/srv/library`. It never reads, lists, moves or deletes anything outside that folder.
   The console shows the rest of the disk only as used space.
 - No format, repartition, relabel, `fsck -y`, or ownership change of the disk root. If the
@@ -76,11 +76,11 @@ is never reformatted. Rules:
   writing when free space falls below a floor (default 10 % of the disk or 20 GiB,
   whichever is smaller) so the owner's other data always has room.
 
-Layout inside `pilab-library/` can mirror a NAS media share so content moves between them
+Layout inside `tbase-library/` can mirror a NAS media share so content moves between them
 without renaming:
 
 ```text
-/srv/library/  (= /mnt/pilab-drive/pilab-library/)
+/srv/library/  (= /mnt/tbase-drive/tbase-library/)
   manifest/                  # one manifest per installed pack or mirrored collection
   sounds/{library}/          # e.g. mirrors a NAS Media/Sounds/{library}/ (VCSL, FreePats, ...)
   waveforms/{source-id}/
@@ -197,14 +197,14 @@ sha256_of_files_tsv: "<hex>"
 catalog_record: ""                          # external catalog record id, if any
 canonical: nas://nas.local/Media/Sounds/freepats/upright-piano-kw-small   # the master; empty only for unfiled recordings
 holdings:                                   # other verified copies (Trillium Base copies are never backups)
-  - tbase://pilab.local/base/samples/freepats/upright-piano-kw-small
+  - tbase://tbase.local/base/samples/freepats/upright-piano-kw-small
 dc:
   title: Upright Piano KW (small)
   type: Collection                          # DCMI Type
   format: audio/flac
   rights: CC0-1.0                           # optional; SPDX id, LicenseRef-proprietary, LicenseRef-unknown; never guessed
   source: https://freepats.zenvoid.org/
-  identifier: tbase://pilab.local/base/samples/freepats/upright-piano-kw-small
+  identifier: tbase://tbase.local/base/samples/freepats/upright-piano-kw-small
   date: "2019"
   subject: [sound, redownloadable, media]   # catalog subject terms
 topics: [tbase]                             # catalog topic
@@ -280,9 +280,9 @@ canonical copy is not verified.
 ## Discovery on the LAN
 
 Avahi is installed and running on the Pi. The console browses mDNS for `_smb._tcp`,
-`_nfs._tcp`, `_sftp-ssh._tcp` and our own `_pilab-lib._tcp` (a Trillium Base or ZPOD advertising a
+`_nfs._tcp`, `_sftp-ssh._tcp` and our own `_tbase-library._tcp` (a Trillium Base or ZPOD advertising a
 read-only manifest endpoint). Results show as "found, not added". Adding one asks for the
-root fields and shows its risk line. Advertising `_pilab-lib._tcp` is off by default and a
+root fields and shows its risk line. Advertising `_tbase-library._tcp` is off by default and a
 per-scene toggle, because it tells a venue network what the unit holds.
 
 ## What the console shows
@@ -297,7 +297,7 @@ per-scene toggle, because it tells a venue network what the unit holds.
 - Warnings: unverified or `LicenseRef-unknown` licence, NC item in a venue scene,
   unfiled masters (see above), drive near its free-space floor, network root on a
   non-home profile.
-- Drive: only the `pilab-library/` folder is shown; the rest of the disk is shown as
+- Drive: only the `tbase-library/` folder is shown; the rest of the disk is shown as
   "other data, not touched".
 
 ## Sample library (installed now)
@@ -345,7 +345,7 @@ ZPOD uses the same `tbase.manifest/v1` format and sources list. Differences:
   `LicenseRef-unknown`. Never guessed.
 - Recordings are filed under a per-record folder, `recordings/{record-id}/`.
 - Network media shares are mounted read-only with a separate read-only account.
-- An attached drive may be an existing non-empty disk: use `pilab-library/`, never format.
+- An attached drive may be an existing non-empty disk: use `tbase-library/`, never format.
 
 ## Open questions
 

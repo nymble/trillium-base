@@ -1926,9 +1926,9 @@ async function renderSettingsBase() {
   const net = st.network || {};
   const sys = S.sys || {};
   const recRows = recs.recordings.slice(0, 12).map((c) => `<tr><td class="mono small">${esc(c.id)}</td><td class="muted small">${esc(c.created.replace("T", " ").slice(0, 19))}</td><td class="num">${c.duration_s.toFixed(1)} s</td><td>${c.filed ? `<span class="badge ok">filed</span>` : `<span class="badge caution">only on this device</span>`}</td></tr>`).join("") || `<tr><td class="empty" colspan="4">No recordings yet. Press Rec in the header to make one.</td></tr>`;
-  const locs = ["~/.local/share/trillium-base/recordings", "/srv/library/pilab-library/recordings"];
+  const locs = ["~/.local/share/trillium-base/recordings", "/srv/library/tbase-library/recordings"];
   if (!locs.includes(st.recording.location)) locs.push(st.recording.location);
-  const urls = [`http://${(sys.hostname || "pilab")}.local:${sys.port || 8410}/`].concat((sys.addresses || []).filter((a) => !a.includes(":")).map((a) => `http://${a}:${sys.port || 8410}/`));
+  const urls = [`http://${(sys.hostname || "tbase")}.local:${sys.port || 8410}/`].concat((sys.addresses || []).filter((a) => !a.includes(":")).map((a) => `http://${a}:${sys.port || 8410}/`));
   $("#main").innerHTML = head("Settings", "Recording, archival, audio, MIDI and network. Each switch shows what it changes.", `<button class="btn primary" id="set-save">Save settings</button>`) + `
   <div class="grid g2">
     <div class="card">
@@ -1952,7 +1952,7 @@ async function renderSettingsBase() {
       <div class="kv" style="margin-top:10px">
         <span class="k">Account</span><span class="v">${esc(st.archive.account)} (write-only to that share)</span>
         <span class="k">Credentials</span><span class="v">${esc(st.archive.credentials_file)} (root-only, never shown)</span>
-        <span class="k">Files land in</span><span class="v">PilabRecordings → Archive/topics/pilab/recordings/{record-id}/</span>
+        <span class="k">Files land in</span><span class="v">recordings share → Archive/topics/tbase/recordings/{record-id}/</span>
       </div>
       <div class="muted small" style="margin-top:8px">Nothing is mounted or copied until the NAS account exists and a test login passes. Archive copies never delete the local master automatically.</div>
     </div>

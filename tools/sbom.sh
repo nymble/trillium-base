@@ -5,7 +5,7 @@
 # Generate the software bill of materials for Trillium Base and scan it for known
 # vulnerabilities. Repeatable; run it for every release and attach the results.
 #
-#   tools/sbom.sh --unit lab@pilab.local                  # Rust + the packages on a running unit
+#   tools/sbom.sh --unit lab@tbase.local                  # Rust + the packages on a running unit
 #   tools/sbom.sh --rootfs /mnt/rootfs                    # Rust + an unpacked image rootfs
 #   tools/sbom.sh --image-sbom build-meta/filesystem-*.sbom.zst   # + the SBOM rpi-image-gen wrote
 #   tools/sbom.sh --no-scan ...                           # skip the vulnerability scan
@@ -41,11 +41,11 @@ PI="$OUT/trillium-base-$IMGVER"
 have() { command -v "$1" >/dev/null 2>&1; }
 note() { echo "[sbom] $*"; }
 
-# 1. Rust workspace. pilabd depends on the other two crates, so its SBOM covers the tree.
+# 1. Rust workspace. tbased depends on the other crates, so its SBOM covers the tree.
 if have cargo-cyclonedx; then
   note "Rust: cargo cyclonedx (target $TARGET)"
   (cd rust && cargo cyclonedx --format json --spec-version 1.5 --override-filename sbom-tmp --target "$TARGET" >/dev/null)
-  mv rust/crates/pilabd/sbom-tmp.json "$P-rust.cdx.json"
+  mv rust/crates/tbased/sbom-tmp.json "$P-rust.cdx.json"
   rm -f rust/crates/*/sbom-tmp.json
 else
   note "cargo-cyclonedx not found: skipping the Rust SBOM"

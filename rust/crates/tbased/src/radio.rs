@@ -801,8 +801,8 @@ mod tests {
             "http://169.254.1.1/a",
             "https://user@example.org/a",
             "http://[::1]/a",
-            "http://pilab/a",
-            "http://pilab.local/a",
+            "http://tbase/a",
+            "http://tbase.local/a",
             "https://example.org/a b",
             "",
         ] {

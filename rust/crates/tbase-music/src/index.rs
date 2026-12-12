@@ -1560,7 +1560,7 @@ impl Index {
         Ok(out)
     }
 
-    /// Append items: `("track", "12")`, `("take", "pilab-rec-…")`, `("url", "https://…")`.
+    /// Append items: `("track", "12")`, `("take", "tbase-rec-…")`, `("url", "https://…")`.
     pub fn playlist_add(&self, id: i64, items: &[(String, String, String)]) -> R<usize> {
         if self.playlist(id)?.is_none() {
             return Err("no such playlist".into());

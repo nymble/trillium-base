@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Product naming in one place; the web console, API, discovery records and CLI follow.
 //! Trillium Base is the device, Trillium Console the control UI, Trillium Synth the synth.
-//! Internal ids are tbased, tbasectl, tbase-core, ~/.config/trillium-base; `_pilab._tcp` stays next to `_trillium-base._tcp`.
+//! Internal ids are tbased, tbasectl, tbase-core, ~/.config/trillium-base; `_pilab._tcp` is still advertised next to `_trillium-base._tcp` so clients from before the rename find the unit.
 
 /// The control UI (web console now; the Mac app later).
 pub const PRODUCT_NAME: &str = "Trillium Console";

@@ -102,7 +102,8 @@ impl Paths {
     pub fn samples_root(&self) -> PathBuf {
         let cands = [
             self.data.join("library"),
-            PathBuf::from("/srv/library/pilab-library"),
+            PathBuf::from("/srv/library/tbase-library"),
+            PathBuf::from("/srv/library/pilab-library"), // drives prepared before the rename
             PathBuf::from("/srv/library"),
             PathBuf::from("/usr/share/trillium-base/library"),
         ];
@@ -117,7 +118,8 @@ impl Paths {
     pub fn akwf_root(&self) -> PathBuf {
         let cands = [
             self.data.join("library/akwf"),
-            PathBuf::from("/srv/library/pilab-library/akwf"),
+            PathBuf::from("/srv/library/tbase-library/akwf"),
+            PathBuf::from("/srv/library/pilab-library/akwf"), // drives prepared before the rename
             PathBuf::from("/srv/library/akwf"),
             PathBuf::from("/usr/share/trillium-base/library/akwf"),
         ];
@@ -173,6 +175,7 @@ pub fn write_new_token(path: &Path) -> std::io::Result<String> {
 pub fn device_id() -> String {
     let mid = fs::read_to_string("/etc/machine-id").unwrap_or_else(|_| "unknown".into());
     let mut h: u64 = 0xcbf29ce484222325;
+    // Fixed salt from before the rename: changing it would change every unit's id.
     for b in format!("pilab:{}", mid.trim()).bytes() {
         h ^= b as u64;
         h = h.wrapping_mul(0x100000001b3);
@@ -183,7 +186,7 @@ pub fn device_id() -> String {
 pub fn hostname() -> String {
     fs::read_to_string("/proc/sys/kernel/hostname")
         .map(|s| s.trim().to_string())
-        .unwrap_or_else(|_| "pilab".into())
+        .unwrap_or_else(|_| "tbase".into())
 }
 
 /// Constant-time string comparison for tokens.

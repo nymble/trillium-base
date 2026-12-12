@@ -176,7 +176,10 @@ fn looks_like_engine(s: &str) -> bool {
 
 fn looks_like_airplay_rx(s: &str) -> bool {
     let l = s.to_ascii_lowercase();
-    l.contains("airplay-receiver") || l.contains("airplay (pilab)") || l.contains("shairport")
+    l.contains("airplay-receiver")
+        || l.contains("airplay (tbase)")
+        || l.contains("airplay (pilab)") // receivers set up before the rename
+        || l.contains("shairport")
 }
 
 fn looks_like_zero_mic(s: &str) -> bool {
@@ -243,7 +246,7 @@ pub fn classify(client: &str, ports: &[&str], fmt: Option<FormatHint>) -> Source
     } else if looks_like_airplay_rx(&blob) {
         (
             SourceKind::AirplayRx,
-            "AirPlay receiver (pilab)".to_string(),
+            "AirPlay receiver".to_string(),
             "*:output_*",
         )
     } else if looks_like_engine(&blob) {
@@ -552,13 +555,13 @@ mod tests {
         assert_eq!(z.label, "Trillium Zero Mic");
 
         let a = classify(
-            "AirPlay (pilab)",
-            &["AirPlay (pilab)/airplay-receiver:output_FL"],
+            "AirPlay (tbase)",
+            &["AirPlay (tbase)/airplay-receiver:output_FL"],
             None,
         );
         assert_eq!(a.kind, SourceKind::AirplayRx);
         assert!(!a.needs_monitor_confirm);
-        assert_eq!(a.label, "AirPlay receiver (pilab)");
+        assert_eq!(a.label, "AirPlay receiver");
 
         let f = classify("fluidsynth-midi", &["fluidsynth-midi:left"], None);
         assert_eq!(f.kind, SourceKind::Engine);
@@ -605,7 +608,7 @@ mod tests {
                 monitor: false,
             },
             InputSource {
-                id: "airplay-receiver-pilab".into(),
+                id: "airplay-receiver".into(),
                 match_glob: "airplay-receiver:output_*".into(),
                 enabled: true,
                 gain_db: -3.0,

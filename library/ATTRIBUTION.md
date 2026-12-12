@@ -35,7 +35,7 @@ with any per-item credit lines the upstream licence requires.
 - Attribution required: **yes**
 - Credit: Drum samples provided by DrumGizmo.org (MuldjordKit, CC BY 4.0; SFZ port by sfzinstruments)
 - Shown: the console Sounds browser (under the bank name), Sounds & apps credits, Settings > About, the bank's manifest and SOURCE.txt
-- Changes: each hit mixed from its close, overhead and room microphones to stereo, one gain for the kit, General MIDI key map (`scripts/pilab-samples.py`)
+- Changes: each hit mixed from its close, overhead and room microphones to stereo, one gain for the kit, General MIDI key map (`scripts/tbase-samples.py`)
 - Checked: 2026-11-25: LICENSE file and GitHub licence metadata say CC BY 4.0
 - Installed pack: muldjord-kit
 
@@ -186,7 +186,7 @@ with any per-item credit lines the upstream licence requires.
 - Licence: LicenseRef-Philharmonia-samples
 - Type: samples; tier: drive
 - Attribution required: no
-- Why: Free to use in music, including commercial works, but "must not be sold or made available 'as is' (i.e. as samples or as a sampler instrument)". So no packs, no base image, and never on a share or pilab endpoint other devices can read. A private copy on an owner's own drive for composing is fine.
+- Why: Free to use in music, including commercial works, but "must not be sold or made available 'as is' (i.e. as samples or as a sampler instrument)". So no packs, no base image, and never on a share or Trillium Base endpoint other devices can read. A private copy on an owner's own drive for composing is fine.
 - Checked: 2026-11-19: licence text on the sound-samples page
 
 

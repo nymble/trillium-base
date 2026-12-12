@@ -190,7 +190,7 @@ mod tests {
     fn hosts() {
         let g = Guard::with("tbase-1a2b", &["studio.example.com", "*.corp.test"], &[]);
         for ok in [
-            "pilab.local:8410",
+            "tbase.local:8410",
             "192.168.1.20:8410",
             "[fe80::1]:8410",
             "[::1]",
@@ -208,7 +208,7 @@ mod tests {
         for bad in [
             "evil.example.com",
             "evil.example.com:8410",
-            "pilab.local.evil.com",
+            "tbase.local.evil.com",
             "tbase-1a2b.example",
             "corp.test.evil.com",
             "",
@@ -223,13 +223,13 @@ mod tests {
     #[test]
     fn origins() {
         let g = Guard::with("tbase", &[], &["https://studio.example"]);
-        assert!(g.origin_ok("http://pilab.local:8410", "pilab.local:8410"));
-        assert!(g.origin_ok("HTTP://PILAB.local:8410", "pilab.LOCAL:8410"));
-        assert!(g.origin_ok("https://studio.example", "pilab.local:8410"));
-        assert!(!g.origin_ok("http://evil.example", "pilab.local:8410"));
-        assert!(!g.origin_ok("null", "pilab.local:8410"));
-        assert!(!g.origin_ok("file://", "pilab.local:8410"));
-        assert!(!g.origin_ok("http://pilab.local:9999", "pilab.local:8410"));
+        assert!(g.origin_ok("http://tbase.local:8410", "tbase.local:8410"));
+        assert!(g.origin_ok("HTTP://TBASE.local:8410", "tbase.LOCAL:8410"));
+        assert!(g.origin_ok("https://studio.example", "tbase.local:8410"));
+        assert!(!g.origin_ok("http://evil.example", "tbase.local:8410"));
+        assert!(!g.origin_ok("null", "tbase.local:8410"));
+        assert!(!g.origin_ok("file://", "tbase.local:8410"));
+        assert!(!g.origin_ok("http://tbase.local:9999", "tbase.local:8410"));
     }
 
     fn raw(addr: std::net::SocketAddr, req: String) -> String {
