@@ -62,8 +62,17 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [discovery.md](discovery.md) | mDNS records, audit, failure modes and fallbacks |
 | [library.md](library.md) | Library sources, tiers, roots and manifests |
 | [storage.md](storage.md) | Drives |
+| [drivetest.md](drivetest.md) | Drive tests with human prompts (unplug, failed check, repair, file systems) |
 | [updates.md](updates.md) | Application updates |
 | [release-notes.md](release-notes.md) | Release notes |
 | [network-tools.md](network-tools.md) | Network tools (owner's network only) |
 | [proposals/egress-allowlist.md](proposals/egress-allowlist.md) | Proposed egress allowlist (not applied) |
 | [../CHANGELOG.md](../CHANGELOG.md) | Changelog |
+
+## Reports
+
+| Document | What it covers |
+|---|---|
+| [reports/plan-latency-milan.md](reports/plan-latency-milan.md) | Plan, low-latency status and Milan-AVB |
+| [reports/kernel-trial-1-postmortem.md](reports/kernel-trial-1-postmortem.md) | Trillium RT kernel trial 1 (2026-12-08): post-mortem of a boot hang |
+| [reports/eq-room-correction.md](reports/eq-room-correction.md) | Parametric EQ, room correction and audio processing (PL-35) |
