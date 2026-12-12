@@ -333,7 +333,7 @@ mod tests {
     fn fake(method: &str, path: &str, body: Option<String>) -> Result<String, String> {
         if method == "POST" {
             POSTS.lock().unwrap().push((path.to_string(), body.clone().unwrap_or_default()));
-            let mut s = SCRIPT.lock().unwrap();
+            let s = SCRIPT.lock().unwrap();
             if path == "/storage/drivetest/confirm" {
                 let b: Value = serde_json::from_str(&body.unwrap()).unwrap();
                 return if b["text"] == "spare" { Ok(s.first().cloned().unwrap_or_default().to_string()) } else { Err("{\"error\":\"Type the drive name exactly (spare)\"}".into()) };

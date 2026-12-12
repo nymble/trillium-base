@@ -202,7 +202,7 @@ mod tests {
         assert!(trash(&music.join("song.mp3"), &root, "x", "x", 1).is_err());
         assert!(music.join("song.mp3").exists());
         assert!(unit_for(&root, &root).is_err());
-        assert!(restore(&[root.clone()], "../etc").is_err());
+        assert!(restore(std::slice::from_ref(&root), "../etc").is_err());
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&music);
     }
@@ -215,7 +215,7 @@ mod tests {
         let e = trash(&root.join("a.wav"), &root, "a", "a", 5).unwrap();
         assert_eq!(e.what, "file");
         assert!(root.join("b.wav").exists());
-        restore(&[root.clone()], &e.id).unwrap();
+        restore(std::slice::from_ref(&root), &e.id).unwrap();
         assert!(root.join("a.wav").exists());
         let _ = std::fs::remove_dir_all(&root);
     }

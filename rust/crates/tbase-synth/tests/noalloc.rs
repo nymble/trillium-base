@@ -32,7 +32,7 @@ static A: Counting = Counting;
 #[test]
 fn process_midi_and_apply_do_not_allocate() {
     let mut e = Engine::new(48_000.0);
-    let cycle: Vec<f32> = (0..600).map(|i| (i as f32 / 600.0 * 6.283).sin()).collect();
+    let cycle: Vec<f32> = (0..600).map(|i| (i as f32 / 600.0 * std::f32::consts::TAU).sin()).collect();
     let table = std::sync::Arc::new(Wavetable::from_cycle("t", &cycle).unwrap());
     let mut rt = Box::new(RouteTable::new());
     rt.push(CompiledRoute { port_mask: u32::MAX, slot: 0, ..Default::default() });

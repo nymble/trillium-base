@@ -343,11 +343,10 @@ pub fn source_matches(cfg: &InputSource, id: &str, match_glob: &str, ports: &[St
     if !cfg.match_glob.is_empty() && ports.iter().any(|p| crate::glob::matches(&cfg.match_glob, p)) {
         return true;
     }
-    if !cfg.match_glob.is_empty() && !match_glob.is_empty() {
-        if crate::glob::matches(&cfg.match_glob, match_glob) || crate::glob::matches(match_glob, &cfg.match_glob) {
+    if !cfg.match_glob.is_empty() && !match_glob.is_empty()
+        && (crate::glob::matches(&cfg.match_glob, match_glob) || crate::glob::matches(match_glob, &cfg.match_glob)) {
             return true;
         }
-    }
     false
 }
 

@@ -64,7 +64,7 @@ pub struct Cal {
 fn header_num(h: &str, key: &str) -> Option<f64> {
     let i = h.to_ascii_lowercase().find(&key.to_ascii_lowercase())?;
     let rest = &h[i + key.len()..];
-    let rest = rest.trim_start_matches(|c: char| c == ' ' || c == '=' || c == ':');
+    let rest = rest.trim_start_matches([' ', '=', ':']);
     let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '-' || c == '+' || c == '.')).unwrap_or(rest.len());
     rest[..end].parse().ok()
 }
@@ -116,7 +116,7 @@ pub fn parse_cal(text: &str, orientation: &str) -> Result<Cal, String> {
     let serial: String = header
         .to_ascii_lowercase()
         .find("serno")
-        .map(|i| header[i + 5..].trim_start_matches(|c: char| c == ' ' || c == ':' || c == '=').chars().take_while(|c| c.is_ascii_alphanumeric()).collect())
+        .map(|i| header[i + 5..].trim_start_matches([' ', ':', '=']).chars().take_while(|c| c.is_ascii_alphanumeric()).collect())
         .unwrap_or_default();
     let id = if serial.is_empty() { format!("mic-{orientation}") } else { format!("{}-{orientation}", serial.to_ascii_lowercase()) };
     Ok(Cal { id, serial, orientation: orientation.into(), sens_db: header_num(&header, "Sens Factor"), again_db: header_num(&header, "AGain"), points: pts })
@@ -328,7 +328,7 @@ pub fn sources() -> Vec<(String, String, bool)> {
             v.push((name, desc, umik));
         }
     }
-    v.sort_by(|a, b| (!a.2, a.1.clone()).cmp(&(!b.2, b.1.clone())));
+    v.sort_by_key(|a| (!a.2, a.1.clone()));
     v
 }
 
@@ -765,7 +765,7 @@ pub fn list(app: &App) -> Vec<Value> {
             }
         }
     }
-    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.sort_by_key(|x| std::cmp::Reverse(x.0));
     v.into_iter().map(|x| x.1).collect()
 }
 

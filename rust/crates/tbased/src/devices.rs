@@ -387,7 +387,7 @@ impl Manager {
                         true,
                         s.found.is_some(),
                         s.found.as_ref().is_some_and(|o| o.client == f.client),
-                        s.last_hello.map_or(true, |t| t.elapsed() >= Duration::from_secs(30)),
+                        s.last_hello.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)),
                         s.hello.as_ref().map(|h| h.boot_id),
                     ),
                     None => (false, false, false, true, None),

@@ -257,7 +257,7 @@ fn wavetable_mipmaps_and_pitch() {
 
 #[test]
 fn wav_parser_reads_16bit_mono() {
-    let samples: Vec<i16> = (0..600).map(|i| ((i as f32 / 600.0 * 6.283).sin() * 30000.0) as i16).collect();
+    let samples: Vec<i16> = (0..600).map(|i| ((i as f32 / 600.0 * std::f32::consts::TAU).sin() * 30000.0) as i16).collect();
     let mut b = Vec::new();
     let data_len = (samples.len() * 2) as u32;
     b.extend_from_slice(b"RIFF");

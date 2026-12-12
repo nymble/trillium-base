@@ -320,7 +320,7 @@ impl Mgr {
         let (clean, note) = match helper(&["check", &cfg.uuid]) {
             Ok(v) => {
                 let clean = v["clean"] == true;
-                self.rt.lock().unwrap().get_mut(&cfg.uuid).map(|r| r.check = Some(json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"] })));
+                if let Some(r) = self.rt.lock().unwrap().get_mut(&cfg.uuid) { r.check = Some(json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"] })); }
                 (clean, if clean { String::new() } else { "The check found problems, so it is mounted read-only. Use Repair to fix them.".to_string() })
             }
             Err(e) => (false, format!("The check could not run ({e}), so it is mounted read-only.")),
@@ -420,7 +420,7 @@ impl Mgr {
         let msg = match helper(&["check", &cfg.uuid]) {
             Ok(v) => {
                 let clean = v["clean"] == true;
-                self.rt.lock().unwrap().get_mut(&cfg.uuid).map(|x| x.check = Some(json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"], "while_mounted": mounted })));
+                if let Some(x) = self.rt.lock().unwrap().get_mut(&cfg.uuid) { x.check = Some(json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"], "while_mounted": mounted })); }
                 if clean { "Check: no problems found.".to_string() } else { "Check: problems found. Repair fixes them (the drive is unmounted while it is repaired).".to_string() }
             }
             Err(e) => format!("Check failed: {e}"),
@@ -440,7 +440,7 @@ impl Mgr {
         self.set(&cfg.uuid, State::Checking, "Repairing…");
         let v = helper(&["repair", &cfg.uuid]).map_err(|e| format!("Repair failed: {e}"))?;
         let fixed = v["clean"] == true;
-        self.rt.lock().unwrap().get_mut(&cfg.uuid).map(|x| x.check = Some(json!({ "at": now(), "clean": fixed, "output": v["output"], "fstype": v["fstype"], "repair": true })));
+        if let Some(x) = self.rt.lock().unwrap().get_mut(&cfg.uuid) { x.check = Some(json!({ "at": now(), "clean": fixed, "output": v["output"], "fstype": v["fstype"], "repair": true })); }
         // Refresh what is mounted before attaching again.
         *self.seen.lock().unwrap() = lsblk();
         self.attach(cfg)?;

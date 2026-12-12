@@ -68,7 +68,7 @@ pub fn disc_track_from_name(name: &str) -> (Option<u32>, Option<u32>) {
     let lead = stem.split(" - ").next().unwrap_or(stem).trim();
     if let Some((d, n)) = lead.split_once('-') {
         if let (Ok(disc), Ok(no)) = (d.parse::<u32>(), n.parse::<u32>()) {
-            if disc >= 1 && disc <= 99 && no >= 1 && no <= 999 {
+            if (1..=99).contains(&disc) && (1..=999).contains(&no) {
                 return (Some(disc), Some(no));
             }
         }

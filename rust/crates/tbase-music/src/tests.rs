@@ -715,7 +715,7 @@ fn librarian_library_root_scan_and_cache() {
     let art = ArtCache::new(tmp.0.join("art"));
     let ix = Index::open_memory().unwrap();
     let ctl = ScanCtl::default();
-    let r = scan(&ix, &[src.clone()], &art, &ctl).unwrap();
+    let r = scan(&ix, std::slice::from_ref(&src), &art, &ctl).unwrap();
     assert_eq!(r.albums, 2, "{r:?}");
     assert_eq!(r.sources[0].files, 4, "should skip _meta and _inbox: {r:?}");
     assert_eq!(r.tracks, 4, "{r:?}");
@@ -744,7 +744,7 @@ fn librarian_library_root_scan_and_cache() {
     );
 
     // Incremental: unchanged sha256 is a no-op (0 added/changed).
-    let r2 = scan(&ix, &[src.clone()], &art, &ScanCtl::default()).unwrap();
+    let r2 = scan(&ix, std::slice::from_ref(&src), &art, &ScanCtl::default()).unwrap();
     let sr = r2.sources.iter().find(|s| s.id == "fixture").unwrap();
     assert_eq!(sr.added, 0, "{sr:?}");
     assert_eq!(sr.changed, 0, "{sr:?}");
@@ -757,7 +757,7 @@ fn librarian_library_root_scan_and_cache() {
     assert_eq!(r3.tracks, 0);
 
     // Restore, then a second source with the same album_id should merge (one album, preferred local).
-    scan(&ix, &[src.clone()], &art, &ScanCtl::default()).unwrap();
+    scan(&ix, std::slice::from_ref(&src), &art, &ScanCtl::default()).unwrap();
     let other = tmp.0.join("other");
     let oa = other.join("copy");
     std::fs::create_dir_all(&oa).unwrap();
@@ -1433,8 +1433,7 @@ fn local_holding_map_and_retired_alias_join_the_catalog_edition() {
     assert_eq!(albums[0].catalog_id, kept);
     let locs = ix
         .locations_for_releases(&[albums[0]
-            .editions
-            .get(0)
+            .editions.first()
             .map(|e| e.id)
             .unwrap_or(albums[0].id)])
         .unwrap();
@@ -1640,8 +1639,7 @@ fn same_edition_holdings_collapse_to_one_tracklist() {
     let locs = ix
         .album_locations(
             albums[0]
-                .editions
-                .get(0)
+                .editions.first()
                 .map(|e| e.id)
                 .unwrap_or(albums[0].id),
         )

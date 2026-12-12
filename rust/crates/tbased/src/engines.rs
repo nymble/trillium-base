@@ -103,19 +103,6 @@ pub fn stop(id: &str) -> Result<(), String> {
     systemctl(&["stop", d.unit]).map(|_| ())
 }
 
-#[cfg(test)]
-mod stock_tests {
-    use super::*;
-
-    #[test]
-    fn stock_units_are_not_the_tbase_unit() {
-        for u in STOCK_FLUIDSYNTH {
-            assert_ne!(*u, def("fluidsynth").unwrap().unit);
-            assert!(u.starts_with("fluidsynth"));
-        }
-    }
-}
-
 fn env_path(cfg: &Path, d: &Def) -> PathBuf {
     cfg.join(d.env)
 }
@@ -241,3 +228,16 @@ pub const GM_PROGRAMS: [&str; 128] = [
     "Tinkle Bell", "Agogo", "Steel Drums", "Woodblock", "Taiko Drum", "Melodic Tom", "Synth Drum", "Reverse Cymbal",
     "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet", "Telephone Ring", "Helicopter", "Applause", "Gunshot",
 ];
+
+#[cfg(test)]
+mod stock_tests {
+    use super::*;
+
+    #[test]
+    fn stock_units_are_not_the_tbase_unit() {
+        for u in STOCK_FLUIDSYNTH {
+            assert_ne!(*u, def("fluidsynth").unwrap().unit);
+            assert!(u.starts_with("fluidsynth"));
+        }
+    }
+}

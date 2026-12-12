@@ -413,8 +413,8 @@ pub fn storage() -> serde_json::Value {
 }
 
 fn disk_temp(name: &str) -> Option<f64> {
-    let base = if name.starts_with("nvme") {
-        let digits: String = name[4..].chars().take_while(|c| c.is_ascii_digit()).collect();
+    let base = if let Some(rest) = name.strip_prefix("nvme") {
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
         format!("/sys/class/nvme/nvme{digits}")
     } else {
         format!("/sys/block/{name}/device")

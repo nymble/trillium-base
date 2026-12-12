@@ -73,8 +73,7 @@ impl Settings {
     /// Settings for a unit with no `settings.toml` yet: nothing reaches the internet for the
     /// five first-start questions until they are answered.
     pub fn fresh() -> Settings {
-        let mut s = Settings::default();
-        s.firstrun = FirstRun::fresh();
+        let mut s = Settings { firstrun: FirstRun::fresh(), ..Default::default() };
         s.network.radio_art = false;
         s.network.artwork_lookup = false;
         s.network.radio_directory = false;

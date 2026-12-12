@@ -257,7 +257,7 @@ pub fn build(p: &Profile, pages: &std::collections::BTreeMap<u32, [u8; PAGE]>) -
             out.extend_from_slice(&v.to_le_bytes());
         }
         out.extend_from_slice(data);
-        out.extend(std::iter::repeat(0u8).take(476 - PAGE));
+        out.extend(std::iter::repeat_n(0u8, 476 - PAGE));
         out.extend_from_slice(&MAGIC_END.to_le_bytes());
     }
     out

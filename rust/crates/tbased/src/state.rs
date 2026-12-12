@@ -771,7 +771,7 @@ impl App {
     fn router_refresh_with(&self, scene_engine: &str, force: bool) {
         let (sources, zeros) = {
             let g = self.inner.lock().unwrap();
-            let mut v: Vec<Option<String>> = g.ports.iter().cloned().collect();
+            let mut v: Vec<Option<String>> = g.ports.to_vec();
             v.resize(tbase_core::midi_router::MAX_SRC, None);
             let zeros: Vec<u8> = (0..MAX_PORTS).filter(|&k| g.devices[k].as_deref() == Some("trillium")).map(|k| k as u8).collect();
             (v, zeros)
@@ -1330,9 +1330,7 @@ impl App {
         if s.recording.location.trim().is_empty() {
             return Err("recording location is empty".into());
         }
-        if let Err(e) = tbase_core::settings::System::parse_profile(&s.system.profile) {
-            return Err(e);
-        }
+        tbase_core::settings::System::parse_profile(&s.system.profile)?;
         s.system.normalize();
         let was = g.settings.clone();
         g.settings = s.clone();

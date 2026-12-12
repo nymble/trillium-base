@@ -284,7 +284,7 @@ impl Manifest {
             }
             o.push_str("# Not set: MemoryDenyWriteExecute (breaks JIT engines such as Csound and Faust).\n");
         }
-        if self.resources.memory_max != "" {
+        if !self.resources.memory_max.is_empty() {
             o.push_str(&format!("MemoryMax={}\n", self.resources.memory_max));
         }
         o

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[derive(Default)]
 pub struct Settings {
     pub audio: Audio,
     pub input: Input,
@@ -333,23 +334,6 @@ impl Updates {
     }
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            audio: Audio::default(),
-            input: Input::default(),
-            midi: Midi::default(),
-            recording: Recording::default(),
-            archive: Archive::default(),
-            watchdog: Watchdog::default(),
-            system: System::default(),
-            updates: Updates::default(),
-            network: crate::netpolicy::Network::default(),
-            radio: Radio::default(),
-            firstrun: crate::firstrun::FirstRun::default(),
-        }
-    }
-}
 
 impl Settings {
     pub fn from_toml(s: &str) -> Result<Settings, String> {

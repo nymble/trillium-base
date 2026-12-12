@@ -853,7 +853,7 @@ mod tests {
         assert!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/mpeg", &mp3)).ok);
         assert!(judge(&resp("ICY 200 OK\nicy-name: x", &mp3)).ok);
         // a redirect's header block comes first
-        let two = [resp("HTTP/1.1 302 Found\nLocation: http://x/", b"").as_slice(), &resp("HTTP/2 200\ncontent-type: application/ogg", &[b'O', b'g', b'g', b'S'].iter().chain([0u8; 3000].iter()).copied().collect::<Vec<u8>>())].concat();
+        let two = [resp("HTTP/1.1 302 Found\nLocation: http://x/", b"").as_slice(), &resp("HTTP/2 200\ncontent-type: application/ogg", &b"OggS".iter().chain([0u8; 3000].iter()).copied().collect::<Vec<u8>>())].concat();
         assert!(judge(&two).ok);
         assert_eq!(judge(&resp("HTTP/1.1 404 Not Found", b"x")).note, "answered 404");
         assert_eq!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: text/html", &[b'a'; 5000])).note, "a web page, not audio");
@@ -899,7 +899,7 @@ mod tests {
         // A listed station that is not due does not jump the queue.
         assert_eq!(pick(&t, &h, &["c".to_string()], week + 750, week).unwrap().0, "b");
         // Never checked counts as due; daily is a day.
-        assert_eq!(pick(&t, &HashMap::new(), &[], 1000, 86400).unwrap().1.starts_with("http"), true);
+        assert!(pick(&t, &HashMap::new(), &[], 1000, 86400).unwrap().1.starts_with("http"));
     }
 
     #[test]

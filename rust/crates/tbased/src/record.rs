@@ -439,7 +439,7 @@ pub fn list(base: &Path) -> Vec<RecordCard> {
             }
         }
     }
-    v.sort_by(|a, b| b.created_unix.cmp(&a.created_unix));
+    v.sort_by_key(|x| std::cmp::Reverse(x.created_unix));
     v
 }
 

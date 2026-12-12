@@ -733,7 +733,7 @@ mod tests {
             |a, t, _| {
                 if a == Some(Act::Attach) { busy_until = t + 1; }
                 // unplugged at t=20 but the manager keeps saying "online"
-                Obs { present: t < 20 || t > 40, registered: true, state: "online".into(), busy: if t < busy_until { Some("x".into()) } else { None }, ..Default::default() }
+                Obs { present: !(20..=40).contains(&t), registered: true, state: "online".into(), busy: if t < busy_until { Some("x".into()) } else { None }, ..Default::default() }
             },
             300,
         );

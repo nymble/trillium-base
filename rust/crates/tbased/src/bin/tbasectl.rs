@@ -254,10 +254,10 @@ fn main() {
         ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
         ["net", "show"] => out(http("GET", "/aoip", None).map(|b| serde_json::from_str::<serde_json::Value>(&b).map(|v| serde_json::to_string_pretty(&v["config"]).unwrap_or_default()).unwrap_or(b))),
         ["net", "ptp"] => out(http("GET", "/net/ptp", None)),
-        ["net", "mode"] => out(http("GET", "/settings", None).and_then(|b| {
+        ["net", "mode"] => out(http("GET", "/settings", None).map(|b| {
             let v: serde_json::Value = serde_json::from_str(&b).unwrap_or_default();
             let p = v["settings"]["system"]["profile"].as_str().unwrap_or("");
-            Ok(format!("{p}\n"))
+            format!("{p}\n")
         })),
         ["net", "mode", m] => {
             let mode = match tbase_core::settings::System::parse_profile(m) {
@@ -317,7 +317,7 @@ fn devices_show(only: Option<&str>) {
     let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
     let zeros = v["zeros"].as_array().cloned().unwrap_or_default();
     let mut shown = 0;
-    for z in zeros.iter().filter(|z| only.map_or(true, |k| z["key"] == k)) {
+    for z in zeros.iter().filter(|z| only.is_none_or(|k| z["key"] == k)) {
         shown += 1;
         let up = if z["found"].is_null() { "disconnected" } else { "connected" };
         println!("Trillium Zero {}  ({up}, firmware {}, profile {})", z["key"].as_str().unwrap_or("?"), z["hello"]["firmware"].as_str().unwrap_or("?"), z["profile_state"].as_str().unwrap_or("?"));
@@ -719,7 +719,7 @@ fn qenc(s: &str) -> String {
 }
 
 fn note_arg(s: &str) -> u8 {
-    s.parse::<u8>().ok().or_else(|| tbase_core::zero_map::note_number(s).map(|n| n as u8)).filter(|n| *n <= 127).unwrap_or_else(|| die(format!("not a note: {s} (0-127 or a name like C4)")))
+    s.parse::<u8>().ok().or_else(|| tbase_core::zero_map::note_number(s)).filter(|n| *n <= 127).unwrap_or_else(|| die(format!("not a note: {s} (0-127 or a name like C4)")))
 }
 
 fn print_router(v: &serde_json::Value) {

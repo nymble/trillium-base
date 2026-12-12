@@ -12,6 +12,7 @@ use crate::glob;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[derive(Default)]
 pub struct DeviceClass {
     /// Short id used in routes as `device:<id>`.
     pub id: String,
@@ -29,19 +30,6 @@ pub struct DeviceClass {
     pub note: String,
 }
 
-impl Default for DeviceClass {
-    fn default() -> Self {
-        DeviceClass {
-            id: String::new(),
-            label: String::new(),
-            usb_ids: vec![],
-            name_prefixes: vec![],
-            ble_aliases: vec![],
-            route_cables: vec![],
-            note: String::new(),
-        }
-    }
-}
 
 /// Name prefixes of the Trillium firmware over the years: "Trill XIAO MIDI[+PCM (dev)]"
 /// (nymble/trill builds), "Trillium" with ports "Trillium MIDI 1/2" (M-of-N builds from

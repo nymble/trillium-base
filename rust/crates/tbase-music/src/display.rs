@@ -301,7 +301,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn descriptions_keep_paragraphs_and_stay_plain() {
         let d = description("<p>A boy and his dog.</p><p>Set in   rural\nGeorgia.</p><script>x()</script>");
         assert_eq!(d, "A boy and his dog.\n\nSet in rural Georgia.");
@@ -336,6 +335,7 @@ mod tests {
         assert!(!looks_chatty("Chapter 1. The Beginning"));
     }
 
+    #[test]
     fn length_caps() {
         let long = "x".repeat(300);
         let t = line(&long, TITLE_MAX);

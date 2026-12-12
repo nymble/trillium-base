@@ -85,7 +85,7 @@ fn sfz_inheritance_and_paths() {
     assert_eq!(regions[1].get("tune").unwrap(), "-50");
     assert_eq!(regions[1].get("loop_mode").unwrap(), "one_shot");
     assert_eq!(regions[2].get("lovel").unwrap(), "91");
-    assert!(regions[2].get("hivel").is_none());
+    assert!(!regions[2].contains_key("hivel"));
 }
 
 fn write_wav(path: &std::path::Path, s: &[f32], rate: u32, chans: u16) {

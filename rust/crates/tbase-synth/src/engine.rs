@@ -457,14 +457,13 @@ impl Engine {
                 // Choke: voices whose off_by names this group stop quickly (open hi-hat).
                 let sr = self.sr;
                 for v in self.voices.iter_mut() {
-                    if v.active && v.slot == slot && v.zone != NO_ZONE {
-                        if inst.zones.get(v.zone as usize).is_some_and(|o| o.off_by == z.group) {
+                    if v.active && v.slot == slot && v.zone != NO_ZONE
+                        && inst.zones.get(v.zone as usize).is_some_and(|o| o.off_by == z.group) {
                             v.amp.set(0.001, 0.001, 0.0, 0.02, sr);
                             v.amp.gate_off();
                             v.held = false;
                             v.sustained = false;
                         }
-                    }
                 }
             }
             self.start_voice(port, ch, src, key, slot, vel, zi);
