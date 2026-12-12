@@ -429,7 +429,7 @@ pub fn check(ctx: &Ctx, source: &str, host: &dyn Host, now: &str) -> Result<Opti
         let url = manifest_url(source, &ctx.channel, host)?;
         let (m, final_url) = fetch_manifest(&url, ctx, host)?;
         let newer = check_offer(&m, ctx, false).unwrap_or(false);
-        Ok::<_, String>(newer.then(|| Offer { version: m.version, channel: m.channel, notes: m.notes, released: m.released, manifest_url: final_url }))
+        Ok::<_, String>(newer.then_some(Offer { version: m.version, channel: m.channel, notes: m.notes, released: m.released, manifest_url: final_url }))
     })();
     st.last_check = now.into();
     match &r {

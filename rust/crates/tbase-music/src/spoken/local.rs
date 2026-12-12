@@ -775,7 +775,7 @@ mod tests {
         assert_eq!(ix.items.len(), 1);
         let id = ix.items[0].id.clone();
         assert_eq!(ix.items[0].bytes, 8001);
-        let plan0 = plan(&cfg, &ix, &[id.clone()], "temp", &Manifest::default());
+        let plan0 = plan(&cfg, &ix, std::slice::from_ref(&id), "temp", &Manifest::default());
         assert_eq!(plan0.items[0].action, "copy");
         assert!(plan0.fits);
         let mut seen = vec![];
@@ -834,7 +834,7 @@ mod tests {
         let id = ix.items[0].id.clone();
         let st = status(&cfg.local, &Manifest::default());
         assert!(!st.available && st.why_not.contains("not mounted"));
-        assert!(!plan(&cfg, &ix, &[id.clone()], "pinned", &Manifest::default()).available);
+        assert!(!plan(&cfg, &ix, std::slice::from_ref(&id), "pinned", &Manifest::default()).available);
         assert!(pull_item(&cfg, &ix, &id, "pinned", &AtomicBool::new(false), &mut |_| {}).is_err());
         assert!(!base.join("nodrive").exists());
         let _ = std::fs::remove_dir_all(&base);

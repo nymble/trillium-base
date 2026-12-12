@@ -33,7 +33,6 @@ fn is_meter_port(name: &str) -> bool {
 }
 /// JACK MIDI input ports, by input slot. Slot 0 is the virtual port other apps connect to.
 /// Audio input strip ports (an external source such as a USB microphone).
-pub const INPUT_PORTS: [&str; 2] = ["input_l", "input_r"];
 pub const MIDI_PORTS: [&str; 8] = ["midi_in", "in_1", "in_2", "in_3", "in_4", "in_5", "in_6", "in_7"];
 /// MIDI output: live Trillium Zero motion and touch, for the patch panel (not auto-routed).
 pub const ZERO_MOTION_PORT: &str = "zero_motion";

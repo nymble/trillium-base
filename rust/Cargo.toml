@@ -11,7 +11,18 @@ version = "0.4.0-beta.4"
 edition = "2021"
 license = "GPL-3.0-or-later OR LicenseRef-Commercial"
 repository = "https://github.com/nymble/trillium-base"
-rust-version = "1.80"
+rust-version = "1.82"
+
+[workspace.lints.clippy]
+# Accepted style in this codebase: DSP loops index several buffers by the same counter,
+# and query helpers return tuples and take many parameters.
+needless_range_loop = "allow"
+type_complexity = "allow"
+too_many_arguments = "allow"
+# Tests build settings by assigning fields after Default::default().
+field_reassign_with_default = "allow"
+# Playlist positions continue from the last stored item, not from zero.
+explicit_counter_loop = "allow"
 
 [workspace.dependencies]
 # ZPOD shared crates (GPL-3.0-or-later OR LicenseRef-Commercial), pinned read-only to the

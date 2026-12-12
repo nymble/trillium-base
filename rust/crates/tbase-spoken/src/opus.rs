@@ -23,7 +23,6 @@ pub struct OpusFile {
     dec: OpusDecoder,
     pub rate: u32,
     channels: usize,
-    pre_skip: u32,
     /// Samples already consumed at 48 kHz, including pre-skip (Opus granule units).
     cursor: u64,
     serial: u32,
@@ -57,7 +56,7 @@ impl OpusFile {
         let dec = OpusDecoder::new(RATE as i32, channels).map_err(|e| format!("{}: {e}", path.display()))?;
         let start = if start_secs > 0.05 { (start_secs * RATE as f64).round().max(0.0) as u64 } else { 0 };
         let mut f = OpusFile {
-            rdr, dec, rate: RATE, channels, pre_skip, cursor: 0, serial, ready: true,
+            rdr, dec, rate: RATE, channels, cursor: 0, serial, ready: true,
             skip: pre_skip as u64 + start, pcm: vec![0.0; MAX_FRAME * channels],
         };
         // Seek by granule when we can: the Opus granule is samples at 48 kHz, including pre-skip.

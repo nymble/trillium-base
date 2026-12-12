@@ -75,7 +75,7 @@ fn find(id: &str) -> Result<(PathBuf, Manifest), String> {
 pub fn run(args: &[&str]) -> Result<(), String> {
     match args {
         [] | ["list"] => {
-            println!("{:<18} {:<22} {:<12} {:<9} {:<8} {:<5} {}", "ID", "NAME", "VERSION", "ENABLED", "ACTIVE", "RT", "LAN PORTS");
+            println!("{:<18} {:<22} {:<12} {:<9} {:<8} {:<5} LAN PORTS", "ID", "NAME", "VERSION", "ENABLED", "ACTIVE", "RT");
             for (_, m) in all() {
                 let (en, ac) = state(&m);
                 println!("{:<18} {:<22} {:<12} {:<9} {:<8} {:<5} {}", m.app.id, m.app.name, m.app.version, en, ac, m.resources.rt_class, ports(&m));

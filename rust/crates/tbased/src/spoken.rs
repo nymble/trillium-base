@@ -115,7 +115,7 @@ fn gain_of(volume: u32) -> f32 {
     if p >= 100.0 {
         return 1.0;
     }
-    ((p / 25.0).exp() - 1.0) / (54.598_150_033_1 - 1.0)
+    ((p / 25.0).exp() - 1.0) / (54.598_15 - 1.0)
 }
 
 /// The master volume Spoken plays at: the player volume, or 100 if the player is unknown.
@@ -401,7 +401,7 @@ fn bad(e: impl ToString) -> (StatusCode, Json<Value>) {
 }
 
 
-fn art_file(dir: &PathBuf, key: &str) -> Option<PathBuf> {
+fn art_file(dir: &std::path::Path, key: &str) -> Option<PathBuf> {
     for ext in ["jpg", "jpeg", "png"] {
         let p = dir.join(format!("{key}.{ext}"));
         if p.is_file() {
@@ -488,7 +488,7 @@ fn nf() -> (StatusCode, Json<Value>) {
 
 async fn blk<T: Send + 'static>(f: impl FnOnce(Arc<Spoken>) -> Result<T, (StatusCode, Json<Value>)> + Send + 'static) -> Result<T, (StatusCode, Json<Value>)> {
     let s = svc()?;
-    tokio::task::spawn_blocking(move || f(s)).await.map_err(|e| bad(e))?
+    tokio::task::spawn_blocking(move || f(s)).await.map_err(bad)?
 }
 
 fn item_state(st: &ListenState, it: &Item) -> Value {
@@ -741,7 +741,7 @@ fn status_json(s: &Spoken) -> Value {
     let speed = if playing { speed } else { it.and_then(|it| st.items.get(&it.id).and_then(|x| x.speed).or(it.default_speed)).unwrap_or(st.settings.default_speed) };
     let rate = s.engine.sh.rate.load(std::sync::atomic::Ordering::Relaxed);
     json!({
-        "item": it.map(|i| summary(&s, i, &st)), "playing": playing, "test": test, "pos_ms": pos, "duration_ms": it.map(|i| i.duration_ms).unwrap_or(0),
+        "item": it.map(|i| summary(s, i, &st)), "playing": playing, "test": test, "pos_ms": pos, "duration_ms": it.map(|i| i.duration_ms).unwrap_or(0),
         "chapter": ch, "speed": speed, "volume": master_volume(), "note": note,
         "sleep": { "label": sleep_label, "remaining_s": sleep_until.map(|t| t.saturating_duration_since(Instant::now()).as_secs()) },
         "settings": st.settings, "scanning": s.scanning.lock().unwrap().clone(),

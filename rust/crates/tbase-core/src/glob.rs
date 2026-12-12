@@ -34,7 +34,7 @@ mod tests {
     use super::matches;
     #[test]
     fn globs() {
-        assert!(matches("Trillium*", "Midi-Bridge:Trillium 0 (capture)") == false);
+        assert!(!matches("Trillium*", "Midi-Bridge:Trillium 0 (capture)"));
         assert!(matches("*Trillium*", "Midi-Bridge:Trillium 0 (capture)"));
         assert!(matches("*trillium*", "TRILLIUM"));
         assert!(matches("a?c", "abc"));

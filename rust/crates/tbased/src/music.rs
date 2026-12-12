@@ -1660,7 +1660,8 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
         .name("play-check".into())
         .spawn(move || {
             for waited in [4u64, 8, 15] {
-                std::thread::sleep(std::time::Duration::from_secs(if waited == 4 { 4 } else if waited == 8 { 4 } else { 7 }));
+                std::thread::sleep(// Checks at 4, 8 and 15 s after start: sleep the gap to the next one.
+                std::time::Duration::from_secs(if waited == 15 { 7 } else { 4 }));
                 if CTL_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen {
                     return;
                 }
@@ -1881,7 +1882,7 @@ mod tests {
             ack_text("ACK [50@0] {add} No such directory"),
             "player add: No such directory"
         );
-        assert!(DEFAULT_VOLUME < MAX_VOLUME && MAX_VOLUME == 100);
+        const { assert!(DEFAULT_VOLUME < MAX_VOLUME && MAX_VOLUME == 100) };
     }
 }
 

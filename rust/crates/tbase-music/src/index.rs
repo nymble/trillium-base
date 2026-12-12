@@ -1853,8 +1853,7 @@ impl Index {
         }
         // Anonymous `?` placeholders (numbered `?1` would be reused in both IN clauses,
         // so a doubled bind list would be the wrong length).
-        let ph = std::iter::repeat("?")
-            .take(release_ids.len())
+        let ph = std::iter::repeat_n("?", release_ids.len())
             .collect::<Vec<_>>()
             .join(",");
         let sql = format!(

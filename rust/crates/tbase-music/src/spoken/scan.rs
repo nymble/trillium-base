@@ -111,7 +111,7 @@ pub fn derived_id(library: &str, rel: &str) -> String {
 /// Folder name -> readable title: drops posting junk such as `yEnc`, `(32-11-js)`, `[~:26]`,
 /// `~ of 18.mp3`, quotes, and a trailing `.mp3`.
 pub fn clean_name(s: &str) -> String {
-    let mut t = s.replace('"', " ").replace('_', " ");
+    let mut t = s.replace(['"', '_'], " ");
     for junk in ["yEnc", " EN ", " NMR ", "ByReq", " mp3 CD", " - mp3"] {
         t = t.replace(junk, " ");
     }
@@ -423,7 +423,16 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     };
 
     // Authors
-    let mut authors = y.map(|y| { let mut a = yaml_list(y, &["authors"]); if a.is_empty() { a = yaml_list(y, &["creators"]); } if a.is_empty() { a = yaml_list(y, &["artist"]); } if a.is_empty() { a = yaml_list(y, &["dc", "creator"]); } a }).unwrap_or_default();
+    // First non-empty of these keys, in order.
+    let mut authors = y
+        .map(|y| {
+            [&["authors"][..], &["creators"], &["artist"], &["dc", "creator"]]
+                .iter()
+                .map(|k| yaml_list(y, k))
+                .find(|a| !a.is_empty())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
     if !authors.is_empty() {
         prov.push(("authors".into(), "item.yaml".into()));
     } else if !h.authors.is_empty() {
@@ -643,7 +652,7 @@ pub fn build_item(lib: &Library, root: &Path, rel: &str, hint: Option<&ItemHint>
     if let Some(b) = y.and_then(|y| yaml_str(y, &["batch"])) {
         prov.push(("batch".into(), b));
     }
-    let narrators_unknown = narrators.is_empty() && y.is_some_and(|y| ["spoken", "narrators_unknown"].iter().fold(Some(y), |c, k| c.and_then(|v| v.get(*k))).and_then(|v| v.as_bool()).unwrap_or(false));
+    let narrators_unknown = narrators.is_empty() && y.is_some_and(|y| ["spoken", "narrators_unknown"].iter().try_fold(y, |v, k| v.get(*k)).and_then(|v| v.as_bool()).unwrap_or(false));
     if narrators_unknown {
         prov.push(("narrators".into(), "item.yaml: narrators_unknown".into()));
     }
@@ -831,7 +840,7 @@ fn lecture_title(t: &str) -> String {
         let rest = &t[i + 8..];
         let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
         if digits > 0 {
-            let tail = rest[digits..].trim_start_matches(|c: char| c == ',' || c == ':' || c == ' ');
+            let tail = rest[digits..].trim_start_matches([',', ':', ' ']);
             if !tail.is_empty() {
                 return tail.to_string();
             }

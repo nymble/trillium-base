@@ -74,7 +74,7 @@ impl Bridge {
         }
         let (client, _st) = jack::Client::new(CLIENT_NAME, jack::ClientOptions::NO_START_SERVER)
             .map_err(|e| format!("PipeWire client: {e:?}"))?;
-        if client.sample_rate() as u32 != pcm::HOST_HZ {
+        if client.sample_rate() != pcm::HOST_HZ {
             return Err(format!("graph is {} Hz, expected {}", client.sample_rate(), pcm::HOST_HZ));
         }
         let fl = client.register_port("capture_FL", jack::AudioOut::default()).map_err(|e| format!("{e:?}"))?;

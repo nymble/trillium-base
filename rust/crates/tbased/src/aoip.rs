@@ -864,16 +864,13 @@ pub fn apply_profile_changed(app: &App, profile_changed: bool) {
             notes.push(format!("stopped {u}"));
         }
     }
-    match &want {
-        Some(u) => {
-            if !active.contains(u.as_str()) {
-                match run("sudo", &["-n", "systemctl", "start", u], 15) {
-                    Ok(_) => notes.push(format!("started {u}")),
-                    Err(e) => notes.push(format!("PTP did not start: {e}")),
-                }
+    if let Some(u) = &want {
+        if !active.contains(u.as_str()) {
+            match run("sudo", &["-n", "systemctl", "start", u], 15) {
+                Ok(_) => notes.push(format!("started {u}")),
+                Err(e) => notes.push(format!("PTP did not start: {e}")),
             }
         }
-        None => {}
     }
     if plan.airplay_rx == Some(true) && (profile_changed || rx_held().exists()) {
         match run("tbase-airplay", &["receiver", "on"], 40) {
@@ -894,12 +891,11 @@ pub fn apply_profile_changed(app: &App, profile_changed: bool) {
                 Err(e) => notes.push(format!("EEE: {e}")),
             }
         }
-    } else if marker.exists() {
-        if run("sudo", &["-n", "/usr/sbin/ethtool", "--set-eee", "eth0", "eee", "on"], 5).is_ok() {
+    } else if marker.exists()
+        && run("sudo", &["-n", "/usr/sbin/ethtool", "--set-eee", "eth0", "eee", "on"], 5).is_ok() {
             std::fs::remove_file(&marker).ok();
             notes.push("EEE back on for eth0".into());
         }
-    }
     if !notes.is_empty() {
         app.event("info", format!("mode {}: {}", plan.profile, notes.join("; ")));
     }
@@ -946,7 +942,7 @@ pub fn ptp_json(app: &App) -> Value {
 // ------------------------------------------------------------------ status
 
 pub fn status_json(app: &App) -> Value {
-    let unit = run("systemctl", &["--user", "is-active", UNIT], 3).map(|o| o.trim().to_string()).unwrap_or_else(|e| e.lines().next().unwrap_or("inactive").split(':').last().unwrap_or("").trim().to_string());
+    let unit = run("systemctl", &["--user", "is-active", UNIT], 3).map(|o| o.trim().to_string()).unwrap_or_else(|e| e.lines().next().unwrap_or("inactive").split(':').next_back().unwrap_or("").trim().to_string());
     let g = rt().lock().unwrap();
     let own: Vec<String> = g.cfg.sends.iter().filter(|s| s.enabled).map(|s| format!("{}:{}", s.group, s.port)).collect();
     let disc: Vec<Value> = g.disc.values().map(|d| {

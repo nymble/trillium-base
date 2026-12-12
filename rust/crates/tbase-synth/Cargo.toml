@@ -16,3 +16,6 @@ claxon.workspace = true
 
 [dev-dependencies]
 rustfft = "6"
+
+[lints]
+workspace = true

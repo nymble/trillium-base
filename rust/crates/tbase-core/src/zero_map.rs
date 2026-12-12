@@ -411,7 +411,7 @@ mod tests {
             assert_eq!(s.id as usize, i + 1);
             assert!(s.default >= s.min && s.default <= s.max, "{}", s.key);
             assert!(validate(s.id, s.default).is_ok());
-            assert_eq!(crate::zero::param_name(s.id).is_empty(), false);
+            assert!(!crate::zero::param_name(s.id).is_empty());
         }
     }
 

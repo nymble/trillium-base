@@ -9,9 +9,6 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 - **Drive tests with human prompts (PL-31).** `trillium-base drivetest` and Settings > Drive tests walk a person through unplugging without Eject, a failed check, repair, and exFAT, ext4 and NTFS drives, step by step ("Unplug the drive now"), detect each event, check the result and keep a report. It never formats or writes to a drive, and never uses 5TB_01. See docs/drivetest.md.
 - Fixed: setting the Zero microphone on or off over the config port could hang (the PCM reader blocked in read and the bridge was stopped while a lock was held). It is now polled with a timeout and the bridge is stopped outside the lock (PR #7).
 - The releases for 0.4.0-beta.2 and 0.4.0-beta.3 were withdrawn on 8 December 2026 (tags kept); use 0.4.0-beta.4.
-
-## Unreleased
-
 - **Output chain (EQ stage E1).** A per-speaker filter chain: up to 20 EQ bands per channel (bell, shelves, low and high pass, notch, all pass), delay up to 500 ms, polarity and a trim, run as its own PipeWire client (`tbase-eq@<id>.service`) so the main audio graph is untouched. **Off by default**: nothing changes until a chain is set up and turned on, and turning it off puts the direct path back. Nothing changes a volume or a speaker level; the trim is yours. Console page *Output chain* (Settings → Advanced), Equalizer APO / AutoEq / REW text import and export, a Check, and `trillium-base eq ...`. See docs/eq.md.
 - **What a take records.** *Before the chain* (default, as before) or *after the chain*; each take notes which. A running chain shows the output as processed in the bit-perfect check.
 - **Speaker measurement.** Exponential-sweep capture through a microphone, deconvolution, a UMIK-1 calibration file (imported once, per unit), saved results drawn over the chain's curve. Ready for the UMIK-1; refused while music or Spoken plays, and the sweep is played only after a confirmation.

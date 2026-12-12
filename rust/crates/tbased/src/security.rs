@@ -91,7 +91,7 @@ impl Guard {
         if o == "null" {
             return false;
         }
-        if self.origins.iter().any(|a| *a == o) {
+        if self.origins.contains(&o) {
             return true;
         }
         let authority = o.split_once("://").map(|(_, a)| a).unwrap_or("");
@@ -148,7 +148,7 @@ fn harden(r: &mut Response, api: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::routing::{get, post};
+    use axum::routing::get;
     use axum::Router;
     use std::io::{Read, Write};
 
@@ -197,7 +197,7 @@ mod tests {
         let ask = move |method: &str, path: &str, host: &str, extra: &str| {
             raw(addr, format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: 0\r\n{extra}\r\n"))
         };
-        let (h2, a2) = (h.clone(), ask.clone());
+        let (h2, a2) = (h.clone(), ask);
         let r = tokio::task::spawn_blocking(move || {
             let same = a2("POST", "/api/x", &h2, &format!("Origin: http://{h2}\r\n"));
             let none = a2("POST", "/api/x", &h2, "");

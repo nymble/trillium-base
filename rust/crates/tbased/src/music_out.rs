@@ -329,7 +329,7 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
     g.sinks = sinks;
     g.chain_sinks = chain_sinks;
     drop_non_speakers(&mut g, &airplay_models());
-    g.sinks.sort_by(|a, b| (a.kind != "dac", a.label.clone()).cmp(&(b.kind != "dac", b.label.clone())));
+    g.sinks.sort_by_key(|a| (a.kind != "dac", a.label.clone()));
     g
 }
 
@@ -355,6 +355,7 @@ pub enum Source {
     /// The player side: Music, Radio, Spoken and Listen recordings (MPD and `tbase.spoken`).
     Player,
     /// The synth and sound engines.
+    #[allow(dead_code)] // seam for per-source speaker routing; not constructed yet
     Synth,
 }
 

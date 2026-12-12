@@ -26,7 +26,7 @@ enum Inner {
         skip_until: f64,
         scratch: Vec<f32>,
     },
-    Opus(OpusFile),
+    Opus(Box<OpusFile>),
 }
 
 pub struct Decoder {
@@ -50,7 +50,7 @@ impl Decoder {
 
     fn open_opus(path: &Path, start_secs: f64) -> Result<Decoder, String> {
         let f = OpusFile::open(path, start_secs)?;
-        Ok(Decoder { rate: f.rate, inner: Inner::Opus(f) })
+        Ok(Decoder { rate: f.rate, inner: Inner::Opus(Box::new(f)) })
     }
 
     fn open_symphonia(path: &Path, start_secs: f64) -> Result<Decoder, String> {
@@ -97,10 +97,10 @@ impl Decoder {
             Inner::Opus(f) => {
                 let r = f.next_into(out)?;
                 self.rate = f.rate;
-                return Ok(r);
+                Ok(r)
             }
             Inner::Symphonia { format, dec, track_id, tb, skip_until, scratch } => {
-                return next_symphonia(format, dec, *track_id, *tb, skip_until, scratch, &mut self.rate, out);
+                next_symphonia(format, dec, *track_id, *tb, skip_until, scratch, &mut self.rate, out)
             }
         }
     }
