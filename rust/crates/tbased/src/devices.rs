@@ -22,10 +22,10 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tbase_core::zero::{self, Hello, Message, Profile, Reply, Status, Telemetry};
-use tbase_core::zero_map;
 use serde::Serialize;
 use serde_json::{json, Value};
+use tbase_core::zero::{self, Hello, Message, Profile, Reply, Status, Telemetry};
+use tbase_core::zero_map;
 
 use crate::identity;
 use crate::timefmt;
@@ -213,9 +213,22 @@ fn usb_path(card: u32) -> String {
 /// Trillium Zero controllers in the ALSA sequencer, matched by the device classes
 /// whose id is "trillium" (USB ids or product-name prefixes).
 pub fn find(classes: &[tbase_core::DeviceClass]) -> Vec<Found> {
-    let clients = identity::parse_seq_clients(&std::fs::read_to_string("/proc/asound/seq/clients").unwrap_or_default());
-    let cards = identity::parse_cards(&std::fs::read_to_string("/proc/asound/cards").unwrap_or_default());
-    find_in(classes, &clients, &cards, |n| std::fs::read_to_string(format!("/proc/asound/card{n}/usbid")).ok().map(|s| s.trim().to_lowercase()), usb_path)
+    let clients = identity::parse_seq_clients(
+        &std::fs::read_to_string("/proc/asound/seq/clients").unwrap_or_default(),
+    );
+    let cards =
+        identity::parse_cards(&std::fs::read_to_string("/proc/asound/cards").unwrap_or_default());
+    find_in(
+        classes,
+        &clients,
+        &cards,
+        |n| {
+            std::fs::read_to_string(format!("/proc/asound/card{n}/usbid"))
+                .ok()
+                .map(|s| s.trim().to_lowercase())
+        },
+        usb_path,
+    )
 }
 
 pub fn find_in(
@@ -225,30 +238,51 @@ pub fn find_in(
     usbid: impl Fn(u32) -> Option<String>,
     path: impl Fn(u32) -> String,
 ) -> Vec<Found> {
-    let Some(class) = classes.iter().find(|c| c.id == "trillium") else { return vec![] };
+    let Some(class) = classes.iter().find(|c| c.id == "trillium") else {
+        return vec![];
+    };
     let mut v = vec![];
     for (num, name, ports) in clients {
         if ports.len() < 2 {
             continue;
         }
-        let card = cards.get(name).copied().or_else(|| (*num >= 16).then(|| (*num - 16) / 4));
+        let card = cards
+            .get(name)
+            .copied()
+            .or_else(|| (*num >= 16).then(|| (*num - 16) / 4));
         let Some(card) = card else { continue };
         let id = usbid(card).unwrap_or_default();
         let by_id = class.usb_ids.iter().any(|u| u.eq_ignore_ascii_case(&id));
-        let by_name = class.name_prefixes.iter().any(|p| !p.is_empty() && name.to_lowercase().starts_with(&p.to_lowercase()));
+        let by_name = class
+            .name_prefixes
+            .iter()
+            .any(|p| !p.is_empty() && name.to_lowercase().starts_with(&p.to_lowercase()));
         if !(by_id || by_name) {
             continue;
         }
         let up = path(card);
-        let key = if up.is_empty() { format!("zero-card{card}") } else { format!("zero-{up}") };
-        v.push(Found { key, label: "Trillium Zero".into(), client: *num, card, usb_id: id, usb_path: up });
+        let key = if up.is_empty() {
+            format!("zero-card{card}")
+        } else {
+            format!("zero-{up}")
+        };
+        v.push(Found {
+            key,
+            label: "Trillium Zero".into(),
+            client: *num,
+            card,
+            usb_id: id,
+            usb_path: up,
+        });
     }
     v
 }
 
 fn read_full(f: &Found) -> Result<(Hello, Option<Status>, u16, Vec<(u8, u16)>), String> {
     let s = Session::open(f.client)?;
-    let Reply::Hello(h) = s.ask(&zero::hello(0x10))? else { return Err("unexpected reply to HELLO".into()) };
+    let Reply::Hello(h) = s.ask(&zero::hello(0x10))? else {
+        return Err("unexpected reply to HELLO".into());
+    };
     let status = if h.has_status() {
         match s.ask(&zero::get_status(0x11))? {
             Reply::Status(st) => Some(st),
@@ -265,7 +299,12 @@ fn read_full(f: &Found) -> Result<(Hello, Option<Status>, u16, Vec<(u8, u16)>), 
                 generation = c.generation;
                 params.extend(c.params);
             }
-            Reply::Error { code, detail } => return Err(format!("GET_CONFIG page {page}: {} ({detail})", zero::error_name(code))),
+            Reply::Error { code, detail } => {
+                return Err(format!(
+                    "GET_CONFIG page {page}: {} ({detail})",
+                    zero::error_name(code)
+                ))
+            }
             _ => return Err(format!("unexpected reply to GET_CONFIG page {page}")),
         }
     }
@@ -275,16 +314,36 @@ fn read_full(f: &Found) -> Result<(Hello, Option<Status>, u16, Vec<(u8, u16)>), 
 
 impl Manager {
     pub fn new(config_dir: &std::path::Path) -> Manager {
-        Manager { dir: config_dir.join("devices"), zeros: Mutex::new(HashMap::new()), io: Mutex::new(()), auto_due: Mutex::new(Vec::new()), frames: Mutex::new(HashMap::new()), telem: Mutex::new(HashMap::new()), lease_until: Mutex::new(HashMap::new()), pending_ev: Mutex::new(Vec::new()) }
+        Manager {
+            dir: config_dir.join("devices"),
+            zeros: Mutex::new(HashMap::new()),
+            io: Mutex::new(()),
+            auto_due: Mutex::new(Vec::new()),
+            frames: Mutex::new(HashMap::new()),
+            telem: Mutex::new(HashMap::new()),
+            lease_until: Mutex::new(HashMap::new()),
+            pending_ev: Mutex::new(Vec::new()),
+        }
     }
 
     fn profile_path(&self, key: &str) -> PathBuf {
-        let safe: String = key.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '_' }).collect();
+        let safe: String = key
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '.' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
         self.dir.join(format!("{safe}.toml"))
     }
 
     pub fn load_profile(&self, key: &str) -> Option<Profile> {
-        std::fs::read_to_string(self.profile_path(key)).ok().and_then(|s| Profile::from_toml(&s).ok())
+        std::fs::read_to_string(self.profile_path(key))
+            .ok()
+            .and_then(|s| Profile::from_toml(&s).ok())
     }
 
     fn save_profile(&self, p: &Profile) -> Result<(), String> {
@@ -324,7 +383,14 @@ impl Manager {
                 st.hello = Some(h);
                 match self.load_profile(&f.key) {
                     None => {
-                        let p = Profile::from_params(&f.key, &f.label, &f.usb_id, &fw, st.read_at as u64, &st.params);
+                        let p = Profile::from_params(
+                            &f.key,
+                            &f.label,
+                            &f.usb_id,
+                            &fw,
+                            st.read_at as u64,
+                            &st.params,
+                        );
                         match self.save_profile(&p) {
                             Ok(()) => ev.push(("info", format!("Trillium Zero ({}): stored a settings snapshot ({} settings, firmware {fw})", f.usb_path, p.params.len()))),
                             Err(e) => ev.push(("warn", format!("Trillium Zero: could not store its profile: {e}"))),
@@ -334,8 +400,25 @@ impl Manager {
                     }
                     Some(p) => {
                         let d = zero::diff(&p, &st.params);
-                        st.differs = d.iter().map(|&(id, want)| (id, want, st.params.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or(0))).collect();
-                        st.profile_state = if d.is_empty() { "matches".into() } else { "differs".into() };
+                        st.differs = d
+                            .iter()
+                            .map(|&(id, want)| {
+                                (
+                                    id,
+                                    want,
+                                    st.params
+                                        .iter()
+                                        .find(|x| x.0 == id)
+                                        .map(|x| x.1)
+                                        .unwrap_or(0),
+                                )
+                            })
+                            .collect();
+                        st.profile_state = if d.is_empty() {
+                            "matches".into()
+                        } else {
+                            "differs".into()
+                        };
                         if !d.is_empty() && (reconnected || adopted) && p.manual {
                             ev.push(("warn", format!("Trillium Zero ({}): {} setting(s) differ from its stored profile; re-apply from Devices", f.usb_path, d.len())));
                         }
@@ -387,19 +470,32 @@ impl Manager {
                         true,
                         s.found.is_some(),
                         s.found.as_ref().is_some_and(|o| o.client == f.client),
-                        s.last_hello.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)),
+                        s.last_hello
+                            .is_none_or(|t| t.elapsed() >= Duration::from_secs(30)),
                         s.hello.as_ref().map(|h| h.boot_id),
                     ),
                     None => (false, false, false, true, None),
                 }
             };
             if !known || !was_connected {
-                ev.push(("info", format!("Trillium Zero connected ({}, ALSA client {})", f.usb_path, f.client)));
+                ev.push((
+                    "info",
+                    format!(
+                        "Trillium Zero connected ({}, ALSA client {})",
+                        f.usb_path, f.client
+                    ),
+                ));
                 // First sight in this process, including after a daemon restart, is not a reconnect.
                 ev.extend(self.refresh(f, false));
                 self.auto_due.lock().unwrap().push(f.key.clone());
             } else if !same_client {
-                ev.push(("info", format!("Trillium Zero ({}) replugged (new ALSA client {})", f.usb_path, f.client)));
+                ev.push((
+                    "info",
+                    format!(
+                        "Trillium Zero ({}) replugged (new ALSA client {})",
+                        f.usb_path, f.client
+                    ),
+                ));
                 ev.extend(self.refresh(f, true));
                 self.auto_due.lock().unwrap().push(f.key.clone());
             } else if due {
@@ -409,7 +505,15 @@ impl Manager {
                 };
                 match boot {
                     Ok(Reply::Hello(h)) if Some(h.boot_id) != last_boot => {
-                        ev.push(("info", format!("Trillium Zero ({}) reset (boot id {} → {})", f.usb_path, last_boot.unwrap_or(0), h.boot_id)));
+                        ev.push((
+                            "info",
+                            format!(
+                                "Trillium Zero ({}) reset (boot id {} → {})",
+                                f.usb_path,
+                                last_boot.unwrap_or(0),
+                                h.boot_id
+                            ),
+                        ));
                         ev.extend(self.refresh(f, true));
                         self.auto_due.lock().unwrap().push(f.key.clone());
                     }
@@ -432,7 +536,12 @@ impl Manager {
     }
 
     fn found(&self, key: &str) -> Result<Found, String> {
-        self.zeros.lock().unwrap().get(key).and_then(|s| s.found.clone()).ok_or_else(|| format!("no connected device {key}"))
+        self.zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .and_then(|s| s.found.clone())
+            .ok_or_else(|| format!("no connected device {key}"))
     }
 
     /// Re-reads the device and replaces its stored profile with what it has now.
@@ -440,12 +549,29 @@ impl Manager {
     pub fn snapshot(&self, key: &str) -> Result<Value, String> {
         let f = self.found(key)?;
         let mut ev = self.refresh(&f, false);
-        let st = self.zeros.lock().unwrap().get(key).cloned().unwrap_or_default();
+        let st = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .cloned()
+            .unwrap_or_default();
         if !st.error.is_empty() {
             return Err(st.error);
         }
-        let fw = st.hello.as_ref().map(|h| h.firmware.clone()).unwrap_or_default();
-        let mut p = Profile::from_params(&f.key, &f.label, &f.usb_id, &fw, st.read_at as u64, &st.params);
+        let fw = st
+            .hello
+            .as_ref()
+            .map(|h| h.firmware.clone())
+            .unwrap_or_default();
+        let mut p = Profile::from_params(
+            &f.key,
+            &f.label,
+            &f.usb_id,
+            &fw,
+            st.read_at as u64,
+            &st.params,
+        );
         p.mic = st.mic || self.load_profile(key).map(|o| o.mic).unwrap_or(false);
         self.save_profile(&p)?;
         if let Some(s) = self.zeros.lock().unwrap().get_mut(key) {
@@ -453,8 +579,17 @@ impl Manager {
             s.differs.clear();
             s.reconnected = false;
         }
-        ev.push(("info", format!("Trillium Zero ({}): settings snapshot stored ({} settings)", f.usb_path, p.params.len())));
-        Ok(json!({ "ok": true, "stored": p.params.len(), "events": ev.into_iter().map(|(_, t)| t).collect::<Vec<_>>() }))
+        ev.push((
+            "info",
+            format!(
+                "Trillium Zero ({}): settings snapshot stored ({} settings)",
+                f.usb_path,
+                p.params.len()
+            ),
+        ));
+        Ok(
+            json!({ "ok": true, "stored": p.params.len(), "events": ev.into_iter().map(|(_, t)| t).collect::<Vec<_>>() }),
+        )
     }
 
     /// Sends the stored profile's values that differ from the device (one SET_CONFIG per
@@ -465,14 +600,30 @@ impl Manager {
             return Err("re-applying changes the device's settings; send confirm: true from the console button".into());
         }
         let f = self.found(key)?;
-        let profile = self.load_profile(key).ok_or("no stored profile for this device")?;
+        let profile = self
+            .load_profile(key)
+            .ok_or("no stored profile for this device")?;
         let _ = self.refresh(&f, false);
-        let current = self.zeros.lock().unwrap().get(key).map(|s| s.params.clone()).unwrap_or_default();
+        let current = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|s| s.params.clone())
+            .unwrap_or_default();
         let changes = zero::diff(&profile, &current);
         if changes.is_empty() {
-            return Ok(json!({ "ok": true, "changed": [], "note": "device already matches its profile" }));
+            return Ok(
+                json!({ "ok": true, "changed": [], "note": "device already matches its profile" }),
+            );
         }
-        let can = self.zeros.lock().unwrap().get(key).and_then(|s| s.hello.as_ref().map(|h| h.caps & zero::CAP_SET_CONFIG != 0)).unwrap_or(false);
+        let can = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .and_then(|s| s.hello.as_ref().map(|h| h.caps & zero::CAP_SET_CONFIG != 0))
+            .unwrap_or(false);
         if !can {
             return Err("this firmware does not accept SET_CONFIG".into());
         }
@@ -483,7 +634,9 @@ impl Manager {
             for fr in zero::set_config_frames(0x30, &changes) {
                 match s.ask(&fr)? {
                     Reply::Config(_) => {}
-                    Reply::Error { code, detail } => errors.push(format!("{} (parameter {detail})", zero::error_name(code))),
+                    Reply::Error { code, detail } => {
+                        errors.push(format!("{} (parameter {detail})", zero::error_name(code)))
+                    }
                     _ => errors.push("unexpected reply".into()),
                 }
             }
@@ -492,7 +645,13 @@ impl Manager {
         if let Some(s) = self.zeros.lock().unwrap().get_mut(key) {
             s.reconnected = false;
         }
-        let left = self.zeros.lock().unwrap().get(key).map(|s| s.differs.len()).unwrap_or(0);
+        let left = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|s| s.differs.len())
+            .unwrap_or(0);
         Ok(json!({
             "ok": errors.is_empty() && left == 0,
             "changed": changes.iter().map(|(id, v)| json!({ "id": id, "name": zero::param_name(*id), "value": v })).collect::<Vec<_>>(),
@@ -514,7 +673,9 @@ impl Manager {
         for m in msgs {
             match m.reply {
                 Reply::Telemetry(t) => v.push(*t),
-                Reply::Error { code, .. } => return Err(format!("telemetry: {}", zero::error_name(code))),
+                Reply::Error { code, .. } => {
+                    return Err(format!("telemetry: {}", zero::error_name(code)))
+                }
                 _ => {}
             }
         }
@@ -570,25 +731,45 @@ impl Manager {
         if self.load_profile(&f.key).is_some() {
             return false;
         }
-        let Some(src) = self.adopt_candidate(&f.key, &f.usb_id) else { return false };
-        let Some(mut p) = self.load_profile(&src) else { return false };
+        let Some(src) = self.adopt_candidate(&f.key, &f.usb_id) else {
+            return false;
+        };
+        let Some(mut p) = self.load_profile(&src) else {
+            return false;
+        };
         let from = p.key.clone();
         p.key = f.key.clone();
         if let Err(e) = self.save_profile(&p) {
-            ev.push(("warn", format!("Trillium Zero: could not adopt the profile from {from}: {e}")));
+            ev.push((
+                "warn",
+                format!("Trillium Zero: could not adopt the profile from {from}: {e}"),
+            ));
             return false;
         }
-        ev.push(("info", format!("Trillium Zero moved from {from} to {} (same USB id {}); using the stored profile", f.key, f.usb_id)));
+        ev.push((
+            "info",
+            format!(
+                "Trillium Zero moved from {from} to {} (same USB id {}); using the stored profile",
+                f.key, f.usb_id
+            ),
+        ));
         true
     }
 
     fn adopt_candidate(&self, new_key: &str, usb_id: &str) -> Option<String> {
-        adopt_candidate(new_key, usb_id, &self.list_profile_keys_and_ids(), &self.connected_keys())
+        adopt_candidate(
+            new_key,
+            usb_id,
+            &self.list_profile_keys_and_ids(),
+            &self.connected_keys(),
+        )
     }
 
     fn list_profile_keys_and_ids(&self) -> Vec<(String, String)> {
         let mut v = vec![];
-        let Ok(rd) = std::fs::read_dir(&self.dir) else { return v };
+        let Ok(rd) = std::fs::read_dir(&self.dir) else {
+            return v;
+        };
         for e in rd.flatten() {
             if e.path().extension().and_then(|x| x.to_str()) != Some("toml") {
                 continue;
@@ -603,7 +784,19 @@ impl Manager {
     }
 
     fn connected_keys(&self) -> Vec<String> {
-        self.zeros.lock().unwrap().values().filter(|s| s.found.is_some()).map(|s| if s.key.is_empty() { s.found.as_ref().unwrap().key.clone() } else { s.key.clone() }).collect()
+        self.zeros
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|s| s.found.is_some())
+            .map(|s| {
+                if s.key.is_empty() {
+                    s.found.as_ref().unwrap().key.clone()
+                } else {
+                    s.key.clone()
+                }
+            })
+            .collect()
     }
 
     fn close_telem(&self, key: &str) {
@@ -613,24 +806,45 @@ impl Manager {
         self.lease_until.lock().unwrap().remove(key);
     }
 
-
     /// Profiles due for an automatic re-apply (device just connected, replugged or reset).
     /// Sends the stored settings unless the profile is marked manual. Returns events.
     pub fn auto_apply_due(&self) -> Vec<(&'static str, String)> {
         let keys: Vec<String> = std::mem::take(&mut *self.auto_due.lock().unwrap());
         let mut ev = vec![];
         for key in keys {
-            let Some(p) = self.load_profile(&key) else { continue };
+            let Some(p) = self.load_profile(&key) else {
+                continue;
+            };
             if p.manual {
                 continue;
             }
-            let differs = self.zeros.lock().unwrap().get(&key).map(|s| s.profile_state == "differs").unwrap_or(false);
+            let differs = self
+                .zeros
+                .lock()
+                .unwrap()
+                .get(&key)
+                .map(|s| s.profile_state == "differs")
+                .unwrap_or(false);
             if !differs {
                 continue;
             }
             match self.reapply(&key, true) {
-                Ok(v) => ev.push(("info", format!("Trillium Zero ({key}): restored {} stored setting(s) after connect{}", v["changed"].as_array().map(|a| a.len()).unwrap_or(0), if p.preset.is_empty() { String::new() } else { format!(" (mapping \"{}\")", p.preset) }))),
-                Err(e) => ev.push(("warn", format!("Trillium Zero ({key}): could not restore its stored settings: {e}"))),
+                Ok(v) => ev.push((
+                    "info",
+                    format!(
+                        "Trillium Zero ({key}): restored {} stored setting(s) after connect{}",
+                        v["changed"].as_array().map(|a| a.len()).unwrap_or(0),
+                        if p.preset.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" (mapping \"{}\")", p.preset)
+                        }
+                    ),
+                )),
+                Err(e) => ev.push((
+                    "warn",
+                    format!("Trillium Zero ({key}): could not restore its stored settings: {e}"),
+                )),
             }
         }
         ev
@@ -638,7 +852,13 @@ impl Manager {
 
     /// Validated changes sent to the device, read back, and (with `save`) merged into the
     /// stored profile. Parameters the firmware does not have are skipped and reported.
-    pub fn set_values(&self, key: &str, changes: &[(u8, u16)], save: bool, preset: Option<&str>) -> Result<Value, String> {
+    pub fn set_values(
+        &self,
+        key: &str,
+        changes: &[(u8, u16)],
+        save: bool,
+        preset: Option<&str>,
+    ) -> Result<Value, String> {
         for &(id, v) in changes {
             zero_map::validate(id, v)?;
         }
@@ -647,16 +867,26 @@ impl Manager {
         let (caps, current) = {
             let z = self.zeros.lock().unwrap();
             let st = z.get(key).ok_or("device not read yet")?;
-            (st.hello.as_ref().map(|h| h.caps).unwrap_or(0), st.params.clone())
+            (
+                st.hello.as_ref().map(|h| h.caps).unwrap_or(0),
+                st.params.clone(),
+            )
         };
         if caps & zero::CAP_SET_CONFIG == 0 {
             return Err("this firmware does not accept settings changes".into());
         }
-        let skipped: Vec<u8> = changes.iter().filter(|(id, _)| !zero_map::supported(*id, caps)).map(|c| c.0).collect();
+        let skipped: Vec<u8> = changes
+            .iter()
+            .filter(|(id, _)| !zero_map::supported(*id, caps))
+            .map(|c| c.0)
+            .collect();
         let send: Vec<(u8, u16)> = changes
             .iter()
             .copied()
-            .filter(|(id, v)| zero_map::supported(*id, caps) && current.iter().find(|x| x.0 == *id).map(|x| x.1) != Some(*v))
+            .filter(|(id, v)| {
+                zero_map::supported(*id, caps)
+                    && current.iter().find(|x| x.0 == *id).map(|x| x.1) != Some(*v)
+            })
             .collect();
         let mut errors = vec![];
         if !send.is_empty() {
@@ -665,19 +895,45 @@ impl Manager {
             for fr in zero::set_config_frames(0x20, &send) {
                 match s.ask(&fr) {
                     Ok(Reply::Config(_)) => {}
-                    Ok(Reply::Error { code, detail }) => errors.push(format!("{} (parameter {detail} {})", zero::error_name(code), zero::param_name(detail))),
+                    Ok(Reply::Error { code, detail }) => errors.push(format!(
+                        "{} (parameter {detail} {})",
+                        zero::error_name(code),
+                        zero::param_name(detail)
+                    )),
                     Ok(_) => errors.push("unexpected reply".into()),
                     Err(e) => errors.push(e),
                 }
             }
         }
         let _ = self.refresh(&f, false);
-        let live = self.zeros.lock().unwrap().get(key).map(|s| s.params.clone()).unwrap_or_default();
-        let not_taken: Vec<u8> = send.iter().filter(|(id, v)| live.iter().find(|x| x.0 == *id).map(|x| x.1) != Some(*v)).map(|c| c.0).collect();
+        let live = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|s| s.params.clone())
+            .unwrap_or_default();
+        let not_taken: Vec<u8> = send
+            .iter()
+            .filter(|(id, v)| live.iter().find(|x| x.0 == *id).map(|x| x.1) != Some(*v))
+            .map(|c| c.0)
+            .collect();
         if save {
-            let st = self.zeros.lock().unwrap().get(key).cloned().unwrap_or_default();
-            let fw = st.hello.as_ref().map(|h| h.firmware.clone()).unwrap_or_default();
-            let mut p = self.load_profile(key).unwrap_or_else(|| Profile::from_params(&f.key, &f.label, &f.usb_id, &fw, st.read_at as u64, &live));
+            let st = self
+                .zeros
+                .lock()
+                .unwrap()
+                .get(key)
+                .cloned()
+                .unwrap_or_default();
+            let fw = st
+                .hello
+                .as_ref()
+                .map(|h| h.firmware.clone())
+                .unwrap_or_default();
+            let mut p = self.load_profile(key).unwrap_or_else(|| {
+                Profile::from_params(&f.key, &f.label, &f.usb_id, &fw, st.read_at as u64, &live)
+            });
             for &(id, v) in changes {
                 if !zero_map::supported(id, caps) || not_taken.contains(&id) {
                     continue;
@@ -694,8 +950,21 @@ impl Manager {
             self.save_profile(&p)?;
             let d = zero::diff(&p, &live);
             if let Some(s) = self.zeros.lock().unwrap().get_mut(key) {
-                s.differs = d.iter().map(|&(id, want)| (id, want, live.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or(0))).collect();
-                s.profile_state = if d.is_empty() { "matches".into() } else { "differs".into() };
+                s.differs = d
+                    .iter()
+                    .map(|&(id, want)| {
+                        (
+                            id,
+                            want,
+                            live.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or(0),
+                        )
+                    })
+                    .collect();
+                s.profile_state = if d.is_empty() {
+                    "matches".into()
+                } else {
+                    "differs".into()
+                };
                 s.reconnected = false;
             }
         }
@@ -712,7 +981,9 @@ impl Manager {
 
     /// Mark a profile as re-applied automatically on connect (default) or only by hand.
     pub fn set_manual(&self, key: &str, manual: bool) -> Result<Value, String> {
-        let mut p = self.load_profile(key).ok_or("no stored profile for this device")?;
+        let mut p = self
+            .load_profile(key)
+            .ok_or("no stored profile for this device")?;
         p.manual = manual;
         self.save_profile(&p)?;
         Ok(json!({ "ok": true, "manual": manual }))
@@ -722,14 +993,18 @@ impl Manager {
     /// from here: radio settings stay with the owner, and the bootloader belongs to the
     /// firmware update path.
     pub fn action(&self, key: &str, name: &str) -> Result<Value, String> {
-        let code = match name {
-            "panic" => 1,
-            "recalibrate" => 2,
-            "led-test" => 3,
-            "restore-defaults" => 4,
-            "zero-orientation" => 5,
-            _ => return Err("action: panic | recalibrate | led-test | restore-defaults | zero-orientation".into()),
-        };
+        let code =
+            match name {
+                "panic" => 1,
+                "recalibrate" => 2,
+                "led-test" => 3,
+                "restore-defaults" => 4,
+                "zero-orientation" => 5,
+                _ => return Err(
+                    "action: panic | recalibrate | led-test | restore-defaults | zero-orientation"
+                        .into(),
+                ),
+            };
         let f = self.found(key)?;
         let reply = {
             let _io = self.io.lock().unwrap();
@@ -739,7 +1014,9 @@ impl Manager {
         let ok = match reply {
             Reply::Ack { action } => action == code,
             Reply::Config(_) => code == 4,
-            Reply::Error { code: c, detail } => return Err(format!("{name}: {} ({detail})", zero::error_name(c))),
+            Reply::Error { code: c, detail } => {
+                return Err(format!("{name}: {} ({detail})", zero::error_name(c)))
+            }
             _ => false,
         };
         let _ = self.refresh(&f, false);
@@ -747,7 +1024,10 @@ impl Manager {
     }
 
     fn presets_dir(&self) -> PathBuf {
-        self.dir.parent().map(|p| p.join("zero-presets")).unwrap_or_else(|| self.dir.join("presets"))
+        self.dir
+            .parent()
+            .map(|p| p.join("zero-presets"))
+            .unwrap_or_else(|| self.dir.join("presets"))
     }
 
     /// Built-in mapping presets, then the owner's (stored as trill-preset JSON files).
@@ -759,10 +1039,22 @@ impl Manager {
                 .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("json"))
                 .filter_map(|e| {
                     let id = e.path().file_stem()?.to_str()?.to_string();
-                    let j: Value = serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok()?;
+                    let j: Value =
+                        serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok()?;
                     let (name, values) = zero_map::from_trill_preset(&j).ok()?;
-                    let scene = j.get("base_scene").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    Some(zero_map::MapPreset { id, summary: zero_map::describe(&values), name, scene, builtin: false, values })
+                    let scene = j
+                        .get("base_scene")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    Some(zero_map::MapPreset {
+                        id,
+                        summary: zero_map::describe(&values),
+                        name,
+                        scene,
+                        builtin: false,
+                        values,
+                    })
                 })
                 .collect();
             user.sort_by(|a, b| a.name.cmp(&b.name));
@@ -771,8 +1063,19 @@ impl Manager {
         v
     }
 
-    pub fn save_preset(&self, name: &str, values: &[(u8, u16)], scene: &str) -> Result<Value, String> {
-        let id: String = name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>().trim_matches('-').to_string();
+    pub fn save_preset(
+        &self,
+        name: &str,
+        values: &[(u8, u16)],
+        scene: &str,
+    ) -> Result<Value, String> {
+        let id: String = name
+            .to_ascii_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect::<String>()
+            .trim_matches('-')
+            .to_string();
         if id.is_empty() || id.len() > 48 || name.len() > 64 {
             return Err("preset name: 1-64 characters, letters or digits".into());
         }
@@ -790,7 +1093,8 @@ impl Manager {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("{id}.json"));
         let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&j).unwrap()).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, serde_json::to_string_pretty(&j).unwrap())
+            .map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
         Ok(json!({ "ok": true, "id": id }))
     }
@@ -799,18 +1103,28 @@ impl Manager {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err("bad preset id".into());
         }
-        std::fs::remove_file(self.presets_dir().join(format!("{id}.json"))).map_err(|e| e.to_string())?;
+        std::fs::remove_file(self.presets_dir().join(format!("{id}.json")))
+            .map_err(|e| e.to_string())?;
         Ok(json!({ "ok": true }))
     }
 
     /// Live values of a connected (or last-seen) device.
     pub fn live_values(&self, key: &str) -> Vec<(u8, u16)> {
-        self.zeros.lock().unwrap().get(key).map(|s| s.params.clone()).unwrap_or_default()
+        self.zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|s| s.params.clone())
+            .unwrap_or_default()
     }
 
     /// HELLO of a device, for the firmware view.
     pub fn hello_of(&self, key: &str) -> Option<Hello> {
-        self.zeros.lock().unwrap().get(key).and_then(|s| s.hello.clone())
+        self.zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .and_then(|s| s.hello.clone())
     }
 
     /// Sends ACTION 6 (enter the UF2 bootloader). Only the firmware update path calls this,
@@ -838,7 +1152,10 @@ impl Manager {
     /// Stored or live request for the microphone test stream on a connected device.
     pub fn mic_wanted(&self) -> bool {
         let z = self.zeros.lock().unwrap();
-        z.values().any(|s| s.found.is_some() && (s.mic || self.load_profile(&s.key).map(|p| p.mic).unwrap_or(false)))
+        z.values().any(|s| {
+            s.found.is_some()
+                && (s.mic || self.load_profile(&s.key).map(|p| p.mic).unwrap_or(false))
+        })
     }
 
     /// Start or stop the onboard 16 kHz microphone test stream (ACTION 7 / 8).
@@ -848,34 +1165,72 @@ impl Manager {
     /// so a reconnect can start the stream again.
     pub fn set_mic(&self, key: &str, on: bool, confirm: bool) -> Result<Value, String> {
         if on && !confirm {
-            return Err("starting the microphone test stream writes to the device; send confirm: true".into());
+            return Err(
+                "starting the microphone test stream writes to the device; send confirm: true"
+                    .into(),
+            );
         }
         let f = self.found(key)?;
-        let can = self.zeros.lock().unwrap().get(key).and_then(|s| s.hello.as_ref().map(|h| h.caps & zero::CAP_ACTION != 0 && h.mic())).unwrap_or(false);
+        let can = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .and_then(|s| {
+                s.hello
+                    .as_ref()
+                    .map(|h| h.caps & zero::CAP_ACTION != 0 && h.mic())
+            })
+            .unwrap_or(false);
         if !can {
             return Err("this firmware does not offer the microphone test stream".into());
         }
         let before = {
             let _ = self.refresh(&f, false);
-            self.zeros.lock().unwrap().get(key).map(|s| s.params.clone()).unwrap_or_default()
+            self.zeros
+                .lock()
+                .unwrap()
+                .get(key)
+                .map(|s| s.params.clone())
+                .unwrap_or_default()
         };
-        let tap_before = before.iter().find(|(id, _)| *id == 11).map(|(_, v)| *v).unwrap_or(0);
+        let tap_before = before
+            .iter()
+            .find(|(id, _)| *id == 11)
+            .map(|(_, v)| *v)
+            .unwrap_or(0);
         if tap_before != 0 {
             // Leave percussion alone unless we can see it is off; we will not turn it on.
         }
-        let code = if on { zero::ACTION_START_MIC } else { zero::ACTION_STOP_MIC };
+        let code = if on {
+            zero::ACTION_START_MIC
+        } else {
+            zero::ACTION_STOP_MIC
+        };
         {
             let _io = self.io.lock().unwrap();
             let s = Session::open(f.client)?;
             match s.ask(&zero::action(0x50, code))? {
                 Reply::Ack { action } if action == code => {}
-                Reply::Error { code: c, detail } => return Err(format!("ACTION {code}: {} ({detail})", zero::error_name(c))),
+                Reply::Error { code: c, detail } => {
+                    return Err(format!("ACTION {code}: {} ({detail})", zero::error_name(c)))
+                }
                 other => return Err(format!("unexpected reply to microphone ACTION: {other:?}")),
             }
         }
         let _ = self.refresh(&f, false);
-        let after = self.zeros.lock().unwrap().get(key).map(|s| s.params.clone()).unwrap_or_default();
-        let tap = after.iter().find(|(id, _)| *id == 11).map(|(_, v)| *v).unwrap_or(0);
+        let after = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|s| s.params.clone())
+            .unwrap_or_default();
+        let tap = after
+            .iter()
+            .find(|(id, _)| *id == 11)
+            .map(|(_, v)| *v)
+            .unwrap_or(0);
         if after != before || tap != 0 && tap_before == 0 {
             let _ = self.restore_params(&f, &before);
             let _io = self.io.lock().unwrap();
@@ -891,9 +1246,26 @@ impl Manager {
             p.mic = on;
             let _ = self.save_profile(&p);
         } else {
-            let st = self.zeros.lock().unwrap().get(key).cloned().unwrap_or_default();
-            let fw = st.hello.as_ref().map(|h| h.firmware.clone()).unwrap_or_default();
-            let mut p = Profile::from_params(&f.key, &f.label, &f.usb_id, &fw, st.read_at as u64, &st.params);
+            let st = self
+                .zeros
+                .lock()
+                .unwrap()
+                .get(key)
+                .cloned()
+                .unwrap_or_default();
+            let fw = st
+                .hello
+                .as_ref()
+                .map(|h| h.firmware.clone())
+                .unwrap_or_default();
+            let mut p = Profile::from_params(
+                &f.key,
+                &f.label,
+                &f.usb_id,
+                &fw,
+                st.read_at as u64,
+                &st.params,
+            );
             p.mic = on;
             let _ = self.save_profile(&p);
         }
@@ -907,8 +1279,20 @@ impl Manager {
     }
 
     fn restore_params(&self, f: &Found, params: &[(u8, u16)]) -> Result<(), String> {
-        let current = self.zeros.lock().unwrap().get(&f.key).map(|s| s.params.clone()).unwrap_or_default();
-        let changes: Vec<(u8, u16)> = params.iter().copied().filter(|(id, want)| current.iter().find(|(i, _)| i == id).map(|(_, v)| v) != Some(want)).collect();
+        let current = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(&f.key)
+            .map(|s| s.params.clone())
+            .unwrap_or_default();
+        let changes: Vec<(u8, u16)> = params
+            .iter()
+            .copied()
+            .filter(|(id, want)| {
+                current.iter().find(|(i, _)| i == id).map(|(_, v)| v) != Some(want)
+            })
+            .collect();
         if changes.is_empty() {
             return Ok(());
         }
@@ -926,26 +1310,56 @@ impl Manager {
     /// The caller must open `/dev/trillium-zero-pcm` first, then send ACTION 7.
     pub fn profile_wants_mic(&self, key: &str) -> bool {
         let want = self.load_profile(key).map(|p| p.mic).unwrap_or(false);
-        let already = self.zeros.lock().unwrap().get(key).map(|s| s.mic).unwrap_or(false);
+        let already = self
+            .zeros
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|s| s.mic)
+            .unwrap_or(false);
         want && !already
     }
 
     /// Key and cached HELLO of the Zero on a USB port path ("3-1"), for the firmware page.
     pub fn by_usb_path(&self, usb_path: &str) -> Option<(String, Option<Hello>)> {
-        self.zeros.lock().unwrap().values().find(|s| s.found.as_ref().is_some_and(|f| f.usb_path == usb_path)).map(|s| (s.key.clone(), s.hello.clone()))
+        self.zeros
+            .lock()
+            .unwrap()
+            .values()
+            .find(|s| s.found.as_ref().is_some_and(|f| f.usb_path == usb_path))
+            .map(|s| (s.key.clone(), s.hello.clone()))
     }
 
     pub fn connected_keys_live(&self) -> Vec<String> {
-        self.zeros.lock().unwrap().values().filter(|s| s.found.is_some()).map(|s| s.key.clone()).collect()
+        self.zeros
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|s| s.found.is_some())
+            .map(|s| s.key.clone())
+            .collect()
     }
 
     /// Keep a 20 Hz telemetry lease on each connected Zero, drain new frames into the
     /// live ring, and return the latest frame for the motion MIDI port.
     pub fn harvest_motion(&self) -> Option<Telemetry> {
-        let connected: Vec<Found> = self.zeros.lock().unwrap().values().filter_map(|s| s.found.clone()).collect();
+        let connected: Vec<Found> = self
+            .zeros
+            .lock()
+            .unwrap()
+            .values()
+            .filter_map(|s| s.found.clone())
+            .collect();
         let live: Vec<String> = connected.iter().map(|f| f.key.clone()).collect();
         {
-            let stale: Vec<String> = self.telem.lock().unwrap().keys().filter(|k| !live.contains(k)).cloned().collect();
+            let stale: Vec<String> = self
+                .telem
+                .lock()
+                .unwrap()
+                .keys()
+                .filter(|k| !live.contains(k))
+                .cloned()
+                .collect();
             for k in stale {
                 self.close_telem(&k);
             }
@@ -964,18 +1378,31 @@ impl Manager {
         let need_open = !self.telem.lock().unwrap().contains_key(&f.key);
         if need_open {
             match Session::open(f.client) {
-                Ok(s) => { self.telem.lock().unwrap().insert(f.key.clone(), s); }
+                Ok(s) => {
+                    self.telem.lock().unwrap().insert(f.key.clone(), s);
+                }
                 Err(_) => return None,
             }
         }
-        let due = self.lease_until.lock().unwrap().get(&f.key).map(|t| Instant::now() >= *t).unwrap_or(true);
+        let due = self
+            .lease_until
+            .lock()
+            .unwrap()
+            .get(&f.key)
+            .map(|t| Instant::now() >= *t)
+            .unwrap_or(true);
         if due {
             let ok = {
                 let map = self.telem.lock().unwrap();
-                map.get(&f.key).and_then(|s| s.send(&zero::telemetry_start(0x40, 20)).ok()).is_some()
+                map.get(&f.key)
+                    .and_then(|s| s.send(&zero::telemetry_start(0x40, 20)).ok())
+                    .is_some()
             };
             if ok {
-                self.lease_until.lock().unwrap().insert(f.key.clone(), Instant::now() + Duration::from_secs(4));
+                self.lease_until
+                    .lock()
+                    .unwrap()
+                    .insert(f.key.clone(), Instant::now() + Duration::from_secs(4));
             }
         }
         let raw = {
@@ -987,7 +1414,11 @@ impl Manager {
             let mut rings = self.frames.lock().unwrap();
             let q = rings.entry(f.key.clone()).or_default();
             for b in raw {
-                if let Some(Message { reply: Reply::Telemetry(t), .. }) = zero::parse(&b) {
+                if let Some(Message {
+                    reply: Reply::Telemetry(t),
+                    ..
+                }) = zero::parse(&b)
+                {
                     let t = (*t).clone();
                     q.push_back(t.clone());
                     last = Some(t);
@@ -1005,33 +1436,89 @@ impl Manager {
 
     /// Updates the touch-strip memory and logs a sensor inventory change once.
     fn note_sensors(&self, key: &str) {
-        let frames: Vec<Telemetry> = self.frames.lock().unwrap().get(key).map(|q| q.iter().cloned().collect()).unwrap_or_default();
+        let frames: Vec<Telemetry> = self
+            .frames
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|q| q.iter().cloned().collect())
+            .unwrap_or_default();
         let mut z = self.zeros.lock().unwrap();
         let Some(s) = z.get_mut(key) else { return };
         if frames.iter().any(|t| t.trill_state == 2) {
             s.trill_seen = true;
         }
-        let inv = zero::sensors(s.hello.as_ref(), s.status.as_ref(), &frames, s.mic, s.trill_seen);
+        let inv = zero::sensors(
+            s.hello.as_ref(),
+            s.status.as_ref(),
+            &frames,
+            s.mic,
+            s.trill_seen,
+        );
         // Only the settled sensors: the mic and battery change on their own and are not news here.
-        let sig: String = inv.iter().filter(|x| x.id == "imu" || x.id == "trill").map(|x| format!("{}={}", x.id, x.state)).collect::<Vec<_>>().join(" ");
-        if sig != s.inv_sig && !inv.iter().any(|x| (x.id == "imu" || x.id == "trill") && x.state == "checking") {
+        let sig: String = inv
+            .iter()
+            .filter(|x| x.id == "imu" || x.id == "trill")
+            .map(|x| format!("{}={}", x.id, x.state))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if sig != s.inv_sig
+            && !inv
+                .iter()
+                .any(|x| (x.id == "imu" || x.id == "trill") && x.state == "checking")
+        {
             s.inv_sig = sig;
-            let label = s.found.as_ref().map(|f| f.usb_path.clone()).unwrap_or_default();
-            let line: Vec<String> = inv.iter().filter(|x| x.id == "imu" || x.id == "trill").map(|x| format!("{}: {}", x.label, x.state.replace('_', " "))).collect();
-            self.pending_ev.lock().unwrap().push(("info", format!("Trillium Zero ({label}) sensors: {}", line.join(", "))));
+            let label = s
+                .found
+                .as_ref()
+                .map(|f| f.usb_path.clone())
+                .unwrap_or_default();
+            let line: Vec<String> = inv
+                .iter()
+                .filter(|x| x.id == "imu" || x.id == "trill")
+                .map(|x| format!("{}: {}", x.label, x.state.replace('_', " ")))
+                .collect();
+            self.pending_ev.lock().unwrap().push((
+                "info",
+                format!("Trillium Zero ({label}) sensors: {}", line.join(", ")),
+            ));
         }
     }
 
     /// What `measure strike` needs: the first connected Zero's inventory, settings and note path.
     pub fn strike_plan(&self) -> Option<StrikePlan> {
-        let key = self.zeros.lock().unwrap().values().find(|s| s.found.is_some()).map(|s| s.key.clone())?;
-        let frames: Vec<Telemetry> = self.frames.lock().unwrap().get(&key).map(|q| q.iter().cloned().collect()).unwrap_or_default();
+        let key = self
+            .zeros
+            .lock()
+            .unwrap()
+            .values()
+            .find(|s| s.found.is_some())
+            .map(|s| s.key.clone())?;
+        let frames: Vec<Telemetry> = self
+            .frames
+            .lock()
+            .unwrap()
+            .get(&key)
+            .map(|q| q.iter().cloned().collect())
+            .unwrap_or_default();
         let z = self.zeros.lock().unwrap();
         let s = z.get(&key)?;
-        let inv = zero::sensors(s.hello.as_ref(), s.status.as_ref(), &frames, s.mic, s.trill_seen);
+        let inv = zero::sensors(
+            s.hello.as_ref(),
+            s.status.as_ref(),
+            &frames,
+            s.mic,
+            s.trill_seen,
+        );
         let running = |id: &str| inv.iter().any(|x| x.id == id && x.state == "running");
         let path = zero::note_path(&s.params, running("trill"), running("imu"));
-        Some(StrikePlan { key, trill_fitted: running("trill"), imu_running: running("imu"), mic: s.mic, path })
+        Some(StrikePlan {
+            key,
+            trill_fitted: running("trill"),
+            imu_running: running("imu"),
+            mic: s.mic,
+            path,
+        })
     }
 }
 
@@ -1047,18 +1534,29 @@ pub struct StrikePlan {
 
 /// Picks a stored profile to reuse when a Zero appears on a new USB socket.
 /// Only when there is exactly one other profile with the same USB id whose device is not connected.
-pub fn adopt_candidate(new_key: &str, usb_id: &str, profiles: &[(String, String)], connected: &[String]) -> Option<String> {
+pub fn adopt_candidate(
+    new_key: &str,
+    usb_id: &str,
+    profiles: &[(String, String)],
+    connected: &[String],
+) -> Option<String> {
     if profiles.iter().any(|(k, _)| k == new_key) {
         return None;
     }
     let mut cands: Vec<&str> = profiles
         .iter()
-        .filter(|(k, id)| k != new_key && id.eq_ignore_ascii_case(usb_id) && !connected.iter().any(|c| c == k))
+        .filter(|(k, id)| {
+            k != new_key && id.eq_ignore_ascii_case(usb_id) && !connected.iter().any(|c| c == k)
+        })
         .map(|(k, _)| k.as_str())
         .collect();
     cands.sort();
     cands.dedup();
-    if cands.len() == 1 { Some(cands[0].to_string()) } else { None }
+    if cands.len() == 1 {
+        Some(cands[0].to_string())
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -1071,8 +1569,20 @@ mod tests {
             "Client  14 : \"Midi Through\" [Kernel Legacy]\n  Port   0 : \"Midi Through Port-0\" (RWe-) [In/Out]\nClient  36 : \"Trill XIAO MIDI+PCM (dev)\" [Kernel Legacy]\n  Port   0 : \"Trill XIAO MIDI+PCM (dev) MIDI \" (RWeX) [In/Out]\n  Port   1 : \"Trill XIAO MIDI+PCM (dev) MIDI \" (RWeX) [In/Out]\nClient  20 : \"Keystation 49\" [Kernel Legacy]\n  Port   0 : \"Keystation 49 MIDI 1\" (RWeX) [In/Out]\n  Port   1 : \"Keystation 49 MIDI 2\" (RWeX) [In/Out]\n",
         );
         let cards = identity::parse_cards(" 5 [MIDIPCMdev     ]: USB-Audio - Trill XIAO MIDI+PCM (dev)\n 1 [K49            ]: USB-Audio - Keystation 49\n");
-        let ids = |n: u32| Some(if n == 5 { "1209:0003".to_string() } else { "0763:2027".to_string() });
-        let f = find_in(&tbase_core::devices::default_classes(), &clients, &cards, ids, |n| if n == 5 { "1-1".into() } else { "3-2".into() });
+        let ids = |n: u32| {
+            Some(if n == 5 {
+                "1209:0003".to_string()
+            } else {
+                "0763:2027".to_string()
+            })
+        };
+        let f = find_in(
+            &tbase_core::devices::default_classes(),
+            &clients,
+            &cards,
+            ids,
+            |n| if n == 5 { "1-1".into() } else { "3-2".into() },
+        );
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].client, 36);
         assert_eq!(f[0].card, 5);
@@ -1083,18 +1593,39 @@ mod tests {
     #[test]
     fn profile_files_are_named_safely() {
         let m = Manager::new(std::path::Path::new("/tmp/x"));
-        assert_eq!(m.profile_path("zero-1-1.2"), PathBuf::from("/tmp/x/devices/zero-1-1.2.toml"));
-        assert_eq!(m.profile_path("../evil"), PathBuf::from("/tmp/x/devices/.._evil.toml"));
+        assert_eq!(
+            m.profile_path("zero-1-1.2"),
+            PathBuf::from("/tmp/x/devices/zero-1-1.2.toml")
+        );
+        assert_eq!(
+            m.profile_path("../evil"),
+            PathBuf::from("/tmp/x/devices/.._evil.toml")
+        );
     }
 
     #[test]
     fn adopts_the_only_disconnected_profile_for_the_same_usb_id() {
         let profiles = vec![("zero-1-1".into(), "1209:0003".into())];
-        assert_eq!(adopt_candidate("zero-3-1", "1209:0003", &profiles, &[]).as_deref(), Some("zero-1-1"));
-        assert_eq!(adopt_candidate("zero-1-1", "1209:0003", &profiles, &[]), None);
-        assert_eq!(adopt_candidate("zero-3-1", "1209:0003", &profiles, &["zero-1-1".into()]), None);
-        let two = vec![("zero-1-1".into(), "1209:0003".into()), ("zero-3-2".into(), "1209:0003".into())];
+        assert_eq!(
+            adopt_candidate("zero-3-1", "1209:0003", &profiles, &[]).as_deref(),
+            Some("zero-1-1")
+        );
+        assert_eq!(
+            adopt_candidate("zero-1-1", "1209:0003", &profiles, &[]),
+            None
+        );
+        assert_eq!(
+            adopt_candidate("zero-3-1", "1209:0003", &profiles, &["zero-1-1".into()]),
+            None
+        );
+        let two = vec![
+            ("zero-1-1".into(), "1209:0003".into()),
+            ("zero-3-2".into(), "1209:0003".into()),
+        ];
         assert_eq!(adopt_candidate("zero-4-1", "1209:0003", &two, &[]), None);
-        assert_eq!(adopt_candidate("zero-4-1", "1209:0003", &two, &["zero-3-2".into()]).as_deref(), Some("zero-1-1"));
+        assert_eq!(
+            adopt_candidate("zero-4-1", "1209:0003", &two, &["zero-3-2".into()]).as_deref(),
+            Some("zero-1-1")
+        );
     }
 }

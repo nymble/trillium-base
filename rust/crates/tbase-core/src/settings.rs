@@ -34,7 +34,9 @@ pub struct Radio {
 
 impl Default for Radio {
     fn default() -> Self {
-        Radio { background_check: "off".into() }
+        Radio {
+            background_check: "off".into(),
+        }
     }
 }
 
@@ -74,7 +76,10 @@ pub struct Audio {
 impl Default for Audio {
     fn default() -> Self {
         Audio {
-            output_ports: vec!["Built-in Audio Stereo:playback_FL".into(), "Built-in Audio Stereo:playback_FR".into()],
+            output_ports: vec![
+                "Built-in Audio Stereo:playback_FL".into(),
+                "Built-in Audio Stereo:playback_FR".into(),
+            ],
             dac_sink: "alsa_output.platform-soc_107c000000_sound.stereo-fallback".into(),
             start_engine: true,
             music_bit_perfect: false,
@@ -110,7 +115,14 @@ pub struct Input {
 
 impl Default for Input {
     fn default() -> Self {
-        Input { source: String::new(), autoconnect: true, gain_db: 0.0, monitor: false, record: true, sources: vec![] }
+        Input {
+            source: String::new(),
+            autoconnect: true,
+            gain_db: 0.0,
+            monitor: false,
+            record: true,
+            sources: vec![],
+        }
     }
 }
 
@@ -118,7 +130,13 @@ impl Input {
     /// Fill `sources` from the legacy fields when the list is empty, then
     /// keep the primary row aligned with `source`.
     pub fn normalize(&mut self) {
-        crate::input::ensure_sources(&self.source, self.gain_db, self.record, self.monitor, &mut self.sources);
+        crate::input::ensure_sources(
+            &self.source,
+            self.gain_db,
+            self.record,
+            self.monitor,
+            &mut self.sources,
+        );
     }
 }
 
@@ -135,7 +153,11 @@ pub struct Midi {
 
 impl Default for Midi {
     fn default() -> Self {
-        Midi { autoconnect: true, ignore: vec!["*Midi Through*".into()], devices: crate::devices::default_classes() }
+        Midi {
+            autoconnect: true,
+            ignore: vec!["*Midi Through*".into()],
+            devices: crate::devices::default_classes(),
+        }
     }
 }
 
@@ -208,7 +230,12 @@ pub struct Watchdog {
 
 impl Default for Watchdog {
     fn default() -> Self {
-        Watchdog { enabled: true, xruns_per_s: 5.0, hold_s: 6, cooldown_s: 120 }
+        Watchdog {
+            enabled: true,
+            xruns_per_s: 5.0,
+            hold_s: 6,
+            cooldown_s: 120,
+        }
     }
 }
 
@@ -242,7 +269,13 @@ pub struct System {
 
 impl Default for System {
     fn default() -> Self {
-        System { profile: "airplay".into(), ptp: false, ptp_transport: "UDPv4".into(), ptp_priority1: 128, eee_off: false }
+        System {
+            profile: "airplay".into(),
+            ptp: false,
+            ptp_transport: "UDPv4".into(),
+            ptp_priority1: 128,
+            eee_off: false,
+        }
     }
 }
 
@@ -313,7 +346,12 @@ pub struct Updates {
 
 impl Default for Updates {
     fn default() -> Self {
-        Updates { channel: "beta".into(), mode: "off".into(), window: "03:00-05:00".into(), source: crate::update::DEFAULT_SOURCE.into() }
+        Updates {
+            channel: "beta".into(),
+            mode: "off".into(),
+            window: "03:00-05:00".into(),
+            source: crate::update::DEFAULT_SOURCE.into(),
+        }
     }
 }
 
@@ -328,18 +366,21 @@ impl Updates {
         crate::update::in_window(&self.window, 0).map_err(|e| format!("updates.window: {e}"))?;
         let s = self.source.trim();
         if !(s.starts_with("github:") || s.starts_with("https://")) {
-            return Err("updates.source must be github:owner/repo or an https:// manifest URL".into());
+            return Err(
+                "updates.source must be github:owner/repo or an https:// manifest URL".into(),
+            );
         }
         Ok(())
     }
 }
 
-
 impl Settings {
     pub fn from_toml(s: &str) -> Result<Settings, String> {
         let mut st: Settings = toml::from_str(s).map_err(|e| e.to_string())?;
         // A file from before the first-start questions existed is an already set-up unit.
-        let has_firstrun = toml::from_str::<toml::Table>(s).map(|t| t.contains_key("firstrun")).unwrap_or(false);
+        let has_firstrun = toml::from_str::<toml::Table>(s)
+            .map(|t| t.contains_key("firstrun"))
+            .unwrap_or(false);
         if !has_firstrun {
             st.firstrun = crate::firstrun::FirstRun::migrated();
         }
@@ -350,7 +391,16 @@ impl Settings {
     /// Whether `f` may reach the internet under this unit's network policy.
     pub fn net_allows(&self, f: crate::netpolicy::Feature) -> Result<(), String> {
         use crate::netpolicy::Feature;
-        if !self.firstrun.done && matches!(f, Feature::RadioArt | Feature::ArtworkLookup | Feature::RadioDirectory | Feature::FirmwareRelease | Feature::Updates) {
+        if !self.firstrun.done
+            && matches!(
+                f,
+                Feature::RadioArt
+                    | Feature::ArtworkLookup
+                    | Feature::RadioDirectory
+                    | Feature::FirmwareRelease
+                    | Feature::Updates
+            )
+        {
             return Err("Not set up yet: answer the welcome questions in the console first (cover art, artwork lookup, the station directory and update checks stay off until then)".into());
         }
         self.network.allows(f, self.radio_checks_on())
@@ -394,13 +444,26 @@ mod radio_tests {
         assert_eq!(d.radio.period_s(), None);
         let s: Settings = toml::from_str("").unwrap();
         assert_eq!(s.radio.background_check, "off");
-        for (v, p) in [("off", None), ("daily", Some(86400)), ("weekly", Some(7 * 86400))] {
-            let r = Radio { background_check: v.into() };
+        for (v, p) in [
+            ("off", None),
+            ("daily", Some(86400)),
+            ("weekly", Some(7 * 86400)),
+        ] {
+            let r = Radio {
+                background_check: v.into(),
+            };
             assert!(r.validate().is_ok());
             assert_eq!(r.period_s(), p);
         }
         for v in ["", "hourly", "Weekly", "monthly"] {
-            assert!(Radio { background_check: v.into() }.validate().is_err(), "{v}");
+            assert!(
+                Radio {
+                    background_check: v.into()
+                }
+                .validate()
+                .is_err(),
+                "{v}"
+            );
         }
         let s: Settings = toml::from_str("[radio]\nbackground_check = \"daily\"\n").unwrap();
         assert_eq!(s.radio.background_check, "daily");

@@ -31,31 +31,54 @@ struct Live {
 static LIVE: OnceLock<Live> = OnceLock::new();
 
 fn live() -> &'static Live {
-    LIVE.get_or_init(|| Live { objs: Mutex::new(BTreeMap::new()), ready: AtomicBool::new(false), gen: Mutex::new(0), cv: Condvar::new() })
+    LIVE.get_or_init(|| Live {
+        objs: Mutex::new(BTreeMap::new()),
+        ready: AtomicBool::new(false),
+        gen: Mutex::new(0),
+        cv: Condvar::new(),
+    })
 }
 
 /// Object types whose changes matter to the console (clients come and go with every
 /// `pw-*` tool run and are not interesting).
 fn relevant(ty: &str) -> bool {
-    matches!(ty, "PipeWire:Interface:Node" | "PipeWire:Interface:Port" | "PipeWire:Interface:Link" | "PipeWire:Interface:Device" | "PipeWire:Interface:Metadata")
+    matches!(
+        ty,
+        "PipeWire:Interface:Node"
+            | "PipeWire:Interface:Port"
+            | "PipeWire:Interface:Link"
+            | "PipeWire:Interface:Device"
+            | "PipeWire:Interface:Metadata"
+    )
 }
 
 /// Merge one monitor update into the map. Returns true when a relevant object changed.
 pub fn apply_update(map: &mut BTreeMap<u64, Value>, u: &Value) -> bool {
-    let Some(id) = u["id"].as_u64() else { return false };
+    let Some(id) = u["id"].as_u64() else {
+        return false;
+    };
     if u.get("info").is_some_and(|i| i.is_null()) && u.get("metadata").is_none() {
-        return map.remove(&id).map(|o| relevant(o["type"].as_str().unwrap_or(""))).unwrap_or(false);
+        return map
+            .remove(&id)
+            .map(|o| relevant(o["type"].as_str().unwrap_or("")))
+            .unwrap_or(false);
     }
-    let e = map.entry(id).or_insert_with(|| Value::Object(Default::default()));
+    let e = map
+        .entry(id)
+        .or_insert_with(|| Value::Object(Default::default()));
     if let (Some(dst), Some(src)) = (e.as_object_mut(), u.as_object()) {
         for (k, v) in src {
             if k == "info" {
-                let di = dst.entry("info").or_insert_with(|| Value::Object(Default::default()));
+                let di = dst
+                    .entry("info")
+                    .or_insert_with(|| Value::Object(Default::default()));
                 match (di.as_object_mut(), v.as_object()) {
                     (Some(di), Some(si)) => {
                         for (ik, iv) in si {
                             if ik == "params" {
-                                let dp = di.entry("params").or_insert_with(|| Value::Object(Default::default()));
+                                let dp = di
+                                    .entry("params")
+                                    .or_insert_with(|| Value::Object(Default::default()));
                                 match (dp.as_object_mut(), iv.as_object()) {
                                     (Some(dp), Some(sp)) => {
                                         for (pk, pv) in sp {
@@ -86,7 +109,12 @@ fn bump() {
 }
 
 fn one_shot() -> Option<Value> {
-    let o = Command::new("timeout").args(["3", "pw-dump"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let o = Command::new("timeout")
+        .args(["3", "pw-dump"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
     if !o.status.success() {
         return None;
     }
@@ -139,7 +167,13 @@ pub fn start() {
 }
 
 fn run_monitor() {
-    let Ok(mut child) = Command::new("pw-dump").args(["--monitor", "--no-colors"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else {
+    let Ok(mut child) = Command::new("pw-dump")
+        .args(["--monitor", "--no-colors"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
         return;
     };
     let Some(out) = child.stdout.take() else {
@@ -147,7 +181,8 @@ fn run_monitor() {
         return;
     };
     let mut first = true;
-    let stream = serde_json::Deserializer::from_reader(BufReader::with_capacity(1 << 16, out)).into_iter::<Value>();
+    let stream = serde_json::Deserializer::from_reader(BufReader::with_capacity(1 << 16, out))
+        .into_iter::<Value>();
     for v in stream {
         let Ok(v) = v else { break };
         let Some(arr) = v.as_array() else { continue };
@@ -217,16 +252,23 @@ pub fn usb_capture_in<'a>(objs: impl Iterator<Item = &'a Value> + Clone) -> bool
     let nodes: Vec<u64> = objs
         .clone()
         .filter(|o| o["type"] == "PipeWire:Interface:Node")
-        .filter(|o| o["info"]["props"]["node.name"].as_str().is_some_and(|n| n.starts_with("alsa_input.usb-")))
+        .filter(|o| {
+            o["info"]["props"]["node.name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("alsa_input.usb-"))
+        })
         .filter_map(|o| o["id"].as_u64())
         .collect();
     if nodes.is_empty() {
         return false;
     }
-    objs.filter(|o| o["type"] == "PipeWire:Interface:Link").any(|o| {
-        let i = &o["info"];
-        [&i["output-node-id"], &i["input-node-id"]].iter().any(|x| x.as_u64().is_some_and(|n| nodes.contains(&n)))
-    })
+    objs.filter(|o| o["type"] == "PipeWire:Interface:Link")
+        .any(|o| {
+            let i = &o["info"];
+            [&i["output-node-id"], &i["input-node-id"]]
+                .iter()
+                .any(|x| x.as_u64().is_some_and(|n| nodes.contains(&n)))
+        })
 }
 
 /// Counter that grows every time something relevant in the graph changed.
@@ -257,14 +299,32 @@ mod tests {
     #[test]
     fn merges_updates_and_removals() {
         let mut m = BTreeMap::new();
-        assert!(apply_update(&mut m, &json!({"id": 5, "type": "PipeWire:Interface:Node", "info": {"state": "idle", "props": {"node.name": "a"}, "params": {"Props": [{"volume": 1.0}], "Format": []}}})));
-        assert!(apply_update(&mut m, &json!({"id": 5, "info": {"change-mask": ["state"], "state": "running"}})));
+        assert!(apply_update(
+            &mut m,
+            &json!({"id": 5, "type": "PipeWire:Interface:Node", "info": {"state": "idle", "props": {"node.name": "a"}, "params": {"Props": [{"volume": 1.0}], "Format": []}}})
+        ));
+        assert!(apply_update(
+            &mut m,
+            &json!({"id": 5, "info": {"change-mask": ["state"], "state": "running"}})
+        ));
         assert_eq!(m[&5]["info"]["state"], "running");
         assert_eq!(m[&5]["info"]["props"]["node.name"], "a", "props kept");
-        assert!(apply_update(&mut m, &json!({"id": 5, "info": {"change-mask": ["params"], "params": {"Props": [{"volume": 0.5}]}}})));
+        assert!(apply_update(
+            &mut m,
+            &json!({"id": 5, "info": {"change-mask": ["params"], "params": {"Props": [{"volume": 0.5}]}}})
+        ));
         assert_eq!(m[&5]["info"]["params"]["Props"][0]["volume"], 0.5);
-        assert!(m[&5]["info"]["params"].get("Format").is_some(), "other params kept");
-        assert!(!apply_update(&mut m, &json!({"id": 9, "type": "PipeWire:Interface:Client", "info": {"props": {}}})), "clients are not relevant");
+        assert!(
+            m[&5]["info"]["params"].get("Format").is_some(),
+            "other params kept"
+        );
+        assert!(
+            !apply_update(
+                &mut m,
+                &json!({"id": 9, "type": "PipeWire:Interface:Client", "info": {"props": {}}})
+            ),
+            "clients are not relevant"
+        );
         assert!(!apply_update(&mut m, &json!({"id": 9, "info": null})));
         assert!(apply_update(&mut m, &json!({"id": 5, "info": null})));
         assert!(m.is_empty());

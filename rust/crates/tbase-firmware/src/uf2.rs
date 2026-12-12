@@ -82,13 +82,24 @@ impl Profile {
             return Err("profile has no board_id".into());
         }
         if self.app_start < 0x1000 || self.app_start >= self.app_end {
-            return Err(format!("application window 0x{:X}..0x{:X} is invalid (must start after the MBR)", self.app_start, self.app_end));
+            return Err(format!(
+                "application window 0x{:X}..0x{:X} is invalid (must start after the MBR)",
+                self.app_start, self.app_end
+            ));
         }
         if self.bootloader_start == 0 || self.app_end > self.bootloader_start {
-            return Err(format!("application window ends at 0x{:X}, past the bootloader at 0x{:X}", self.app_end, self.bootloader_start));
+            return Err(format!(
+                "application window ends at 0x{:X}, past the bootloader at 0x{:X}",
+                self.app_end, self.bootloader_start
+            ));
         }
-        if self.family == FAMILY_NRF52840 && self.softdevice.to_uppercase().starts_with("S140 7") && self.app_start < 0x27000 {
-            return Err("with SoftDevice S140 v7 the application starts at 0x27000 or later".into());
+        if self.family == FAMILY_NRF52840
+            && self.softdevice.to_uppercase().starts_with("S140 7")
+            && self.app_start < 0x27000
+        {
+            return Err(
+                "with SoftDevice S140 v7 the application starts at 0x27000 or later".into(),
+            );
         }
         if self.max_file == 0 || self.max_file > 4 * 1024 * 1024 {
             return Err("max_file must be 1..4 MiB".into());
@@ -132,7 +143,10 @@ pub fn parse(blob: &[u8]) -> Result<Vec<Block>, String> {
     }
     let mut v = Vec::with_capacity(blob.len() / 512);
     for off in (0..blob.len()).step_by(512) {
-        if u32le(blob, off) != MAGIC0 || u32le(blob, off + 4) != MAGIC1 || u32le(blob, off + 508) != MAGIC_END {
+        if u32le(blob, off) != MAGIC0
+            || u32le(blob, off + 4) != MAGIC1
+            || u32le(blob, off + 508) != MAGIC_END
+        {
             return Err(format!("bad UF2 magic in block at offset {off}"));
         }
         let size = u32le(blob, off + 16);
@@ -169,7 +183,9 @@ fn check_vectors(p: &Profile, sp: u32, reset: u32) -> Result<(), String> {
         return Err(format!("initial stack pointer 0x{sp:08X} is not in RAM"));
     }
     if reset & 1 == 0 || !(p.app_start <= (reset & !1) && (reset & !1) < p.app_end) {
-        return Err(format!("reset vector 0x{reset:08X} is not a Thumb address in the application"));
+        return Err(format!(
+            "reset vector 0x{reset:08X} is not a Thumb address in the application"
+        ));
     }
     Ok(())
 }
@@ -192,13 +208,19 @@ pub fn validate_blocks(p: &Profile, blocks: &[Block]) -> Result<(u32, u32, usize
             continue;
         }
         if b.flags & FLAG_FAMILY == 0 {
-            return Err(format!("block {}: no family ID (refusing untyped image)", b.no));
+            return Err(format!(
+                "block {}: no family ID (refusing untyped image)",
+                b.no
+            ));
         }
         if b.family == FAMILY_BOOTLOADER {
             return Err("this is a BOOTLOADER update image; refusing".into());
         }
         if b.family != p.family {
-            return Err(format!("block {}: family 0x{:08X} is not the board's family 0x{:08X}", b.no, b.family, p.family));
+            return Err(format!(
+                "block {}: family 0x{:08X} is not the board's family 0x{:08X}",
+                b.no, b.family, p.family
+            ));
         }
         check_range(p, b.addr, b.size)?;
         lo = Some(lo.map_or(b.addr, |l| l.min(b.addr)));
@@ -208,24 +230,47 @@ pub fn validate_blocks(p: &Profile, blocks: &[Block]) -> Result<(u32, u32, usize
         }
     }
     let lo = lo.ok_or("no main-flash blocks")?;
-    let (sp, reset) = vectors.ok_or_else(|| format!("no vector table block at 0x{:08X}", p.app_start))?;
+    let (sp, reset) =
+        vectors.ok_or_else(|| format!("no vector table block at 0x{:08X}", p.app_start))?;
     check_vectors(p, sp, reset)?;
     Ok((lo, hi, blocks.iter().map(|b| b.size as usize).sum()))
 }
 
 /// Full check of an image file against a board profile. Never panics on bad input.
 pub fn check(p: &Profile, blob: &[u8]) -> Report {
-    let mut r = Report { ok: false, blocks: blob.len() / 512, bytes: blob.len(), payload: 0, start: 0, end: 0, family: String::new(), sha256: sha256::hex(blob), problem: None };
+    let mut r = Report {
+        ok: false,
+        blocks: blob.len() / 512,
+        bytes: blob.len(),
+        payload: 0,
+        start: 0,
+        end: 0,
+        family: String::new(),
+        sha256: sha256::hex(blob),
+        problem: None,
+    };
     let res = (|| {
         p.sane()?;
         if blob.len() > p.max_file {
-            return Err(format!("file is {} bytes, larger than any application image ({} max)", blob.len(), p.max_file));
+            return Err(format!(
+                "file is {} bytes, larger than any application image ({} max)",
+                blob.len(),
+                p.max_file
+            ));
         }
         let blocks = parse(blob)?;
-        let mut fams: Vec<u32> = blocks.iter().filter(|b| b.flags & FLAG_FAMILY != 0).map(|b| b.family).collect();
+        let mut fams: Vec<u32> = blocks
+            .iter()
+            .filter(|b| b.flags & FLAG_FAMILY != 0)
+            .map(|b| b.family)
+            .collect();
         fams.sort_unstable();
         fams.dedup();
-        r.family = fams.iter().map(|f| family_name(*f)).collect::<Vec<_>>().join(", ");
+        r.family = fams
+            .iter()
+            .map(|f| family_name(*f))
+            .collect::<Vec<_>>()
+            .join(", ");
         validate_blocks(p, &blocks)
     })();
     match res {
@@ -253,7 +298,16 @@ pub fn build(p: &Profile, pages: &std::collections::BTreeMap<u32, [u8; PAGE]>) -
     let mut out = Vec::with_capacity(pages.len() * 512);
     let n = pages.len() as u32;
     for (i, (addr, data)) in pages.iter().enumerate() {
-        for v in [MAGIC0, MAGIC1, FLAG_FAMILY, *addr, PAGE as u32, i as u32, n, p.family] {
+        for v in [
+            MAGIC0,
+            MAGIC1,
+            FLAG_FAMILY,
+            *addr,
+            PAGE as u32,
+            i as u32,
+            n,
+            p.family,
+        ] {
             out.extend_from_slice(&v.to_le_bytes());
         }
         out.extend_from_slice(data);
@@ -270,7 +324,9 @@ pub fn app_only(p: &Profile, current: &[u8]) -> Result<Vec<u8>, String> {
     let blocks = parse(current)?;
     let mut pages: std::collections::BTreeMap<u32, [u8; PAGE]> = Default::default();
     for b in &blocks {
-        if b.flags & FLAG_NOT_MAIN_FLASH != 0 || (b.flags & FLAG_FAMILY != 0 && b.family == FAMILY_BOOTLOADER) {
+        if b.flags & FLAG_NOT_MAIN_FLASH != 0
+            || (b.flags & FLAG_FAMILY != 0 && b.family == FAMILY_BOOTLOADER)
+        {
             continue;
         }
         for (i, &byte) in b.data.iter().enumerate() {
@@ -326,7 +382,11 @@ pub(crate) mod tests {
         let bad = |img: Vec<u8>, want: &str| {
             let r = check(&p, &img);
             assert!(!r.ok, "accepted: {want}");
-            assert!(r.problem.as_deref().unwrap().contains(want), "{:?} lacks {want}", r.problem);
+            assert!(
+                r.problem.as_deref().unwrap().contains(want),
+                "{:?} lacks {want}",
+                r.problem
+            );
         };
         bad(b"hello".to_vec(), "multiple of 512");
         bad(image(&p, &[0x1000]), "outside the application window"); // SoftDevice / MBR

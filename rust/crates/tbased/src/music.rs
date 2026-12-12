@@ -337,7 +337,13 @@ pub fn now_title() -> Option<String> {
     let p = player_json(&m);
     let t = p["current"]["title"].as_str().unwrap_or("").to_string();
     let sub = p["current"]["subtitle"].as_str().unwrap_or("");
-    (!t.is_empty()).then(|| if sub.is_empty() || sub == "Internet radio" { t.clone() } else { format!("{t} — {sub}") })
+    (!t.is_empty()).then(|| {
+        if sub.is_empty() || sub == "Internet radio" {
+            t.clone()
+        } else {
+            format!("{t} — {sub}")
+        }
+    })
 }
 
 /// (state, volume, decoder rate) of the player, for the bit-perfect controller.
@@ -345,7 +351,9 @@ pub fn player_brief() -> Option<(String, i64, u32)> {
     let m = svc().ok()?;
     let st = m.with_mpd(|c| c.cmd("status")).ok()?;
     let state = field(&st, "state").unwrap_or("").to_string();
-    let vol = field(&st, "volume").and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
+    let vol = field(&st, "volume")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(-1);
     note_player_volume(vol);
     let rate = field(&st, "audio")
         .and_then(|a| a.split(':').next())
@@ -367,7 +375,13 @@ pub fn restart_player_quiet(why: &str) {
     *g = None;
     drop(g);
     std::thread::sleep(std::time::Duration::from_secs(2));
-    m.app.event("info", format!("player restarted {why}{}", if ok { "" } else { " (restart failed)" }));
+    m.app.event(
+        "info",
+        format!(
+            "player restarted {why}{}",
+            if ok { "" } else { " (restart failed)" }
+        ),
+    );
 }
 
 pub fn pause_player(on: bool) -> bool {
@@ -689,7 +703,11 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
     };
     // The cover a stream announces for what is playing (an address only, fetched and kept by
     // /radio/art when radio cover art is on); never its text.
-    let art_url = if is_stream { crate::radio::announced_art(field(r, "Title").unwrap_or("")).unwrap_or_default() } else { String::new() };
+    let art_url = if is_stream {
+        crate::radio::announced_art(field(r, "Title").unwrap_or("")).unwrap_or_default()
+    } else {
+        String::new()
+    };
     // Year from the catalog, else the file's own date tag; 0 when neither has one.
     let tag_year = field(r, "OriginalDate")
         .or(field(r, "Date"))
@@ -706,12 +724,22 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
             "year": if k.year > 0 { k.year } else { tag_year }
         }),
         None => {
-            let name = if is_stream { display::station_name(field(r, "Name").unwrap_or("")) } else { String::new() };
-            let tagged = if is_stream { live.clone() } else { display::tag(field(r, "Title").unwrap_or("")) };
+            let name = if is_stream {
+                display::station_name(field(r, "Name").unwrap_or(""))
+            } else {
+                String::new()
+            };
+            let tagged = if is_stream {
+                live.clone()
+            } else {
+                display::tag(field(r, "Title").unwrap_or(""))
+            };
             let title = [name, tagged]
                 .into_iter()
                 .find(|t| !t.is_empty())
-                .unwrap_or_else(|| display::line(file.rsplit('/').next().unwrap_or(file), display::TITLE_MAX));
+                .unwrap_or_else(|| {
+                    display::line(file.rsplit('/').next().unwrap_or(file), display::TITLE_MAX)
+                });
             json!({
                 "pos": pos, "songid": id, "kind": if is_stream { "stream" } else { "file" }, "ref": "", "title": title,
                 "subtitle": if is_stream { "Internet radio".to_string() } else { display::tag(field(r, "Artist").unwrap_or("")) },
@@ -735,7 +763,10 @@ fn codec_label(codec: &str, bitrate: i64, file: &str) -> String {
     if !c.is_empty() {
         return c.to_string();
     }
-    let ext = file.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = file
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
         "flac" => "FLAC",
         "mp3" => "MP3",
@@ -763,8 +794,20 @@ fn push_key(p: &Value) -> String {
     let c = &p["current"];
     format!(
         "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        p["connected"], p["state"], p["volume"], p["pos"], p["length"], p["repeat"], p["random"], p["single"], p["audio"], p["error"],
-        c["ref"], c["songid"], c["live"], p["bit_perfect"]["active"]
+        p["connected"],
+        p["state"],
+        p["volume"],
+        p["pos"],
+        p["length"],
+        p["repeat"],
+        p["random"],
+        p["single"],
+        p["audio"],
+        p["error"],
+        c["ref"],
+        c["songid"],
+        c["live"],
+        p["bit_perfect"]["active"]
     )
 }
 
@@ -823,7 +866,11 @@ fn player_json(m: &Music) -> Value {
             let path = if rate == 0 {
                 String::new()
             } else if bp["active"].as_bool() == Some(true) {
-                format!("{} → DAC at {} kHz unchanged (bit-perfect mode)", audio, rate as f64 / 1000.0)
+                format!(
+                    "{} → DAC at {} kHz unchanged (bit-perfect mode)",
+                    audio,
+                    rate as f64 / 1000.0
+                )
             } else if bp_native && rate != GRAPH_RATE {
                 format!(
                     "{} → resampled to {} kHz by PipeWire (bit-perfect mode waits: {})",
@@ -1333,7 +1380,10 @@ async fn stream_add(Json(b): Json<StreamBody>) -> R {
         if v.iter().any(|e| e.url == url) {
             return Err("that stream is already in the list".into());
         }
-        v.push(tbase_music::m3u::Entry { name, url: url.clone() });
+        v.push(tbase_music::m3u::Entry {
+            name,
+            url: url.clone(),
+        });
         crate::paths::write_atomic(&m.streams_path, tbase_music::m3u::render(&v).as_bytes())
             .map_err(|e| e.to_string())?;
         // A stream is checked when it is first added (in the background, recorded in health).
@@ -1621,7 +1671,8 @@ pub fn player_volume() -> Option<u32> {
 pub fn set_player_volume(v: u32) -> Result<(), String> {
     let v = v.min(MAX_VOLUME as u32);
     let m = svc().map_err(|e| format!("{e:?}"))?;
-    m.with_mpd(|c| c.simple(&format!("setvol {v}"))).map_err(|e| e.to_string())?;
+    m.with_mpd(|c| c.simple(&format!("setvol {v}")))
+        .map_err(|e| e.to_string())?;
     note_player_volume(v as i64);
     crate::spoken::follow_master();
     Ok(())
@@ -1637,7 +1688,14 @@ fn bump_ctl() -> u64 {
 
 /// The verdict on a stream a few seconds after Play. None: no verdict (the user moved on,
 /// paused, or it is still starting). `state`, the current file, elapsed seconds, MPD's error.
-pub fn play_verdict(uri: &str, state: &str, cur: Option<&str>, elapsed: f64, error: &str, waited_s: u64) -> Option<Result<(), String>> {
+pub fn play_verdict(
+    uri: &str,
+    state: &str,
+    cur: Option<&str>,
+    elapsed: f64,
+    error: &str,
+    waited_s: u64,
+) -> Option<Result<(), String>> {
     if cur.is_some_and(|c| c != uri) {
         return None;
     }
@@ -1660,14 +1718,21 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
         .name("play-check".into())
         .spawn(move || {
             for waited in [4u64, 8, 15] {
-                std::thread::sleep(// Checks at 4, 8 and 15 s after start: sleep the gap to the next one.
-                std::time::Duration::from_secs(if waited == 15 { 7 } else { 4 }));
+                std::thread::sleep(
+                    // Checks at 4, 8 and 15 s after start: sleep the gap to the next one.
+                    std::time::Duration::from_secs(if waited == 15 { 7 } else { 4 }),
+                );
                 if CTL_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen {
                     return;
                 }
-                let Ok((st, cur)) = m.with_mpd(|c| Ok((c.cmd("status")?, c.cmd("currentsong")?))) else { continue };
+                let Ok((st, cur)) = m.with_mpd(|c| Ok((c.cmd("status")?, c.cmd("currentsong")?)))
+                else {
+                    continue;
+                };
                 let state = field(&st, "state").unwrap_or("").to_string();
-                let elapsed = field(&st, "elapsed").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+                let elapsed = field(&st, "elapsed")
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0);
                 let error = field(&st, "error").unwrap_or("").to_string();
                 let file = field(&cur, "file").map(str::to_string);
                 match play_verdict(&uri, &state, file.as_deref(), elapsed, &error, waited) {
@@ -1680,7 +1745,8 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
                     Some(Err(why)) => {
                         let url = crate::radio_state::strip_hint(&uri).to_string();
                         crate::radio_state::note_play(&url, false, &why);
-                        m.app.event("warn", format!("radio: {url} would not play: {why}"));
+                        m.app
+                            .event("warn", format!("radio: {url} would not play: {why}"));
                         return;
                     }
                 }
@@ -2344,7 +2410,9 @@ pub fn release_path(mount: &str) -> bool {
     let Ok(m) = svc() else { return false };
     m.with_mpd(|c| {
         let cur = c.cmd("currentsong")?;
-        let on = field(&cur, "file").and_then(tbase_music::index::path_from_uri).is_some_and(|p| tbase_core::storage::under(&p, mount));
+        let on = field(&cur, "file")
+            .and_then(tbase_music::index::path_from_uri)
+            .is_some_and(|p| tbase_core::storage::under(&p, mount));
         if on {
             c.simple("stop")?;
         }
@@ -2362,7 +2430,11 @@ pub fn storage_changed(mount: &str, online: bool, drive: &str) {
     let ids: Vec<String> = src
         .source
         .iter()
-        .filter(|s| s.kind != "smb" && s.kind != "urls" && tbase_core::storage::under(&s.abs_path().display().to_string(), mount))
+        .filter(|s| {
+            s.kind != "smb"
+                && s.kind != "urls"
+                && tbase_core::storage::under(&s.abs_path().display().to_string(), mount)
+        })
         .map(|s| s.id.clone())
         .collect();
     if ids.is_empty() {
@@ -2386,13 +2458,22 @@ mod play_check_tests {
     fn stream_play_verdicts() {
         let u = "https://x.org/voi.mp3#tbase.aac";
         assert_eq!(play_verdict(u, "play", Some(u), 3.0, "", 4), Some(Ok(())));
-        assert!(play_verdict(u, "stop", Some(u), 0.0, "", 4).unwrap().is_err());
+        assert!(play_verdict(u, "stop", Some(u), 0.0, "", 4)
+            .unwrap()
+            .is_err());
         assert!(play_verdict(u, "stop", None, 0.0, "", 4).unwrap().is_err());
-        assert!(play_verdict(u, "play", Some(u), 0.0, "Failed to decode", 4).unwrap().is_err());
+        assert!(play_verdict(u, "play", Some(u), 0.0, "Failed to decode", 4)
+            .unwrap()
+            .is_err());
         assert_eq!(play_verdict(u, "play", Some(u), 0.2, "", 8), None);
-        assert!(play_verdict(u, "play", Some(u), 0.2, "", 15).unwrap().is_err());
+        assert!(play_verdict(u, "play", Some(u), 0.2, "", 15)
+            .unwrap()
+            .is_err());
         // The user started something else, or paused: no verdict.
-        assert_eq!(play_verdict(u, "stop", Some("https://other/x"), 0.0, "", 4), None);
+        assert_eq!(
+            play_verdict(u, "stop", Some("https://other/x"), 0.0, "", 4),
+            None
+        );
         assert_eq!(play_verdict(u, "pause", Some(u), 0.5, "", 4), None);
     }
 }

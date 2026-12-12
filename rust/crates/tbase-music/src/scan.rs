@@ -778,7 +778,13 @@ fn rebuild(
                 // re-cleans them without re-reading unchanged files (tbase_music::display).
                 let source_id: String = r.get(1)?;
                 let path: String = r.get(3)?;
-                for v in [&mut meta.title, &mut meta.artist, &mut meta.album, &mut meta.album_artist, &mut meta.genre] {
+                for v in [
+                    &mut meta.title,
+                    &mut meta.artist,
+                    &mut meta.album,
+                    &mut meta.album_artist,
+                    &mut meta.genre,
+                ] {
                     *v = crate::display::tag(v);
                 }
                 // A dropped name gets the usual folder or file-name fallback, as on a fresh read.

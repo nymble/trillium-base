@@ -95,7 +95,14 @@ pub struct Network {
 
 impl Default for Network {
     fn default() -> Self {
-        Network { offline: false, radio_art: true, artwork_lookup: false, radio_directory: true, firmware_release: true, web_links: true }
+        Network {
+            offline: false,
+            radio_art: true,
+            artwork_lookup: false,
+            radio_directory: true,
+            firmware_release: true,
+            web_links: true,
+        }
     }
 }
 
@@ -115,10 +122,16 @@ impl Network {
             Feature::MicCalibration => true,
         };
         if self.offline && f != Feature::RadioPlay {
-            return Err(format!("Offline mode is on: {} is not used (Settings, Internet use)", f.name()));
+            return Err(format!(
+                "Offline mode is on: {} is not used (Settings, Internet use)",
+                f.name()
+            ));
         }
         if !own {
-            return Err(format!("{} is off (Settings, Internet use)", capitalise(f.name())));
+            return Err(format!(
+                "{} is off (Settings, Internet use)",
+                capitalise(f.name())
+            ));
         }
         Ok(())
     }
@@ -143,14 +156,29 @@ mod tests {
         for f in [Feature::ArtworkLookup, Feature::RadioCheck] {
             assert!(n.allows(f, false).is_err(), "{f:?} must be off by default");
         }
-        for f in [Feature::RadioArt, Feature::RadioPlay, Feature::StationAdded, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates, Feature::MicCalibration] {
+        for f in [
+            Feature::RadioArt,
+            Feature::RadioPlay,
+            Feature::StationAdded,
+            Feature::RadioDirectory,
+            Feature::FirmwareRelease,
+            Feature::Updates,
+            Feature::MicCalibration,
+        ] {
             assert!(n.allows(f, false).is_ok(), "{f:?} is started by the owner");
         }
     }
 
     #[test]
     fn offline_stops_everything_but_play() {
-        let n = Network { offline: true, radio_art: true, artwork_lookup: true, radio_directory: true, firmware_release: true, web_links: true };
+        let n = Network {
+            offline: true,
+            radio_art: true,
+            artwork_lookup: true,
+            radio_directory: true,
+            firmware_release: true,
+            web_links: true,
+        };
         for f in Feature::ALL {
             let r = n.allows(f, true);
             if f == Feature::RadioPlay {
@@ -166,9 +194,15 @@ mod tests {
         let mut n = Network::default();
         assert!(n.allows(Feature::RadioArt, false).is_ok());
         n.radio_art = false;
-        assert_eq!(n.allows(Feature::RadioArt, false).unwrap_err(), "Radio cover art is off (Settings, Internet use)");
+        assert_eq!(
+            n.allows(Feature::RadioArt, false).unwrap_err(),
+            "Radio cover art is off (Settings, Internet use)"
+        );
         n.radio_directory = false;
-        assert_eq!(n.allows(Feature::RadioDirectory, false).unwrap_err(), "Station directory is off (Settings, Internet use)");
+        assert_eq!(
+            n.allows(Feature::RadioDirectory, false).unwrap_err(),
+            "Station directory is off (Settings, Internet use)"
+        );
         assert!(n.allows(Feature::RadioCheck, true).is_ok());
     }
 

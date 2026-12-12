@@ -18,7 +18,12 @@ static RUN: Mutex<Option<Run>> = Mutex::new(None);
 const TEMP_NAME: &str = "drivetest-ntfs";
 
 fn extra_protected() -> Vec<String> {
-    std::env::var("TBASE_DRIVETEST_PROTECT").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+    std::env::var("TBASE_DRIVETEST_PROTECT")
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 fn secs() -> u64 {
@@ -32,7 +37,11 @@ fn err(code: StatusCode, e: impl ToString) -> (StatusCode, Json<Value>) {
 /// What the drive manager says about `uuid` right now (registered or a new drive).
 fn observe(m: &Mgr, uuid: &str) -> DObs {
     let v = status_json(m);
-    if let Some(d) = v["drives"].as_array().into_iter().flatten().find(|d| d["uuid"].as_str().is_some_and(|u| u.eq_ignore_ascii_case(uuid))) {
+    if let Some(d) = v["drives"].as_array().into_iter().flatten().find(|d| {
+        d["uuid"]
+            .as_str()
+            .is_some_and(|u| u.eq_ignore_ascii_case(uuid))
+    }) {
         let state = d["state"].as_str().unwrap_or("").to_string();
         return DObs {
             present: d["connected"] == true,
@@ -43,15 +52,27 @@ fn observe(m: &Mgr, uuid: &str) -> DObs {
             check_clean: d["check"]["clean"].as_bool(),
             check_at: d["check"]["at"].as_u64().unwrap_or(0),
             message: d["message"].as_str().unwrap_or("").to_string(),
-            read_only: if d["mounted_at"].as_str().is_some_and(|x| !x.is_empty()) { d["read_only"].as_bool() } else { None },
+            read_only: if d["mounted_at"].as_str().is_some_and(|x| !x.is_empty()) {
+                d["read_only"].as_bool()
+            } else {
+                None
+            },
         };
     }
-    if let Some(n) = v["new"].as_array().into_iter().flatten().find(|d| d["uuid"].as_str().is_some_and(|u| u.eq_ignore_ascii_case(uuid))) {
+    if let Some(n) = v["new"].as_array().into_iter().flatten().find(|d| {
+        d["uuid"]
+            .as_str()
+            .is_some_and(|u| u.eq_ignore_ascii_case(uuid))
+    }) {
         return DObs {
             present: true,
             registered: false,
             fstype: n["fstype"].as_str().unwrap_or("").to_string(),
-            read_only: if n["mounted_at"].as_str().is_some_and(|x| !x.is_empty()) { n["read_only"].as_bool() } else { None },
+            read_only: if n["mounted_at"].as_str().is_some_and(|x| !x.is_empty()) {
+                n["read_only"].as_bool()
+            } else {
+                None
+            },
             ..Default::default()
         };
     }
@@ -80,14 +101,31 @@ fn act(m: &Arc<Mgr>, a: Act, uuid: &str) -> Result<(), String> {
                 return Err(format!("a drive named {TEMP_NAME} is already registered"));
             }
             // Always read-only, never the library role: this registration exists only for the test.
-            let d = DriveCfg { uuid: s.uuid.clone(), name: TEMP_NAME.into(), role: "staging".into(), access: "ro".into(), mount: String::new(), auto: true };
+            let d = DriveCfg {
+                uuid: s.uuid.clone(),
+                name: TEMP_NAME.into(),
+                role: "staging".into(),
+                access: "ro".into(),
+                mount: String::new(),
+                auto: true,
+            };
             m.reg.lock().unwrap().upsert(d.clone())?;
             m.save()?;
-            m.app.event("info", format!("drive test: {} registered read-only as {TEMP_NAME}", s.label));
+            m.app.event(
+                "info",
+                format!(
+                    "drive test: {} registered read-only as {TEMP_NAME}",
+                    s.label
+                ),
+            );
             if s.mountpoint.is_empty() {
                 m.spawn_op(&d.uuid, "attach", |m, c| m.attach(c));
             } else {
-                m.set(&d.uuid, State::Foreign, format!("Mounted by the system at {}.", s.mountpoint));
+                m.set(
+                    &d.uuid,
+                    State::Foreign,
+                    format!("Mounted by the system at {}.", s.mountpoint),
+                );
             }
         }
     }
@@ -101,8 +139,22 @@ fn reports_dir(m: &Mgr) -> PathBuf {
 /// Describe the drive for the report header.
 fn drive_line(m: &Mgr, uuid: &str) -> String {
     let v = status_json(m);
-    let d = v["drives"].as_array().into_iter().flatten().chain(v["new"].as_array().into_iter().flatten()).find(|d| d["uuid"].as_str().is_some_and(|u| u.eq_ignore_ascii_case(uuid))).cloned().unwrap_or_default();
-    let gb = d["size"].as_u64().map(|b| format!("{:.1} GB", b as f64 / 1e9)).unwrap_or_else(|| "size unknown".into());
+    let d = v["drives"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(v["new"].as_array().into_iter().flatten())
+        .find(|d| {
+            d["uuid"]
+                .as_str()
+                .is_some_and(|u| u.eq_ignore_ascii_case(uuid))
+        })
+        .cloned()
+        .unwrap_or_default();
+    let gb = d["size"]
+        .as_u64()
+        .map(|b| format!("{:.1} GB", b as f64 / 1e9))
+        .unwrap_or_else(|| "size unknown".into());
     format!(
         "Model: {}; file system: {}; label: {}; size: {}; access: {}",
         d["model"].as_str().unwrap_or("unknown").trim(),
@@ -114,13 +166,26 @@ fn drive_line(m: &Mgr, uuid: &str) -> String {
 }
 
 fn safe_name(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '_' }).collect()
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 /// Write the report files and return their id.
 fn write_report(m: &Mgr, run: &Run, line: &str) -> Option<String> {
     let t = crate::timefmt::now_secs();
-    let id = format!("{}-{}-{}", crate::timefmt::stamp(t), run.case.id(), safe_name(&run.drive));
+    let id = format!(
+        "{}-{}-{}",
+        crate::timefmt::stamp(t),
+        run.case.id(),
+        safe_name(&run.drive)
+    );
     let dir = reports_dir(m);
     std::fs::create_dir_all(&dir).ok()?;
     let when = crate::timefmt::iso_local(t);
@@ -129,7 +194,11 @@ fn write_report(m: &Mgr, run: &Run, line: &str) -> Option<String> {
     j["drive_line"] = json!(line);
     j["report"] = json!(text);
     crate::paths::write_atomic(&dir.join(format!("{id}.txt")), text.as_bytes()).ok()?;
-    crate::paths::write_atomic(&dir.join(format!("{id}.json")), serde_json::to_string_pretty(&j).ok()?.as_bytes()).ok()?;
+    crate::paths::write_atomic(
+        &dir.join(format!("{id}.json")),
+        serde_json::to_string_pretty(&j).ok()?.as_bytes(),
+    )
+    .ok()?;
     Some(id)
 }
 
@@ -169,8 +238,23 @@ fn runner(m: Arc<Mgr>, uuid: String) {
         }
     };
     let id = write_report(&m, &run, &line);
-    let outcome = serde_json::to_value(run.outcome).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-    m.app.event(if run.outcome == Some(Outcome::Pass) { "info" } else { "warn" }, format!("drive test {} on {}: {outcome}{}", run.case.id(), run.drive, id.map(|i| format!(" (report {i})")).unwrap_or_default()));
+    let outcome = serde_json::to_value(run.outcome)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default();
+    m.app.event(
+        if run.outcome == Some(Outcome::Pass) {
+            "info"
+        } else {
+            "warn"
+        },
+        format!(
+            "drive test {} on {}: {outcome}{}",
+            run.case.id(),
+            run.drive,
+            id.map(|i| format!(" (report {i})")).unwrap_or_default()
+        ),
+    );
 }
 
 fn recent_reports(m: &Mgr) -> Vec<Value> {
@@ -179,7 +263,10 @@ fn recent_reports(m: &Mgr) -> Vec<Value> {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
             if let Some(id) = n.strip_suffix(".json") {
-                let j: Value = std::fs::read_to_string(e.path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+                let j: Value = std::fs::read_to_string(e.path())
+                    .ok()
+                    .and_then(|t| serde_json::from_str(&t).ok())
+                    .unwrap_or_default();
                 v.push((id.to_string(), json!({ "id": id, "case": j["case"], "drive": j["drive"], "outcome": j["outcome"] })));
             }
         }
@@ -192,7 +279,9 @@ async fn get_state() -> super::R {
     let m = mgr()?;
     let run = RUN.lock().unwrap().as_ref().map(|r| r.view(secs()));
     let cases: Vec<Value> = Case::ALL.iter().map(|c| json!({ "id": c.id(), "title": c.title(), "needs": c.needs(), "unregistered": c.unregistered(), "fs": c.fs() })).collect();
-    Ok(Json(json!({ "cases": cases, "run": run, "reports": recent_reports(&m), "protected": dt::PROTECTED })))
+    Ok(Json(
+        json!({ "cases": cases, "run": run, "reports": recent_reports(&m), "protected": dt::PROTECTED }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -205,11 +294,27 @@ struct StartBody {
 
 async fn start_run(Json(b): Json<StartBody>) -> super::R {
     let m = mgr()?;
-    let case = Case::parse(&b.case).ok_or_else(|| err(StatusCode::BAD_REQUEST, format!("unknown case {:?}; one of: {}", b.case, Case::ALL.iter().map(|c| c.id()).collect::<Vec<_>>().join(", "))))?;
+    let case = Case::parse(&b.case).ok_or_else(|| {
+        err(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "unknown case {:?}; one of: {}",
+                b.case,
+                Case::ALL
+                    .iter()
+                    .map(|c| c.id())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )
+    })?;
     {
         let g = RUN.lock().unwrap();
         if g.as_ref().is_some_and(|r| !r.finished()) {
-            return Err(err(StatusCode::CONFLICT, "A drive test is already running. Abort it or wait for it to finish."));
+            return Err(err(
+                StatusCode::CONFLICT,
+                "A drive test is already running. Abort it or wait for it to finish.",
+            ));
         }
     }
     let extra = extra_protected();
@@ -219,21 +324,39 @@ async fn start_run(Json(b): Json<StartBody>) -> super::R {
         let reg = m.reg.lock().unwrap().clone();
         let s = seen.iter().find(|s| s.uuid.eq_ignore_ascii_case(&b.drive) || (!s.label.is_empty() && s.label.eq_ignore_ascii_case(&b.drive))).cloned().ok_or_else(|| err(StatusCode::BAD_REQUEST, "That drive is not plugged in. Plug the NTFS drive in first, then name it by its label or UUID."))?;
         if dt::is_protected(&[&s.label, &b.drive], &extra) {
-            return Err(err(StatusCode::FORBIDDEN, format!("{} is protected: drive tests never touch it.", s.label)));
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                format!("{} is protected: drive tests never touch it.", s.label),
+            ));
         }
         if reg.get(&s.uuid).is_some() {
             return Err(err(StatusCode::BAD_REQUEST, "That drive is already registered. The NTFS case needs a drive that is not registered."));
         }
-        let shown = if s.label.is_empty() { s.uuid.clone() } else { s.label.clone() };
+        let shown = if s.label.is_empty() {
+            s.uuid.clone()
+        } else {
+            s.label.clone()
+        };
         (s.uuid.clone(), shown, false, s.label.clone())
     } else {
         let cfg = m.cfg(&b.drive).map_err(|e| err(StatusCode::BAD_REQUEST, format!("{e}. Register the drive first (Settings > Drives, or trillium-base storage add).")))?;
         let label = m.seen(&cfg.uuid).map(|s| s.label).unwrap_or_default();
         if dt::is_protected(&[&cfg.name, &label, &b.drive], &extra) {
-            return Err(err(StatusCode::FORBIDDEN, format!("{} is protected: drive tests never touch it.", cfg.name)));
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                format!("{} is protected: drive tests never touch it.", cfg.name),
+            ));
         }
-        if m.rt.lock().unwrap().get(&cfg.uuid).is_some_and(|r| r.busy.is_some()) {
-            return Err(err(StatusCode::CONFLICT, "The drive is busy. Try again when it finishes."));
+        if m.rt
+            .lock()
+            .unwrap()
+            .get(&cfg.uuid)
+            .is_some_and(|r| r.busy.is_some())
+        {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "The drive is busy. Try again when it finishes.",
+            ));
         }
         (cfg.uuid.clone(), cfg.name.clone(), cfg.writable(), label)
     };
@@ -244,9 +367,15 @@ async fn start_run(Json(b): Json<StartBody>) -> super::R {
     let run = Run::new(case, &name, &uuid, writable, secs());
     let view = run.view(secs());
     *RUN.lock().unwrap() = Some(run);
-    m.app.event("info", format!("drive test {} started on {name}", case.id()));
+    m.app.event(
+        "info",
+        format!("drive test {} started on {name}", case.id()),
+    );
     let mm = m.clone();
-    std::thread::Builder::new().name("drivetest".into()).spawn(move || runner(mm, uuid)).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    std::thread::Builder::new()
+        .name("drivetest".into())
+        .spawn(move || runner(mm, uuid))
+        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(Json(view))
 }
 
@@ -258,16 +387,24 @@ struct ConfirmBody {
 
 async fn confirm(Json(b): Json<ConfirmBody>) -> super::R {
     let mut g = RUN.lock().unwrap();
-    let run = g.as_mut().ok_or_else(|| err(StatusCode::CONFLICT, "No drive test is running."))?;
-    run.confirm(&b.text).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    let run = g
+        .as_mut()
+        .ok_or_else(|| err(StatusCode::CONFLICT, "No drive test is running."))?;
+    run.confirm(&b.text)
+        .map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(Json(run.view(secs())))
 }
 
 async fn abort() -> super::R {
     let mut g = RUN.lock().unwrap();
-    let run = g.as_mut().ok_or_else(|| err(StatusCode::CONFLICT, "No drive test is running."))?;
+    let run = g
+        .as_mut()
+        .ok_or_else(|| err(StatusCode::CONFLICT, "No drive test is running."))?;
     if run.finished() {
-        return Err(err(StatusCode::CONFLICT, "The drive test already finished."));
+        return Err(err(
+            StatusCode::CONFLICT,
+            "The drive test already finished.",
+        ));
     }
     run.abort(secs(), "stopped by you");
     Ok(Json(run.view(secs())))
@@ -275,13 +412,24 @@ async fn abort() -> super::R {
 
 async fn report(UrlPath(id): UrlPath<String>) -> super::R {
     let m = mgr()?;
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_') || id.contains("..") {
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
+        || id.contains("..")
+    {
         return Err(err(StatusCode::BAD_REQUEST, "bad report id"));
     }
     let dir = reports_dir(&m);
-    let text = std::fs::read_to_string(dir.join(format!("{id}.txt"))).map_err(|_| err(StatusCode::NOT_FOUND, "no such report"))?;
-    let j: Value = std::fs::read_to_string(dir.join(format!("{id}.json"))).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    Ok(Json(json!({ "id": id, "text": text, "json": j, "path": dir.join(format!("{id}.txt")).display().to_string() })))
+    let text = std::fs::read_to_string(dir.join(format!("{id}.txt")))
+        .map_err(|_| err(StatusCode::NOT_FOUND, "no such report"))?;
+    let j: Value = std::fs::read_to_string(dir.join(format!("{id}.json")))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    Ok(Json(
+        json!({ "id": id, "text": text, "json": j, "path": dir.join(format!("{id}.txt")).display().to_string() }),
+    ))
 }
 
 pub fn routes() -> Router<Arc<App>> {
@@ -307,7 +455,10 @@ mod tests {
         std::env::remove_var("TBASE_DRIVETEST_PROTECT");
         assert!(extra_protected().is_empty());
         std::env::set_var("TBASE_DRIVETEST_PROTECT", " Backup1, ,x ");
-        assert_eq!(extra_protected(), vec!["Backup1".to_string(), "x".to_string()]);
+        assert_eq!(
+            extra_protected(),
+            vec!["Backup1".to_string(), "x".to_string()]
+        );
         std::env::remove_var("TBASE_DRIVETEST_PROTECT");
     }
 
@@ -316,7 +467,14 @@ mod tests {
         // The helper verbs this module may use; "format", "mkfs", "wipefs" and writes are not among them.
         let src = include_str!("drivetest.rs");
         let body = src.split("#[cfg(test)]").next().unwrap();
-        for bad in ["mkfs", "wipefs", "\"format\"", "std::fs::write(", "File::create", "dd if="] {
+        for bad in [
+            "mkfs",
+            "wipefs",
+            "\"format\"",
+            "std::fs::write(",
+            "File::create",
+            "dd if=",
+        ] {
             assert!(!body.contains(bad), "the runner must not contain {bad}");
         }
         for ok in ["spawn_op", "forget_op"] {

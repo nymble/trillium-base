@@ -126,7 +126,10 @@ fn chan_rank(c: &str) -> usize {
         return i;
     }
     // AUX0, AUX1 ... / 1, 2 ...
-    100 + key.trim_start_matches(|ch: char| !ch.is_ascii_digit()).parse::<usize>().unwrap_or(50)
+    100 + key
+        .trim_start_matches(|ch: char| !ch.is_ascii_digit())
+        .parse::<usize>()
+        .unwrap_or(50)
 }
 
 fn port_dir(info: &Value, props: &Value) -> String {
@@ -158,7 +161,9 @@ pub fn kind_of(name: &str, api: &str, dac: &str) -> &'static str {
 /// (it goes away when the Mac sleeps or the receiver setting changes). Matched on the
 /// `am` model in the mDNS record (MacBookAir10,1, Mac16,10, Macmini9,1, iMac20,1, iPhone, iPad ...).
 pub fn is_not_speaker(model: &str) -> bool {
-    ["Mac", "iMac", "iPhone", "iPad", "Watch", "RealityDevice"].iter().any(|p| model.starts_with(p))
+    ["Mac", "iMac", "iPhone", "iPad", "Watch", "RealityDevice"]
+        .iter()
+        .any(|p| model.starts_with(p))
 }
 
 /// AirPlay service name -> model, from Avahi, refreshed in the background about every 30 s.
@@ -196,8 +201,16 @@ pub fn parse_raop_models(text: &str) -> BTreeMap<String, String> {
             continue;
         }
         let inst = avahi_unescape(f[3]);
-        let name = inst.split_once('@').map(|x| x.1).unwrap_or(&inst).to_string();
-        let model = f[9].split("\" \"").map(|x| x.trim_matches('"')).find_map(|kv| kv.strip_prefix("am=")).unwrap_or("");
+        let name = inst
+            .split_once('@')
+            .map(|x| x.1)
+            .unwrap_or(&inst)
+            .to_string();
+        let model = f[9]
+            .split("\" \"")
+            .map(|x| x.trim_matches('"'))
+            .find_map(|kv| kv.strip_prefix("am="))
+            .unwrap_or("");
         m.insert(name, model.to_string());
     }
     m
@@ -210,7 +223,10 @@ fn avahi_unescape(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'\\' && i + 4 <= b.len() && b[i + 1..i + 4].iter().all(|c| c.is_ascii_digit()) {
-            let n: u32 = std::str::from_utf8(&b[i + 1..i + 4]).unwrap_or("0").parse().unwrap_or(0);
+            let n: u32 = std::str::from_utf8(&b[i + 1..i + 4])
+                .unwrap_or("0")
+                .parse()
+                .unwrap_or(0);
             out.push(n as u8);
             i += 4;
         } else {
@@ -223,7 +239,9 @@ fn avahi_unescape(s: &str) -> String {
 
 /// Drop AirPlay sinks that belong to computers or phones (see `is_not_speaker`).
 pub fn drop_non_speakers(g: &mut Graph, models: &BTreeMap<String, String>) {
-    g.sinks.retain(|s| !(s.kind == "airplay" && models.get(&s.label).is_some_and(|m| is_not_speaker(m))));
+    g.sinks.retain(|s| {
+        !(s.kind == "airplay" && models.get(&s.label).is_some_and(|m| is_not_speaker(m)))
+    });
 }
 
 /// Parse `pw-dump` output.
@@ -250,28 +268,33 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
                         c
                     }
                 };
-                ports.entry(node).or_default().push((id, port_dir(info, p), chan_key(&ch)));
+                ports
+                    .entry(node)
+                    .or_default()
+                    .push((id, port_dir(info, p), chan_key(&ch)));
             }
             "PipeWire:Interface:Link" => g.links.push(Link {
                 id,
                 out_port: info["output-port-id"].as_u64().unwrap_or(0) as u32,
                 in_port: info["input-port-id"].as_u64().unwrap_or(0) as u32,
             }),
-            "PipeWire:Interface:Device" if s(p, "media.class") == "Audio/Device" => g.devices.push(Device {
-                id,
-                name: s(p, "device.name"),
-                label: {
-                    let d = s(p, "device.description");
-                    if d.is_empty() {
-                        s(p, "device.name")
-                    } else {
-                        d
-                    }
-                },
-                api: s(p, "device.api"),
-                bus: s(p, "device.bus"),
-                card: s(p, "api.alsa.card").parse().ok(),
-            }),
+            "PipeWire:Interface:Device" if s(p, "media.class") == "Audio/Device" => {
+                g.devices.push(Device {
+                    id,
+                    name: s(p, "device.name"),
+                    label: {
+                        let d = s(p, "device.description");
+                        if d.is_empty() {
+                            s(p, "device.name")
+                        } else {
+                            d
+                        }
+                    },
+                    api: s(p, "device.api"),
+                    bus: s(p, "device.bus"),
+                    card: s(p, "api.alsa.card").parse().ok(),
+                })
+            }
             _ => {}
         }
     }
@@ -289,13 +312,42 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
             let api = s(p, "device.api");
             let card_name = s(p, "alsa.card_name");
             let desc = s(p, "node.description");
-            let label = if !card_name.is_empty() && api == "alsa" { card_name } else if desc.is_empty() { name.clone() } else { desc };
-            let ins: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "input").map(|x| (x.0, x.2.clone())).collect();
-            let volume = o["info"]["params"]["Props"].as_array().and_then(|a| a.iter().find(|x| x.get("channelVolumes").is_some()).cloned()).map(|pr| {
-                let cv: Vec<f32> = pr["channelVolumes"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default();
-                let lin = if cv.is_empty() { pr["volume"].as_f64().unwrap_or(1.0) as f32 } else { cv.iter().cloned().fold(0.0, f32::max) };
-                lin.max(0.0).cbrt()
-            });
+            let label = if !card_name.is_empty() && api == "alsa" {
+                card_name
+            } else if desc.is_empty() {
+                name.clone()
+            } else {
+                desc
+            };
+            let ins: Vec<(u32, String)> = ps
+                .iter()
+                .filter(|x| x.1 == "input")
+                .map(|x| (x.0, x.2.clone()))
+                .collect();
+            let volume = o["info"]["params"]["Props"]
+                .as_array()
+                .and_then(|a| {
+                    a.iter()
+                        .find(|x| x.get("channelVolumes").is_some())
+                        .cloned()
+                })
+                .map(|pr| {
+                    let cv: Vec<f32> = pr["channelVolumes"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_f64())
+                                .map(|x| x as f32)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let lin = if cv.is_empty() {
+                        pr["volume"].as_f64().unwrap_or(1.0) as f32
+                    } else {
+                        cv.iter().cloned().fold(0.0, f32::max)
+                    };
+                    lin.max(0.0).cbrt()
+                });
             g.sinks.push(Sink {
                 id,
                 volume,
@@ -308,24 +360,47 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
                     .parse()
                     .ok()
                     .or_else(|| s(p, "alsa.card").parse().ok())
-                    .or_else(|| s(p, "device.id").parse::<u32>().ok().and_then(|d| g.devices.iter().find(|x| x.id == d).and_then(|x| x.card))),
+                    .or_else(|| {
+                        s(p, "device.id")
+                            .parse::<u32>()
+                            .ok()
+                            .and_then(|d| g.devices.iter().find(|x| x.id == d).and_then(|x| x.card))
+                    }),
                 label,
                 name,
             });
         } else if class == "Audio/Source" && !name.ends_with(".monitor") {
             let desc = s(p, "node.description");
-            g.sources.push((name.clone(), if desc.is_empty() { name } else { desc }));
+            g.sources
+                .push((name.clone(), if desc.is_empty() { name } else { desc }));
         } else if class == "Stream/Output/Audio" && is_player_stream(&name) {
-            let outs: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "output").map(|x| (x.0, x.2.clone())).collect();
+            let outs: Vec<(u32, String)> = ps
+                .iter()
+                .filter(|x| x.1 == "output")
+                .map(|x| (x.0, x.2.clone()))
+                .collect();
             g.players.push((id, name, outs));
-        } else if class == "Stream/Output/Audio" && name.starts_with(crate::eq::NODE_PREFIX) && name.ends_with(".out") {
-            let outs: Vec<(u32, String)> = ps.iter().filter(|x| x.1 == "output").map(|x| (x.0, x.2.clone())).collect();
+        } else if class == "Stream/Output/Audio"
+            && name.starts_with(crate::eq::NODE_PREFIX)
+            && name.ends_with(".out")
+        {
+            let outs: Vec<(u32, String)> = ps
+                .iter()
+                .filter(|x| x.1 == "output")
+                .map(|x| (x.0, x.2.clone()))
+                .collect();
             g.chain_outs.push((name, outs));
         } else if class == "Stream/Input/Audio" && name == REC_NODE {
-            g.rec_ins = ps.iter().filter(|x| x.1 == "input").map(|x| (x.0, x.2.clone())).collect();
+            g.rec_ins = ps
+                .iter()
+                .filter(|x| x.1 == "input")
+                .map(|x| (x.0, x.2.clone()))
+                .collect();
         }
     }
-    let (chain_sinks, sinks): (Vec<Sink>, Vec<Sink>) = std::mem::take(&mut g.sinks).into_iter().partition(|s| s.name.starts_with(crate::eq::NODE_PREFIX));
+    let (chain_sinks, sinks): (Vec<Sink>, Vec<Sink>) = std::mem::take(&mut g.sinks)
+        .into_iter()
+        .partition(|s| s.name.starts_with(crate::eq::NODE_PREFIX));
     g.sinks = sinks;
     g.chain_sinks = chain_sinks;
     drop_non_speakers(&mut g, &airplay_models());
@@ -335,7 +410,11 @@ pub fn parse(v: &Value, dac: &str) -> Graph {
 
 /// The outputs actually used: the chosen ones that are present, else the DAC.
 pub fn effective(g: &Graph, want: &[String], dac: &str) -> Vec<String> {
-    let v: Vec<String> = want.iter().filter(|w| g.sinks.iter().any(|s| &s.name == *w && s.state != "error")).cloned().collect();
+    let v: Vec<String> = want
+        .iter()
+        .filter(|w| g.sinks.iter().any(|s| &s.name == *w && s.state != "error"))
+        .cloned()
+        .collect();
     if !v.is_empty() {
         return v;
     }
@@ -379,7 +458,13 @@ fn pair_ports(outs: &[(u32, String)], sk: &Sink) -> Vec<(u32, u32)> {
             .iter()
             .find(|p| chan_key(&p.1) == chan_key(och))
             .map(|p| p.0)
-            .or_else(|| if sk.ports.len() == 1 { Some(sk.ports[0].0) } else { sk.ports.get(i).map(|x| x.0) })
+            .or_else(|| {
+                if sk.ports.len() == 1 {
+                    Some(sk.ports[0].0)
+                } else {
+                    sk.ports.get(i).map(|x| x.0)
+                }
+            })
             .unwrap_or(sk.ports[sk.ports.len() - 1].0);
         v.push((*op, ip));
     }
@@ -395,7 +480,14 @@ pub fn through_chains(g: &Graph, targets: &[String], routes: &[crate::eq::Route]
         .map(|t| {
             let key = level_key(t);
             match routes.iter().find(|r| r.key == key) {
-                Some(r) if g.chain_sinks.iter().any(|s| s.name == r.node) && g.chain_outs.iter().any(|o| o.0 == format!("{}.out", r.node)) => r.node.clone(),
+                Some(r)
+                    if g.chain_sinks.iter().any(|s| s.name == r.node)
+                        && g.chain_outs
+                            .iter()
+                            .any(|o| o.0 == format!("{}.out", r.node)) =>
+                {
+                    r.node.clone()
+                }
                 _ => t.clone(),
             }
         })
@@ -406,17 +498,44 @@ pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut want: BTreeSet<(u32, u32)> = BTreeSet::new();
     for (_, _, outs) in &g.players {
         for t in targets {
-            let Some(sk) = g.sinks.iter().chain(g.chain_sinks.iter()).find(|s| &s.name == t) else { continue };
+            let Some(sk) = g
+                .sinks
+                .iter()
+                .chain(g.chain_sinks.iter())
+                .find(|s| &s.name == t)
+            else {
+                continue;
+            };
             want.extend(pair_ports(outs, sk));
         }
     }
-    let player_ports: BTreeSet<u32> = g.players.iter().flat_map(|p| p.2.iter().map(|x| x.0)).collect();
+    let player_ports: BTreeSet<u32> = g
+        .players
+        .iter()
+        .flat_map(|p| p.2.iter().map(|x| x.0))
+        .collect();
     // Only links into sinks are ours to manage (the console's meters also tap the player).
-    let sink_ports: BTreeSet<u32> = g.sinks.iter().chain(g.chain_sinks.iter()).flat_map(|s| s.ports.iter().map(|p| p.0)).collect();
+    let sink_ports: BTreeSet<u32> = g
+        .sinks
+        .iter()
+        .chain(g.chain_sinks.iter())
+        .flat_map(|s| s.ports.iter().map(|p| p.0))
+        .collect();
     let mine = |l: &&Link| player_ports.contains(&l.out_port) && sink_ports.contains(&l.in_port);
-    let have: BTreeSet<(u32, u32)> = g.links.iter().filter(mine).map(|l| (l.out_port, l.in_port)).collect();
+    let have: BTreeSet<(u32, u32)> = g
+        .links
+        .iter()
+        .filter(mine)
+        .map(|l| (l.out_port, l.in_port))
+        .collect();
     let add = want.difference(&have).cloned().collect();
-    let rm = g.links.iter().filter(mine).filter(|l| !want.contains(&(l.out_port, l.in_port))).map(|l| l.id).collect();
+    let rm = g
+        .links
+        .iter()
+        .filter(mine)
+        .filter(|l| !want.contains(&(l.out_port, l.in_port)))
+        .map(|l| l.id)
+        .collect();
     (add, rm)
 }
 
@@ -424,40 +543,95 @@ pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
 pub fn plan_chains(g: &Graph, routes: &[crate::eq::Route]) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut want: BTreeSet<(u32, u32)> = BTreeSet::new();
     for r in routes {
-        let Some((_, outs)) = g.chain_outs.iter().find(|o| o.0 == format!("{}.out", r.node)) else { continue };
-        let Some(sk) = g.sinks.iter().find(|s| level_key(&s.name) == r.key) else { continue };
+        let Some((_, outs)) = g
+            .chain_outs
+            .iter()
+            .find(|o| o.0 == format!("{}.out", r.node))
+        else {
+            continue;
+        };
+        let Some(sk) = g.sinks.iter().find(|s| level_key(&s.name) == r.key) else {
+            continue;
+        };
         want.extend(pair_ports(outs, sk));
     }
-    let out_ports: BTreeSet<u32> = g.chain_outs.iter().flat_map(|o| o.1.iter().map(|x| x.0)).collect();
-    let sink_ports: BTreeSet<u32> = g.sinks.iter().flat_map(|s| s.ports.iter().map(|p| p.0)).collect();
+    let out_ports: BTreeSet<u32> = g
+        .chain_outs
+        .iter()
+        .flat_map(|o| o.1.iter().map(|x| x.0))
+        .collect();
+    let sink_ports: BTreeSet<u32> = g
+        .sinks
+        .iter()
+        .flat_map(|s| s.ports.iter().map(|p| p.0))
+        .collect();
     let mine = |l: &&Link| out_ports.contains(&l.out_port) && sink_ports.contains(&l.in_port);
-    let have: BTreeSet<(u32, u32)> = g.links.iter().filter(mine).map(|l| (l.out_port, l.in_port)).collect();
+    let have: BTreeSet<(u32, u32)> = g
+        .links
+        .iter()
+        .filter(mine)
+        .map(|l| (l.out_port, l.in_port))
+        .collect();
     let add = want.difference(&have).cloned().collect();
-    let rm = g.links.iter().filter(mine).filter(|l| !want.contains(&(l.out_port, l.in_port))).map(|l| l.id).collect();
+    let rm = g
+        .links
+        .iter()
+        .filter(mine)
+        .filter(|l| !want.contains(&(l.out_port, l.in_port)))
+        .map(|l| l.id)
+        .collect();
     (add, rm)
 }
 
 /// Sinks the player currently feeds (by links), including through an Output chain: a chain the
 /// player feeds counts as the speaker its output is linked to.
 pub fn active(g: &Graph) -> Vec<String> {
-    let mut srcs: BTreeSet<u32> = g.players.iter().flat_map(|p| p.2.iter().map(|x| x.0)).collect();
-    let direct: BTreeSet<u32> = g.links.iter().filter(|l| srcs.contains(&l.out_port)).map(|l| l.in_port).collect();
+    let mut srcs: BTreeSet<u32> = g
+        .players
+        .iter()
+        .flat_map(|p| p.2.iter().map(|x| x.0))
+        .collect();
+    let direct: BTreeSet<u32> = g
+        .links
+        .iter()
+        .filter(|l| srcs.contains(&l.out_port))
+        .map(|l| l.in_port)
+        .collect();
     for cs in &g.chain_sinks {
         if cs.ports.iter().any(|p| direct.contains(&p.0)) {
-            if let Some((_, outs)) = g.chain_outs.iter().find(|o| o.0 == format!("{}.out", cs.name)) {
+            if let Some((_, outs)) = g
+                .chain_outs
+                .iter()
+                .find(|o| o.0 == format!("{}.out", cs.name))
+            {
                 srcs.extend(outs.iter().map(|x| x.0));
             }
         }
     }
-    let ins: BTreeSet<u32> = g.links.iter().filter(|l| srcs.contains(&l.out_port)).map(|l| l.in_port).collect();
-    g.sinks.iter().filter(|s| s.ports.iter().any(|p| ins.contains(&p.0))).map(|s| s.name.clone()).collect()
+    let ins: BTreeSet<u32> = g
+        .links
+        .iter()
+        .filter(|l| srcs.contains(&l.out_port))
+        .map(|l| l.in_port)
+        .collect();
+    g.sinks
+        .iter()
+        .filter(|s| s.ports.iter().any(|p| ins.contains(&p.0)))
+        .map(|s| s.name.clone())
+        .collect()
 }
 
 /// Human labels for sink node names (falls back to the name).
 pub fn labels_for(g: &Graph, names: &[String]) -> String {
     names
         .iter()
-        .map(|n| g.sinks.iter().find(|s| &s.name == n).map(|s| s.label.clone()).unwrap_or_else(|| n.clone()))
+        .map(|n| {
+            g.sinks
+                .iter()
+                .find(|s| &s.name == n)
+                .map(|s| s.label.clone())
+                .unwrap_or_else(|| n.clone())
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -468,22 +642,42 @@ pub fn route_gap(g: &Graph, targets: &[String]) -> Option<String> {
         return Some("the player stream was not found in PipeWire".into());
     }
     let act = active(g);
-    let missing: Vec<String> = targets.iter().filter(|t| !act.iter().any(|a| a == *t)).cloned().collect();
+    let missing: Vec<String> = targets
+        .iter()
+        .filter(|t| !act.iter().any(|a| a == *t))
+        .cloned()
+        .collect();
     if missing.is_empty() {
         return None;
     }
-    Some(format!("could not route music to {}", labels_for(g, &missing)))
+    Some(format!(
+        "could not route music to {}",
+        labels_for(g, &missing)
+    ))
 }
 
 /// The streams a take records: every player stream (the clean source, default), or, when the
 /// recording tap is "heard" and an Output chain the player feeds is running, that chain's output.
 fn rec_sources(g: &Graph, heard: bool) -> Vec<&Vec<(u32, String)>> {
     if heard {
-        let player_ports: BTreeSet<u32> = g.players.iter().flat_map(|p| p.2.iter().map(|x| x.0)).collect();
-        let fed: BTreeSet<u32> = g.links.iter().filter(|l| player_ports.contains(&l.out_port)).map(|l| l.in_port).collect();
+        let player_ports: BTreeSet<u32> = g
+            .players
+            .iter()
+            .flat_map(|p| p.2.iter().map(|x| x.0))
+            .collect();
+        let fed: BTreeSet<u32> = g
+            .links
+            .iter()
+            .filter(|l| player_ports.contains(&l.out_port))
+            .map(|l| l.in_port)
+            .collect();
         for cs in &g.chain_sinks {
             if cs.ports.iter().any(|p| fed.contains(&p.0)) {
-                if let Some((_, outs)) = g.chain_outs.iter().find(|o| o.0 == format!("{}.out", cs.name)) {
+                if let Some((_, outs)) = g
+                    .chain_outs
+                    .iter()
+                    .find(|o| o.0 == format!("{}.out", cs.name))
+                {
                     return vec![outs];
                 }
             }
@@ -507,7 +701,12 @@ fn plan_rec_tap(g: &Graph, heard: bool) -> Vec<(u32, u32)> {
     let have: BTreeSet<(u32, u32)> = g.links.iter().map(|l| (l.out_port, l.in_port)).collect();
     for outs in rec_sources(g, heard) {
         for (i, (op, och)) in outs.iter().enumerate() {
-            let ip = g.rec_ins.iter().find(|p| chan_key(&p.1) == chan_key(och)).map(|p| p.0).or_else(|| g.rec_ins.get(i.min(g.rec_ins.len() - 1)).map(|p| p.0));
+            let ip = g
+                .rec_ins
+                .iter()
+                .find(|p| chan_key(&p.1) == chan_key(och))
+                .map(|p| p.0)
+                .or_else(|| g.rec_ins.get(i.min(g.rec_ins.len() - 1)).map(|p| p.0));
             if let Some(ip) = ip {
                 if !have.contains(&(*op, ip)) {
                     add.push((*op, ip));
@@ -561,7 +760,10 @@ fn pw_link(args: &[&str]) -> Result<(), String> {
     }
     let err = String::from_utf8_lossy(&o.stderr);
     let out = String::from_utf8_lossy(&o.stdout);
-    let m = [err.trim(), out.trim()].into_iter().find(|s| !s.is_empty()).unwrap_or("pw-link failed");
+    let m = [err.trim(), out.trim()]
+        .into_iter()
+        .find(|s| !s.is_empty())
+        .unwrap_or("pw-link failed");
     if o.status.code() == Some(124) {
         return Err(format!("timed out: {m}"));
     }
@@ -609,7 +811,11 @@ fn pw_link_add(o: u32, i: u32) -> Result<(), String> {
                     return Ok(());
                 }
                 let m = err.trim();
-                return Err(if m.is_empty() { "pw-link failed".into() } else { m.to_string() });
+                return Err(if m.is_empty() {
+                    "pw-link failed".into()
+                } else {
+                    m.to_string()
+                });
             }
             Ok(None) => {}
             Err(e) => return Err(format!("pw-link: {e}")),
@@ -622,7 +828,11 @@ fn pw_link_add(o: u32, i: u32) -> Result<(), String> {
         if start.elapsed() > Duration::from_secs(3) {
             let _ = child.kill();
             let _ = child.wait();
-            return if link_exists(o, i) { Ok(()) } else { Err("timed out: pw-link failed".into()) };
+            return if link_exists(o, i) {
+                Ok(())
+            } else {
+                Err("timed out: pw-link failed".into())
+            };
         }
         std::thread::sleep(Duration::from_millis(30));
     }
@@ -634,11 +844,26 @@ pub fn alsa_cards(text: &str) -> Vec<(u32, String, String)> {
     let lines: Vec<&str> = text.lines().collect();
     for (i, l) in lines.iter().enumerate() {
         let t = l.trim_start();
-        let Some((num, rest)) = t.split_once(' ') else { continue };
+        let Some((num, rest)) = t.split_once(' ') else {
+            continue;
+        };
         let Ok(n) = num.parse::<u32>() else { continue };
-        let id = rest.trim_start().trim_start_matches('[').split(']').next().unwrap_or("").trim().to_string();
-        let long = lines.get(i + 1).map(|x| x.trim().to_string()).unwrap_or_default();
-        let short = rest.split_once("]: ").map(|x| x.1.trim().to_string()).unwrap_or_default();
+        let id = rest
+            .trim_start()
+            .trim_start_matches('[')
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let long = lines
+            .get(i + 1)
+            .map(|x| x.trim().to_string())
+            .unwrap_or_default();
+        let short = rest
+            .split_once("]: ")
+            .map(|x| x.1.trim().to_string())
+            .unwrap_or_default();
         v.push((n, id, if long.is_empty() { short } else { long }));
     }
     v
@@ -751,17 +976,26 @@ impl Out {
             }
         }
         let targets = effective(&g, &self.wanted(), &dac);
-        let where_ = if targets.is_empty() { "no output".to_string() } else { labels_for(&g, &targets) };
+        let where_ = if targets.is_empty() {
+            "no output".to_string()
+        } else {
+            labels_for(&g, &targets)
+        };
         if let Some(e) = err {
             self.app.event("error", format!("music output: {e}"));
             return Err(e);
         }
-        self.app.event("info", format!("music output: playing on {where_}"));
+        self.app
+            .event("info", format!("music output: playing on {where_}"));
         Ok(self.json())
     }
 
     fn save(&self) -> Result<(), String> {
-        let txt = serde_json::to_string_pretty(&Saved { outputs: self.wanted(), levels: self.levels.lock().unwrap().clone() }).unwrap_or_default();
+        let txt = serde_json::to_string_pretty(&Saved {
+            outputs: self.wanted(),
+            levels: self.levels.lock().unwrap().clone(),
+        })
+        .unwrap_or_default();
         if let Some(d) = self.path.parent() {
             let _ = std::fs::create_dir_all(d);
         }
@@ -774,7 +1008,10 @@ impl Out {
     /// rejoins the speaker by itself when it re-appears, at the user's level.
     fn note_gone(&self, g: &Graph) {
         // After a boot the sender can take a while to bring its speakers up; do not read that as "gone".
-        if START.get().is_none_or(|t| t.elapsed() < Duration::from_secs(90)) {
+        if START
+            .get()
+            .is_none_or(|t| t.elapsed() < Duration::from_secs(90))
+        {
             return;
         }
         let want = self.wanted();
@@ -784,9 +1021,13 @@ impl Out {
             if g.sinks.iter().any(|s| &s.name == w) {
                 gone.remove(w);
             } else {
-                let e = gone.entry(w.clone()).or_insert_with(std::time::Instant::now);
+                let e = gone
+                    .entry(w.clone())
+                    .or_insert_with(std::time::Instant::now);
                 // Reported once, 20 s into an absence (the instant is pushed far ahead after).
-                if e.elapsed() > Duration::from_secs(20) && e.elapsed() < Duration::from_secs(86400 * 365) {
+                if e.elapsed() > Duration::from_secs(20)
+                    && e.elapsed() < Duration::from_secs(86400 * 365)
+                {
                     newly.push(w.clone());
                     *e = std::time::Instant::now() + Duration::from_secs(86400 * 366);
                 }
@@ -799,7 +1040,16 @@ impl Out {
         }
         let dac = self.dac();
         let now = effective(g, &want, &dac);
-        let names: Vec<String> = newly.iter().map(|d| d.trim_start_matches("raop_sink.").split(".local").next().unwrap_or(d).to_string()).collect();
+        let names: Vec<String> = newly
+            .iter()
+            .map(|d| {
+                d.trim_start_matches("raop_sink.")
+                    .split(".local")
+                    .next()
+                    .unwrap_or(d)
+                    .to_string()
+            })
+            .collect();
         self.app.event("warn", format!("speaker {} is not on the network; it stays chosen, and music plays on {} until it is back", names.join(", "), labels_for(g, &now)));
     }
 
@@ -808,7 +1058,9 @@ impl Out {
         let _gate = self.apply_lock.lock().unwrap();
         let dac = self.dac();
         let gen0 = crate::pwgraph::generation();
-        let Some(v) = dump() else { return self.last.lock().unwrap().clone() };
+        let Some(v) = dump() else {
+            return self.last.lock().unwrap().clone();
+        };
         let g = parse(&v, &dac);
         // One routing for every source (see `targets_for_source`).
         let targets = targets_for_source(Source::Player, &effective(&g, &self.wanted(), &dac));
@@ -849,7 +1101,13 @@ impl Out {
             pause_player(false);
         }
         if moving {
-            *self.moved.lock().unwrap() = Some((std::time::Instant::now(), self.app.shared.xruns.load(std::sync::atomic::Ordering::Relaxed)));
+            *self.moved.lock().unwrap() = Some((
+                std::time::Instant::now(),
+                self.app
+                    .shared
+                    .xruns
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ));
         }
         let g = if add.is_empty() && rm.is_empty() && rec_add.is_empty() {
             g
@@ -871,7 +1129,11 @@ impl Out {
             return Err("bad volume".into());
         }
         let g = self.last.lock().unwrap().clone();
-        let s = g.sinks.iter().find(|s| s.name == name).ok_or("that output is not present")?;
+        let s = g
+            .sinks
+            .iter()
+            .find(|s| s.name == name)
+            .ok_or("that output is not present")?;
         if s.kind == "dac" || s.name == self.dac() {
             return Err("the DAC level is not changed here; use the Music volume".into());
         }
@@ -889,7 +1151,11 @@ impl Out {
         let want = self.wanted();
         let eff = effective(&g, &want, &dac);
         let act = active(&g);
-        let caps = |card: Option<u32>| card.and_then(|c| std::fs::read_to_string(format!("/proc/asound/card{c}/stream0")).ok()).map(|t| usb_caps(&t)).unwrap_or(Value::Null);
+        let caps = |card: Option<u32>| {
+            card.and_then(|c| std::fs::read_to_string(format!("/proc/asound/card{c}/stream0")).ok())
+                .map(|t| usb_caps(&t))
+                .unwrap_or(Value::Null)
+        };
         let outs: Vec<Value> = g
             .sinks
             .iter()
@@ -905,7 +1171,10 @@ impl Out {
                 })
             })
             .collect();
-        let missing: Vec<&String> = want.iter().filter(|w| !g.sinks.iter().any(|s| &s.name == *w)).collect();
+        let missing: Vec<&String> = want
+            .iter()
+            .filter(|w| !g.sinks.iter().any(|s| &s.name == *w))
+            .collect();
         json!({
             "outputs": outs, "chosen": want, "used": eff, "active": act, "missing": missing,
             "dac": dac, "player_linked": !g.players.is_empty(),
@@ -917,7 +1186,10 @@ impl Out {
 /// Start the output/hotplug loop.
 pub fn init(app: Arc<App>) {
     let path = app.paths.config.join("music/outputs.json");
-    let saved = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).unwrap_or_default();
+    let saved = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Saved>(&t).ok())
+        .unwrap_or_default();
     let o = Arc::new(Out {
         path,
         want: Mutex::new(saved.outputs),
@@ -1091,9 +1363,19 @@ mod tests {
         assert_eq!(g.sinks[0].label, "Allo Katana");
         assert_eq!(g.sinks[0].channels, vec!["FL", "FR"]); // sorted, monitor port dropped
         assert_eq!(g.sinks[0].card, Some(3));
-        assert_eq!(g.sinks.iter().find(|s| s.kind == "usb").unwrap().card, Some(5), "card found through the sink's device");
-        assert!(g.sinks.iter().any(|s| s.kind == "usb" && s.label == "Scarlett 2i2 USB"));
-        assert!(g.sinks.iter().any(|s| s.kind == "airplay" && s.label == "Kitchen"));
+        assert_eq!(
+            g.sinks.iter().find(|s| s.kind == "usb").unwrap().card,
+            Some(5),
+            "card found through the sink's device"
+        );
+        assert!(g
+            .sinks
+            .iter()
+            .any(|s| s.kind == "usb" && s.label == "Scarlett 2i2 USB"));
+        assert!(g
+            .sinks
+            .iter()
+            .any(|s| s.kind == "airplay" && s.label == "Kitchen"));
         assert_eq!(g.players.len(), 1);
         assert_eq!(g.devices[0].card, Some(5));
         assert_eq!(active(&g), vec![DAC.to_string()]);
@@ -1105,17 +1387,24 @@ mod tests {
         // Already on the DAC: nothing to do (the synth's link 902 is never touched).
         assert_eq!(plan(&g, &effective(&g, &[], DAC)), (vec![], vec![]));
         // Move to the Scarlett: two new links, the two DAC links removed.
-        let t = effective(&g, &["alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo".into()], DAC);
+        let t = effective(
+            &g,
+            &["alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo".into()],
+            DAC,
+        );
         let (add, rm) = plan(&g, &t);
         assert_eq!(add, vec![(50, 20), (53, 21)]);
         assert_eq!(rm, vec![900, 901]); // the meter tap (903) stays
-        // DAC + AirPlay at once.
+                                        // DAC + AirPlay at once.
         let t = effective(&g, &[DAC.into(), "raop_sink.Kitchen.local".into()], DAC);
         let (add, rm) = plan(&g, &t);
         assert_eq!(add, vec![(50, 30), (53, 31)]);
         assert!(rm.is_empty());
         // A chosen output that is unplugged: back to the DAC.
-        assert_eq!(effective(&g, &["alsa_output.usb-gone".into()], DAC), vec![DAC.to_string()]);
+        assert_eq!(
+            effective(&g, &["alsa_output.usb-gone".into()], DAC),
+            vec![DAC.to_string()]
+        );
     }
 
     #[test]
@@ -1135,7 +1424,11 @@ mod tests {
         let kitchen = g.sinks.iter().find(|s| s.kind == "airplay").unwrap();
         assert_eq!(kitchen.channels, vec!["FL", "FR"]);
         let (add, rm) = plan(&g, &["raop_sink.Kitchen.local".into()]);
-        assert_eq!(add, vec![(50, 30), (53, 31)], "FL->send_FL, FR->send_FR, never a crossed pair");
+        assert_eq!(
+            add,
+            vec![(50, 30), (53, 31)],
+            "FL->send_FL, FR->send_FR, never a crossed pair"
+        );
         assert!(rm.is_empty());
         assert_eq!(chan_key("send_FL"), "FL");
         assert_eq!(chan_key("playback_FR"), "FR");
@@ -1151,8 +1444,14 @@ mod tests {
         );
         let mut empty = g.clone();
         empty.players.clear();
-        assert_eq!(route_gap(&empty, &[DAC.to_string()]), Some("the player stream was not found in PipeWire".into()));
-        assert_eq!(labels_for(&g, &[DAC.to_string(), "raop_sink.Kitchen.local".into()]), "Allo Katana, Kitchen");
+        assert_eq!(
+            route_gap(&empty, &[DAC.to_string()]),
+            Some("the player stream was not found in PipeWire".into())
+        );
+        assert_eq!(
+            labels_for(&g, &[DAC.to_string(), "raop_sink.Kitchen.local".into()]),
+            "Allo Katana, Kitchen"
+        );
     }
 
     #[test]
@@ -1172,10 +1471,25 @@ mod tests {
 
     #[test]
     fn computers_and_phones_are_not_airplay_speakers() {
-        for m in ["MacBookAir10,1", "Mac16,10", "Macmini9,1", "iMac20,1", "iPhone15,2", "iPad13,1"] {
+        for m in [
+            "MacBookAir10,1",
+            "Mac16,10",
+            "Macmini9,1",
+            "iMac20,1",
+            "iPhone15,2",
+            "iPad13,1",
+        ] {
             assert!(is_not_speaker(m), "{m}");
         }
-        for m in ["AudioAccessory1,1", "AudioAccessory5,1", "AppleTV14,1", "AirPort10,115", "ShairportSync", "", "Sonos One"] {
+        for m in [
+            "AudioAccessory1,1",
+            "AudioAccessory5,1",
+            "AppleTV14,1",
+            "AirPort10,115",
+            "ShairportSync",
+            "",
+            "Sonos One",
+        ] {
             assert!(!is_not_speaker(m), "{m}");
         }
     }
@@ -1187,7 +1501,10 @@ mod tests {
 +;eth0;IPv4;ignored;AirTunes Remote Audio;local\n";
         let m = parse_raop_models(t);
         assert_eq!(m.get("M1").map(String::as_str), Some("MacBookAir10,1"));
-        assert_eq!(m.get("Dining Speakers").map(String::as_str), Some("AirPort10,115"));
+        assert_eq!(
+            m.get("Dining Speakers").map(String::as_str),
+            Some("AirPort10,115")
+        );
         assert_eq!(m.len(), 2);
     }
 
@@ -1199,19 +1516,39 @@ mod tests {
             {"id": 301, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.M1.local.10.10.1.120.7000", "node.description": "M1"}}}
         ]);
         let mut g = parse(&v, DAC);
-        let models: BTreeMap<String, String> = [("M1", "MacBookAir10,1"), ("Kitchen", "AudioAccessory5,1")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let models: BTreeMap<String, String> =
+            [("M1", "MacBookAir10,1"), ("Kitchen", "AudioAccessory5,1")]
+                .iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect();
         drop_non_speakers(&mut g, &models);
         let names: Vec<&str> = g.sinks.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(names, vec!["Allo Katana", "Kitchen"]);
         // A chosen Mac that is hidden falls back to the DAC.
-        assert_eq!(effective(&g, &["raop_sink.M1.local.10.10.1.120.7000".to_string()], DAC), vec![DAC.to_string()]);
+        assert_eq!(
+            effective(
+                &g,
+                &["raop_sink.M1.local.10.10.1.120.7000".to_string()],
+                DAC
+            ),
+            vec![DAC.to_string()]
+        );
     }
 
     #[test]
     fn level_keys_drop_the_address() {
-        assert_eq!(level_key("raop_sink.Kitchen.local.10.10.1.127.7000"), "raop_sink.Kitchen.local");
-        assert_eq!(level_key("raop_sink.Kitchen.local.10.10.1.99.7000"), "raop_sink.Kitchen.local");
-        assert_eq!(level_key("alsa_output.usb-Focusrite.analog-stereo"), "alsa_output.usb-Focusrite.analog-stereo");
+        assert_eq!(
+            level_key("raop_sink.Kitchen.local.10.10.1.127.7000"),
+            "raop_sink.Kitchen.local"
+        );
+        assert_eq!(
+            level_key("raop_sink.Kitchen.local.10.10.1.99.7000"),
+            "raop_sink.Kitchen.local"
+        );
+        assert_eq!(
+            level_key("alsa_output.usb-Focusrite.analog-stereo"),
+            "alsa_output.usb-Focusrite.analog-stereo"
+        );
     }
 
     #[test]
@@ -1221,7 +1558,6 @@ mod tests {
             assert_eq!(targets_for_source(src, &common), common);
         }
     }
-
 
     #[test]
     fn the_recorder_taps_every_player_stream() {
@@ -1255,12 +1591,27 @@ mod tests {
             json!({"id": 170, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Input/Audio", "node.name": REC_NODE}}}),
         ];
         let port = |id: u32, node: u32, dir: &str, ch: &str| json!({"id": id, "type": "PipeWire:Interface:Port", "info": {"direction": dir, "props": {"node.id": node, "audio.channel": ch}}});
-        v.extend([port(1, 165, "output", "FL"), port(2, 165, "output", "FR"), port(10, 96, "input", "FL"), port(11, 96, "input", "FR")]);
-        v.extend([port(41, 400, "input", "FL"), port(42, 400, "input", "FR"), port(51, 401, "output", "FL"), port(52, 401, "output", "FR")]);
+        v.extend([
+            port(1, 165, "output", "FL"),
+            port(2, 165, "output", "FR"),
+            port(10, 96, "input", "FL"),
+            port(11, 96, "input", "FR"),
+        ]);
+        v.extend([
+            port(41, 400, "input", "FL"),
+            port(42, 400, "input", "FR"),
+            port(51, 401, "output", "FL"),
+            port(52, 401, "output", "FR"),
+        ]);
         v.extend([port(3, 170, "input", "FL"), port(4, 170, "input", "FR")]);
         let link = |id: u32, o: u32, i: u32| json!({"id": id, "type": "PipeWire:Interface:Link", "info": {"output-port-id": o, "input-port-id": i}});
         if player_to_chain {
-            v.extend([link(900, 1, 41), link(901, 2, 42), link(902, 51, 10), link(903, 52, 11)]);
+            v.extend([
+                link(900, 1, 41),
+                link(901, 2, 42),
+                link(902, 51, 10),
+                link(903, 52, 11),
+            ]);
         } else {
             v.extend([link(910, 1, 10), link(911, 2, 11)]);
         }
@@ -1268,7 +1619,11 @@ mod tests {
     }
 
     fn dac_route() -> Vec<crate::eq::Route> {
-        vec![crate::eq::Route { id: "dac".into(), node: "tbase-oc-dac".into(), key: DAC.into() }]
+        vec![crate::eq::Route {
+            id: "dac".into(),
+            node: "tbase-oc-dac".into(),
+            key: DAC.into(),
+        }]
     }
 
     #[test]
@@ -1280,7 +1635,11 @@ mod tests {
         assert_eq!(g.chain_sinks[0].name, "tbase-oc-dac");
         assert_eq!(g.chain_outs.len(), 1);
         assert_eq!(g.chain_outs[0].0, "tbase-oc-dac.out");
-        assert_eq!(g.players.len(), 1, "the chain's output stream is not a player");
+        assert_eq!(
+            g.players.len(),
+            1,
+            "the chain's output stream is not a player"
+        );
     }
 
     #[test]
@@ -1312,7 +1671,11 @@ mod tests {
         let routed = through_chains(&g, &[DAC.to_string()], &dac_route());
         assert_eq!(plan(&g, &routed), (vec![], vec![]));
         assert_eq!(plan_chains(&g, &dac_route()), (vec![], vec![]));
-        assert_eq!(active(&g), vec![DAC.to_string()], "the speaker the chain feeds is the one reported");
+        assert_eq!(
+            active(&g),
+            vec![DAC.to_string()],
+            "the speaker the chain feeds is the one reported"
+        );
     }
 
     #[test]
@@ -1320,11 +1683,17 @@ mod tests {
         // The chain was turned off: its sink, stream and links are gone, but a stale route is listed.
         let mut v = chain_fixture(true);
         let gone = [400, 401, 41, 42, 51, 52, 900, 901, 902, 903];
-        v.as_array_mut().unwrap().retain(|o| !gone.contains(&o["id"].as_u64().unwrap()));
+        v.as_array_mut()
+            .unwrap()
+            .retain(|o| !gone.contains(&o["id"].as_u64().unwrap()));
         let g = parse(&v, DAC);
         assert!(g.chain_sinks.is_empty());
         let routed = through_chains(&g, &[DAC.to_string()], &dac_route());
-        assert_eq!(routed, vec![DAC.to_string()], "a chain whose nodes are missing is not used");
+        assert_eq!(
+            routed,
+            vec![DAC.to_string()],
+            "a chain whose nodes are missing is not used"
+        );
         assert_eq!(plan(&g, &routed).0, vec![(1, 10), (2, 11)]);
     }
 

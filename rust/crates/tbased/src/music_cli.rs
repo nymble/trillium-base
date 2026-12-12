@@ -190,7 +190,10 @@ fn print_outputs(v: &Value) {
                     .join(" ")
             })
             .unwrap_or_default();
-        let vol = o["volume"].as_f64().map(|v| format!("{:>3.0}%", v * 100.0)).unwrap_or_else(|| "  - ".into());
+        let vol = o["volume"]
+            .as_f64()
+            .map(|v| format!("{:>3.0}%", v * 100.0))
+            .unwrap_or_else(|| "  - ".into());
         println!(
             "{mark} {:<10} {:<28} {:<10} {} {}",
             s(&o, "kind"),
@@ -496,10 +499,23 @@ pub fn run(args: &[&str], http: Http) {
             let hit = list
                 .iter()
                 .find(|x| s(x, "name") == *name || s(x, "label").to_lowercase() == l)
-                .or_else(|| list.iter().find(|x| s(x, "label").to_lowercase().starts_with(&l)))
-                .unwrap_or_else(|| die(format!("no output matches {name:?} (see: trillium-base music outputs)")));
-            let v: f64 = pct.parse().unwrap_or_else(|_| die("output-volume NAME 0-100"));
-            put(http, "/music/outputs/volume", json!({ "name": s(hit, "name"), "volume": (v / 100.0).clamp(0.0, 1.0) }));
+                .or_else(|| {
+                    list.iter()
+                        .find(|x| s(x, "label").to_lowercase().starts_with(&l))
+                })
+                .unwrap_or_else(|| {
+                    die(format!(
+                        "no output matches {name:?} (see: trillium-base music outputs)"
+                    ))
+                });
+            let v: f64 = pct
+                .parse()
+                .unwrap_or_else(|_| die("output-volume NAME 0-100"));
+            put(
+                http,
+                "/music/outputs/volume",
+                json!({ "name": s(hit, "name"), "volume": (v / 100.0).clamp(0.0, 1.0) }),
+            );
             print_outputs(&get(http, "/music/outputs"));
         }
         ["output", "dac"] => print_outputs(&put(http, "/music/outputs", json!({ "outputs": [] }))),

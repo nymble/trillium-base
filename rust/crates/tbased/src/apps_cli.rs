@@ -10,10 +10,18 @@ use tbase_core::apps::{load_dir, Manifest};
 
 fn dirs() -> Vec<PathBuf> {
     if let Some(d) = tbase_core::legacy::env("TBASE_APPS_DIR") {
-        return d.split(':').filter(|s| !s.is_empty()).map(PathBuf::from).collect();
+        return d
+            .split(':')
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .collect();
     }
     let home = std::env::var("HOME").unwrap_or_default();
-    vec![PathBuf::from("/etc/trillium/apps.d"), PathBuf::from("/usr/share/trillium/apps.d"), PathBuf::from(home).join(".config/trillium-base/apps.d")]
+    vec![
+        PathBuf::from("/etc/trillium/apps.d"),
+        PathBuf::from("/usr/share/trillium/apps.d"),
+        PathBuf::from(home).join(".config/trillium-base/apps.d"),
+    ]
 }
 
 fn all() -> Vec<(PathBuf, Manifest)> {
@@ -53,23 +61,51 @@ fn query(scope: &str, verb: &str, unit: &str) -> String {
         c.arg("--user");
     }
     c.args([verb, unit]);
-    c.output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    c.output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
 }
 
 fn state(m: &Manifest) -> (String, String) {
     match &m.service {
-        Some(s) => (query(&s.scope, "is-enabled", &s.unit), query(&s.scope, "is-active", &s.unit)),
+        Some(s) => (
+            query(&s.scope, "is-enabled", &s.unit),
+            query(&s.scope, "is-active", &s.unit),
+        ),
         None => ("-".into(), "-".into()),
     }
 }
 
 fn ports(m: &Manifest) -> String {
-    let p: Vec<String> = m.network.iter().filter(|n| n.exposure != "outbound").map(|n| format!("{}/{}{}", n.proto, n.port, if n.exposure == "localhost" { " (local)" } else { "" })).collect();
-    if p.is_empty() { "-".into() } else { p.join(" ") }
+    let p: Vec<String> = m
+        .network
+        .iter()
+        .filter(|n| n.exposure != "outbound")
+        .map(|n| {
+            format!(
+                "{}/{}{}",
+                n.proto,
+                n.port,
+                if n.exposure == "localhost" {
+                    " (local)"
+                } else {
+                    ""
+                }
+            )
+        })
+        .collect();
+    if p.is_empty() {
+        "-".into()
+    } else {
+        p.join(" ")
+    }
 }
 
 fn find(id: &str) -> Result<(PathBuf, Manifest), String> {
-    all().into_iter().find(|(_, m)| m.app.id == id).ok_or_else(|| format!("no app {id:?} (try `apps list`)"))
+    all()
+        .into_iter()
+        .find(|(_, m)| m.app.id == id)
+        .ok_or_else(|| format!("no app {id:?} (try `apps list`)"))
 }
 
 pub fn run(args: &[&str]) -> Result<(), String> {

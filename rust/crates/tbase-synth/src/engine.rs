@@ -9,12 +9,12 @@ use zpod_voices::dsp::{sat, Adsr, Svf};
 
 use crate::osc::{Osc, OscMode, Waveform};
 use crate::params::SlotParams;
-use crate::routing::{Hit, RouteTable};
-use crate::tuning::{db_to_gain, note_to_hz};
-use crate::wavetable::{Bands, Wavetable};
 use crate::params::Warp;
+use crate::routing::{Hit, RouteTable};
 use crate::sampler::{self, Instrument, LoopMode};
+use crate::tuning::{db_to_gain, note_to_hz};
 use crate::wavetable::TableSet;
+use crate::wavetable::{Bands, Wavetable};
 use crate::{BLOCK, ENGINE_SLOTS, MAX_LAYERS, MAX_PORTS, MAX_VOICES, MAX_ZONE_LAYERS};
 
 const NO_ZONE: u16 = u16::MAX;
@@ -39,10 +39,19 @@ pub enum Cmd {
     /// Sampler instrument for a slot. Voices of that slot stop at once.
     SetInstrument(u8, Option<Arc<Instrument>>),
     SetRoutes(Box<RouteTable>),
-    SetMaster { db: f32 },
-    SetTuning { a4_hz: f32, bend_range: f32 },
+    SetMaster {
+        db: f32,
+    },
+    SetTuning {
+        a4_hz: f32,
+        bend_range: f32,
+    },
     SetOscMode(OscMode),
-    Midi { port: u8, len: u8, bytes: [u8; 3] },
+    Midi {
+        port: u8,
+        len: u8,
+        bytes: [u8; 3],
+    },
     Run(bool),
     Panic,
 }
@@ -218,7 +227,9 @@ impl Engine {
     /// A stopped engine at `sr` Hz with master at [`START_MASTER_DB`].
     pub fn new(sr: f32) -> Engine {
         let stats = Arc::new(Stats::default());
-        stats.master_db.store(START_MASTER_DB.to_bits(), Ordering::Relaxed);
+        stats
+            .master_db
+            .store(START_MASTER_DB.to_bits(), Ordering::Relaxed);
         Engine {
             sr,
             voices: [Voice::default(); MAX_VOICES],
@@ -301,7 +312,11 @@ impl Engine {
             }
             Cmd::SetInstrument(i, t) => {
                 if (i as usize) < ENGINE_SLOTS {
-                    for v in self.voices.iter_mut().filter(|v| v.active && v.slot == i && v.zone != NO_ZONE) {
+                    for v in self
+                        .voices
+                        .iter_mut()
+                        .filter(|v| v.active && v.slot == i && v.zone != NO_ZONE)
+                    {
                         v.active = false;
                         v.held = false;
                         v.sustained = false;
@@ -347,7 +362,11 @@ impl Engine {
     }
 
     fn release_slot(&mut self, slot: u8) {
-        for v in self.voices.iter_mut().filter(|v| v.active && v.slot == slot) {
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.active && v.slot == slot)
+        {
             v.amp.gate_off();
             v.fenv.gate_off();
             v.held = false;
@@ -442,7 +461,9 @@ impl Engine {
     }
 
     fn start_sampler(&mut self, port: u8, ch: u8, src: u8, key: u8, slot: u8, vel: f32) {
-        let Some(inst) = self.instruments[slot as usize].clone() else { return };
+        let Some(inst) = self.instruments[slot as usize].clone() else {
+            return;
+        };
         let rr = self.rr[slot as usize][key as usize] as u32;
         self.rr[slot as usize][key as usize] = self.rr[slot as usize][key as usize].wrapping_add(1);
         self.rng ^= self.rng << 13;
@@ -450,25 +471,41 @@ impl Engine {
         self.rng ^= self.rng << 5;
         let rand = (self.rng >> 8) as f32 / (1u32 << 24) as f32;
         let mut zs = [0u16; MAX_ZONE_LAYERS];
-        let n = inst.select(key, (vel * 127.0).round().clamp(1.0, 127.0) as u8, rr, rand, &mut zs);
+        let n = inst.select(
+            key,
+            (vel * 127.0).round().clamp(1.0, 127.0) as u8,
+            rr,
+            rand,
+            &mut zs,
+        );
         for &zi in &zs[..n] {
             let z = inst.zones[zi as usize];
             if z.group != 0 {
                 // Choke: voices whose off_by names this group stop quickly (open hi-hat).
                 let sr = self.sr;
                 for v in self.voices.iter_mut() {
-                    if v.active && v.slot == slot && v.zone != NO_ZONE
-                        && inst.zones.get(v.zone as usize).is_some_and(|o| o.off_by == z.group) {
-                            v.amp.set(0.001, 0.001, 0.0, 0.02, sr);
-                            v.amp.gate_off();
-                            v.held = false;
-                            v.sustained = false;
-                        }
+                    if v.active
+                        && v.slot == slot
+                        && v.zone != NO_ZONE
+                        && inst
+                            .zones
+                            .get(v.zone as usize)
+                            .is_some_and(|o| o.off_by == z.group)
+                    {
+                        v.amp.set(0.001, 0.001, 0.0, 0.02, sr);
+                        v.amp.gate_off();
+                        v.held = false;
+                        v.sustained = false;
+                    }
                 }
             }
             self.start_voice(port, ch, src, key, slot, vel, zi);
             // Start position for the new voice.
-            if let Some(v) = self.voices.iter_mut().find(|v| v.active && v.age == self.age) {
+            if let Some(v) = self
+                .voices
+                .iter_mut()
+                .find(|v| v.active && v.age == self.age)
+            {
                 v.spos = z.offset as f64;
             }
         }
@@ -482,7 +519,14 @@ impl Engine {
         let idx = self
             .voices
             .iter()
-            .position(|v| v.active && v.port == port && v.ch == ch && v.src_note == src && v.slot == slot && v.zone == zone)
+            .position(|v| {
+                v.active
+                    && v.port == port
+                    && v.ch == ch
+                    && v.src_note == src
+                    && v.slot == slot
+                    && v.zone == zone
+            })
             .or_else(|| self.voices.iter().position(|v| !v.active))
             .unwrap_or_else(|| {
                 let mut best = 0;
@@ -526,8 +570,15 @@ impl Engine {
         v.zone = zone;
         v.spos = 0.0;
         v.ctl = 0;
-        v.amp.set(p.amp_env.a, p.amp_env.d, p.amp_env.s, p.amp_env.r, sr);
-        v.fenv.set(p.filter_env.a, p.filter_env.d, p.filter_env.s, p.filter_env.r, sr);
+        v.amp
+            .set(p.amp_env.a, p.amp_env.d, p.amp_env.s, p.amp_env.r, sr);
+        v.fenv.set(
+            p.filter_env.a,
+            p.filter_env.d,
+            p.filter_env.s,
+            p.filter_env.r,
+            sr,
+        );
         v.amp.gate_on();
         v.fenv.gate_on();
     }
@@ -582,7 +633,9 @@ impl Engine {
             self.post(&mut l[off..off + len], &mut r[off..off + len], len);
             off += len;
         }
-        self.stats.voices.store(self.active_voices() as u32, Ordering::Relaxed);
+        self.stats
+            .voices
+            .store(self.active_voices() as u32, Ordering::Relaxed);
         self.stats.blocks.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -601,7 +654,11 @@ impl Engine {
             }
             let p = &self.slots[v.slot as usize];
             let table = self.tables[v.slot as usize].as_deref();
-            let set = if p.wave == Waveform::Table { self.tablesets[v.slot as usize].as_deref() } else { None };
+            let set = if p.wave == Waveform::Table {
+                self.tablesets[v.slot as usize].as_deref()
+            } else {
+                None
+            };
             let chan = self.chans[v.port as usize][v.ch as usize];
             if v.zone != NO_ZONE {
                 let inst = self.instruments[v.slot as usize].as_deref();
@@ -612,14 +669,29 @@ impl Engine {
                     v.sustained = false;
                     continue;
                 };
-                render_sample_voice(v, p, chan, inst, z, sr, a4, br, len, &mut self.buf_l, &mut self.buf_r);
+                render_sample_voice(
+                    v,
+                    p,
+                    chan,
+                    inst,
+                    z,
+                    sr,
+                    a4,
+                    br,
+                    len,
+                    &mut self.buf_l,
+                    &mut self.buf_r,
+                );
                 continue;
             }
             for i in 0..len {
                 if v.ctl == 0 {
                     v.ctl = CTL;
                     v.bend_s += (chan.bend - v.bend_s) * 0.35;
-                    let note = v.key as f32 + p.octave as f32 * 12.0 + p.detune_cents * 0.01 + v.bend_s * br;
+                    let note = v.key as f32
+                        + p.octave as f32 * 12.0
+                        + p.detune_cents * 0.01
+                        + v.bend_s * br;
                     let f = note_to_hz(note, a4).min(sr * 0.49);
                     v.dt = f / sr;
                     if let Some(t) = set {
@@ -633,7 +705,11 @@ impl Engine {
                         if v.lfo >= 1.0 {
                             v.lfo -= 1.0;
                         }
-                        v.pos = (p.position + p.pos_env * v.fe + p.pos_lfo * 0.5 * lfo + p.pos_mod * chan.modw).clamp(0.0, 1.0);
+                        v.pos = (p.position
+                            + p.pos_env * v.fe
+                            + p.pos_lfo * 0.5 * lfo
+                            + p.pos_mod * chan.modw)
+                            .clamp(0.0, 1.0);
                     }
                     v.blevel = bands.saw.level_for_dt(v.dt);
                     v.pw = (p.pulse_width + chan.modw * p.pwm_mod).clamp(0.02, 0.98);
@@ -646,7 +722,8 @@ impl Engine {
                         let oct = v.fe * p.filter.env_amount
                             + v.vel * p.filter.vel_amount
                             + p.filter.key_track * (v.key as f32 - 60.0) / 12.0;
-                        let fc = (p.filter.cutoff_hz * oct.clamp(-10.0, 10.0).exp2()).clamp(20.0, sr * 0.45);
+                        let fc = (p.filter.cutoff_hz * oct.clamp(-10.0, 10.0).exp2())
+                            .clamp(20.0, sr * 0.45);
                         v.svf.set(fc, p.filter.resonance, sr);
                     }
                     let vg = (1.0 - p.vel_to_amp) + p.vel_to_amp * v.vel * v.vel;
@@ -686,7 +763,11 @@ impl Engine {
                             v.uph[k] -= 1.0;
                         }
                     }
-                    s *= if uni == 2 { core::f32::consts::FRAC_1_SQRT_2 } else { 0.577 };
+                    s *= if uni == 2 {
+                        core::f32::consts::FRAC_1_SQRT_2
+                    } else {
+                        0.577
+                    };
                 }
                 if warp == Warp::Fold && wa > 0.0 {
                     s = (s * (1.0 + wa * 5.0) * core::f32::consts::FRAC_PI_2).sin();
@@ -787,7 +868,11 @@ fn warp_phase(w: Warp, a: f32, ph: f64) -> f64 {
         }
         Warp::Asym => {
             let k = (0.5 + 0.45 * a.clamp(-1.0, 1.0)).clamp(0.05, 0.95);
-            if ph < k { 0.5 * ph / k } else { 0.5 + 0.5 * (ph - k) / (1.0 - k) }
+            if ph < k {
+                0.5 * ph / k
+            } else {
+                0.5 + 0.5 * (ph - k) / (1.0 - k)
+            }
         }
     }
 }
@@ -829,7 +914,8 @@ fn render_sample_voice(
                 let oct = v.fe * p.filter.env_amount
                     + v.vel * p.filter.vel_amount
                     + p.filter.key_track * (v.key as f32 - 60.0) / 12.0;
-                let fc = (p.filter.cutoff_hz * oct.clamp(-10.0, 10.0).exp2()).clamp(20.0, sr * 0.45);
+                let fc =
+                    (p.filter.cutoff_hz * oct.clamp(-10.0, 10.0).exp2()).clamp(20.0, sr * 0.45);
                 v.svf.set(fc, p.filter.resonance, sr);
                 v.svf_r.set(fc, p.filter.resonance, sr);
             }
@@ -848,14 +934,22 @@ fn render_sample_voice(
             break;
         }
         let sl = sampler::read(smp, z, 0, v.spos, lp);
-        let sr_ = if stereo { sampler::read(smp, z, 1, v.spos, lp) } else { sl };
+        let sr_ = if stereo {
+            sampler::read(smp, z, 1, v.spos, lp)
+        } else {
+            sl
+        };
         v.spos += v.sstep;
         if lp && v.spos > z.loop_end as f64 {
             v.spos -= span;
         }
         v.fe = v.fenv.next();
         let env = v.amp.next();
-        let (yl, yr) = if p.filter.enabled { (v.svf.run(sl).0, v.svf_r.run(sr_).0) } else { (sl, sr_) };
+        let (yl, yr) = if p.filter.enabled {
+            (v.svf.run(sl).0, v.svf_r.run(sr_).0)
+        } else {
+            (sl, sr_)
+        };
         out_l[i] += yl * env * v.gain_l;
         out_r[i] += yr * env * v.gain_r;
     }

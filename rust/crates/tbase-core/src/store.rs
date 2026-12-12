@@ -53,7 +53,11 @@ impl SceneStore {
                 if p.extension().and_then(|s| s.to_str()) != Some("toml") {
                     continue;
                 }
-                let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                let name = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string();
                 let modified = e
                     .metadata()
                     .ok()
@@ -61,7 +65,10 @@ impl SceneStore {
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
-                match fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|s| Scene::from_toml(&s)) {
+                match fs::read_to_string(&p)
+                    .map_err(|e| e.to_string())
+                    .and_then(|s| Scene::from_toml(&s))
+                {
                     Ok(sc) => out.push(SceneInfo {
                         name,
                         description: sc.description,
@@ -70,7 +77,14 @@ impl SceneStore {
                         modified,
                         error: None,
                     }),
-                    Err(err) => out.push(SceneInfo { name, description: String::new(), slots: 0, routes: 0, modified, error: Some(err) }),
+                    Err(err) => out.push(SceneInfo {
+                        name,
+                        description: String::new(),
+                        slots: 0,
+                        routes: 0,
+                        modified,
+                        error: Some(err),
+                    }),
                 }
             }
         }

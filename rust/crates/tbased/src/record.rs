@@ -128,7 +128,18 @@ impl Cap {
             crate::music_out::REC_NODE
         );
         let mut child = Command::new("taskset")
-            .args(["-c", "0-2", "pw-cat", "--record", "--raw", "--format", "f32", "--channels", "2", "--rate"])
+            .args([
+                "-c",
+                "0-2",
+                "pw-cat",
+                "--record",
+                "--raw",
+                "--format",
+                "f32",
+                "--channels",
+                "2",
+                "--rate",
+            ])
             .arg(sr.to_string())
             .arg("-P")
             .arg(props)
@@ -176,7 +187,12 @@ impl Cap {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Cap { child, thread: Some(thread), frames, peak })
+        Ok(Cap {
+            child,
+            thread: Some(thread),
+            frames,
+            peak,
+        })
     }
 
     fn stop(&mut self) {
@@ -241,7 +257,12 @@ fn write_samples(file: &mut File, s1: &[f32], s2: &[f32], peak: &mut f32) -> std
 
 impl Recorder {
     pub fn new(shared: Arc<RtShared>, sr: u32) -> Recorder {
-        Recorder { shared, sr, active: Mutex::new(None), last_error: Arc::new(Mutex::new(String::new())) }
+        Recorder {
+            shared,
+            sr,
+            active: Mutex::new(None),
+            last_error: Arc::new(Mutex::new(String::new())),
+        }
     }
 
     pub fn is_recording(&self) -> bool {
@@ -254,15 +275,29 @@ impl Recorder {
             recording: a.is_some(),
             what: a.as_ref().map(|x| x.card.what.clone()).unwrap_or_default(),
             id: a.as_ref().map(|x| x.card.id.clone()).unwrap_or_default(),
-            seconds: a.as_ref().map(|x| x.frames() as f64 / self.sr as f64).unwrap_or(0.0),
-            path: a.as_ref().map(|x| x.dir.display().to_string()).unwrap_or_default(),
+            seconds: a
+                .as_ref()
+                .map(|x| x.frames() as f64 / self.sr as f64)
+                .unwrap_or(0.0),
+            path: a
+                .as_ref()
+                .map(|x| x.dir.display().to_string())
+                .unwrap_or_default(),
             last_error: self.last_error.lock().unwrap().clone(),
         }
     }
 
     /// Start a take. `player`: record the player (Music, Radio, Spoken; `playing` names what it
     /// plays) instead of the synth master; armed input stems are only taken with the synth.
-    pub fn start(&self, base: &Path, scene: &str, source: &str, stems: Vec<StemSpec>, player: bool, playing: &str) -> Result<String, String> {
+    pub fn start(
+        &self,
+        base: &Path,
+        scene: &str,
+        source: &str,
+        stems: Vec<StemSpec>,
+        player: bool,
+        playing: &str,
+    ) -> Result<String, String> {
         let stems = if player { vec![] } else { stems };
         let mut a = self.active.lock().unwrap();
         if a.is_some() {
@@ -293,7 +328,12 @@ impl Recorder {
                 format: "wav-f32le".into(),
                 ..Default::default()
             });
-            stem_writers.push(StemWriter { spec, file: f, frames: 0, dropped: 0 });
+            stem_writers.push(StemWriter {
+                spec,
+                file: f,
+                frames: 0,
+                dropped: 0,
+            });
         }
         let cap = if player {
             match Cap::start(&file, self.sr, self.last_error.clone()) {
@@ -310,7 +350,11 @@ impl Recorder {
             id: id.clone(),
             what: if player { "player" } else { "synth" }.into(),
             playing: playing.to_string(),
-            tap: if player { crate::eq::tap_in_use() } else { String::new() },
+            tap: if player {
+                crate::eq::tap_in_use()
+            } else {
+                String::new()
+            },
             created: timefmt::iso_local(now),
             created_unix: now,
             sample_rate: self.sr,
@@ -325,7 +369,15 @@ impl Recorder {
             ..Default::default()
         };
         self.shared.rec_dropped.store(0, Ordering::Relaxed);
-        *a = Some(Active { file, dir, card, frames: 0, stems: stem_writers, peak: 0.0, cap });
+        *a = Some(Active {
+            file,
+            dir,
+            card,
+            frames: 0,
+            stems: stem_writers,
+            peak: 0.0,
+            cap,
+        });
         self.shared.rec_armed.store(true, Ordering::Release);
         *self.last_error.lock().unwrap() = String::new();
         Ok(id)
@@ -336,7 +388,10 @@ impl Recorder {
     pub fn drain(&self, rx: &mut rtrb::Consumer<f32>, stem_rx: &mut [rtrb::Consumer<f32>]) {
         let mut a = self.active.lock().unwrap();
         // A take of the player keeps none of the synth.
-        let synth = a.as_mut().filter(|act| act.cap.is_none()).map(|act| (&mut act.file, &mut act.frames, &mut act.peak));
+        let synth = a
+            .as_mut()
+            .filter(|act| act.cap.is_none())
+            .map(|act| (&mut act.file, &mut act.frames, &mut act.peak));
         drain_into(rx, synth, &self.last_error);
         if let Some(act) = a.as_mut() {
             for st in &mut act.stems {
@@ -345,7 +400,11 @@ impl Recorder {
                 }
                 let err = Mutex::new(String::new());
                 let mut pk = 0.0f32;
-                drain_into(&mut stem_rx[st.spec.slot], Some((&mut st.file, &mut st.frames, &mut pk)), &err);
+                drain_into(
+                    &mut stem_rx[st.spec.slot],
+                    Some((&mut st.file, &mut st.frames, &mut pk)),
+                    &err,
+                );
                 let e = err.lock().unwrap().clone();
                 if !e.is_empty() {
                     *self.last_error.lock().unwrap() = format!("stem {}: {e}", st.spec.id);
@@ -356,19 +415,30 @@ impl Recorder {
 
     /// Bytes written so far by the open take (0 if idle).
     pub fn bytes(&self) -> u64 {
-        self.active.lock().unwrap().as_ref().map(|a| a.frames() * 8).unwrap_or(0)
+        self.active
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|a| a.frames() * 8)
+            .unwrap_or(0)
     }
 
     pub fn too_big(&self) -> bool {
         self.bytes() >= MAX_BYTES
     }
 
-    pub fn stop(&self, rx: &mut rtrb::Consumer<f32>, stem_rx: &mut [rtrb::Consumer<f32>]) -> Result<RecordCard, String> {
+    pub fn stop(
+        &self,
+        rx: &mut rtrb::Consumer<f32>,
+        stem_rx: &mut [rtrb::Consumer<f32>],
+    ) -> Result<RecordCard, String> {
         self.shared.rec_armed.store(false, Ordering::Release);
         std::thread::sleep(std::time::Duration::from_millis(30));
         self.drain(rx, stem_rx);
         let mut a = self.active.lock().unwrap();
-        let Some(mut act) = a.take() else { return Err("not recording".into()) };
+        let Some(mut act) = a.take() else {
+            return Err("not recording".into());
+        };
         if let Some(c) = act.cap.as_mut() {
             c.stop();
             act.frames = c.frames.load(Ordering::Relaxed);
@@ -388,7 +458,11 @@ impl Recorder {
             }
         }
         let body = toml::to_string_pretty(&act.card).map_err(|e| e.to_string())?;
-        fs::write(act.dir.join("record.toml"), format!("# Trillium Base recording card (Dublin Core-style catalog fields)\n{body}")).map_err(|e| e.to_string())?;
+        fs::write(
+            act.dir.join("record.toml"),
+            format!("# Trillium Base recording card (Dublin Core-style catalog fields)\n{body}"),
+        )
+        .map_err(|e| e.to_string())?;
         Ok(act.card)
     }
 
@@ -399,16 +473,25 @@ impl Recorder {
 
 impl Active {
     fn frames(&self) -> u64 {
-        self.cap.as_ref().map(|c| c.frames.load(Ordering::Relaxed)).unwrap_or(self.frames)
+        self.cap
+            .as_ref()
+            .map(|c| c.frames.load(Ordering::Relaxed))
+            .unwrap_or(self.frames)
     }
 }
 
-fn drain_into(rx: &mut rtrb::Consumer<f32>, dest: Option<(&mut File, &mut u64, &mut f32)>, last_error: &Mutex<String>) {
+fn drain_into(
+    rx: &mut rtrb::Consumer<f32>,
+    dest: Option<(&mut File, &mut u64, &mut f32)>,
+    last_error: &Mutex<String>,
+) {
     let n = rx.slots();
     if n == 0 {
         return;
     }
-    let Ok(chunk) = rx.read_chunk(n - n % 2) else { return };
+    let Ok(chunk) = rx.read_chunk(n - n % 2) else {
+        return;
+    };
     if let Some((file, frames, peak)) = dest {
         let (s1, s2) = chunk.as_slices();
         match write_samples(file, s1, s2, peak) {
@@ -460,17 +543,29 @@ mod tests {
         let rec = Recorder::new(shared.clone(), 48000);
         let dir = tempfile_dir();
         let (mut m_tx, mut m_rx) = rtrb::RingBuffer::new(4096);
-        let mut stem_pairs: Vec<(rtrb::Producer<f32>, rtrb::Consumer<f32>)> =
-            (0..INPUT_SLOTS).map(|_| rtrb::RingBuffer::new(4096)).collect();
+        let mut stem_pairs: Vec<(rtrb::Producer<f32>, rtrb::Consumer<f32>)> = (0..INPUT_SLOTS)
+            .map(|_| rtrb::RingBuffer::new(4096))
+            .collect();
         let stems = vec![
-            StemSpec { slot: 0, id: "yeti-nano".into(), label: "Yeti Nano".into() },
-            StemSpec { slot: 1, id: "nordic".into(), label: "USB capture (Nordic, 8 kHz mono)".into() },
+            StemSpec {
+                slot: 0,
+                id: "yeti-nano".into(),
+                label: "Yeti Nano".into(),
+            },
+            StemSpec {
+                slot: 1,
+                id: "nordic".into(),
+                label: "USB capture (Nordic, 8 kHz mono)".into(),
+            },
         ];
-        let id = rec.start(&dir, "default", "master and stems", stems, false, "").unwrap();
+        let id = rec
+            .start(&dir, "default", "master and stems", stems, false, "")
+            .unwrap();
         push_stereo(&mut m_tx, 4, 0.25, -0.25);
         push_stereo(&mut stem_pairs[0].0, 4, 0.5, 0.5);
         push_stereo(&mut stem_pairs[1].0, 4, 0.1, 0.0);
-        let mut stem_rx: Vec<rtrb::Consumer<f32>> = stem_pairs.into_iter().map(|(_, rx)| rx).collect();
+        let mut stem_rx: Vec<rtrb::Consumer<f32>> =
+            stem_pairs.into_iter().map(|(_, rx)| rx).collect();
         rec.drain(&mut m_rx, &mut stem_rx);
         let card = rec.stop(&mut m_rx, &mut stem_rx).unwrap();
         assert_eq!(card.id, id);
@@ -494,7 +589,10 @@ mod tests {
     }
 
     fn tempfile_dir() -> PathBuf {
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let p = std::env::temp_dir().join(format!("tbase-rec-{}-{n}", std::process::id()));
         fs::create_dir_all(&p).unwrap();
         p

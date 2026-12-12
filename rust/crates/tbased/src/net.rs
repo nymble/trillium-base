@@ -34,13 +34,23 @@ mod tests {
     #[test]
     fn offline_builds_no_request() {
         let mut s = Settings::default();
-        s.network = Network { offline: true, radio_art: true, artwork_lookup: true, radio_directory: true, firmware_release: true, web_links: true };
+        s.network = Network {
+            offline: true,
+            radio_art: true,
+            artwork_lookup: true,
+            radio_directory: true,
+            firmware_release: true,
+            web_links: true,
+        };
         for f in Feature::ALL {
             let r = curl(&s, f, true);
             if f == Feature::RadioPlay {
                 assert!(r.is_ok(), "Play on a station is the owner's own request");
             } else {
-                assert!(r.is_err(), "{f:?} must not reach the network in offline mode");
+                assert!(
+                    r.is_err(),
+                    "{f:?} must not reach the network in offline mode"
+                );
             }
         }
     }
@@ -57,8 +67,14 @@ mod tests {
     fn station_checks_follow_the_radio_setting_and_offline() {
         let mut s = Settings::default();
         assert_eq!(s.radio.background_check, "off");
-        assert!(curl(&s, Feature::RadioCheck, true).is_err(), "background checks are opt-in");
-        assert!(curl(&s, Feature::StationAdded, true).is_ok(), "a new station is checked once");
+        assert!(
+            curl(&s, Feature::RadioCheck, true).is_err(),
+            "background checks are opt-in"
+        );
+        assert!(
+            curl(&s, Feature::StationAdded, true).is_ok(),
+            "a new station is checked once"
+        );
         for p in ["daily", "weekly"] {
             s.radio.background_check = p.into();
             assert!(curl(&s, Feature::RadioCheck, true).is_ok(), "{p}");
@@ -66,7 +82,10 @@ mod tests {
         s.network.offline = true;
         assert!(curl(&s, Feature::RadioCheck, true).is_err());
         assert!(curl(&s, Feature::StationAdded, true).is_err());
-        assert!(curl(&s, Feature::RadioPlay, true).is_ok(), "the check before Play stays");
+        assert!(
+            curl(&s, Feature::RadioPlay, true).is_ok(),
+            "the check before Play stays"
+        );
     }
 
     /// Every `curl` this crate starts goes through `net::curl`: no other source file may name
@@ -83,12 +102,24 @@ mod tests {
                     stack.push(p);
                     continue;
                 }
-                if p.extension().and_then(|x| x.to_str()) != Some("rs") || p.file_name().and_then(|n| n.to_str()) == Some("net.rs") {
+                if p.extension().and_then(|x| x.to_str()) != Some("rs")
+                    || p.file_name().and_then(|n| n.to_str()) == Some("net.rs")
+                {
                     continue;
                 }
                 let src = std::fs::read_to_string(&p).unwrap();
                 let code = src.split("#[cfg(test)]").next().unwrap_or("");
-                for needle in ["\"curl\"", "\"wget\"", "reqwest", "ureq::", "api.openai.com", "api.x.ai", "anthropic.com", "11434", "generativelanguage"] {
+                for needle in [
+                    "\"curl\"",
+                    "\"wget\"",
+                    "reqwest",
+                    "ureq::",
+                    "api.openai.com",
+                    "api.x.ai",
+                    "anthropic.com",
+                    "11434",
+                    "generativelanguage",
+                ] {
                     if code.contains(needle) {
                         bad.push(format!("{}: {needle}", p.display()));
                     }

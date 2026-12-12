@@ -145,7 +145,11 @@ impl StateSet {
 
     /// Merge `other` into this set; returns how many records changed here.
     pub fn merge(&mut self, other: &StateSet) -> usize {
-        other.map.values().filter(|r| self.apply((*r).clone())).count()
+        other
+            .map
+            .values()
+            .filter(|r| self.apply((*r).clone()))
+            .count()
     }
 
     pub fn get(&self, user: &str, item_id: &str) -> Option<&StateRecord> {
@@ -169,7 +173,13 @@ impl StateSet {
     pub fn newer_than(&self, remote: &StateSet) -> Vec<StateRecord> {
         self.map
             .iter()
-            .filter(|(k, r)| remote.map.get(*k).map(|c| r.order(c) == Ordering::Greater).unwrap_or(true))
+            .filter(|(k, r)| {
+                remote
+                    .map
+                    .get(*k)
+                    .map(|c| r.order(c) == Ordering::Greater)
+                    .unwrap_or(true)
+            })
             .map(|(_, r)| r.clone())
             .collect()
     }
@@ -225,7 +235,10 @@ pub struct HubState {
 
 impl HubState {
     pub fn from_set(s: &StateSet) -> HubState {
-        HubState { version: STATE_VERSION, records: s.records() }
+        HubState {
+            version: STATE_VERSION,
+            records: s.records(),
+        }
     }
 
     pub fn to_set(&self) -> StateSet {
@@ -235,7 +248,10 @@ impl HubState {
     pub fn parse(bytes: &[u8]) -> Result<HubState, String> {
         let h: HubState = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         if h.version > STATE_VERSION {
-            return Err(format!("state version {} is newer than {STATE_VERSION}", h.version));
+            return Err(format!(
+                "state version {} is newer than {STATE_VERSION}",
+                h.version
+            ));
         }
         Ok(h)
     }
@@ -268,8 +284,14 @@ mod tests {
 
     #[test]
     fn newest_hlc_wins_per_user_and_item() {
-        let a = vec![rec("p", "i1", "100:0:tbase-1", 10, false), rec("p", "i2", "100:0:tbase-1", 5, false)];
-        let b = vec![rec("p", "i1", "200:0:zpod-1", 99, false), rec("q", "i1", "50:0:zpod-1", 7, false)];
+        let a = vec![
+            rec("p", "i1", "100:0:tbase-1", 10, false),
+            rec("p", "i2", "100:0:tbase-1", 5, false),
+        ];
+        let b = vec![
+            rec("p", "i1", "200:0:zpod-1", 99, false),
+            rec("q", "i1", "50:0:zpod-1", 7, false),
+        ];
         let m = merge_lww(&a, &b);
         assert_eq!(m.len(), 3);
         let s = StateSet::from_records(m);
@@ -277,15 +299,28 @@ mod tests {
         assert_eq!(s.get("p", "i2").unwrap().pos_ms, 5);
         assert_eq!(s.get("q", "i1").unwrap().pos_ms, 7);
         // Same wall time: counter decides; then node.
-        let s = StateSet::from_records(vec![rec("p", "i", "9:1:a", 1, false), rec("p", "i", "9:2:a", 2, false), rec("p", "i", "9:2:b", 3, false)]);
+        let s = StateSet::from_records(vec![
+            rec("p", "i", "9:1:a", 1, false),
+            rec("p", "i", "9:2:a", 2, false),
+            rec("p", "i", "9:2:b", 3, false),
+        ]);
         assert_eq!(s.get("p", "i").unwrap().pos_ms, 3);
     }
 
     #[test]
     fn merge_is_commutative_associative_and_idempotent() {
-        let x = StateSet::from_records(vec![rec("p", "i1", "1:0:a", 1, false), rec("p", "i2", "5:0:a", 2, true)]);
-        let y = StateSet::from_records(vec![rec("p", "i1", "2:0:b", 3, false), rec("p", "i2", "4:0:b", 4, false)]);
-        let z = StateSet::from_records(vec![rec("p", "i1", "2:0:b", 9, false), rec("p", "i3", "1:0:c", 5, false)]);
+        let x = StateSet::from_records(vec![
+            rec("p", "i1", "1:0:a", 1, false),
+            rec("p", "i2", "5:0:a", 2, true),
+        ]);
+        let y = StateSet::from_records(vec![
+            rec("p", "i1", "2:0:b", 3, false),
+            rec("p", "i2", "4:0:b", 4, false),
+        ]);
+        let z = StateSet::from_records(vec![
+            rec("p", "i1", "2:0:b", 9, false),
+            rec("p", "i3", "1:0:c", 5, false),
+        ]);
         let mut xy = x.clone();
         xy.merge(&y);
         let mut yx = y.clone();
@@ -307,8 +342,14 @@ mod tests {
 
     #[test]
     fn what_to_send() {
-        let mine = StateSet::from_records(vec![rec("p", "i1", "5:0:a", 1, false), rec("p", "i2", "5:0:a", 1, false)]);
-        let theirs = StateSet::from_records(vec![rec("p", "i1", "9:0:b", 1, false), rec("p", "i2", "1:0:b", 1, false)]);
+        let mine = StateSet::from_records(vec![
+            rec("p", "i1", "5:0:a", 1, false),
+            rec("p", "i2", "5:0:a", 1, false),
+        ]);
+        let theirs = StateSet::from_records(vec![
+            rec("p", "i1", "9:0:b", 1, false),
+            rec("p", "i2", "1:0:b", 1, false),
+        ]);
         let send = mine.newer_than(&theirs);
         assert_eq!(send.len(), 1);
         assert_eq!(send[0].item_id, "i2");
@@ -324,7 +365,10 @@ mod tests {
         let r = parse_log(&log);
         assert_eq!((r.records.len(), r.skipped), (1, 1));
         let rr = &r.records[0];
-        assert_eq!((rr.pos_ms, rr.chapter, rr.file_off_ms, rr.speed), (7381000, 3, Some(181000), Some(1.6)));
+        assert_eq!(
+            (rr.pos_ms, rr.chapter, rr.file_off_ms, rr.speed),
+            (7381000, 3, Some(181000), Some(1.6))
+        );
         assert_eq!(rr.hlc.node, "zpod-3f2a");
         // Round trip through a log line, and the `offset` spelling reads too.
         assert_eq!(parse_log(&log_line(rr)).records[0], *rr);
@@ -334,14 +378,40 @@ mod tests {
 
     #[test]
     fn item_state_conversion_and_hub_snapshot() {
-        let mut st = ItemState { chapter: 2, chapter_offset_ms: 500, pos_ms: 9_500, speed: Some(1.25), finished: false, ..Default::default() };
-        let r = StateRecord::from_item_state("user-a", "i1", &st, "2000000:0:tbase-ab12".parse().unwrap());
+        let mut st = ItemState {
+            chapter: 2,
+            chapter_offset_ms: 500,
+            pos_ms: 9_500,
+            speed: Some(1.25),
+            finished: false,
+            ..Default::default()
+        };
+        let r = StateRecord::from_item_state(
+            "user-a",
+            "i1",
+            &st,
+            "2000000:0:tbase-ab12".parse().unwrap(),
+        );
         assert_eq!(r.device, "tbase-ab12");
         let mut other = ItemState::default();
         r.apply_to(&mut other);
-        assert_eq!((other.chapter, other.chapter_offset_ms, other.pos_ms, other.speed, other.updated), (2, 500, 9_500, Some(1.25), 2000));
+        assert_eq!(
+            (
+                other.chapter,
+                other.chapter_offset_ms,
+                other.pos_ms,
+                other.speed,
+                other.updated
+            ),
+            (2, 500, 9_500, Some(1.25), 2000)
+        );
         st.finished = true;
-        let r2 = StateRecord::from_item_state("user-a", "i1", &st, "2000001:0:tbase-ab12".parse().unwrap());
+        let r2 = StateRecord::from_item_state(
+            "user-a",
+            "i1",
+            &st,
+            "2000001:0:tbase-ab12".parse().unwrap(),
+        );
         let set = StateSet::from_records(vec![r, r2]);
         let hub = HubState::from_set(&set);
         let back = HubState::parse(&hub.to_json()).unwrap();

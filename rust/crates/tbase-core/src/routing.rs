@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Compiles scene routes against the current MIDI input assignment.
 
-use tbase_synth::{CompiledRoute, RouteTable, MAX_PORTS, PORT_AUDITION, PORT_CONSOLE, PORT_VIRTUAL};
+use tbase_synth::{
+    CompiledRoute, RouteTable, MAX_PORTS, PORT_AUDITION, PORT_CONSOLE, PORT_VIRTUAL,
+};
 
 use crate::glob;
 use crate::scene::Route;
@@ -22,7 +24,10 @@ pub fn port_mask_with(input: &str, ports: &PortNames, devices: &PortDevices) -> 
     if let Some(id) = input.strip_prefix("device:") {
         let mut m = 0u32;
         for (i, d) in devices.iter().enumerate() {
-            if i != PORT_AUDITION as usize && d.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(id.trim())) {
+            if i != PORT_AUDITION as usize
+                && d.as_deref()
+                    .is_some_and(|d| d.eq_ignore_ascii_case(id.trim()))
+            {
                 m |= 1 << i;
             }
         }
@@ -56,7 +61,11 @@ pub fn compile_routes(routes: &[Route], ports: &PortNames) -> RouteTable {
 }
 
 /// As [`compile_routes`], resolving `device:<id>` inputs with the matched devices.
-pub fn compile_routes_with(routes: &[Route], ports: &PortNames, devices: &PortDevices) -> RouteTable {
+pub fn compile_routes_with(
+    routes: &[Route],
+    ports: &PortNames,
+    devices: &PortDevices,
+) -> RouteTable {
     let mut t = RouteTable::new();
     for r in routes.iter().filter(|r| r.enabled && r.slot >= 1) {
         let mask = port_mask_with(&r.input, ports, devices);

@@ -65,7 +65,9 @@ fn header_num(h: &str, key: &str) -> Option<f64> {
     let i = h.to_ascii_lowercase().find(&key.to_ascii_lowercase())?;
     let rest = &h[i + key.len()..];
     let rest = rest.trim_start_matches([' ', '=', ':']);
-    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '-' || c == '+' || c == '.')).unwrap_or(rest.len());
+    let end = rest
+        .find(|c: char| !(c.is_ascii_digit() || c == '-' || c == '+' || c == '.'))
+        .unwrap_or(rest.len());
     rest[..end].parse().ok()
 }
 
@@ -85,7 +87,10 @@ pub fn parse_cal(text: &str, orientation: &str) -> Result<Cal, String> {
         if line.is_empty() {
             continue;
         }
-        if line.starts_with('"') || line.to_ascii_lowercase().contains("sens") || line.to_ascii_lowercase().contains("serno") {
+        if line.starts_with('"')
+            || line.to_ascii_lowercase().contains("sens")
+            || line.to_ascii_lowercase().contains("serno")
+        {
             header.push_str(line);
             header.push(' ');
             continue;
@@ -93,9 +98,16 @@ pub fn parse_cal(text: &str, orientation: &str) -> Result<Cal, String> {
         if line.starts_with('*') || line.starts_with('#') {
             continue;
         }
-        let f: Vec<f64> = line.split(|c: char| c.is_whitespace() || c == ',' || c == ';').filter(|t| !t.is_empty()).filter_map(|t| t.parse::<f64>().ok()).collect();
+        let f: Vec<f64> = line
+            .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+            .filter(|t| !t.is_empty())
+            .filter_map(|t| t.parse::<f64>().ok())
+            .collect();
         if f.len() < 2 {
-            return Err(format!("line {}: expected a frequency and a level in dB", n + 1));
+            return Err(format!(
+                "line {}: expected a frequency and a level in dB",
+                n + 1
+            ));
         }
         pts.push((f[0], f[1]));
     }
@@ -104,11 +116,18 @@ pub fn parse_cal(text: &str, orientation: &str) -> Result<Cal, String> {
     }
     for w in pts.windows(2) {
         if w[1].0 <= w[0].0 {
-            return Err(format!("frequencies must increase (found {} after {})", w[1].0, w[0].0));
+            return Err(format!(
+                "frequencies must increase (found {} after {})",
+                w[1].0, w[0].0
+            ));
         }
     }
-    if pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite() || p.0 < 1.0 || p.0 > 100_000.0 || p.1.abs() > 40.0) {
-        return Err("a point is out of range (frequency 1 Hz to 100 kHz, level within 40 dB)".into());
+    if pts.iter().any(|p| {
+        !p.0.is_finite() || !p.1.is_finite() || p.0 < 1.0 || p.0 > 100_000.0 || p.1.abs() > 40.0
+    }) {
+        return Err(
+            "a point is out of range (frequency 1 Hz to 100 kHz, level within 40 dB)".into(),
+        );
     }
     if pts[0].0 > 100.0 || pts[pts.len() - 1].0 < 10_000.0 {
         return Err("the file should cover at least 100 Hz to 10 kHz".into());
@@ -116,10 +135,27 @@ pub fn parse_cal(text: &str, orientation: &str) -> Result<Cal, String> {
     let serial: String = header
         .to_ascii_lowercase()
         .find("serno")
-        .map(|i| header[i + 5..].trim_start_matches([' ', ':', '=']).chars().take_while(|c| c.is_ascii_alphanumeric()).collect())
+        .map(|i| {
+            header[i + 5..]
+                .trim_start_matches([' ', ':', '='])
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect()
+        })
         .unwrap_or_default();
-    let id = if serial.is_empty() { format!("mic-{orientation}") } else { format!("{}-{orientation}", serial.to_ascii_lowercase()) };
-    Ok(Cal { id, serial, orientation: orientation.into(), sens_db: header_num(&header, "Sens Factor"), again_db: header_num(&header, "AGain"), points: pts })
+    let id = if serial.is_empty() {
+        format!("mic-{orientation}")
+    } else {
+        format!("{}-{orientation}", serial.to_ascii_lowercase())
+    };
+    Ok(Cal {
+        id,
+        serial,
+        orientation: orientation.into(),
+        sens_db: header_num(&header, "Sens Factor"),
+        again_db: header_num(&header, "AGain"),
+        points: pts,
+    })
 }
 
 impl Cal {
@@ -138,14 +174,18 @@ fn meas_dir(app: &App) -> PathBuf {
 }
 
 fn valid_file_id(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    !s.is_empty()
+        && s.len() <= 64
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 pub fn import_cal(app: &App, text: &str, orientation: &str) -> Result<Value, String> {
     let cal = parse_cal(text, orientation)?;
     let dir = cal_dir(app);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    paths::write_atomic(&dir.join(format!("{}.txt", cal.id)), text.as_bytes()).map_err(|e| format!("save: {e}"))?;
+    paths::write_atomic(&dir.join(format!("{}.txt", cal.id)), text.as_bytes())
+        .map_err(|e| format!("save: {e}"))?;
     Ok(cal_summary(&cal))
 }
 
@@ -158,8 +198,13 @@ pub fn load_cal(app: &App, id: &str) -> Result<Cal, String> {
     if !valid_file_id(id) {
         return Err("bad calibration id".into());
     }
-    let text = std::fs::read_to_string(cal_dir(app).join(format!("{id}.txt"))).map_err(|_| "no such calibration file".to_string())?;
-    let orient = if id.ends_with("-90deg") { "90deg" } else { "0deg" };
+    let text = std::fs::read_to_string(cal_dir(app).join(format!("{id}.txt")))
+        .map_err(|_| "no such calibration file".to_string())?;
+    let orient = if id.ends_with("-90deg") {
+        "90deg"
+    } else {
+        "0deg"
+    };
     parse_cal(&text, orient)
 }
 
@@ -183,7 +228,8 @@ pub fn delete_cal(app: &App, id: &str) -> Result<(), String> {
     if !valid_file_id(id) {
         return Err("bad calibration id".into());
     }
-    std::fs::remove_file(cal_dir(app).join(format!("{id}.txt"))).map_err(|_| "no such calibration file".to_string())
+    std::fs::remove_file(cal_dir(app).join(format!("{id}.txt")))
+        .map_err(|_| "no such calibration file".to_string())
 }
 
 pub fn cal_json(app: &App, id: &str) -> Result<Value, String> {
@@ -196,7 +242,12 @@ pub fn cal_json(app: &App, id: &str) -> Result<Value, String> {
 /// sensitivity factor, the correction range, the file's header lines and every point.
 pub fn cal_detail(c: &Cal, text: &str) -> Value {
     let mut v = cal_summary(c);
-    let (lo, hi) = c.points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
+    let (lo, hi) = c
+        .points
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+            (a.min(p.1), b.max(p.1))
+        });
     v["angle"] = json!(if c.orientation == "90deg" { 90 } else { 0 });
     v["sensitivity_db"] = json!(c.sens_db);
     v["point_count"] = json!(c.points.len());
@@ -217,7 +268,12 @@ pub fn header_lines(text: &str) -> Vec<String> {
         .map(|l| l.trim().trim_start_matches('\u{feff}'))
         .filter(|l| {
             let x = l.to_ascii_lowercase();
-            !l.is_empty() && (l.starts_with('"') || l.starts_with('*') || l.starts_with('#') || x.contains("sens") || x.contains("serno"))
+            !l.is_empty()
+                && (l.starts_with('"')
+                    || l.starts_with('*')
+                    || l.starts_with('#')
+                    || x.contains("sens")
+                    || x.contains("serno"))
         })
         .map(String::from)
         .collect()
@@ -231,38 +287,77 @@ const FETCH_UA: &str = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHT
 
 /// A UMIK-1 serial as the 7 digits miniDSP uses: "722-1506", "7221506" and "722 1506" are the same.
 pub fn normalize_serial(s: &str) -> Result<String, String> {
-    let d: String = s.chars().filter(|c| !matches!(c, '-' | ' ' | '\t')).collect();
+    let d: String = s
+        .chars()
+        .filter(|c| !matches!(c, '-' | ' ' | '\t'))
+        .collect();
     if d.len() == 7 && d.bytes().all(|b| b.is_ascii_digit()) {
         Ok(d)
     } else {
-        Err(format!("a UMIK-1 serial number is 7 digits, like 722-1506 (got \"{}\")", s.trim()))
+        Err(format!(
+            "a UMIK-1 serial number is 7 digits, like 722-1506 (got \"{}\")",
+            s.trim()
+        ))
     }
 }
 
 /// The two files miniDSP publishes for a serial: (orientation, URL).
 pub fn cal_urls(sn: &str) -> [(&'static str, String); 2] {
-    [("0deg", format!("{MINIDSP_0}{sn}.txt")), ("90deg", format!("{MINIDSP_90}{sn}_90deg.txt"))]
+    [
+        ("0deg", format!("{MINIDSP_0}{sn}.txt")),
+        ("90deg", format!("{MINIDSP_90}{sn}_90deg.txt")),
+    ]
 }
 
 fn dashed(sn: &str) -> String {
-    if sn.len() == 7 { format!("{}-{}", &sn[..3], &sn[3..]) } else { sn.to_string() }
+    if sn.len() == 7 {
+        format!("{}-{}", &sn[..3], &sn[3..])
+    } else {
+        sn.to_string()
+    }
 }
 
 fn angle_name(o: &str) -> &'static str {
-    if o == "90deg" { "90\u{b0}" } else { "0\u{b0}" }
+    if o == "90deg" {
+        "90\u{b0}"
+    } else {
+        "0\u{b0}"
+    }
 }
 
 /// Check that what miniDSP sent is a calibration file for the serial. For an unknown serial
 /// it answers with an HTML page ("Unable to locate calibration data"), not an HTTP error.
 pub fn check_download(body: &str, sn: &str, orientation: &str) -> Result<Cal, String> {
     let low = body.to_ascii_lowercase();
-    if body.trim().is_empty() || low.contains("unable to locate") || low.contains("<html") || low.contains("<!doctype") || low.contains("<body") {
-        return Err(format!("miniDSP has no {} calibration file for serial {}; check the number on the mic", angle_name(orientation), dashed(sn)));
+    if body.trim().is_empty()
+        || low.contains("unable to locate")
+        || low.contains("<html")
+        || low.contains("<!doctype")
+        || low.contains("<body")
+    {
+        return Err(format!(
+            "miniDSP has no {} calibration file for serial {}; check the number on the mic",
+            angle_name(orientation),
+            dashed(sn)
+        ));
     }
-    let c = parse_cal(body, orientation).map_err(|e| format!("the {} file from miniDSP is not a calibration file: {e}", angle_name(orientation)))?;
+    let c = parse_cal(body, orientation).map_err(|e| {
+        format!(
+            "the {} file from miniDSP is not a calibration file: {e}",
+            angle_name(orientation)
+        )
+    })?;
     if c.serial != sn {
-        let got = if c.serial.is_empty() { "no serial".to_string() } else { format!("serial {}", dashed(&c.serial)) };
-        return Err(format!("the {} file from miniDSP is for {got}, not {}", angle_name(orientation), dashed(sn)));
+        let got = if c.serial.is_empty() {
+            "no serial".to_string()
+        } else {
+            format!("serial {}", dashed(&c.serial))
+        };
+        return Err(format!(
+            "the {} file from miniDSP is for {got}, not {}",
+            angle_name(orientation),
+            dashed(sn)
+        ));
     }
     Ok(c)
 }
@@ -286,11 +381,28 @@ pub fn fetch_cal(app: &App, serial: &str) -> Result<Value, String> {
     let mut warnings: Vec<String> = vec![];
     for (o, url) in cal_urls(&sn) {
         let out = crate::net::curl(&settings, Feature::MicCalibration, true)?
-            .args(["-fsSL", "--proto", "=https", "--connect-timeout", "6", "--max-time", "15", "--max-filesize", "300000", "-A", FETCH_UA, &url])
+            .args([
+                "-fsSL",
+                "--proto",
+                "=https",
+                "--connect-timeout",
+                "6",
+                "--max-time",
+                "15",
+                "--max-filesize",
+                "300000",
+                "-A",
+                FETCH_UA,
+                &url,
+            ])
             .output()
             .map_err(|e| format!("curl: {e}"))?;
         let body = String::from_utf8_lossy(&out.stdout).into_owned();
-        let r = if out.status.success() { check_download(&body, &sn, o).map(|_| ()) } else { Err(curl_err(out.status.code(), &out.stderr)) };
+        let r = if out.status.success() {
+            check_download(&body, &sn, o).map(|_| ())
+        } else {
+            Err(curl_err(out.status.code(), &out.stderr))
+        };
         match r {
             Ok(()) => got.push((o, body)),
             Err(e) if o == "0deg" => return Err(e),
@@ -301,7 +413,9 @@ pub fn fetch_cal(app: &App, serial: &str) -> Result<Value, String> {
     for (o, text) in got {
         imported.push(import_cal(app, &text, o)?);
     }
-    Ok(json!({ "serial": sn, "imported": imported, "warnings": warnings, "source": "www.minidsp.com" }))
+    Ok(
+        json!({ "serial": sn, "imported": imported, "warnings": warnings, "source": "www.minidsp.com" }),
+    )
 }
 
 // ------------------------------------------------------------------ microphones
@@ -323,7 +437,11 @@ pub fn sources() -> Vec<(String, String, bool)> {
                 continue;
             }
             let desc = p["node.description"].as_str().unwrap_or(&name).to_string();
-            let hay = format!("{name} {desc} {}", p["device.product.name"].as_str().unwrap_or("")).to_ascii_lowercase();
+            let hay = format!(
+                "{name} {desc} {}",
+                p["device.product.name"].as_str().unwrap_or("")
+            )
+            .to_ascii_lowercase();
             let umik = hay.contains("umik");
             v.push((name, desc, umik));
         }
@@ -343,7 +461,10 @@ pub fn mic_json(app: &App) -> Value {
 }
 
 fn unix_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 // ------------------------------------------------------------------ WAV and raw files
@@ -357,7 +478,11 @@ pub fn sweep_wav(sw: &Sweep, level_db: f64, ch: &str) -> Vec<u8> {
     let n = lead + sig.len() + tail;
     let mut data: Vec<u8> = Vec::with_capacity(n * 8);
     for i in 0..n {
-        let s = if i >= lead && i < lead + sig.len() { sig[i - lead] as f32 * amp } else { 0.0 };
+        let s = if i >= lead && i < lead + sig.len() {
+            sig[i - lead] as f32 * amp
+        } else {
+            0.0
+        };
         let (l, r) = match ch {
             "left" => (s, 0.0),
             "right" => (0.0, s),
@@ -385,7 +510,9 @@ pub fn sweep_wav(sw: &Sweep, level_db: f64, ch: &str) -> Vec<u8> {
 
 fn read_raw_f32(path: &std::path::Path) -> Result<Vec<f64>, String> {
     let b = std::fs::read(path).map_err(|e| format!("read recording: {e}"))?;
-    Ok(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f64).collect())
+    Ok(b.chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f64)
+        .collect())
 }
 
 // ------------------------------------------------------------------ analysis
@@ -425,7 +552,11 @@ pub struct Analysis {
 pub fn analyse(rec: &[f64], sw: &Sweep, cal: Option<&Cal>) -> Result<Analysis, String> {
     let mut warnings = vec![];
     let peak = rec.iter().fold(0.0f64, |a, v| a.max(v.abs()));
-    let peak_db = if peak > 1e-9 { 20.0 * peak.log10() } else { -120.0 };
+    let peak_db = if peak > 1e-9 {
+        20.0 * peak.log10()
+    } else {
+        -120.0
+    };
     if rec.len() < sw.len() + (RATE * 0.5) as usize {
         return Err("the recording is too short".into());
     }
@@ -440,7 +571,8 @@ pub fn analyse(rec: &[f64], sw: &Sweep, cal: Option<&Cal>) -> Result<Analysis, S
     let ir = eqdsp::deconvolve(rec, sw);
     // The direct sound arrives after the sweep's own length (the deconvolution aligns it there).
     let from = sw.len() / 2;
-    let sp = eqdsp::spectrum(&ir, from, RATE, 0.002, 0.5).ok_or("no impulse response found in the recording")?;
+    let sp = eqdsp::spectrum(&ir, from, RATE, 0.002, 0.5)
+        .ok_or("no impulse response found in the recording")?;
     if sp.snr_db < 30.0 {
         warnings.push(format!("the room or the mic is noisy compared with the sweep ({:.0} dB signal to noise); expect a rough curve", sp.snr_db));
     }
@@ -451,12 +583,29 @@ pub fn analyse(rec: &[f64], sw: &Sweep, cal: Option<&Cal>) -> Result<Analysis, S
             *d -= c.at(*f);
         }
     } else {
-        warnings.push("no calibration file was applied; the microphone's own response is in this curve".into());
+        warnings.push(
+            "no calibration file was applied; the microphone's own response is in this curve"
+                .into(),
+        );
     }
-    let band: Vec<f64> = grid.iter().zip(&db).filter(|(f, _)| **f >= 500.0 && **f <= 2000.0).map(|(_, d)| *d).collect();
+    let band: Vec<f64> = grid
+        .iter()
+        .zip(&db)
+        .filter(|(f, _)| **f >= 500.0 && **f <= 2000.0)
+        .map(|(_, d)| *d)
+        .collect();
     let reference = band.iter().sum::<f64>() / band.len().max(1) as f64;
-    let rel: Vec<f64> = db.iter().map(|d| ((d - reference) * 100.0).round() / 100.0).collect();
-    Ok(Analysis { freq: grid.iter().map(|f| (f * 10.0).round() / 10.0).collect(), db: rel, peak_dbfs: (peak_db * 10.0).round() / 10.0, snr_db: (sp.snr_db * 10.0).round() / 10.0, warnings })
+    let rel: Vec<f64> = db
+        .iter()
+        .map(|d| ((d - reference) * 100.0).round() / 100.0)
+        .collect();
+    Ok(Analysis {
+        freq: grid.iter().map(|f| (f * 10.0).round() / 10.0).collect(),
+        db: rel,
+        peak_dbfs: (peak_db * 10.0).round() / 10.0,
+        snr_db: (sp.snr_db * 10.0).round() / 10.0,
+        warnings,
+    })
 }
 
 // ------------------------------------------------------------------ the job
@@ -523,7 +672,9 @@ fn sink_names() -> Vec<String> {
     let mut v = vec![];
     if let Some(Value::Array(objs)) = crate::pwgraph::dump() {
         for o in objs {
-            if o["type"] == "PipeWire:Interface:Node" && o["info"]["props"]["media.class"].as_str() == Some("Audio/Sink") {
+            if o["type"] == "PipeWire:Interface:Node"
+                && o["info"]["props"]["media.class"].as_str() == Some("Audio/Sink")
+            {
                 if let Some(n) = o["info"]["props"]["node.name"].as_str() {
                     v.push(n.to_string());
                 }
@@ -555,7 +706,11 @@ fn resolve(app: &App, r: &Request) -> Result<(String, String, Option<Cal>), Stri
         if r.through_chain {
             live.map(|l| l.node).ok_or("that Output chain is not running; turn it on first, or measure the speaker without it")?
         } else {
-            sinks.iter().find(|s| crate::music_out::level_key(s) == crate::music_out::level_key(&c.output)).cloned().ok_or("that speaker is not present")?
+            sinks
+                .iter()
+                .find(|s| crate::music_out::level_key(s) == crate::music_out::level_key(&c.output))
+                .cloned()
+                .ok_or("that speaker is not present")?
         }
     } else if sinks.contains(&r.output) && !r.output.starts_with(crate::eq::NODE_PREFIX) {
         r.output.clone()
@@ -564,13 +719,20 @@ fn resolve(app: &App, r: &Request) -> Result<(String, String, Option<Cal>), Stri
     };
     let mics = sources();
     let mic = if r.mic.is_empty() {
-        mics.iter().find(|m| m.2).map(|m| m.0.clone()).ok_or("no UMIK-1 found; plug it in or choose a microphone")?
+        mics.iter()
+            .find(|m| m.2)
+            .map(|m| m.0.clone())
+            .ok_or("no UMIK-1 found; plug it in or choose a microphone")?
     } else if mics.iter().any(|m| m.0 == r.mic) {
         r.mic.clone()
     } else {
         return Err("that microphone is not present".into());
     };
-    let cal = if r.calibration.is_empty() { None } else { Some(load_cal(app, &r.calibration)?) };
+    let cal = if r.calibration.is_empty() {
+        None
+    } else {
+        Some(load_cal(app, &r.calibration)?)
+    };
     Ok((sink, mic, cal))
 }
 
@@ -587,9 +749,23 @@ pub fn start(app: &Arc<App>, r: Request) -> Result<Value, String> {
         g.cancel = false;
         g.t0 = Some(Instant::now());
         g.children.clear();
-        g.job = Job { state: "running".into(), phase: "preparing".into(), id: id.clone(), started_unix: now, output: r.output.clone(), channel: r.channel.clone(), ..Job::default() };
+        g.job = Job {
+            state: "running".into(),
+            phase: "preparing".into(),
+            id: id.clone(),
+            started_unix: now,
+            output: r.output.clone(),
+            channel: r.channel.clone(),
+            ..Job::default()
+        };
     }
-    app.event("info", format!("measurement: sweep on {} ({}), microphone {mic}, {level:.0} dBFS", r.output, r.channel));
+    app.event(
+        "info",
+        format!(
+            "measurement: sweep on {} ({}), microphone {mic}, {level:.0} dBFS",
+            r.output, r.channel
+        ),
+    );
     let a = app.clone();
     std::thread::spawn(move || {
         let res = run_job(&a, &id, &r, &sink, &mic, cal.as_ref(), level);
@@ -658,30 +834,63 @@ fn stderr_of(c: &mut Child) -> String {
     s.trim().to_string()
 }
 
-fn run_job(app: &Arc<App>, id: &str, r: &Request, sink: &str, mic: &str, cal: Option<&Cal>, level: f64) -> Result<String, String> {
+fn run_job(
+    app: &Arc<App>,
+    id: &str,
+    r: &Request,
+    sink: &str,
+    mic: &str,
+    cal: Option<&Cal>,
+    level: f64,
+) -> Result<String, String> {
     let dir = std::env::temp_dir().join(format!("tbase-measure-{id}"));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let _clean = Cleanup(dir.clone());
     let sw = Sweep::standard();
     let wav = dir.join("sweep.wav");
     let rawf = dir.join("mic.raw");
-    std::fs::File::create(&wav).and_then(|mut f| f.write_all(&sweep_wav(&sw, level, &r.channel))).map_err(|e| format!("write sweep: {e}"))?;
+    std::fs::File::create(&wav)
+        .and_then(|mut f| f.write_all(&sweep_wav(&sw, level, &r.channel)))
+        .map_err(|e| format!("write sweep: {e}"))?;
     let total = LEAD_S + sw.secs + TAIL_S;
     // Record first, so the sweep is never missed.
     set_phase("recording");
     // pw-cat in raw mode only writes to "-" (stdout); a file name is silently ignored.
     let rawout = std::fs::File::create(&rawf).map_err(|e| format!("create capture file: {e}"))?;
-    let mut rec = spawn_cat(&["--record", "--raw", "--format", "f32", "--channels", "1", "--rate", "48000", "--target", mic, "-"], "could not start the microphone capture", Stdio::from(rawout))?;
+    let mut rec = spawn_cat(
+        &[
+            "--record",
+            "--raw",
+            "--format",
+            "f32",
+            "--channels",
+            "1",
+            "--rate",
+            "48000",
+            "--target",
+            mic,
+            "-",
+        ],
+        "could not start the microphone capture",
+        Stdio::from(rawout),
+    )?;
     std::thread::sleep(Duration::from_millis(900));
     if let Ok(Some(st)) = rec.try_wait() {
-        return Err(format!("the microphone capture stopped at once ({st}): {}", stderr_of(&mut rec)));
+        return Err(format!(
+            "the microphone capture stopped at once ({st}): {}",
+            stderr_of(&mut rec)
+        ));
     }
     if cancelled() {
         let _ = rec.kill();
         return Err("cancelled".into());
     }
     set_phase("playing");
-    let mut play = spawn_cat(&["--playback", "--target", sink, wav.to_str().unwrap_or("")], "could not start the sweep", Stdio::null())?;
+    let mut play = spawn_cat(
+        &["--playback", "--target", sink, wav.to_str().unwrap_or("")],
+        "could not start the sweep",
+        Stdio::null(),
+    )?;
     let t0 = Instant::now();
     loop {
         if cancelled() {
@@ -695,7 +904,10 @@ fn run_job(app: &Arc<App>, id: &str, r: &Request, sink: &str, mic: &str, cal: Op
             Ok(Some(st)) => {
                 if !st.success() {
                     let _ = rec.kill();
-                    return Err(format!("the sweep could not play on {sink}: {}", stderr_of(&mut play)));
+                    return Err(format!(
+                        "the sweep could not play on {sink}: {}",
+                        stderr_of(&mut play)
+                    ));
                 }
                 break;
             }
@@ -721,7 +933,11 @@ fn run_job(app: &Arc<App>, id: &str, r: &Request, sink: &str, mic: &str, cal: Op
     let now = unix_now();
     let m = Measurement {
         id: id.to_string(),
-        label: if r.label.is_empty() { format!("{} {}", r.output, r.channel) } else { r.label.clone() },
+        label: if r.label.is_empty() {
+            format!("{} {}", r.output, r.channel)
+        } else {
+            r.label.clone()
+        },
         created: crate::timefmt::iso_local(now),
         created_unix: now,
         output: r.output.clone(),
@@ -739,8 +955,15 @@ fn run_job(app: &Arc<App>, id: &str, r: &Request, sink: &str, mic: &str, cal: Op
     };
     let d = meas_dir(app);
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    paths::write_atomic(&d.join(format!("{id}.json")), &serde_json::to_vec(&m).map_err(|e| e.to_string())?).map_err(|e| format!("save: {e}"))?;
-    app.event("info", format!("measurement {id} saved ({} warning(s))", m.warnings.len()));
+    paths::write_atomic(
+        &d.join(format!("{id}.json")),
+        &serde_json::to_vec(&m).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("save: {e}"))?;
+    app.event(
+        "info",
+        format!("measurement {id} saved ({} warning(s))", m.warnings.len()),
+    );
     Ok(id.to_string())
 }
 
@@ -773,7 +996,8 @@ pub fn get(app: &App, id: &str) -> Result<Value, String> {
     if !valid_file_id(id) {
         return Err("bad measurement id".into());
     }
-    let b = std::fs::read(meas_dir(app).join(format!("{id}.json"))).map_err(|_| "no such measurement".to_string())?;
+    let b = std::fs::read(meas_dir(app).join(format!("{id}.json")))
+        .map_err(|_| "no such measurement".to_string())?;
     serde_json::from_slice(&b).map_err(|e| e.to_string())
 }
 
@@ -781,7 +1005,8 @@ pub fn delete(app: &App, id: &str) -> Result<(), String> {
     if !valid_file_id(id) {
         return Err("bad measurement id".into());
     }
-    std::fs::remove_file(meas_dir(app).join(format!("{id}.json"))).map_err(|_| "no such measurement".to_string())
+    std::fs::remove_file(meas_dir(app).join(format!("{id}.json")))
+        .map_err(|_| "no such measurement".to_string())
 }
 
 #[cfg(test)]
@@ -790,7 +1015,10 @@ mod tests {
 
     fn sample_cal() -> String {
         let mut s = String::from("\"Sens Factor =-1.378dB, AGain =18dB, SERNO: 7012345\"\n");
-        for f in [20.0, 31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 12000.0, 16000.0, 20000.0] {
+        for f in [
+            20.0, 31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 12000.0,
+            16000.0, 20000.0,
+        ] {
             s += &format!("{f}\t{:.2}\n", if f > 10000.0 { 1.5 } else { -0.3 });
         }
         s
@@ -811,23 +1039,44 @@ mod tests {
     #[test]
     fn calibration_errors_are_specific() {
         assert!(parse_cal("", "0deg").unwrap_err().contains("at least 10"));
-        assert!(parse_cal(&sample_cal(), "45deg").unwrap_err().contains("orientation"));
+        assert!(parse_cal(&sample_cal(), "45deg")
+            .unwrap_err()
+            .contains("orientation"));
         let mut s = sample_cal();
         s += "100\t0.0\n";
         assert!(parse_cal(&s, "0deg").unwrap_err().contains("increase"));
         let bad = sample_cal().replace("500\t-0.30", "500\tloud");
-        assert!(parse_cal(&bad, "0deg").unwrap_err().contains("expected a frequency"));
+        assert!(parse_cal(&bad, "0deg")
+            .unwrap_err()
+            .contains("expected a frequency"));
         let big = sample_cal().replace("1000\t-0.30", "1000\t80.0");
-        assert!(parse_cal(&big, "0deg").unwrap_err().contains("out of range"));
-        let short: String = sample_cal().lines().filter(|l| !l.starts_with("20000") && !l.starts_with("16000") && !l.starts_with("12000")).collect::<Vec<_>>().join("\n");
-        assert!(parse_cal(&short, "0deg").unwrap_err().contains("100 Hz to 10 kHz") || parse_cal(&short, "0deg").is_ok());
-        assert!(parse_cal(&"x".repeat(400_000), "0deg").unwrap_err().contains("too large"));
+        assert!(parse_cal(&big, "0deg")
+            .unwrap_err()
+            .contains("out of range"));
+        let short: String = sample_cal()
+            .lines()
+            .filter(|l| {
+                !l.starts_with("20000") && !l.starts_with("16000") && !l.starts_with("12000")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            parse_cal(&short, "0deg")
+                .unwrap_err()
+                .contains("100 Hz to 10 kHz")
+                || parse_cal(&short, "0deg").is_ok()
+        );
+        assert!(parse_cal(&"x".repeat(400_000), "0deg")
+            .unwrap_err()
+            .contains("too large"));
     }
 
     #[test]
     fn comma_separated_and_no_header() {
         let mut s = String::new();
-        for f in [20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 15000.0, 20000.0] {
+        for f in [
+            20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 15000.0, 20000.0,
+        ] {
             s += &format!("{f},0.5\n");
         }
         let c = parse_cal(&s, "90deg").unwrap();
@@ -837,14 +1086,22 @@ mod tests {
 
     #[test]
     fn sweep_file_is_a_valid_wav_with_the_chosen_channel() {
-        let sw = Sweep { f1: 20.0, f2: 20000.0, secs: 1.0, rate: RATE };
+        let sw = Sweep {
+            f1: 20.0,
+            f2: 20000.0,
+            secs: 1.0,
+            rate: RATE,
+        };
         let w = sweep_wav(&sw, -24.0, "left");
         assert_eq!(&w[0..4], b"RIFF");
         assert_eq!(&w[8..16], b"WAVEfmt ");
         let n = u32::from_le_bytes([w[40], w[41], w[42], w[43]]) as usize;
         assert_eq!(n, w.len() - 44);
         let frames = n / 8;
-        assert_eq!(frames, (0.6 * RATE) as usize + sw.len() + (2.0 * RATE) as usize);
+        assert_eq!(
+            frames,
+            (0.6 * RATE) as usize + sw.len() + (2.0 * RATE) as usize
+        );
         let mut lmax = 0f32;
         let mut rmax = 0f32;
         for f in w[44..].chunks_exact(8) {
@@ -858,7 +1115,12 @@ mod tests {
     #[test]
     fn analyse_recovers_the_speaker_and_removes_the_mic() {
         use crate::eqdsp::{coef, BandType};
-        let sw = Sweep { f1: 20.0, f2: 20000.0, secs: 4.0, rate: RATE };
+        let sw = Sweep {
+            f1: 20.0,
+            f2: 20000.0,
+            secs: 4.0,
+            rate: RATE,
+        };
         let sig = sw.signal();
         // A "speaker" with a -5 dB dip at 800 Hz, heard by a "mic" that is +1.5 dB above 10 kHz.
         let spk = coef(BandType::Peak, 800.0, 2.0, -5.0, RATE);
@@ -880,37 +1142,77 @@ mod tests {
             }
         }
         // The calibration file describes the mic.
-        let pts: Vec<(f64, f64)> = eqdsp::log_grid(20.0, 20000.0, 60).into_iter().map(|f| (f, mic.db(f, RATE))).collect();
-        let cal = Cal { id: "t".into(), serial: "1".into(), orientation: "0deg".into(), sens_db: None, again_db: None, points: pts };
+        let pts: Vec<(f64, f64)> = eqdsp::log_grid(20.0, 20000.0, 60)
+            .into_iter()
+            .map(|f| (f, mic.db(f, RATE)))
+            .collect();
+        let cal = Cal {
+            id: "t".into(),
+            serial: "1".into(),
+            orientation: "0deg".into(),
+            sens_db: None,
+            again_db: None,
+            points: pts,
+        };
         let a = analyse(&y, &sw, Some(&cal)).unwrap();
         assert!(a.warnings.is_empty(), "{:?}", a.warnings);
         assert!(a.peak_dbfs < -15.0);
         let want = |f: f64| spk.db(f, RATE);
         let band = |lo: f64, hi: f64| -> f64 {
-            let v: Vec<f64> = a.freq.iter().zip(&a.db).filter(|(f, _)| **f >= lo && **f <= hi).map(|(_, d)| *d).collect();
+            let v: Vec<f64> = a
+                .freq
+                .iter()
+                .zip(&a.db)
+                .filter(|(f, _)| **f >= lo && **f <= hi)
+                .map(|(_, d)| *d)
+                .collect();
             v.iter().sum::<f64>() / v.len() as f64
         };
         // Reference is the 500 Hz to 2 kHz mean of the true response.
-        let refr: f64 = (0..50).map(|i| want(500.0 * 4f64.powf(i as f64 / 49.0))).sum::<f64>() / 50.0;
-        for (lo, hi) in [(60.0f64, 200.0f64), (700.0, 900.0), (3000.0, 6000.0), (12000.0, 16000.0)] {
+        let refr: f64 = (0..50)
+            .map(|i| want(500.0 * 4f64.powf(i as f64 / 49.0)))
+            .sum::<f64>()
+            / 50.0;
+        for (lo, hi) in [
+            (60.0f64, 200.0f64),
+            (700.0, 900.0),
+            (3000.0, 6000.0),
+            (12000.0, 16000.0),
+        ] {
             let mid = (lo * hi).sqrt();
             let got = band(lo, hi);
-            assert!((got - (want(mid) - refr)).abs() < 1.2, "{lo}-{hi}: got {got:.2} want {:.2}", want(mid) - refr);
+            assert!(
+                (got - (want(mid) - refr)).abs() < 1.2,
+                "{lo}-{hi}: got {got:.2} want {:.2}",
+                want(mid) - refr
+            );
         }
     }
 
     #[test]
     fn silence_and_clipping_are_reported() {
-        let sw = Sweep { f1: 20.0, f2: 20000.0, secs: 1.0, rate: RATE };
+        let sw = Sweep {
+            f1: 20.0,
+            f2: 20000.0,
+            secs: 1.0,
+            rate: RATE,
+        };
         let n = sw.len() + 48000;
-        assert!(analyse(&vec![0.0; n], &sw, None).unwrap_err().contains("almost nothing"));
-        assert!(analyse(&vec![0.0; 100], &sw, None).unwrap_err().contains("too short"));
+        assert!(analyse(&vec![0.0; n], &sw, None)
+            .unwrap_err()
+            .contains("almost nothing"));
+        assert!(analyse(&vec![0.0; 100], &sw, None)
+            .unwrap_err()
+            .contains("too short"));
     }
 
     #[test]
     fn a_request_needs_confirmation() {
         // resolve() is exercised against a live graph on the unit; here, the first gate.
-        let r = Request { channel: "left".into(), ..Request::default() };
+        let r = Request {
+            channel: "left".into(),
+            ..Request::default()
+        };
         assert!(!r.confirm);
         assert!((-50.0..=-12.0).contains(&-24.0));
     }
@@ -922,7 +1224,20 @@ mod cal_review_tests {
 
     fn umik(sn: &str) -> String {
         let mut s = format!("\"Sens Factor =-0.914dB, AGain =18dB, SERNO: {sn}\"\n");
-        for (f, d) in [(10.0, -3.1), (20.0, -1.2), (50.0, -0.4), (100.0, -0.1), (200.0, 0.0), (500.0, 0.05), (1000.0, 0.0), (2000.0, 0.2), (5000.0, 0.8), (10000.0, 1.5), (15000.0, 2.4), (20000.0, 4.2)] {
+        for (f, d) in [
+            (10.0, -3.1),
+            (20.0, -1.2),
+            (50.0, -0.4),
+            (100.0, -0.1),
+            (200.0, 0.0),
+            (500.0, 0.05),
+            (1000.0, 0.0),
+            (2000.0, 0.2),
+            (5000.0, 0.8),
+            (10000.0, 1.5),
+            (15000.0, 2.4),
+            (20000.0, 4.2),
+        ] {
             s += &format!("{f:.3}\t{d:.3}\n");
         }
         s
@@ -934,11 +1249,26 @@ mod cal_review_tests {
         assert_eq!(normalize_serial("7221506").unwrap(), "7221506");
         assert_eq!(normalize_serial(" 722 1506 ").unwrap(), "7221506");
         for bad in ["", "72-1506", "722-15066", "722-150a", "abc"] {
-            assert!(normalize_serial(bad).unwrap_err().contains("7 digits"), "{bad}");
+            assert!(
+                normalize_serial(bad).unwrap_err().contains("7 digits"),
+                "{bad}"
+            );
         }
         let u = cal_urls("7221506");
-        assert_eq!(u[0], ("0deg", "https://www.minidsp.com/scripts/umikcal/umik.php/7221506.txt".to_string()));
-        assert_eq!(u[1], ("90deg", "https://www.minidsp.com/scripts/umikcal/umik90.php/7221506_90deg.txt".to_string()));
+        assert_eq!(
+            u[0],
+            (
+                "0deg",
+                "https://www.minidsp.com/scripts/umikcal/umik.php/7221506.txt".to_string()
+            )
+        );
+        assert_eq!(
+            u[1],
+            (
+                "90deg",
+                "https://www.minidsp.com/scripts/umikcal/umik90.php/7221506_90deg.txt".to_string()
+            )
+        );
     }
 
     #[test]
@@ -964,11 +1294,27 @@ mod cal_review_tests {
     #[test]
     fn rejects_html_error_pages_and_wrong_serials() {
         let page = "<!DOCTYPE html><html><body><p>Unable to locate calibration data for serial 7000000</p></body></html>";
-        assert!(check_download(page, "7000000", "0deg").unwrap_err().contains("no 0\u{b0} calibration file"));
-        assert!(check_download("Unable to locate calibration data.", "7000000", "90deg").unwrap_err().contains("no 90\u{b0}"));
+        assert!(check_download(page, "7000000", "0deg")
+            .unwrap_err()
+            .contains("no 0\u{b0} calibration file"));
+        assert!(
+            check_download("Unable to locate calibration data.", "7000000", "90deg")
+                .unwrap_err()
+                .contains("no 90\u{b0}")
+        );
         assert!(check_download("", "7000000", "0deg").is_err());
-        assert!(check_download(&umik("7111111"), "7221506", "0deg").unwrap_err().contains("not 722-1506"));
-        assert!(check_download("hello\nworld\n", "7221506", "0deg").unwrap_err().contains("not a calibration file"));
-        assert_eq!(check_download(&umik("7221506"), "7221506", "0deg").unwrap().points.len(), 12);
+        assert!(check_download(&umik("7111111"), "7221506", "0deg")
+            .unwrap_err()
+            .contains("not 722-1506"));
+        assert!(check_download("hello\nworld\n", "7221506", "0deg")
+            .unwrap_err()
+            .contains("not a calibration file"));
+        assert_eq!(
+            check_download(&umik("7221506"), "7221506", "0deg")
+                .unwrap()
+                .points
+                .len(),
+            12
+        );
     }
 }

@@ -31,7 +31,10 @@ pub fn dir(data: &Path) -> PathBuf {
 
 pub fn paths(data: &Path) -> Paths {
     let mut p = Paths::under(&dir(data));
-    p.runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| dir(data)).join("trillium-base-firmware");
+    p.runtime = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dir(data))
+        .join("trillium-base-firmware");
     p
 }
 
@@ -65,7 +68,15 @@ impl DeviceLink for ManagerLink<'_> {
         }
         let (_, h) = self.dm.by_usb_path(&dev.port)?;
         let h = h?;
-        Some(Hello { protocol: h.version, firmware: h.firmware, variant: h.variant, caps: h.caps, params: h.params, uptime_s: h.uptime_s, boot_id: h.boot_id })
+        Some(Hello {
+            protocol: h.version,
+            firmware: h.firmware,
+            variant: h.variant,
+            caps: h.caps,
+            params: h.params,
+            uptime_s: h.uptime_s,
+            boot_id: h.boot_id,
+        })
     }
     fn enter_bootloader(&self, dev: &fw::usb::UsbDevice, cable: u8) -> Result<(), String> {
         match self.dm.by_usb_path(&dev.port) {
@@ -82,11 +93,30 @@ pub fn latest(app: &App, refresh: bool) -> Value {
     let cache = dir(data).join("latest.json");
     if refresh {
         let _ = std::fs::create_dir_all(dir(data));
-        let out = crate::net::curl(&app.settings(), Feature::FirmwareRelease, false).map(|mut c| c.args(["-fsSL", "--max-time", "10", "-H", "Accept: application/vnd.github+json", RELEASES_API]).output());
+        let out =
+            crate::net::curl(&app.settings(), Feature::FirmwareRelease, false).map(|mut c| {
+                c.args([
+                    "-fsSL",
+                    "--max-time",
+                    "10",
+                    "-H",
+                    "Accept: application/vnd.github+json",
+                    RELEASES_API,
+                ])
+                .output()
+            });
         if let Ok(Ok(o)) = out {
             if o.status.success() {
                 if let Ok(j) = serde_json::from_slice::<Value>(&o.stdout) {
-                    let asset = j["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.starts_with("xiao-sense-fw-") && n.ends_with(".uf2"))).cloned());
+                    let asset = j["assets"].as_array().and_then(|a| {
+                        a.iter()
+                            .find(|x| {
+                                x["name"].as_str().is_some_and(|n| {
+                                    n.starts_with("xiao-sense-fw-") && n.ends_with(".uf2")
+                                })
+                            })
+                            .cloned()
+                    });
                     let slim = json!({
                         "tag": j["tag_name"], "published": j["published_at"], "url": j["html_url"],
                         "asset": asset.as_ref().map(|a| json!({ "name": a["name"], "size": a["size"], "download": a["browser_download_url"] })),
@@ -97,7 +127,10 @@ pub fn latest(app: &App, refresh: bool) -> Value {
             }
         }
     }
-    std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
+    std::fs::read_to_string(&cache)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or(Value::Null)
 }
 
 // ------------------------------------------------------------------ jobs
@@ -132,7 +165,10 @@ fn job_running() -> bool {
 pub fn boards(app: &App) -> Result<Value, String> {
     let cfg = config(&app.paths.config, &app.paths.data)?;
     let p = paths(&app.paths.data);
-    let link = ManagerLink { dm: &app.devmgr, live: false };
+    let link = ManagerLink {
+        dm: &app.devmgr,
+        live: false,
+    };
     let env = fw::Env::new(&cfg, &p, &link);
     let imgs = store::images(&cfg, &p.images);
     let found = fw::scan(&env, &imgs);
@@ -153,7 +189,11 @@ pub fn boards(app: &App) -> Result<Value, String> {
 pub fn fetch(app: &App, source: &str) -> Result<Value, String> {
     let cfg = config(&app.paths.config, &app.paths.data)?;
     let p = paths(&app.paths.data);
-    let b = cfg.boards.iter().find(|b| b.not_flashable().is_none()).ok_or("no flashable board in the allow-list")?;
+    let b = cfg
+        .boards
+        .iter()
+        .find(|b| b.not_flashable().is_none())
+        .ok_or("no flashable board in the allow-list")?;
     let img = match source {
         "ci" | "" => {
             // A CI build comes from GitHub through `gh`: the same switch as the release check.
@@ -163,20 +203,45 @@ pub fn fetch(app: &App, source: &str) -> Result<Value, String> {
         "release" => {
             app.settings().net_allows(Feature::FirmwareRelease)?;
             let rel = latest(app, true);
-            let url = rel["asset"]["download"].as_str().ok_or("no published release with a UF2 image")?.to_string();
+            let url = rel["asset"]["download"]
+                .as_str()
+                .ok_or("no published release with a UF2 image")?
+                .to_string();
             let name = store::safe_name(rel["asset"]["name"].as_str().unwrap_or(""))?;
             std::fs::create_dir_all(&p.images).map_err(|e| e.to_string())?;
             let tmp = p.images.join(format!(".dl-{name}"));
-            let o = crate::net::curl(&app.settings(), Feature::FirmwareRelease, false)?.args(["-fsSL", "--max-time", "60", "-o"]).arg(&tmp).arg(&url).output().map_err(|e| e.to_string())?;
+            let o = crate::net::curl(&app.settings(), Feature::FirmwareRelease, false)?
+                .args(["-fsSL", "--max-time", "60", "-o"])
+                .arg(&tmp)
+                .arg(&url)
+                .output()
+                .map_err(|e| e.to_string())?;
             if !o.status.success() {
                 let _ = std::fs::remove_file(&tmp);
-                return Err(format!("download failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
+                return Err(format!(
+                    "download failed: {}",
+                    String::from_utf8_lossy(&o.stderr).trim()
+                ));
             }
             let tag = rel["tag"].as_str().unwrap_or("");
             let bytes = std::fs::read(&tmp).map_err(|e| e.to_string());
             let _ = std::fs::remove_file(&tmp);
-            let v = fw::Version::parse(tag).map(|v| v.to_string()).or_else(|| store::version_from_name(&name)).unwrap_or_default();
-            store::add_image(&cfg, &p.images, b, &name, &bytes?, store::Manifest { version: v, source: format!("release:{tag}"), ..Default::default() })?
+            let v = fw::Version::parse(tag)
+                .map(|v| v.to_string())
+                .or_else(|| store::version_from_name(&name))
+                .unwrap_or_default();
+            store::add_image(
+                &cfg,
+                &p.images,
+                b,
+                &name,
+                &bytes?,
+                store::Manifest {
+                    version: v,
+                    source: format!("release:{tag}"),
+                    ..Default::default()
+                },
+            )?
         }
         other => return Err(format!("source {other:?}: use ci or release")),
     };
@@ -187,8 +252,22 @@ pub fn fetch(app: &App, source: &str) -> Result<Value, String> {
 pub fn upload(app: &App, name: &str, bytes: &[u8]) -> Result<Value, String> {
     let cfg = config(&app.paths.config, &app.paths.data)?;
     let p = paths(&app.paths.data);
-    let b = cfg.boards.iter().find(|b| b.not_flashable().is_none()).ok_or("no flashable board in the allow-list")?;
-    let img = store::add_image(&cfg, &p.images, b, name, bytes, store::Manifest { source: "upload".into(), ..Default::default() })?;
+    let b = cfg
+        .boards
+        .iter()
+        .find(|b| b.not_flashable().is_none())
+        .ok_or("no flashable board in the allow-list")?;
+    let img = store::add_image(
+        &cfg,
+        &p.images,
+        b,
+        name,
+        bytes,
+        store::Manifest {
+            source: "upload".into(),
+            ..Default::default()
+        },
+    )?;
     Ok(json!(img))
 }
 
@@ -198,7 +277,9 @@ fn image_path(cfg: &Config, p: &Paths, sel: &str) -> Result<PathBuf, String> {
     }
     let name = store::safe_name(sel)?;
     let path = p.images.join(&name);
-    path.exists().then_some(path).ok_or_else(|| format!("{name} is not stored on the Base"))
+    path.exists()
+        .then_some(path)
+        .ok_or_else(|| format!("{name} is not stored on the Base"))
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -220,12 +301,21 @@ pub struct Req {
 pub fn plan(app: &App, r: &Req) -> Result<fw::Plan, String> {
     let cfg = config(&app.paths.config, &app.paths.data)?;
     let p = paths(&app.paths.data);
-    let link = ManagerLink { dm: &app.devmgr, live: false };
+    let link = ManagerLink {
+        dm: &app.devmgr,
+        live: false,
+    };
     let env = fw::Env::new(&cfg, &p, &link);
     if r.restore {
         fw::plan_restore(&env, &r.port, &r.backup)
     } else {
-        fw::plan(&env, &r.port, &image_path(&cfg, &p, &r.image)?, None, r.allow_downgrade)
+        fw::plan(
+            &env,
+            &r.port,
+            &image_path(&cfg, &p, &r.image)?,
+            None,
+            r.allow_downgrade,
+        )
     }
 }
 
@@ -241,9 +331,31 @@ pub fn start(app: Arc<App>, r: Req) -> Result<Value, String> {
             return Err("a firmware update is already running".into());
         }
         let id = j.as_ref().map(|j| j.id + 1).unwrap_or(1);
-        *j = Some(Job { id, kind: if r.restore { "restore".into() } else { "flash".into() }, running: true, started: crate::timefmt::now_secs(), plan: Some(pl.clone()), step: "plan".into(), ..Default::default() });
+        *j = Some(Job {
+            id,
+            kind: if r.restore {
+                "restore".into()
+            } else {
+                "flash".into()
+            },
+            running: true,
+            started: crate::timefmt::now_secs(),
+            plan: Some(pl.clone()),
+            step: "plan".into(),
+            ..Default::default()
+        });
     }
-    app.event("warn", format!("Firmware: {} {} on USB {} ({} → {}) confirmed; writing the board's flash", if r.restore { "restore of" } else { "update to" }, pl.image, pl.port, pl.installed.as_deref().unwrap_or("?"), pl.image_version.as_deref().unwrap_or("?")));
+    app.event(
+        "warn",
+        format!(
+            "Firmware: {} {} on USB {} ({} → {}) confirmed; writing the board's flash",
+            if r.restore { "restore of" } else { "update to" },
+            pl.image,
+            pl.port,
+            pl.installed.as_deref().unwrap_or("?"),
+            pl.image_version.as_deref().unwrap_or("?")
+        ),
+    );
     let a = app.clone();
     let confirm = r.confirm.clone();
     std::thread::Builder::new()
@@ -252,12 +364,19 @@ pub fn start(app: Arc<App>, r: Req) -> Result<Value, String> {
             let res = (|| {
                 let cfg = config(&a.paths.config, &a.paths.data)?;
                 let p = paths(&a.paths.data);
-                let link = ManagerLink { dm: &a.devmgr, live: true };
+                let link = ManagerLink {
+                    dm: &a.devmgr,
+                    live: true,
+                };
                 let env = fw::Env::new(&cfg, &p, &link);
                 fw::flash(&env, &pl, &confirm, &mut |step, msg| {
                     if let Some(j) = JOB.lock().unwrap().as_mut() {
                         j.step = step.to_string();
-                        j.log.push((crate::timefmt::now_secs(), step.to_string(), msg.to_string()));
+                        j.log.push((
+                            crate::timefmt::now_secs(),
+                            step.to_string(),
+                            msg.to_string(),
+                        ));
                     }
                 })
             })();
@@ -267,7 +386,20 @@ pub fn start(app: Arc<App>, r: Req) -> Result<Value, String> {
                 j.finished = crate::timefmt::now_secs();
                 match res {
                     Ok(o) => {
-                        a.event(if o.ok { "info" } else { "warn" }, format!("Firmware: {} on USB {}: {} → {}", if o.ok { "done" } else { "finished with problems" }, o.port, o.before.as_deref().unwrap_or("?"), o.after.as_deref().unwrap_or("?")));
+                        a.event(
+                            if o.ok { "info" } else { "warn" },
+                            format!(
+                                "Firmware: {} on USB {}: {} → {}",
+                                if o.ok {
+                                    "done"
+                                } else {
+                                    "finished with problems"
+                                },
+                                o.port,
+                                o.before.as_deref().unwrap_or("?"),
+                                o.after.as_deref().unwrap_or("?")
+                            ),
+                        );
                         j.step = if o.ok { "done".into() } else { "verify".into() };
                         j.outcome = Some(o);
                     }
@@ -305,8 +437,24 @@ pub fn status(app: &App) -> Value {
         })
         .collect();
     let b = boards(app).unwrap_or(Value::Null);
-    let images: Vec<Value> = b["images"].as_array().cloned().unwrap_or_default().into_iter().map(legacy_image).collect();
-    let drives: Vec<Value> = b["boards"].as_array().cloned().unwrap_or_default().into_iter().filter_map(|f| f["drive"].as_object().map(|d| json!({ "device": d.get("device"), "mount": d.get("mounted_at") }))).collect();
+    let images: Vec<Value> = b["images"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(legacy_image)
+        .collect();
+    let drives: Vec<Value> = b["boards"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|f| {
+            f["drive"]
+                .as_object()
+                .map(|d| json!({ "device": d.get("device"), "mount": d.get("mounted_at") }))
+        })
+        .collect();
     json!({ "zeros": zeros, "drives": drives, "images": images, "latest": latest(app, false) })
 }
 
@@ -316,37 +464,67 @@ fn legacy_image(i: Value) -> Value {
 }
 
 fn compare_note(app: &App, version: Option<&str>) -> Value {
-    let Some(key) = app.devmgr.first_connected() else { return json!({ "note": "no Zero connected" }) };
-    let cur = app.devmgr.hello_of(&key).map(|h| h.firmware).unwrap_or_default();
-    let st = fw::Status::compare(fw::Version::parse(&cur), version.and_then(fw::Version::parse));
+    let Some(key) = app.devmgr.first_connected() else {
+        return json!({ "note": "no Zero connected" });
+    };
+    let cur = app
+        .devmgr
+        .hello_of(&key)
+        .map(|h| h.firmware)
+        .unwrap_or_default();
+    let st = fw::Status::compare(
+        fw::Version::parse(&cur),
+        version.and_then(fw::Version::parse),
+    );
     let note = match st {
         fw::Status::Current { .. } => "same version as the Zero".to_string(),
         fw::Status::UpdateAvailable { .. } => "newer than the Zero's firmware".to_string(),
-        fw::Status::NewerThanAvailable { .. } => "OLDER than the Zero's firmware (downgrade)".to_string(),
+        fw::Status::NewerThanAvailable { .. } => {
+            "OLDER than the Zero's firmware (downgrade)".to_string()
+        }
         _ => "image version unknown (name it xiao-sense-fw-X.Y.Z.uf2)".to_string(),
     };
     json!({ "current": cur, "note": note })
 }
 
 /// `POST /firmware/check?name=` (upload) or `?path=` (a file on the Base). Read-only.
-pub fn check(app: &App, name: Option<&str>, path: Option<&str>, body: &[u8]) -> Result<Value, String> {
+pub fn check(
+    app: &App,
+    name: Option<&str>,
+    path: Option<&str>,
+    body: &[u8],
+) -> Result<Value, String> {
     match (path, name) {
         (Some(p), _) if body.is_empty() => {
             let cfg = config(&app.paths.config, &app.paths.data)?;
             let i = store::load_image(&cfg, Path::new(p))?;
-            Ok(json!({ "report": legacy_image(json!(i))["report"], "compare": compare_note(app, i.version.as_deref()) }))
+            Ok(
+                json!({ "report": legacy_image(json!(i))["report"], "compare": compare_note(app, i.version.as_deref()) }),
+            )
         }
         (_, Some(n)) => match upload(app, n, body) {
-            Ok(i) => Ok(json!({ "report": legacy_image(i.clone())["report"], "kept": true, "compare": compare_note(app, i["version"].as_str()) })),
-            Err(e) => Ok(json!({ "report": { "ok": false, "blocks": body.len() / 512, "lo": 0, "hi": 0, "sha256": fw::sha256::hex(body), "problems": [e] }, "kept": false, "compare": compare_note(app, None) })),
+            Ok(i) => Ok(
+                json!({ "report": legacy_image(i.clone())["report"], "kept": true, "compare": compare_note(app, i["version"].as_str()) }),
+            ),
+            Err(e) => Ok(
+                json!({ "report": { "ok": false, "blocks": body.len() / 512, "lo": 0, "hi": 0, "sha256": fw::sha256::hex(body), "problems": [e] }, "kept": false, "compare": compare_note(app, None) }),
+            ),
         },
-        _ => Err("name=FILE.uf2 with the image as the body, or path= for a file on the Base".into()),
+        _ => {
+            Err("name=FILE.uf2 with the image as the body, or path= for a file on the Base".into())
+        }
     }
 }
 
 /// `POST /firmware/update` (Devices card, typed confirmation): same path as the Firmware
 /// page, run to the end before answering.
-pub fn update(app: &Arc<App>, key: &str, name: &str, confirm: bool, allow_downgrade: bool) -> Result<Value, String> {
+pub fn update(
+    app: &Arc<App>,
+    key: &str,
+    name: &str,
+    confirm: bool,
+    allow_downgrade: bool,
+) -> Result<Value, String> {
     if !confirm {
         return Err("firmware update needs confirm: true (it writes the board's flash)".into());
     }
@@ -354,7 +532,12 @@ pub fn update(app: &Arc<App>, key: &str, name: &str, confirm: bool, allow_downgr
         return Err("a firmware update is already running".into());
     }
     let port = key.strip_prefix("zero-").unwrap_or(key).to_string();
-    let mut r = Req { port, image: name.to_string(), allow_downgrade, ..Default::default() };
+    let mut r = Req {
+        port,
+        image: name.to_string(),
+        allow_downgrade,
+        ..Default::default()
+    };
     r.confirm = plan(app, &r)?.confirm_code;
     start(app.clone(), r)?;
     loop {
@@ -362,7 +545,9 @@ pub fn update(app: &Arc<App>, key: &str, name: &str, confirm: bool, allow_downgr
         let j = JOB.lock().unwrap().clone().unwrap_or_default();
         if !j.running {
             return match (j.outcome, j.error) {
-                (Some(o), _) => Ok(json!({ "ok": o.ok, "before": o.before, "after": o.after, "log": o.log })),
+                (Some(o), _) => {
+                    Ok(json!({ "ok": o.ok, "before": o.before, "after": o.after, "log": o.log }))
+                }
                 (_, Some(e)) => Err(e),
                 _ => Err("update ended without a result".into()),
             };

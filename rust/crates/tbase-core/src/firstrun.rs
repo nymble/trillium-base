@@ -32,14 +32,22 @@ pub struct FirstRun {
 impl Default for FirstRun {
     /// "Already set up": what code that builds `Settings::default()` (tests, tools) expects.
     fn default() -> Self {
-        FirstRun { done: true, how: "migrated".into(), at: String::new() }
+        FirstRun {
+            done: true,
+            how: "migrated".into(),
+            at: String::new(),
+        }
     }
 }
 
 impl FirstRun {
     /// A brand-new unit that has not been asked yet.
     pub fn fresh() -> Self {
-        FirstRun { done: false, how: String::new(), at: String::new() }
+        FirstRun {
+            done: false,
+            how: String::new(),
+            at: String::new(),
+        }
     }
     pub fn migrated() -> Self {
         FirstRun::default()
@@ -73,7 +81,10 @@ impl Settings {
     /// Settings for a unit with no `settings.toml` yet: nothing reaches the internet for the
     /// five first-start questions until they are answered.
     pub fn fresh() -> Settings {
-        let mut s = Settings { firstrun: FirstRun::fresh(), ..Default::default() };
+        let mut s = Settings {
+            firstrun: FirstRun::fresh(),
+            ..Default::default()
+        };
         s.network.radio_art = false;
         s.network.artwork_lookup = false;
         s.network.radio_directory = false;
@@ -125,7 +136,13 @@ pub const QUESTIONS: [Question; 5] = [
 
 /// The ids, in order.
 pub fn question_ids() -> [&'static str; 5] {
-    [QUESTIONS[0].id, QUESTIONS[1].id, QUESTIONS[2].id, QUESTIONS[3].id, QUESTIONS[4].id]
+    [
+        QUESTIONS[0].id,
+        QUESTIONS[1].id,
+        QUESTIONS[2].id,
+        QUESTIONS[3].id,
+        QUESTIONS[4].id,
+    ]
 }
 
 /// An answer to every question.
@@ -182,7 +199,9 @@ impl Answers {
 /// Settings).
 pub fn apply(s: &mut Settings, a: &Answers, now: &str) -> Result<(), String> {
     if s.firstrun.done {
-        return Err("The first-start questions are already answered. Change them in Settings.".into());
+        return Err(
+            "The first-start questions are already answered. Change them in Settings.".into(),
+        );
     }
     let on = |x: Answer| x == Answer::Allow;
     s.network.radio_art = on(a.radio_art);
@@ -190,8 +209,16 @@ pub fn apply(s: &mut Settings, a: &Answers, now: &str) -> Result<(), String> {
     s.network.radio_directory = on(a.radio_directory);
     s.network.firmware_release = on(a.firmware_release);
     s.network.web_links = on(a.web_links);
-    s.updates.mode = if on(a.firmware_release) { "notify".into() } else { "off".into() };
-    s.firstrun = FirstRun { done: true, how: "answered".into(), at: now.into() };
+    s.updates.mode = if on(a.firmware_release) {
+        "notify".into()
+    } else {
+        "off".into()
+    };
+    s.firstrun = FirstRun {
+        done: true,
+        how: "answered".into(),
+        at: now.into(),
+    };
     Ok(())
 }
 
@@ -200,15 +227,36 @@ mod tests {
     use super::*;
     use crate::netpolicy::Feature;
 
-    const GATED: [Feature; 5] = [Feature::RadioArt, Feature::ArtworkLookup, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates];
+    const GATED: [Feature; 5] = [
+        Feature::RadioArt,
+        Feature::ArtworkLookup,
+        Feature::RadioDirectory,
+        Feature::FirmwareRelease,
+        Feature::Updates,
+    ];
 
     fn all(a: Answer) -> Answers {
-        Answers { radio_art: a, artwork_lookup: a, radio_directory: a, firmware_release: a, web_links: a }
+        Answers {
+            radio_art: a,
+            artwork_lookup: a,
+            radio_directory: a,
+            firmware_release: a,
+            web_links: a,
+        }
     }
 
     #[test]
     fn five_questions_in_order_with_unique_ids() {
-        assert_eq!(question_ids(), ["radio_art", "artwork_lookup", "radio_directory", "firmware_release", "web_links"]);
+        assert_eq!(
+            question_ids(),
+            [
+                "radio_art",
+                "artwork_lookup",
+                "radio_directory",
+                "firmware_release",
+                "web_links"
+            ]
+        );
         for q in QUESTIONS {
             assert!(q.text.ends_with('?') && q.why.len() > 40, "{}", q.id);
             assert!(Answers::defaults().get(q.id).is_some());
@@ -219,9 +267,24 @@ mod tests {
     #[test]
     fn defaults_are_todays_network_defaults() {
         let d = Answers::defaults();
-        assert_eq!(d, Answers { radio_art: Answer::Allow, artwork_lookup: Answer::NotNow, radio_directory: Answer::Allow, firmware_release: Answer::Allow, web_links: Answer::Allow });
+        assert_eq!(
+            d,
+            Answers {
+                radio_art: Answer::Allow,
+                artwork_lookup: Answer::NotNow,
+                radio_directory: Answer::Allow,
+                firmware_release: Answer::Allow,
+                web_links: Answer::Allow
+            }
+        );
         let n = crate::netpolicy::Network::default();
-        assert!(n.radio_art && !n.artwork_lookup && n.radio_directory && n.firmware_release && n.web_links);
+        assert!(
+            n.radio_art
+                && !n.artwork_lookup
+                && n.radio_directory
+                && n.firmware_release
+                && n.web_links
+        );
     }
 
     #[test]
@@ -229,7 +292,13 @@ mod tests {
         let s = Settings::fresh();
         assert!(!s.firstrun.done);
         let n = &s.network;
-        assert!(!n.radio_art && !n.artwork_lookup && !n.radio_directory && !n.firmware_release && !n.web_links);
+        assert!(
+            !n.radio_art
+                && !n.artwork_lookup
+                && !n.radio_directory
+                && !n.firmware_release
+                && !n.web_links
+        );
         assert_eq!(s.updates.mode, "off");
         for f in GATED {
             let e = s.net_allows(f).unwrap_err();
@@ -255,14 +324,27 @@ mod tests {
     fn accepting_the_defaults_turns_on_what_is_on_today() {
         let mut s = Settings::fresh();
         apply(&mut s, &Answers::defaults(), "2026-12-08T22:00:00Z").unwrap();
-        assert!(s.firstrun.done && s.firstrun.how == "answered" && s.firstrun.at.starts_with("2026"));
+        assert!(
+            s.firstrun.done && s.firstrun.how == "answered" && s.firstrun.at.starts_with("2026")
+        );
         assert_eq!(s.network, crate::netpolicy::Network::default());
-        assert!(s.network.radio_directory && s.network.firmware_release, "pre-checked on");
+        assert!(
+            s.network.radio_directory && s.network.firmware_release,
+            "pre-checked on"
+        );
         assert_eq!(s.updates.mode, "notify");
-        for f in [Feature::RadioArt, Feature::RadioDirectory, Feature::FirmwareRelease, Feature::Updates] {
+        for f in [
+            Feature::RadioArt,
+            Feature::RadioDirectory,
+            Feature::FirmwareRelease,
+            Feature::Updates,
+        ] {
             assert!(s.net_allows(f).is_ok(), "{f:?}");
         }
-        assert!(s.net_allows(Feature::ArtworkLookup).is_err(), "artwork lookup stays off");
+        assert!(
+            s.net_allows(Feature::ArtworkLookup).is_err(),
+            "artwork lookup stays off"
+        );
     }
 
     #[test]
@@ -280,12 +362,20 @@ mod tests {
         let mut s = Settings::fresh();
         apply(&mut s, &all(Answer::NotNow), "t").unwrap();
         assert!(s.firstrun.done);
-        for f in [Feature::RadioArt, Feature::ArtworkLookup, Feature::RadioDirectory, Feature::FirmwareRelease] {
+        for f in [
+            Feature::RadioArt,
+            Feature::ArtworkLookup,
+            Feature::RadioDirectory,
+            Feature::FirmwareRelease,
+        ] {
             assert!(s.net_allows(f).is_err(), "{f:?}: switch is off");
         }
         assert!(!s.network.web_links);
         assert_eq!(s.updates.mode, "off");
-        assert!(s.net_allows(Feature::Updates).is_ok(), "an update check the owner starts by hand is not blocked");
+        assert!(
+            s.net_allows(Feature::Updates).is_ok(),
+            "an update check the owner starts by hand is not blocked"
+        );
     }
 
     #[test]
@@ -296,13 +386,26 @@ mod tests {
             let mut s = Settings::fresh();
             apply(&mut s, &a, "t").unwrap();
             let n = &s.network;
-            let on: Vec<&str> = [("radio_art", n.radio_art), ("artwork_lookup", n.artwork_lookup), ("radio_directory", n.radio_directory), ("firmware_release", n.firmware_release), ("web_links", n.web_links)]
-                .into_iter()
-                .filter(|(_, v)| *v)
-                .map(|(k, _)| k)
-                .collect();
+            let on: Vec<&str> = [
+                ("radio_art", n.radio_art),
+                ("artwork_lookup", n.artwork_lookup),
+                ("radio_directory", n.radio_directory),
+                ("firmware_release", n.firmware_release),
+                ("web_links", n.web_links),
+            ]
+            .into_iter()
+            .filter(|(_, v)| *v)
+            .map(|(k, _)| k)
+            .collect();
             assert_eq!(on, vec![id], "only {id} was allowed");
-            assert_eq!(s.updates.mode, if id == "firmware_release" { "notify" } else { "off" });
+            assert_eq!(
+                s.updates.mode,
+                if id == "firmware_release" {
+                    "notify"
+                } else {
+                    "off"
+                }
+            );
         }
         assert!(!all(Answer::Allow).clone().set("updates", Answer::NotNow));
     }
@@ -311,7 +414,9 @@ mod tests {
     fn answering_twice_is_refused() {
         let mut s = Settings::fresh();
         apply(&mut s, &all(Answer::Allow), "t").unwrap();
-        assert!(apply(&mut s, &all(Answer::NotNow), "t").unwrap_err().contains("already answered"));
+        assert!(apply(&mut s, &all(Answer::NotNow), "t")
+            .unwrap_err()
+            .contains("already answered"));
         assert!(s.network.radio_directory, "unchanged");
     }
 
@@ -337,8 +442,14 @@ mod tests {
         for f in [Feature::FirmwareRelease, Feature::Updates] {
             assert!(s.net_allows(f).is_ok(), "{f:?}");
         }
-        assert!(s.net_allows(Feature::RadioDirectory).is_err(), "its own switch stays off");
-        assert!(s.net_allows(Feature::RadioArt).is_err(), "its own switch stays off");
+        assert!(
+            s.net_allows(Feature::RadioDirectory).is_err(),
+            "its own switch stays off"
+        );
+        assert!(
+            s.net_allows(Feature::RadioArt).is_err(),
+            "its own switch stays off"
+        );
     }
 
     #[test]
@@ -346,7 +457,10 @@ mod tests {
         let t = "[firstrun]\ndone = true\nhow = \"answered\"\nat = \"2026-12-08T22:00:00Z\"\n\n[network]\nradio_directory = true\nfirmware_release = false\n";
         let s = Settings::from_toml(t).unwrap();
         assert!(s.firstrun.done && s.firstrun.how == "answered");
-        assert!(s.net_allows(Feature::RadioArt).is_ok(), "radio art keeps today's default for a unit that already answered");
+        assert!(
+            s.net_allows(Feature::RadioArt).is_ok(),
+            "radio art keeps today's default for a unit that already answered"
+        );
     }
 
     #[test]
@@ -360,13 +474,21 @@ mod tests {
     fn fresh_file_round_trips_unanswered() {
         let t = Settings::fresh().to_toml().unwrap();
         let s = Settings::from_toml(&t).unwrap();
-        assert!(!s.firstrun.done, "a file that has a [firstrun] table is not migrated");
+        assert!(
+            !s.firstrun.done,
+            "a file that has a [firstrun] table is not migrated"
+        );
         let mut a = s.clone();
         let mut ans = Answers::defaults();
         ans.set("firmware_release", Answer::NotNow);
         apply(&mut a, &ans, "t").unwrap();
         let b = Settings::from_toml(&a.to_toml().unwrap()).unwrap();
         assert!(b.firstrun.done && b.firstrun.how == "answered");
-        assert!(b.network.radio_directory && !b.network.firmware_release && b.network.radio_art && !b.network.artwork_lookup);
+        assert!(
+            b.network.radio_directory
+                && !b.network.firmware_release
+                && b.network.radio_art
+                && !b.network.artwork_lookup
+        );
     }
 }

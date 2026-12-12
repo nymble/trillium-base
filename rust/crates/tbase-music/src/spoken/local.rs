@@ -35,7 +35,10 @@ pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 pub use tbase_spoken_model::manifest::{Entry, FileRec, Manifest};
 
 pub fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 // ------------------------------------------------------------------------------- space
@@ -69,7 +72,13 @@ fn dev_of(p: &Path) -> Option<u64> {
 }
 
 pub fn status(l: &Local, mf: &Manifest) -> Status {
-    let mut s = Status { dir: l.dir_path().display().to_string(), root: l.root().display().to_string(), manifest: l.manifest_path().display().to_string(), cap_bytes: (l.cap_gb * GIB) as u64, ..Default::default() };
+    let mut s = Status {
+        dir: l.dir_path().display().to_string(),
+        root: l.root().display().to_string(),
+        manifest: l.manifest_path().display().to_string(),
+        cap_bytes: (l.cap_gb * GIB) as u64,
+        ..Default::default()
+    };
     (s.temp_count, s.temp_bytes) = mf.tier_bytes("temp");
     (s.pinned_count, s.pinned_bytes) = mf.tier_bytes("pinned");
     if !l.available() {
@@ -82,7 +91,8 @@ pub fn status(l: &Local, mf: &Manifest) -> Status {
         s.total_bytes = total;
         s.floor_bytes = floor_bytes(l, total);
     }
-    s.on_system_disk = dev_of(&l.dir_path()).is_some() && dev_of(Path::new("/")) == dev_of(&l.dir_path());
+    s.on_system_disk =
+        dev_of(&l.dir_path()).is_some() && dev_of(Path::new("/")) == dev_of(&l.dir_path());
     s
 }
 
@@ -96,9 +106,17 @@ fn wrapped(prog: &str) -> Command {
 }
 
 fn sha256_of(p: &Path) -> Result<String, String> {
-    let out = wrapped("sha256sum").arg("--").arg(p).output().map_err(|e| format!("sha256sum: {e}"))?;
+    let out = wrapped("sha256sum")
+        .arg("--")
+        .arg(p)
+        .output()
+        .map_err(|e| format!("sha256sum: {e}"))?;
     if !out.status.success() {
-        return Err(format!("sha256sum {}: {}", p.display(), String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "sha256sum {}: {}",
+            p.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     let t = String::from_utf8_lossy(&out.stdout);
     let h = t.split_whitespace().next().unwrap_or("").to_string();
@@ -113,9 +131,19 @@ fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
     if let Some(d) = dst.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
-    let out = wrapped("cp").arg("--no-preserve=mode,ownership,timestamps").arg("--").arg(src).arg(dst).output().map_err(|e| format!("cp: {e}"))?;
+    let out = wrapped("cp")
+        .arg("--no-preserve=mode,ownership,timestamps")
+        .arg("--")
+        .arg(src)
+        .arg(dst)
+        .output()
+        .map_err(|e| format!("cp: {e}"))?;
     if !out.status.success() {
-        return Err(format!("copy {}: {}", src.display(), String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "copy {}: {}",
+            src.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     // exFAT has no POSIX permissions; ignore failure on the library drive.
     #[cfg(unix)]
@@ -137,7 +165,9 @@ struct Src {
 }
 
 fn walk(dir: &Path, base: &Path, out: &mut Vec<Src>, depth: usize) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut v: Vec<_> = rd.flatten().collect();
     v.sort_by_key(|e| e.file_name());
     for e in v {
@@ -153,7 +183,15 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<Src>, depth: usize) {
             }
         } else if ft.is_file() {
             let size = e.metadata().map(|m| m.len()).unwrap_or(0);
-            out.push(Src { rel: p.strip_prefix(base).unwrap_or(&p).to_string_lossy().to_string(), abs: p, size });
+            out.push(Src {
+                rel: p
+                    .strip_prefix(base)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .to_string(),
+                abs: p,
+                size,
+            });
         }
     }
 }
@@ -184,7 +222,13 @@ const EXFAT_FORBIDDEN: &[char] = &[':', '?', '"', '*', '<', '>', '|', '\\'];
 pub fn sanitize_component(name: &str) -> String {
     let mut s: String = name
         .chars()
-        .map(|c| if EXFAT_FORBIDDEN.contains(&c) || c.is_control() { '_' } else { c })
+        .map(|c| {
+            if EXFAT_FORBIDDEN.contains(&c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     while s.ends_with('.') || s.ends_with(' ') {
         s.pop();
@@ -215,14 +259,27 @@ pub fn unique_name(used: &mut BTreeSet<String>, name: &str) -> String {
 /// Sanitize a relative path for exFAT, component by component. The second value is true when
 /// any component changed.
 pub fn sanitize_rel(rel: &str) -> (String, bool) {
-    let out: Vec<String> = rel.split('/').filter(|c| !c.is_empty()).map(sanitize_component).collect();
+    let out: Vec<String> = rel
+        .split('/')
+        .filter(|c| !c.is_empty())
+        .map(sanitize_component)
+        .collect();
     let s = out.join("/");
     (s.clone(), s != rel)
 }
 
 fn names_in(dir: &Path) -> BTreeSet<String> {
     std::fs::read_dir(dir)
-        .map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok().map(|n| n.to_ascii_lowercase())).collect())
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    e.file_name()
+                        .into_string()
+                        .ok()
+                        .map(|n| n.to_ascii_lowercase())
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -262,21 +319,47 @@ fn remote_for<'a>(cfg: &Config, it: &'a Item) -> Option<(Library, &'a Copy)> {
 pub fn plan(cfg: &Config, ix: &Index, ids: &[String], mode: &str, mf: &Manifest) -> Plan {
     let l = &cfg.local;
     let st = status(l, mf);
-    let mut p = Plan { mode: mode.into(), available: st.available, free_bytes: st.free_bytes, floor_bytes: st.floor_bytes, cap_bytes: st.cap_bytes, ..Default::default() };
+    let mut p = Plan {
+        mode: mode.into(),
+        available: st.available,
+        free_bytes: st.free_bytes,
+        floor_bytes: st.floor_bytes,
+        cap_bytes: st.cap_bytes,
+        ..Default::default()
+    };
     if !st.available {
         p.message = st.why_not;
         return p;
     }
     for id in ids {
         let Some(it) = ix.item(id) else {
-            p.items.push(PlanItem { id: id.clone(), title: id.clone(), bytes: 0, action: "skip".into(), reason: "not in the index".into() });
+            p.items.push(PlanItem {
+                id: id.clone(),
+                title: id.clone(),
+                bytes: 0,
+                action: "skip".into(),
+                reason: "not in the index".into(),
+            });
             continue;
         };
-        let mut pi = PlanItem { id: id.clone(), title: it.title.clone(), bytes: it.bytes, action: "copy".into(), reason: String::new() };
+        let mut pi = PlanItem {
+            id: id.clone(),
+            title: it.title.clone(),
+            bytes: it.bytes,
+            action: "copy".into(),
+            reason: String::new(),
+        };
         match mf.items.get(id) {
             Some(e) if e.tier == mode => {
                 pi.action = "have".into();
-                pi.reason = format!("already {}", if mode == "temp" { "kept offline" } else { "pinned" });
+                pi.reason = format!(
+                    "already {}",
+                    if mode == "temp" {
+                        "kept offline"
+                    } else {
+                        "pinned"
+                    }
+                );
             }
             Some(e) if e.tier == "pinned" && mode == "temp" => {
                 pi.action = "have".into();
@@ -305,13 +388,26 @@ pub fn plan(cfg: &Config, ix: &Index, ids: &[String], mode: &str, mf: &Manifest)
         p.items.push(pi);
     }
     let have_temp = st.temp_bytes;
-    p.temp_bytes_after = if mode == "temp" { have_temp + p.copy_bytes } else { have_temp };
-    let need = p.copy_bytes + 1024 * 1024 * p.items.iter().filter(|i| i.action == "copy").count() as u64;
+    p.temp_bytes_after = if mode == "temp" {
+        have_temp + p.copy_bytes
+    } else {
+        have_temp
+    };
+    let need =
+        p.copy_bytes + 1024 * 1024 * p.items.iter().filter(|i| i.action == "copy").count() as u64;
     p.fits = st.free_bytes >= need + st.floor_bytes;
     if !p.fits && p.copy_bytes > 0 {
-        p.message = format!("needs {} but only {} is free above the {} floor", human(need), human(st.free_bytes.saturating_sub(st.floor_bytes)), human(st.floor_bytes));
+        p.message = format!(
+            "needs {} but only {} is free above the {} floor",
+            human(need),
+            human(st.free_bytes.saturating_sub(st.floor_bytes)),
+            human(st.floor_bytes)
+        );
     } else if mode == "temp" && p.temp_bytes_after > st.cap_bytes && p.copy_bytes > 0 {
-        p.message = format!("the temporary cache ({} cap) will evict the oldest-used temporary copies", human(st.cap_bytes));
+        p.message = format!(
+            "the temporary cache ({} cap) will evict the oldest-used temporary copies",
+            human(st.cap_bytes)
+        );
     }
     p
 }
@@ -344,10 +440,20 @@ pub struct Progress {
 
 /// Copy one archive item to the local library and verify it. Returns the manifest entry; the
 /// caller stores it (and evicts). Nothing under the remote root is written.
-pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &AtomicBool, progress: &mut dyn FnMut(&Progress)) -> Result<Entry, String> {
+pub fn pull_item(
+    cfg: &Config,
+    ix: &Index,
+    id: &str,
+    tier: &str,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Entry, String> {
     let l = &cfg.local;
     if !l.available() {
-        return Err(format!("{} is not there (the drive is not mounted)", l.dir_path().display()));
+        return Err(format!(
+            "{} is not there (the drive is not mounted)",
+            l.dir_path().display()
+        ));
     }
     let it = ix.item(id).ok_or("not in the index")?;
     if it.id_source != "item.yaml" {
@@ -356,8 +462,15 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     let (rlib, rcopy) = remote_for(cfg, it).ok_or("no archive copy to pull from")?;
     let rroot = super::scan::expand(&rlib.root);
     let src_dir = rroot.join(&rcopy.path);
-    if !src_dir.is_dir() || std::fs::symlink_metadata(&src_dir).map(|m| m.file_type().is_symlink()).unwrap_or(true) {
-        return Err(format!("{}: not a folder in the archive (single files are not pulled)", rcopy.path));
+    if !src_dir.is_dir()
+        || std::fs::symlink_metadata(&src_dir)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(true)
+    {
+        return Err(format!(
+            "{}: not a folder in the archive (single files are not pulled)",
+            rcopy.path
+        ));
     }
     let local = cfg.local_library().ok_or("no local library")?;
     let lroot = super::scan::expand(&local.root);
@@ -373,10 +486,16 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     }
     let dest = lroot.join(&lrel);
     if dest.exists() {
-        return Err(format!("{} already exists on the drive; not overwriting it", dest.display()));
+        return Err(format!(
+            "{} already exists on the drive; not overwriting it",
+            dest.display()
+        ));
     }
     let parent_dir = dest.parent().unwrap_or(&lroot).to_path_buf();
-    let leaf = dest.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| lrel.clone());
+    let leaf = dest
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| lrel.clone());
     let used = names_in(&parent_dir);
     if used.contains(&leaf.to_ascii_lowercase()) {
         let mut used = used;
@@ -389,9 +508,17 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     }
     let dest = lroot.join(&lrel);
     if dest.exists() {
-        return Err(format!("{} already exists on the drive; not overwriting it", dest.display()));
+        return Err(format!(
+            "{} already exists on the drive; not overwriting it",
+            dest.display()
+        ));
     }
-    let mut pr = Progress { item_id: id.into(), title: it.title.clone(), phase: "listing".into(), ..Default::default() };
+    let mut pr = Progress {
+        item_id: id.into(),
+        title: it.title.clone(),
+        phase: "listing".into(),
+        ..Default::default()
+    };
     progress(&pr);
     let mut srcs: Vec<Src> = vec![];
     walk(&src_dir, &src_dir, &mut srcs, 0);
@@ -400,20 +527,38 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
     }
     let total: u64 = srcs.iter().map(|s| s.size).sum();
     // Series art travels with the item (one small file shared by the series).
-    let art = ix.series.iter().find(|g| g.members.contains(&it.id) && !g.cover.is_empty() && g.library == rlib.id).map(|g| g.cover.clone());
-    let art_src = art.as_ref().map(|r| {
-        let orig = local_rel(&rlib, r);
-        let (safe, _) = sanitize_rel(&orig);
-        (rroot.join(r), orig, safe)
-    }).filter(|(p, _, safe)| p.is_file() && safe_rel(safe));
+    let art = ix
+        .series
+        .iter()
+        .find(|g| g.members.contains(&it.id) && !g.cover.is_empty() && g.library == rlib.id)
+        .map(|g| g.cover.clone());
+    let art_src = art
+        .as_ref()
+        .map(|r| {
+            let orig = local_rel(&rlib, r);
+            let (safe, _) = sanitize_rel(&orig);
+            (rroot.join(r), orig, safe)
+        })
+        .filter(|(p, _, safe)| p.is_file() && safe_rel(safe));
     let (free, tot) = super::super::cache::disk_space(&l.dir_path())?;
     if free < total + floor_bytes(l, tot) {
-        return Err(format!("needs {} but only {} is free above the {} floor", human(total), human(free.saturating_sub(floor_bytes(l, tot))), human(floor_bytes(l, tot))));
+        return Err(format!(
+            "needs {} but only {} is free above the {} floor",
+            human(total),
+            human(free.saturating_sub(floor_bytes(l, tot))),
+            human(floor_bytes(l, tot))
+        ));
     }
     if tier == "temp" && total > (l.cap_gb * GIB) as u64 {
-        return Err(format!("{} is bigger than the {} cache cap", human(total), human((l.cap_gb * GIB) as u64)));
+        return Err(format!(
+            "{} is bigger than the {} cache cap",
+            human(total),
+            human((l.cap_gb * GIB) as u64)
+        ));
     }
-    let tsv = std::fs::read_to_string(src_dir.join("files.tsv")).map(|t| files_tsv(&t)).unwrap_or_default();
+    let tsv = std::fs::read_to_string(src_dir.join("files.tsv"))
+        .map(|t| files_tsv(&t))
+        .unwrap_or_default();
     let stage = l.staging().join(id);
     if stage.exists() {
         let _ = std::fs::remove_dir_all(&stage);
@@ -454,11 +599,20 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         progress(&pr);
         let got_size = std::fs::metadata(&dst).map(|m| m.len()).unwrap_or(0);
         if got_size != s.size {
-            return Err(fail(&stage, format!("{}: copied {got_size} bytes of {}", s.rel, s.size)));
+            return Err(fail(
+                &stage,
+                format!("{}: copied {got_size} bytes of {}", s.rel, s.size),
+            ));
         }
         let got = sha256_of(&dst).map_err(|e| fail(&stage, e))?;
         if got != expect {
-            return Err(fail(&stage, format!("{}: sha256 mismatch after copy (expected {expect}, got {got})", s.rel)));
+            return Err(fail(
+                &stage,
+                format!(
+                    "{}: sha256 mismatch after copy (expected {expect}, got {got})",
+                    s.rel
+                ),
+            ));
         }
         let orig = format!("{lrel}/{}", s.rel);
         let safe = format!("{lrel}/{safe_inner}");
@@ -466,7 +620,12 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         if mapped {
             path_mapped = true;
         }
-        recs.push(FileRec { rel: safe, src: if mapped { orig } else { String::new() }, size: s.size, sha256: got });
+        recs.push(FileRec {
+            rel: safe,
+            src: if mapped { orig } else { String::new() },
+            size: s.size,
+            sha256: got,
+        });
         pr.files_done += 1;
         pr.bytes_done += s.size;
         progress(&pr);
@@ -483,20 +642,32 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
                 return Err(fail(&stage, format!("{arel}: sha256 mismatch after copy")));
             }
             let size = std::fs::metadata(&stg).map(|m| m.len()).unwrap_or(0);
-            shared.push(FileRec { rel: arel.clone(), src: if arel != orig { orig } else { String::new() }, size, sha256: h });
+            shared.push(FileRec {
+                rel: arel.clone(),
+                src: if arel != orig { orig } else { String::new() },
+                size,
+                sha256: h,
+            });
             art_stage = Some((stg, adst));
         } else if let Ok(md) = std::fs::metadata(&adst) {
             if let Ok(h) = sha256_of(&adst) {
-                shared.push(FileRec { rel: arel.clone(), src: if arel != orig { orig } else { String::new() }, size: md.len(), sha256: h });
+                shared.push(FileRec {
+                    rel: arel.clone(),
+                    src: if arel != orig { orig } else { String::new() },
+                    size: md.len(),
+                    sha256: h,
+                });
             }
         }
     }
     pr.phase = "finishing".into();
     progress(&pr);
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| fail(&stage, format!("{}: {e}", parent.display())))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| fail(&stage, format!("{}: {e}", parent.display())))?;
     }
-    std::fs::rename(&stage_item, &dest).map_err(|e| fail(&stage, format!("moving into place: {e}")))?;
+    std::fs::rename(&stage_item, &dest)
+        .map_err(|e| fail(&stage, format!("moving into place: {e}")))?;
     if let Some((from, to)) = art_stage {
         if let Some(parent) = to.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -519,7 +690,13 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
         pulled_at: t,
         verified_at: t,
         last_used: t,
-        sha_from: if from_tsv == srcs.len() { "files.tsv".into() } else if from_tsv == 0 { "source".into() } else { "files.tsv+source".into() },
+        sha_from: if from_tsv == srcs.len() {
+            "files.tsv".into()
+        } else if from_tsv == 0 {
+            "source".into()
+        } else {
+            "files.tsv+source".into()
+        },
         path_mapped,
         ..Default::default()
     })
@@ -529,7 +706,11 @@ pub fn pull_item(cfg: &Config, ix: &Index, id: &str, tier: &str, cancel: &Atomic
 
 /// Delete a local copy's files (only those the manifest lists, only under `lroot`), then any
 /// folders left empty. Series art is kept while another copy lists it. Returns bytes freed.
-pub fn remove_entry(lroot: &Path, e: &Entry, others: &BTreeMap<String, Entry>) -> Result<u64, String> {
+pub fn remove_entry(
+    lroot: &Path,
+    e: &Entry,
+    others: &BTreeMap<String, Entry>,
+) -> Result<u64, String> {
     let mut freed = 0u64;
     let drop_file = |rel: &str| -> Result<u64, String> {
         if !safe_rel(rel) {
@@ -554,7 +735,11 @@ pub fn remove_entry(lroot: &Path, e: &Entry, others: &BTreeMap<String, Entry>) -
     for f in &e.files {
         freed += drop_file(&f.rel)?;
     }
-    let held: BTreeSet<&str> = others.values().filter(|o| o.item_id != e.item_id).flat_map(|o| o.shared.iter().map(|f| f.rel.as_str())).collect();
+    let held: BTreeSet<&str> = others
+        .values()
+        .filter(|o| o.item_id != e.item_id)
+        .flat_map(|o| o.shared.iter().map(|f| f.rel.as_str()))
+        .collect();
     for f in &e.shared {
         if !held.contains(f.rel.as_str()) {
             freed += drop_file(&f.rel)?;
@@ -574,7 +759,15 @@ pub fn evict(l: &Local, mf: &mut Manifest, keep: &[String]) -> Vec<String> {
         if used <= cap {
             break;
         }
-        let Some(victim) = mf.items.values().filter(|e| e.tier == "temp" && !keep.contains(&e.item_id)).min_by_key(|e| e.last_used).map(|e| e.item_id.clone()) else { break };
+        let Some(victim) = mf
+            .items
+            .values()
+            .filter(|e| e.tier == "temp" && !keep.contains(&e.item_id))
+            .min_by_key(|e| e.last_used)
+            .map(|e| e.item_id.clone())
+        else {
+            break;
+        };
         let e = mf.items.get(&victim).cloned().unwrap();
         if remove_entry(&lroot, &e, &mf.items).is_err() {
             break;
@@ -591,7 +784,9 @@ pub fn evict(l: &Local, mf: &mut Manifest, keep: &[String]) -> Vec<String> {
 /// whose folder exists is a copy of that item; a copy whose folder is gone is dropped (an item
 /// that then has no copy at all leaves the index). Tier, size and last use come from the manifest.
 pub fn sync_index(ix: &mut Index, cfg: &Config, mf: &Manifest) {
-    let Some(local) = cfg.local_library() else { return };
+    let Some(local) = cfg.local_library() else {
+        return;
+    };
     let lroot = super::scan::expand(&local.root);
     if !cfg.local.available() {
         // The drive is not attached: keep what the last manifest knew, marked offline, so
@@ -603,7 +798,15 @@ pub fn sync_index(ix: &mut Index, cfg: &Config, mf: &Manifest) {
                 have = true;
             }
             if let (false, Some(e)) = (have, mf.items.get(&it.id)) {
-                it.copies.push(Copy { library: local.id.clone(), kind: "local".into(), path: e.local_path.clone(), tier: e.tier.clone(), bytes: e.bytes, last_used: e.last_used, offline: true });
+                it.copies.push(Copy {
+                    library: local.id.clone(),
+                    kind: "local".into(),
+                    path: e.local_path.clone(),
+                    tier: e.tier.clone(),
+                    bytes: e.bytes,
+                    last_used: e.last_used,
+                    offline: true,
+                });
             }
         }
         // Prefer an online copy as the item's description.
@@ -638,7 +841,15 @@ pub fn sync_index(ix: &mut Index, cfg: &Config, mf: &Manifest) {
         });
         if let (false, Some(e)) = (found, man) {
             if lroot.join(&e.local_path).is_dir() {
-                it.copies.push(Copy { library: local.id.clone(), kind: "local".into(), path: e.local_path.clone(), tier: e.tier.clone(), bytes: e.bytes, last_used: e.last_used, offline: false });
+                it.copies.push(Copy {
+                    library: local.id.clone(),
+                    kind: "local".into(),
+                    path: e.local_path.clone(),
+                    tier: e.tier.clone(),
+                    bytes: e.bytes,
+                    last_used: e.last_used,
+                    offline: false,
+                });
             }
         }
     }
@@ -707,13 +918,36 @@ mod tests {
         std::fs::write(item.join("02.mp3"), &b).unwrap();
         std::fs::write(item.join("cover.jpg"), b"jpg").unwrap();
         std::fs::write(item.join("Extras/chapters.tsv"), b"x").unwrap();
-        std::fs::write(item.join("files.tsv"), format!("01.mp3\t5000\t{}\taudio/mpeg\n02.mp3\t3000\t{}\taudio/mpeg\n", sha(&a), sha(&b))).unwrap();
-        std::fs::write(item.join("item.yaml"), "item_id: 11111111-2222-3333-4444-555555555555\ntitle: Some Title\nbytes: 8001\n").unwrap();
+        std::fs::write(
+            item.join("files.tsv"),
+            format!(
+                "01.mp3\t5000\t{}\taudio/mpeg\n02.mp3\t3000\t{}\taudio/mpeg\n",
+                sha(&a),
+                sha(&b)
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            item.join("item.yaml"),
+            "item_id: 11111111-2222-3333-4444-555555555555\ntitle: Some Title\nbytes: 8001\n",
+        )
+        .unwrap();
         let data = base.join("data");
         std::fs::create_dir_all(&data).unwrap();
         let mut cfg = Config::default();
-        cfg.library.push(Library { id: "nas".into(), name: "Spoken".into(), root: nas.display().to_string(), scan: vec!["Spoken".into()], ..Default::default() });
-        cfg.local = Local { dir: data.display().to_string(), cap_gb: 1.0, floor_gb: 0.0, ..Default::default() };
+        cfg.library.push(Library {
+            id: "nas".into(),
+            name: "Spoken".into(),
+            root: nas.display().to_string(),
+            scan: vec!["Spoken".into()],
+            ..Default::default()
+        });
+        cfg.local = Local {
+            dir: data.display().to_string(),
+            cap_gb: 1.0,
+            floor_gb: 0.0,
+            ..Default::default()
+        };
         (base, data, cfg)
     }
 
@@ -727,7 +961,15 @@ mod tests {
         let (_base, data, cfg) = setup("offline");
         let ix = built(&cfg);
         let id = ix.items[0].id.clone();
-        let e = pull_item(&cfg, &ix, &id, "pinned", &AtomicBool::new(false), &mut |_| {}).unwrap();
+        let e = pull_item(
+            &cfg,
+            &ix,
+            &id,
+            "pinned",
+            &AtomicBool::new(false),
+            &mut |_| {},
+        )
+        .unwrap();
         let mut mf = Manifest::default();
         mf.items.insert(id.clone(), e);
         mf.save(&cfg.local.manifest_path()).unwrap();
@@ -741,7 +983,11 @@ mod tests {
         assert_eq!(lc.len(), 1);
         assert!(lc[0].offline, "local copy kept, marked offline");
         assert_eq!(it.library, "nas", "described by the copy that is online");
-        assert_eq!(it.availability(), "remote", "plays from the NAS while the drive is away");
+        assert_eq!(
+            it.availability(),
+            "remote",
+            "plays from the NAS while the drive is away"
+        );
         let (lib, _) = locate(&cfg, it, &format!("{}/01.mp3", it.path));
         assert_eq!(lib, "nas", "an offline copy is never played");
         // Reattach: no rescan needed for the copy to come back online.
@@ -751,19 +997,28 @@ mod tests {
         let it = on.item(&id).unwrap();
         assert!(it.copies.iter().any(|c| c.kind == "local" && !c.offline));
         assert_eq!(it.availability(), "pinned");
-        assert_eq!(locate(&cfg, it, &format!("{}/01.mp3", it.path)).0, "pi-spoken");
+        assert_eq!(
+            locate(&cfg, it, &format!("{}/01.mp3", it.path)).0,
+            "pi-spoken"
+        );
     }
 
     #[test]
     fn files_tsv_rows() {
-        let m = files_tsv(&format!("a.mp3\t10\t{}\taudio/mpeg\nbad\tx\ty\n", "ab".repeat(32)));
+        let m = files_tsv(&format!(
+            "a.mp3\t10\t{}\taudio/mpeg\nbad\tx\ty\n",
+            "ab".repeat(32)
+        ));
         assert_eq!(m.len(), 1);
         assert_eq!(m["a.mp3"].0, 10);
     }
 
     #[test]
     fn local_rel_drops_the_scan_folder() {
-        let l = Library { scan: vec!["Spoken".into()], ..Default::default() };
+        let l = Library {
+            scan: vec!["Spoken".into()],
+            ..Default::default()
+        };
         assert_eq!(local_rel(&l, "Spoken/A/B (1999)"), "A/B (1999)");
         assert_eq!(local_rel(&l, "Other/A"), "Other/A");
     }
@@ -775,17 +1030,31 @@ mod tests {
         assert_eq!(ix.items.len(), 1);
         let id = ix.items[0].id.clone();
         assert_eq!(ix.items[0].bytes, 8001);
-        let plan0 = plan(&cfg, &ix, std::slice::from_ref(&id), "temp", &Manifest::default());
+        let plan0 = plan(
+            &cfg,
+            &ix,
+            std::slice::from_ref(&id),
+            "temp",
+            &Manifest::default(),
+        );
         assert_eq!(plan0.items[0].action, "copy");
         assert!(plan0.fits);
         let mut seen = vec![];
-        let e = pull_item(&cfg, &ix, &id, "temp", &AtomicBool::new(false), &mut |p| seen.push(p.phase.clone())).unwrap();
+        let e = pull_item(&cfg, &ix, &id, "temp", &AtomicBool::new(false), &mut |p| {
+            seen.push(p.phase.clone())
+        })
+        .unwrap();
         assert!(seen.contains(&"verifying".to_string()));
         assert_eq!(e.local_path, "Some Creator/Some Title (2001)");
         assert_eq!(e.sha_from, "files.tsv+source");
         assert_eq!(e.files.len(), 6); // 2 audio + cover + chapters.tsv + files.tsv + item.yaml
         let root = cfg.local.root();
-        assert_eq!(std::fs::read(root.join("Some Creator/Some Title (2001)/01.mp3")).unwrap().len(), 5000);
+        assert_eq!(
+            std::fs::read(root.join("Some Creator/Some Title (2001)/01.mp3"))
+                .unwrap()
+                .len(),
+            5000
+        );
         assert!(!cfg.local.staging().join(&id).exists());
         let mut mf = Manifest::default();
         mf.items.insert(id.clone(), e.clone());
@@ -797,17 +1066,27 @@ mod tests {
         let mut ix3 = built(&cfg);
         sync_index(&mut ix3, &cfg, &Manifest::load(&cfg.local.manifest_path()));
         assert_eq!(ix3.items[0].availability(), "temp");
-        let (lib, rel) = locate(&cfg, &ix3.items[0], &format!("{}/01.mp3", ix3.items[0].path));
+        let (lib, rel) = locate(
+            &cfg,
+            &ix3.items[0],
+            &format!("{}/01.mp3", ix3.items[0].path),
+        );
         assert_eq!(lib, "pi-spoken");
         assert_eq!(rel, "Some Creator/Some Title (2001)/01.mp3");
         // pulling again is refused, not overwritten
-        assert!(pull_item(&cfg, &ix, &id, "temp", &AtomicBool::new(false), &mut |_| {}).unwrap_err().contains("already exists"));
+        assert!(
+            pull_item(&cfg, &ix, &id, "temp", &AtomicBool::new(false), &mut |_| {})
+                .unwrap_err()
+                .contains("already exists")
+        );
         // removal deletes only what the manifest lists and tidies empty folders
         let freed = remove_entry(&root, &e, &mf.items).unwrap();
         assert!(freed >= 8001);
         assert!(!root.join("Some Creator").exists());
         // the archive is untouched
-        assert!(base.join("nas/Spoken/Some Creator/Some Title (2001)/01.mp3").is_file());
+        assert!(base
+            .join("nas/Spoken/Some Creator/Some Title (2001)/01.mp3")
+            .is_file());
         let _ = (data, std::fs::remove_dir_all(&base));
     }
 
@@ -818,7 +1097,15 @@ mod tests {
         std::fs::write(item.join("02.mp3"), vec![1u8; 3000]).unwrap(); // same size, wrong content
         let ix = built(&cfg);
         let id = ix.items[0].id.clone();
-        let err = pull_item(&cfg, &ix, &id, "pinned", &AtomicBool::new(false), &mut |_| {}).unwrap_err();
+        let err = pull_item(
+            &cfg,
+            &ix,
+            &id,
+            "pinned",
+            &AtomicBool::new(false),
+            &mut |_| {},
+        )
+        .unwrap_err();
         assert!(err.contains("sha256 mismatch"), "{err}");
         assert!(!cfg.local.root().join("Some Creator").exists());
         assert!(!cfg.local.staging().join(&id).exists());
@@ -834,8 +1121,25 @@ mod tests {
         let id = ix.items[0].id.clone();
         let st = status(&cfg.local, &Manifest::default());
         assert!(!st.available && st.why_not.contains("not mounted"));
-        assert!(!plan(&cfg, &ix, std::slice::from_ref(&id), "pinned", &Manifest::default()).available);
-        assert!(pull_item(&cfg, &ix, &id, "pinned", &AtomicBool::new(false), &mut |_| {}).is_err());
+        assert!(
+            !plan(
+                &cfg,
+                &ix,
+                std::slice::from_ref(&id),
+                "pinned",
+                &Manifest::default()
+            )
+            .available
+        );
+        assert!(pull_item(
+            &cfg,
+            &ix,
+            &id,
+            "pinned",
+            &AtomicBool::new(false),
+            &mut |_| {}
+        )
+        .is_err());
         assert!(!base.join("nodrive").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -846,14 +1150,35 @@ mod tests {
         cfg.local.cap_gb = 100.0 / GIB * 1.0; // 100 bytes
         let root = cfg.local.root();
         let mut mf = Manifest::default();
-        for (id, tier, used, rel) in [("a", "temp", 10u64, "A/x"), ("b", "temp", 20, "B/x"), ("c", "pinned", 5, "C/x")] {
+        for (id, tier, used, rel) in [
+            ("a", "temp", 10u64, "A/x"),
+            ("b", "temp", 20, "B/x"),
+            ("c", "pinned", 5, "C/x"),
+        ] {
             std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
             std::fs::write(root.join(rel), vec![0u8; 80]).unwrap();
-            mf.items.insert(id.into(), Entry { item_id: id.into(), tier: tier.into(), bytes: 80, last_used: used, files: vec![FileRec { rel: rel.into(), size: 80, sha256: String::new(), ..Default::default() }], ..Default::default() });
+            mf.items.insert(
+                id.into(),
+                Entry {
+                    item_id: id.into(),
+                    tier: tier.into(),
+                    bytes: 80,
+                    last_used: used,
+                    files: vec![FileRec {
+                        rel: rel.into(),
+                        size: 80,
+                        sha256: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
         }
         let gone = evict(&cfg.local, &mut mf, &["b".into()]);
         assert_eq!(gone, vec!["a".to_string()]);
-        assert!(root.join("B/x").exists() && root.join("C/x").exists() && !root.join("A/x").exists());
+        assert!(
+            root.join("B/x").exists() && root.join("C/x").exists() && !root.join("A/x").exists()
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -875,5 +1200,4 @@ mod tests {
         assert_eq!(unique_name(&mut used, "Foo"), "Foo_2");
         assert_eq!(unique_name(&mut used, "bar"), "bar");
     }
-
 }

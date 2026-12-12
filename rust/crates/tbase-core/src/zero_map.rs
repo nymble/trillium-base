@@ -46,16 +46,42 @@ pub struct Spec {
 
 /// Groups in signal-flow order, as the editor shows them.
 pub const GROUPS: &[(&str, &str, &str)] = &[
-    ("source", "What plays the notes", "Mode and the touch strip voice"),
+    (
+        "source",
+        "What plays the notes",
+        "Mode and the touch strip voice",
+    ),
     ("notes", "Notes", "Pitch layout for touch and tilt modes"),
-    ("strikes", "Taps and strikes", "Percussion: one note per strike direction, on the drum channel"),
-    ("motion", "Motion controllers", "Tilt and rotation as MIDI CC"),
-    ("tilt", "Tilt modes", "Tilt notes, theremin and tilt + strike"),
+    (
+        "strikes",
+        "Taps and strikes",
+        "Percussion: one note per strike direction, on the drum channel",
+    ),
+    (
+        "motion",
+        "Motion controllers",
+        "Tilt and rotation as MIDI CC",
+    ),
+    (
+        "tilt",
+        "Tilt modes",
+        "Tilt notes, theremin and tilt + strike",
+    ),
     ("flick", "Flick gestures", "Fast turns play notes"),
 ];
 
-const MODES: &[(u16, &str)] = &[(0, "Touch strip"), (1, "Tilt notes"), (2, "Theremin"), (3, "Tilt + strike")];
-const SCALES: &[(u16, &str)] = &[(0, "Chromatic"), (1, "Major pentatonic"), (2, "Major"), (3, "Natural minor")];
+const MODES: &[(u16, &str)] = &[
+    (0, "Touch strip"),
+    (1, "Tilt notes"),
+    (2, "Theremin"),
+    (3, "Tilt + strike"),
+];
+const SCALES: &[(u16, &str)] = &[
+    (0, "Chromatic"),
+    (1, "Major pentatonic"),
+    (2, "Major"),
+    (3, "Natural minor"),
+];
 const PITCH: &[(u16, &str)] = &[(0, "Continuous bend"), (1, "Stepped notes")];
 const SOURCES: &[(u16, &str)] = &[
     (0, "Off"),
@@ -68,13 +94,31 @@ const SOURCES: &[(u16, &str)] = &[
     (7, "Roll, centred"),
 ];
 const AXES: &[(u16, &str)] = &[(0, "Off"), (1, "X axis"), (2, "Y axis"), (3, "Z axis")];
-const DIRS: &[(u16, &str)] = &[(0, "Off (every tap plays the tap note)"), (2, "Down / up"), (4, "Down / up / left / right"), (6, "All six directions")];
+const DIRS: &[(u16, &str)] = &[
+    (0, "Off (every tap plays the tap note)"),
+    (2, "Down / up"),
+    (4, "Down / up / left / right"),
+    (6, "All six directions"),
+];
 const ZONES: &[(u16, &str)] = &[(0, "Equal"), (1, "Finer near level")];
 const NONE: &[(u16, &str)] = &[];
 
 macro_rules! p {
     ($id:expr, $key:expr, $name:expr, $group:expr, $kind:expr, $min:expr, $max:expr, $def:expr, $unit:expr, $choices:expr, $since:expr, $help:expr) => {
-        Spec { id: $id, key: $key, name: $name, group: $group, kind: $kind, min: $min, max: $max, default: $def, unit: $unit, choices: $choices, help: $help, since: $since }
+        Spec {
+            id: $id,
+            key: $key,
+            name: $name,
+            group: $group,
+            kind: $kind,
+            min: $min,
+            max: $max,
+            default: $def,
+            unit: $unit,
+            choices: $choices,
+            help: $help,
+            since: $since,
+        }
     };
 }
 
@@ -135,14 +179,19 @@ pub fn lookup(name: &str) -> Option<&'static Spec> {
         return spec(id);
     }
     let l = n.to_ascii_lowercase().replace([' ', '-'], "_");
-    SPECS.iter().find(|s| s.key == l || s.name.to_ascii_lowercase().replace([' ', '-'], "_") == l)
+    SPECS
+        .iter()
+        .find(|s| s.key == l || s.name.to_ascii_lowercase().replace([' ', '-'], "_") == l)
 }
 
 /// Checks one value with the firmware's rule (rejected, never clamped).
 pub fn validate(id: u8, v: u16) -> Result<(), String> {
     let s = spec(id).ok_or_else(|| format!("unknown parameter {id}"))?;
     if v < s.min || v > s.max {
-        return Err(format!("{} ({id}) must be {}..={}, got {v}", s.name, s.min, s.max));
+        return Err(format!(
+            "{} ({id}) must be {}..={}, got {v}",
+            s.name, s.min, s.max
+        ));
     }
     if id == 31 && v % 2 == 1 {
         return Err("Strike directions (31) takes 0, 2, 4 or 6".into());
@@ -163,7 +212,11 @@ pub fn parse_value(s: &Spec, text: &str) -> Result<u16, String> {
             _ => return Err(format!("{}: on or off", s.name)),
         },
         Kind::Channel => {
-            let n: u16 = lower.trim_start_matches("ch").trim().parse().map_err(|_| format!("{}: channel 1..16", s.name))?;
+            let n: u16 = lower
+                .trim_start_matches("ch")
+                .trim()
+                .parse()
+                .map_err(|_| format!("{}: channel 1..16", s.name))?;
             if !(1..=16).contains(&n) {
                 return Err(format!("{}: channel 1..16", s.name));
             }
@@ -171,13 +224,28 @@ pub fn parse_value(s: &Spec, text: &str) -> Result<u16, String> {
         }
         Kind::Note => match t.parse::<u16>() {
             Ok(n) => n,
-            Err(_) => note_number(t).ok_or_else(|| format!("{}: a MIDI note number or a name like C4 or F#2", s.name))? as u16,
+            Err(_) => note_number(t)
+                .ok_or_else(|| format!("{}: a MIDI note number or a name like C4 or F#2", s.name))?
+                as u16,
         },
         Kind::Choice => match t.parse::<u16>() {
             Ok(n) => n,
-            Err(_) => s.choices.iter().find(|(_, l)| l.to_ascii_lowercase().starts_with(&lower)).map(|c| c.0).ok_or_else(|| format!("{}: one of {}", s.name, s.choices.iter().map(|c| c.1).collect::<Vec<_>>().join(", ")))?,
+            Err(_) => s
+                .choices
+                .iter()
+                .find(|(_, l)| l.to_ascii_lowercase().starts_with(&lower))
+                .map(|c| c.0)
+                .ok_or_else(|| {
+                    format!(
+                        "{}: one of {}",
+                        s.name,
+                        s.choices.iter().map(|c| c.1).collect::<Vec<_>>().join(", ")
+                    )
+                })?,
         },
-        _ => t.parse::<u16>().map_err(|_| format!("{}: a number", s.name))?,
+        _ => t
+            .parse::<u16>()
+            .map_err(|_| format!("{}: a number", s.name))?,
     };
     validate(s.id, v)?;
     Ok(v)
@@ -208,22 +276,76 @@ pub fn note_number(s: &str) -> Option<u8> {
 }
 
 pub fn note_name(n: u16) -> String {
-    const N: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const N: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
     format!("{}{}", N[(n % 12) as usize], n as i32 / 12 - 1)
 }
 
 /// General MIDI percussion names (notes 27–87), for the drum note pickers.
 pub fn gm_drum(n: u16) -> &'static str {
     const T: [&str; 61] = [
-        "High Q", "Slap", "Scratch Push", "Scratch Pull", "Sticks", "Square Click", "Metronome Click", "Metronome Bell",
-        "Acoustic Bass Drum", "Bass Drum 1", "Side Stick", "Acoustic Snare", "Hand Clap", "Electric Snare", "Low Floor Tom",
-        "Closed Hi-Hat", "High Floor Tom", "Pedal Hi-Hat", "Low Tom", "Open Hi-Hat", "Low-Mid Tom", "Hi-Mid Tom",
-        "Crash Cymbal 1", "High Tom", "Ride Cymbal 1", "Chinese Cymbal", "Ride Bell", "Tambourine", "Splash Cymbal",
-        "Cowbell", "Crash Cymbal 2", "Vibraslap", "Ride Cymbal 2", "Hi Bongo", "Low Bongo", "Mute Hi Conga",
-        "Open Hi Conga", "Low Conga", "High Timbale", "Low Timbale", "High Agogo", "Low Agogo", "Cabasa", "Maracas",
-        "Short Whistle", "Long Whistle", "Short Guiro", "Long Guiro", "Claves", "Hi Wood Block", "Low Wood Block",
-        "Mute Cuica", "Open Cuica", "Mute Triangle", "Open Triangle", "Shaker", "Jingle Bell", "Bell Tree", "Castanets",
-        "Mute Surdo", "Open Surdo",
+        "High Q",
+        "Slap",
+        "Scratch Push",
+        "Scratch Pull",
+        "Sticks",
+        "Square Click",
+        "Metronome Click",
+        "Metronome Bell",
+        "Acoustic Bass Drum",
+        "Bass Drum 1",
+        "Side Stick",
+        "Acoustic Snare",
+        "Hand Clap",
+        "Electric Snare",
+        "Low Floor Tom",
+        "Closed Hi-Hat",
+        "High Floor Tom",
+        "Pedal Hi-Hat",
+        "Low Tom",
+        "Open Hi-Hat",
+        "Low-Mid Tom",
+        "Hi-Mid Tom",
+        "Crash Cymbal 1",
+        "High Tom",
+        "Ride Cymbal 1",
+        "Chinese Cymbal",
+        "Ride Bell",
+        "Tambourine",
+        "Splash Cymbal",
+        "Cowbell",
+        "Crash Cymbal 2",
+        "Vibraslap",
+        "Ride Cymbal 2",
+        "Hi Bongo",
+        "Low Bongo",
+        "Mute Hi Conga",
+        "Open Hi Conga",
+        "Low Conga",
+        "High Timbale",
+        "Low Timbale",
+        "High Agogo",
+        "Low Agogo",
+        "Cabasa",
+        "Maracas",
+        "Short Whistle",
+        "Long Whistle",
+        "Short Guiro",
+        "Long Guiro",
+        "Claves",
+        "Hi Wood Block",
+        "Low Wood Block",
+        "Mute Cuica",
+        "Open Cuica",
+        "Mute Triangle",
+        "Open Triangle",
+        "Shaker",
+        "Jingle Bell",
+        "Bell Tree",
+        "Castanets",
+        "Mute Surdo",
+        "Open Surdo",
     ];
     if (27..=87).contains(&n) {
         T[(n - 27) as usize]
@@ -264,20 +386,20 @@ fn with(base: &[(u8, u16)], over: &[(u8, u16)]) -> Vec<(u8, u16)> {
 /// The drum-kit mapping: six strike directions on GM channel 10, laid out like a kit
 /// in front of the player. Every note exists in the VCSL kits on the Base.
 pub const KIT: &[(u8, u16)] = &[
-    (8, 0),    // no controllers: the kit wants notes only
-    (11, 1),   // tap percussion on
-    (12, 9),   // channel 10
-    (13, 38),  // unclear direction: snare
-    (14, 0),   // touch-strip mode (strikes come from the motion sensor)
-    (25, 70),  // a little more sensitive than default
-    (26, 90),  // allow faster rolls
-    (31, 6),   // all six directions
-    (32, 38),  // down: snare
-    (33, 49),  // up: crash
-    (34, 36),  // left: kick
-    (35, 42),  // right: closed hi-hat
-    (36, 45),  // forward: low tom
-    (37, 46),  // back: open hi-hat
+    (8, 0),   // no controllers: the kit wants notes only
+    (11, 1),  // tap percussion on
+    (12, 9),  // channel 10
+    (13, 38), // unclear direction: snare
+    (14, 0),  // touch-strip mode (strikes come from the motion sensor)
+    (25, 70), // a little more sensitive than default
+    (26, 90), // allow faster rolls
+    (31, 6),  // all six directions
+    (32, 38), // down: snare
+    (33, 49), // up: crash
+    (34, 36), // left: kick
+    (35, 42), // right: closed hi-hat
+    (36, 45), // forward: low tom
+    (37, 46), // back: open hi-hat
 ];
 
 pub fn builtin_presets() -> Vec<MapPreset> {
@@ -321,11 +443,21 @@ pub fn from_trill_preset(v: &Value) -> Result<(String, Vec<(u8, u16)>), String> 
     if v.get("version").and_then(|x| x.as_u64()) != Some(1) {
         return Err("unsupported trill-preset version".into());
     }
-    let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("Imported").to_string();
-    let vals = v.get("values").and_then(|x| x.as_object()).ok_or("missing values")?;
+    let name = v
+        .get("name")
+        .and_then(|x| x.as_str())
+        .unwrap_or("Imported")
+        .to_string();
+    let vals = v
+        .get("values")
+        .and_then(|x| x.as_object())
+        .ok_or("missing values")?;
     let mut out = defaults();
     for (k, x) in vals {
-        let s = SPECS.iter().find(|s| s.key == k).ok_or_else(|| format!("unknown key {k}"))?;
+        let s = SPECS
+            .iter()
+            .find(|s| s.key == k)
+            .ok_or_else(|| format!("unknown key {k}"))?;
         let n = x.as_u64().ok_or_else(|| format!("{k}: not a number"))?;
         let n = u16::try_from(n).map_err(|_| format!("{k}: out of range"))?;
         validate(s.id, n)?;
@@ -345,16 +477,30 @@ pub fn supported(id: u8, caps: u8) -> bool {
 
 /// One-line plain description of what a mapping does, for the console and CLI.
 pub fn describe(values: &[(u8, u16)]) -> String {
-    let g = |id: u8| values.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or_else(|| spec(id).map(|s| s.default).unwrap_or(0));
+    let g = |id: u8| {
+        values
+            .iter()
+            .find(|x| x.0 == id)
+            .map(|x| x.1)
+            .unwrap_or_else(|| spec(id).map(|s| s.default).unwrap_or(0))
+    };
     let mut parts = vec![];
     let mode = g(14);
     // Touch-strip mode is listed last when taps play: a motion-only Zero has no strip.
     let strip_last = mode == 0 && g(11) == 1;
     let lead = match mode {
-        1 => format!("tilt notes from {} over {} semitones", note_name(g(2)), g(3)),
+        1 => format!(
+            "tilt notes from {} over {} semitones",
+            note_name(g(2)),
+            g(3)
+        ),
         2 => format!("theremin from {}", note_name(g(2))),
         3 => "tilt chooses, strike plays".to_string(),
-        _ => format!("touch strip (if fitted) from {} on ch {}", note_name(g(2)), g(1) + 1),
+        _ => format!(
+            "touch strip (if fitted) from {} on ch {}",
+            note_name(g(2)),
+            g(1) + 1
+        ),
     };
     if !strip_last {
         parts.push(lead.clone());
@@ -363,10 +509,16 @@ pub fn describe(values: &[(u8, u16)]) -> String {
         let ch = g(12) + 1;
         let dirs = g(31);
         if dirs == 0 {
-            parts.push(format!("taps → {} ({}) on ch {ch}", note_name(g(13)), gm_drum(g(13))));
+            parts.push(format!(
+                "taps → {} ({}) on ch {ch}",
+                note_name(g(13)),
+                gm_drum(g(13))
+            ));
         } else {
             let names = ["down", "up", "left", "right", "forward", "back"];
-            let s: Vec<String> = (0..dirs as usize).map(|i| format!("{} {}", names[i], short_drum(g(32 + i as u8)))).collect();
+            let s: Vec<String> = (0..dirs as usize)
+                .map(|i| format!("{} {}", names[i], short_drum(g(32 + i as u8))))
+                .collect();
             parts.push(format!("strikes on ch {ch}: {}", s.join(", ")));
         }
     }
@@ -425,14 +577,23 @@ mod tests {
         assert_eq!(parse_value(lookup("31").unwrap(), "6").unwrap(), 6);
         assert!(parse_value(lookup("31").unwrap(), "3").is_err());
         assert_eq!(parse_value(lookup("mode").unwrap(), "tilt +").unwrap(), 3);
-        assert_eq!(parse_value(lookup("strike_note_left").unwrap(), "C2").unwrap(), 36);
-        assert_eq!(parse_value(lookup("tap percussion").unwrap(), "on").unwrap(), 1);
+        assert_eq!(
+            parse_value(lookup("strike_note_left").unwrap(), "C2").unwrap(),
+            36
+        );
+        assert_eq!(
+            parse_value(lookup("tap percussion").unwrap(), "on").unwrap(),
+            1
+        );
         assert!(parse_value(lookup("tap_threshold_cg").unwrap(), "10").is_err());
     }
 
     #[test]
     fn trill_preset_round_trip_and_strict_import() {
-        let kit = builtin_presets().into_iter().find(|p| p.id == "trillium-kit").unwrap();
+        let kit = builtin_presets()
+            .into_iter()
+            .find(|p| p.id == "trillium-kit")
+            .unwrap();
         let j = to_trill_preset("x", "Kit", &kit.values);
         let (name, back) = from_trill_preset(&j).unwrap();
         assert_eq!(name, "Kit");
@@ -451,7 +612,10 @@ mod tests {
                 validate(id, v).unwrap();
             }
         }
-        let kit = builtin_presets().into_iter().find(|p| p.id == "trillium-kit").unwrap();
+        let kit = builtin_presets()
+            .into_iter()
+            .find(|p| p.id == "trillium-kit")
+            .unwrap();
         let d = describe(&kit.values);
         assert!(d.contains("left Bass Drum 1"), "{d}");
         assert!(d.contains("ch 10"), "{d}");

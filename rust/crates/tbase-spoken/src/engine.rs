@@ -37,7 +37,11 @@ pub struct PlayFile {
 impl PlayFile {
     /// A file of an indexed item, at `path` (the caller resolves it against the library root).
     pub fn from_entry(path: PathBuf, f: &tbase_spoken_model::FileEntry) -> PlayFile {
-        PlayFile { path, start_ms: f.start_ms, duration_ms: f.duration_ms }
+        PlayFile {
+            path,
+            start_ms: f.start_ms,
+            duration_ms: f.duration_ms,
+        }
     }
 }
 
@@ -119,7 +123,9 @@ impl Engine {
     }
 
     pub fn set_gain(&self, g: f32) {
-        self.sh.gain_bits.store(g.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.sh
+            .gain_bits
+            .store(g.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_sleep(&self, s: Sleep) {
@@ -178,7 +184,16 @@ impl Sink {
             "{{ node.name = \"{NODE_NAME}\" node.description = \"Spoken player\" media.role = \"Music\" application.name = \"Trillium Base Spoken\" node.autoconnect = false }}"
         );
         let mut child = Command::new("pw-cat")
-            .args(["--playback", "--raw", "--format", "f32", "--channels", "2", "--target", "0"])
+            .args([
+                "--playback",
+                "--raw",
+                "--format",
+                "f32",
+                "--channels",
+                "2",
+                "--target",
+                "0",
+            ])
             .arg("--rate")
             .arg(rate.to_string())
             .arg("--latency")
@@ -202,7 +217,12 @@ impl Sink {
                 libc::fcntl(s.as_raw_fd(), libc::F_SETPIPE_SZ, want);
             }
         }
-        Ok(Sink { child, stdin, rate, bytes: Vec::new() })
+        Ok(Sink {
+            child,
+            stdin,
+            rate,
+            bytes: Vec::new(),
+        })
     }
 
     fn write(&mut self, frames: &[f32]) -> Result<(), String> {
@@ -212,7 +232,9 @@ impl Sink {
             self.bytes.extend_from_slice(&x.to_le_bytes());
         }
         match self.stdin.as_mut() {
-            Some(s) => s.write_all(&self.bytes).map_err(|e| format!("audio stream closed: {e}")),
+            Some(s) => s
+                .write_all(&self.bytes)
+                .map_err(|e| format!("audio stream closed: {e}")),
             None => Err("audio stream closed".into()),
         }
     }
@@ -233,7 +255,10 @@ impl Sink {
 }
 
 fn file_at(files: &[PlayFile], pos_ms: u64) -> usize {
-    files.iter().rposition(|f| f.start_ms <= pos_ms).unwrap_or(0)
+    files
+        .iter()
+        .rposition(|f| f.start_ms <= pos_ms)
+        .unwrap_or(0)
 }
 
 fn run(req: &PlayRequest, stop: &AtomicBool, sh: &Shared) -> Result<Ended, String> {
@@ -259,7 +284,11 @@ fn run(req: &PlayRequest, stop: &AtomicBool, sh: &Shared) -> Result<Ended, Strin
             sink = Some(Sink::open(rate)?);
             sh.rate.store(rate, Ordering::Relaxed);
         }
-        let mut st = if (speed - 1.0).abs() > 0.01 { Some(Wsola::new(rate, speed)) } else { None };
+        let mut st = if (speed - 1.0).abs() > 0.01 {
+            Some(Wsola::new(rate, speed))
+        } else {
+            None
+        };
         let base_ms = f.start_ms + offset_ms;
         let mut src_frames: f64 = 0.0;
         let mut more = true;
@@ -270,7 +299,11 @@ fn run(req: &PlayRequest, stop: &AtomicBool, sh: &Shared) -> Result<Ended, Strin
             match st.as_mut() {
                 Some(w) => {
                     w.push(&dec_buf);
-                    if more { w.pull_into(&mut out) } else { w.flush(&mut out) }
+                    if more {
+                        w.pull_into(&mut out)
+                    } else {
+                        w.flush(&mut out)
+                    }
                     src_frames = w.source_frames();
                 }
                 None => {
@@ -280,8 +313,13 @@ fn run(req: &PlayRequest, stop: &AtomicBool, sh: &Shared) -> Result<Ended, Strin
             }
             // Position heard now: what was written, less the stream latency.
             let written_ms = base_ms + (src_frames * 1000.0 / rate as f64) as u64;
-            let heard = written_ms.saturating_sub((LATENCY_S * 1000.0 * speed) as u64).max(base_ms.min(written_ms));
-            sh.pos_ms.store(heard.min(f.start_ms + f.duration_ms.max(1)), Ordering::Relaxed);
+            let heard = written_ms
+                .saturating_sub((LATENCY_S * 1000.0 * speed) as u64)
+                .max(base_ms.min(written_ms));
+            sh.pos_ms.store(
+                heard.min(f.start_ms + f.duration_ms.max(1)),
+                Ordering::Relaxed,
+            );
 
             // Sleep timer: fade over the last 8 s, then stop; or stop at the chapter's end.
             let mut sleep_gain = 1.0f32;
@@ -298,7 +336,11 @@ fn run(req: &PlayRequest, stop: &AtomicBool, sh: &Shared) -> Result<Ended, Strin
                 }
                 Sleep::EndOfChapter => {
                     let end = *chapter_end_armed.get_or_insert_with(|| {
-                        req.chapter_ends.iter().copied().find(|&e| e > heard + 500).unwrap_or(u64::MAX)
+                        req.chapter_ends
+                            .iter()
+                            .copied()
+                            .find(|&e| e > heard + 500)
+                            .unwrap_or(u64::MAX)
                     });
                     if written_ms >= end {
                         sleep_now = true;
@@ -307,13 +349,25 @@ fn run(req: &PlayRequest, stop: &AtomicBool, sh: &Shared) -> Result<Ended, Strin
                 Sleep::Off => chapter_end_armed = None,
             }
             let stopping = stop.load(Ordering::SeqCst) || sleep_now;
-            let target = if stopping { 0.0 } else { sh.gain() * sleep_gain };
+            let target = if stopping {
+                0.0
+            } else {
+                sh.gain() * sleep_gain
+            };
             // Ramp to the target over this block (a fade when stopping).
             let frames = out.len() / 2;
             if frames > 0 {
-                let ramp = if stopping { frames.min((rate as usize) / 40).max(1) } else { frames };
+                let ramp = if stopping {
+                    frames.min((rate as usize) / 40).max(1)
+                } else {
+                    frames
+                };
                 for i in 0..frames {
-                    let g = if i < ramp { gain + (target - gain) * (i as f32 + 1.0) / ramp as f32 } else { target };
+                    let g = if i < ramp {
+                        gain + (target - gain) * (i as f32 + 1.0) / ramp as f32
+                    } else {
+                        target
+                    };
                     out[i * 2] *= g;
                     out[i * 2 + 1] *= g;
                 }
@@ -340,7 +394,11 @@ fn run(req: &PlayRequest, stop: &AtomicBool, sh: &Shared) -> Result<Ended, Strin
             if let Some(s) = sink.take() {
                 s.close();
             }
-            let last = req.files.last().map(|f| f.start_ms + f.duration_ms).unwrap_or(0);
+            let last = req
+                .files
+                .last()
+                .map(|f| f.start_ms + f.duration_ms)
+                .unwrap_or(0);
             sh.pos_ms.store(last, Ordering::Relaxed);
             return Ok(Ended::EndOfItem);
         }

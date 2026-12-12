@@ -23,7 +23,10 @@ use serde_json::{json, Value};
 pub const PROTECTED: &[&str] = &["5TB_01"];
 
 fn squash(s: &str) -> String {
-    s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase()
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase()
 }
 
 /// True when any of `names` (drive name, volume label) is protected, by the built-in list or
@@ -31,7 +34,8 @@ fn squash(s: &str) -> String {
 pub fn is_protected(names: &[&str], extra: &[String]) -> bool {
     names.iter().filter(|n| !n.trim().is_empty()).any(|n| {
         let n = squash(n);
-        PROTECTED.iter().any(|p| squash(p) == n) || extra.iter().any(|p| !p.trim().is_empty() && squash(p) == n)
+        PROTECTED.iter().any(|p| squash(p) == n)
+            || extra.iter().any(|p| !p.trim().is_empty() && squash(p) == n)
     })
 }
 
@@ -49,7 +53,14 @@ pub enum Case {
 }
 
 impl Case {
-    pub const ALL: [Case; 6] = [Case::Unplug, Case::FailedCheck, Case::Repair, Case::Exfat, Case::Ext4, Case::Ntfs];
+    pub const ALL: [Case; 6] = [
+        Case::Unplug,
+        Case::FailedCheck,
+        Case::Repair,
+        Case::Exfat,
+        Case::Ext4,
+        Case::Ntfs,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -63,7 +74,9 @@ impl Case {
     }
     pub fn parse(s: &str) -> Option<Case> {
         let s = s.trim().to_ascii_lowercase().replace('_', "-");
-        Case::ALL.into_iter().find(|c| c.id() == s || (s == "failedcheck" && *c == Case::FailedCheck))
+        Case::ALL
+            .into_iter()
+            .find(|c| c.id() == s || (s == "failedcheck" && *c == Case::FailedCheck))
     }
     pub fn title(self) -> &'static str {
         match self {
@@ -238,8 +251,20 @@ pub struct Step {
     pub on_fail: OnFail,
 }
 
-fn step(id: &'static str, text: impl Into<String>, kind: Kind, timeout_s: u64, on_fail: OnFail) -> Step {
-    Step { id, text: text.into(), kind, timeout_s, on_fail }
+fn step(
+    id: &'static str,
+    text: impl Into<String>,
+    kind: Kind,
+    timeout_s: u64,
+    on_fail: OnFail,
+) -> Step {
+    Step {
+        id,
+        text: text.into(),
+        kind,
+        timeout_s,
+        on_fail,
+    }
 }
 
 const MOUNTED: &[&str] = &["online", "read-only-fallback"];
@@ -382,8 +407,33 @@ pub struct Run {
 impl Run {
     pub fn new(case: Case, name: &str, uuid: &str, writable: bool, now: u64) -> Run {
         let steps = plan(case, name, writable);
-        let results = steps.iter().map(|s| StepResult { id: s.id, text: s.text.clone(), status: Status::Pending, note: String::new(), started: 0, ended: 0 }).collect();
-        let mut r = Run { case, drive: name.into(), uuid: uuid.into(), started: now, finished: 0, outcome: None, steps, results, idx: 0, entered: false, acted: false, step_started: now, confirmed: None, log: Vec::new() };
+        let results = steps
+            .iter()
+            .map(|s| StepResult {
+                id: s.id,
+                text: s.text.clone(),
+                status: Status::Pending,
+                note: String::new(),
+                started: 0,
+                ended: 0,
+            })
+            .collect();
+        let mut r = Run {
+            case,
+            drive: name.into(),
+            uuid: uuid.into(),
+            started: now,
+            finished: 0,
+            outcome: None,
+            steps,
+            results,
+            idx: 0,
+            entered: false,
+            acted: false,
+            step_started: now,
+            confirmed: None,
+            log: Vec::new(),
+        };
         r.say(now, format!("started: {} on {name}", case.title()));
         r
     }
@@ -404,7 +454,9 @@ impl Run {
                     self.confirmed = Some(text.trim().to_string());
                     Ok(())
                 } else {
-                    Err(format!("Type the drive name exactly ({word}) to go ahead, or abort the test."))
+                    Err(format!(
+                        "Type the drive name exactly ({word}) to go ahead, or abort the test."
+                    ))
                 }
             }
             _ => Err("The test is not waiting for a confirmation.".into()),
@@ -448,7 +500,23 @@ impl Run {
         r.note = note.clone();
         r.ended = now;
         let text = self.steps[self.idx].text.clone();
-        self.say(now, format!("{}: {}{}", match status { Status::Pass => "ok", Status::Note => "note", _ => "FAILED" }, text, if note.is_empty() { String::new() } else { format!(" ({note})") }));
+        self.say(
+            now,
+            format!(
+                "{}: {}{}",
+                match status {
+                    Status::Pass => "ok",
+                    Status::Note => "note",
+                    _ => "FAILED",
+                },
+                text,
+                if note.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({note})")
+                }
+            ),
+        );
         if !ok && matches!(on_fail, OnFail::Stop) {
             return self.end(now, Outcome::Fail);
         }
@@ -477,7 +545,10 @@ impl Run {
             r.status = Status::Active;
             r.started = now;
             let t = step.text.clone();
-            self.say(now, format!("step {}/{}: {t}", self.idx + 1, self.steps.len()));
+            self.say(
+                now,
+                format!("step {}/{}: {t}", self.idx + 1, self.steps.len()),
+            );
         }
         let waited = now.saturating_sub(self.step_started);
         let timed_out = step.timeout_s > 0 && waited > step.timeout_s;
@@ -490,27 +561,84 @@ impl Run {
                 if o.busy.is_none() {
                     self.complete(now, true, String::new());
                 } else if timed_out {
-                    self.complete(now, false, format!("still busy ({}) after {}s", o.busy.clone().unwrap_or_default(), step.timeout_s));
+                    self.complete(
+                        now,
+                        false,
+                        format!(
+                            "still busy ({}) after {}s",
+                            o.busy.clone().unwrap_or_default(),
+                            step.timeout_s
+                        ),
+                    );
                 }
             }
             Kind::Human(c) | Kind::Wait(c) => {
                 if c.eval(o, self.step_started) {
-                    self.complete(now, true, if waited > 0 { format!("{waited}s") } else { String::new() });
+                    self.complete(
+                        now,
+                        true,
+                        if waited > 0 {
+                            format!("{waited}s")
+                        } else {
+                            String::new()
+                        },
+                    );
                 } else if timed_out {
-                    let seen = if o.message.is_empty() { o.state.clone() } else { format!("{}: {}", o.state, o.message) };
-                    self.complete(now, false, format!("timed out after {}s waiting for {} (the drive was: {seen})", step.timeout_s, c.describe()));
+                    let seen = if o.message.is_empty() {
+                        o.state.clone()
+                    } else {
+                        format!("{}: {}", o.state, o.message)
+                    };
+                    self.complete(
+                        now,
+                        false,
+                        format!(
+                            "timed out after {}s waiting for {} (the drive was: {seen})",
+                            step.timeout_s,
+                            c.describe()
+                        ),
+                    );
                 }
             }
             Kind::Expect(c) => {
                 let ok = c.eval(o, 0);
-                let seen = format!("state {}{}{}", if o.state.is_empty() { "unknown" } else { &o.state }, if o.fstype.is_empty() { String::new() } else { format!(", file system {}", o.fstype) }, if o.message.is_empty() { String::new() } else { format!(", \"{}\"", o.message) });
-                self.complete(now, ok, if ok { String::new() } else { format!("wanted {}; saw {seen}", c.describe()) });
+                let seen = format!(
+                    "state {}{}{}",
+                    if o.state.is_empty() {
+                        "unknown"
+                    } else {
+                        &o.state
+                    },
+                    if o.fstype.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", file system {}", o.fstype)
+                    },
+                    if o.message.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", \"{}\"", o.message)
+                    }
+                );
+                self.complete(
+                    now,
+                    ok,
+                    if ok {
+                        String::new()
+                    } else {
+                        format!("wanted {}; saw {seen}", c.describe())
+                    },
+                );
             }
             Kind::Confirm(_) => {
                 if self.confirmed.is_some() {
                     self.complete(now, true, "confirmed".into());
                 } else if timed_out {
-                    self.complete(now, false, format!("no confirmation within {}s", step.timeout_s));
+                    self.complete(
+                        now,
+                        false,
+                        format!("no confirmation within {}s", step.timeout_s),
+                    );
                 }
             }
         }
@@ -523,7 +651,9 @@ impl Run {
             return None;
         }
         match self.steps.get(self.idx) {
-            Some(s) if matches!(s.kind, Kind::Human(_) | Kind::Confirm(_)) && self.entered => Some(s.text.clone()),
+            Some(s) if matches!(s.kind, Kind::Human(_) | Kind::Confirm(_)) && self.entered => {
+                Some(s.text.clone())
+            }
             _ => None,
         }
     }
@@ -553,12 +683,20 @@ impl Run {
     pub fn report(&self, drive_line: &str, when: &str) -> String {
         let mut s = String::new();
         s.push_str(&format!("Drive test: {}\n", self.case.title()));
-        s.push_str(&format!("Drive: {} ({})\n{drive_line}\n", self.drive, self.uuid));
-        s.push_str(&format!("When: {when}, {} s\n", self.finished.saturating_sub(self.started)));
+        s.push_str(&format!(
+            "Drive: {} ({})\n{drive_line}\n",
+            self.drive, self.uuid
+        ));
+        s.push_str(&format!(
+            "When: {when}, {} s\n",
+            self.finished.saturating_sub(self.started)
+        ));
         let word = match self.outcome {
             Some(Outcome::Pass) => "PASS",
             Some(Outcome::Fail) => "FAIL",
-            Some(Outcome::Inconclusive) => "INCONCLUSIVE (the drive was not suitable for this case; nothing was proven)",
+            Some(Outcome::Inconclusive) => {
+                "INCONCLUSIVE (the drive was not suitable for this case; nothing was proven)"
+            }
             Some(Outcome::Aborted) => "ABORTED",
             None => "RUNNING",
         };
@@ -572,7 +710,16 @@ impl Run {
                 Status::Active => "...",
                 Status::Pending => "    ",
             };
-            s.push_str(&format!("{:>2}. [{mark}] {}{}\n", i + 1, r.text, if r.note.is_empty() { String::new() } else { format!("\n         {}", r.note) }));
+            s.push_str(&format!(
+                "{:>2}. [{mark}] {}{}\n",
+                i + 1,
+                r.text,
+                if r.note.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n         {}", r.note)
+                }
+            ));
         }
         s.push_str("\nLog\n");
         for (t, m) in &self.log {
@@ -588,12 +735,22 @@ mod tests {
     use super::*;
 
     fn obs(present: bool, state: &str) -> Obs {
-        Obs { present, registered: true, state: state.into(), fstype: "exfat".into(), ..Default::default() }
+        Obs {
+            present,
+            registered: true,
+            state: state.into(),
+            fstype: "exfat".into(),
+            ..Default::default()
+        }
     }
 
     /// Drive the script with a closure that plays the drive: given the tick's action and the
     /// clock, return the next observation.
-    fn play(run: &mut Run, mut world: impl FnMut(Option<Act>, u64, &Run) -> Obs, max: u64) -> Vec<Act> {
+    fn play(
+        run: &mut Run,
+        mut world: impl FnMut(Option<Act>, u64, &Run) -> Obs,
+        max: u64,
+    ) -> Vec<Act> {
         let mut acts = Vec::new();
         let mut o = world(None, 0, run);
         for t in 1..=max {
@@ -618,8 +775,14 @@ mod tests {
         }
         assert!(is_protected(&["spare", "5TB_01"], &[]), "any of the names");
         assert!(!is_protected(&["4_1TB", "5TB_02", ""], &[]));
-        assert!(is_protected(&["Backup1"], &["backup1".to_string()]), "extra list");
-        assert!(!is_protected(&["x"], &["".to_string()]), "an empty extra entry protects nothing");
+        assert!(
+            is_protected(&["Backup1"], &["backup1".to_string()]),
+            "extra list"
+        );
+        assert!(
+            !is_protected(&["x"], &["".to_string()]),
+            "an empty extra entry protects nothing"
+        );
     }
 
     #[test]
@@ -629,7 +792,10 @@ mod tests {
             assert!(!c.title().is_empty() && !c.needs().is_empty());
             let p = plan(c, "spare", true);
             assert!(p.len() >= 7, "{c:?}");
-            assert!(matches!(p[0].kind, Kind::Human(Cond::Present(true))), "{c:?} starts by asking for the drive");
+            assert!(
+                matches!(p[0].kind, Kind::Human(Cond::Present(true))),
+                "{c:?} starts by asking for the drive"
+            );
         }
         assert_eq!(Case::parse("FAILED_CHECK"), Some(Case::FailedCheck));
         assert_eq!(Case::parse("fat"), None);
@@ -642,12 +808,31 @@ mod tests {
             let p = plan(c, "spare", true);
             for (i, s) in p.iter().enumerate() {
                 if s.kind == Kind::Do(Act::Repair) {
-                    assert!(matches!(p[i - 1].kind, Kind::Confirm(_)), "{c:?}: repair needs the typed name just before it");
+                    assert!(
+                        matches!(p[i - 1].kind, Kind::Confirm(_)),
+                        "{c:?}: repair needs the typed name just before it"
+                    );
                 }
             }
         }
-        let acts: Vec<Act> = Case::ALL.iter().flat_map(|c| plan(*c, "x", true)).filter_map(|s| if let Kind::Do(a) = s.kind { Some(a) } else { None }).collect();
-        assert!(acts.iter().all(|a| matches!(a, Act::Attach | Act::Check | Act::Eject | Act::Repair | Act::Register | Act::Forget)), "the only actions are the drive manager's own");
+        let acts: Vec<Act> = Case::ALL
+            .iter()
+            .flat_map(|c| plan(*c, "x", true))
+            .filter_map(|s| {
+                if let Kind::Do(a) = s.kind {
+                    Some(a)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert!(
+            acts.iter().all(|a| matches!(
+                a,
+                Act::Attach | Act::Check | Act::Eject | Act::Repair | Act::Register | Act::Forget
+            )),
+            "the only actions are the drive manager's own"
+        );
     }
 
     #[test]
@@ -661,19 +846,50 @@ mod tests {
             &mut run,
             |a, t, _| {
                 match a {
-                    Some(Act::Attach) => { state = "online".into(); busy_until = t + 1; }
-                    Some(Act::Check) => { clean_at = 1000 + t; busy_until = t + 1; }
-                    Some(Act::Eject) => { state = "ejected".into(); busy_until = t + 1; }
+                    Some(Act::Attach) => {
+                        state = "online".into();
+                        busy_until = t + 1;
+                    }
+                    Some(Act::Check) => {
+                        clean_at = 1000 + t;
+                        busy_until = t + 1;
+                    }
+                    Some(Act::Eject) => {
+                        state = "ejected".into();
+                        busy_until = t + 1;
+                    }
                     _ => {}
                 }
                 let present = !(40..60).contains(&t);
-                if t == 61 { state = "online".into(); }
-                if t == 40 { state = "removed".into(); }
-                Obs { present, registered: true, state: state.clone(), fstype: "exfat".into(), busy: if t < busy_until { Some("op".into()) } else { None }, check_clean: Some(true), check_at: clean_at, ..Default::default() }
+                if t == 61 {
+                    state = "online".into();
+                }
+                if t == 40 {
+                    state = "removed".into();
+                }
+                Obs {
+                    present,
+                    registered: true,
+                    state: state.clone(),
+                    fstype: "exfat".into(),
+                    busy: if t < busy_until {
+                        Some("op".into())
+                    } else {
+                        None
+                    },
+                    check_clean: Some(true),
+                    check_at: clean_at,
+                    ..Default::default()
+                }
             },
             400,
         );
-        assert_eq!(run.outcome, Some(Outcome::Pass), "{}", run.report("", "now"));
+        assert_eq!(
+            run.outcome,
+            Some(Outcome::Pass),
+            "{}",
+            run.report("", "now")
+        );
         assert_eq!(acts, vec![Act::Attach, Act::Check, Act::Eject, Act::Check]);
         assert!(run.results.iter().all(|r| r.status == Status::Pass));
     }
@@ -684,7 +900,11 @@ mod tests {
         play(&mut run, |_, _, _| obs(true, "online"), 20); // exfat drive offered to the ext4 case
         assert_eq!(run.outcome, Some(Outcome::Inconclusive));
         assert!(run.results[1].note.contains("file system"));
-        assert!(run.results.iter().skip(2).all(|r| r.status == Status::Skipped));
+        assert!(run
+            .results
+            .iter()
+            .skip(2)
+            .all(|r| r.status == Status::Skipped));
     }
 
     #[test]
@@ -694,7 +914,11 @@ mod tests {
         assert_eq!(run.outcome, Some(Outcome::Fail));
         let r = &run.results[0];
         assert_eq!(r.status, Status::Fail);
-        assert!(r.note.contains("timed out after 180s") && r.note.contains("plugged in"), "{}", r.note);
+        assert!(
+            r.note.contains("timed out after 180s") && r.note.contains("plugged in"),
+            "{}",
+            r.note
+        );
         assert!(run.prompt().is_none());
     }
 
@@ -708,17 +932,45 @@ mod tests {
             &mut run,
             |a, t, _| {
                 match a {
-                    Some(Act::Attach) => { state = "online".into(); busy_until = t + 1; }
-                    Some(Act::Check) => { clean_at = 1000 + t; busy_until = t + 1; }
+                    Some(Act::Attach) => {
+                        state = "online".into();
+                        busy_until = t + 1;
+                    }
+                    Some(Act::Check) => {
+                        clean_at = 1000 + t;
+                        busy_until = t + 1;
+                    }
                     _ => {}
                 }
-                if t == 30 { state = "removed".into(); }
-                if t == 50 { state = "online".into(); }
-                Obs { present: !(30..50).contains(&t), registered: true, state: state.clone(), fstype: "exfat".into(), busy: if t < busy_until { Some("x".into()) } else { None }, check_clean: Some(false), check_at: clean_at, ..Default::default() }
+                if t == 30 {
+                    state = "removed".into();
+                }
+                if t == 50 {
+                    state = "online".into();
+                }
+                Obs {
+                    present: !(30..50).contains(&t),
+                    registered: true,
+                    state: state.clone(),
+                    fstype: "exfat".into(),
+                    busy: if t < busy_until {
+                        Some("x".into())
+                    } else {
+                        None
+                    },
+                    check_clean: Some(false),
+                    check_at: clean_at,
+                    ..Default::default()
+                }
             },
             300,
         );
-        assert_eq!(run.outcome, Some(Outcome::Pass), "{}", run.report("", "now"));
+        assert_eq!(
+            run.outcome,
+            Some(Outcome::Pass),
+            "{}",
+            run.report("", "now")
+        );
         let last = run.results.last().unwrap();
         assert_eq!(last.status, Status::Note);
         assert!(last.note.contains("wanted a check with no problems"));
@@ -731,9 +983,21 @@ mod tests {
         play(
             &mut run,
             |a, t, _| {
-                if a == Some(Act::Attach) { busy_until = t + 1; }
+                if a == Some(Act::Attach) {
+                    busy_until = t + 1;
+                }
                 // unplugged at t=20 but the manager keeps saying "online"
-                Obs { present: !(20..=40).contains(&t), registered: true, state: "online".into(), busy: if t < busy_until { Some("x".into()) } else { None }, ..Default::default() }
+                Obs {
+                    present: !(20..=40).contains(&t),
+                    registered: true,
+                    state: "online".into(),
+                    busy: if t < busy_until {
+                        Some("x".into())
+                    } else {
+                        None
+                    },
+                    ..Default::default()
+                }
             },
             300,
         );
@@ -751,8 +1015,23 @@ mod tests {
         play(
             &mut run,
             |a, t, _| {
-                if a == Some(Act::Check) { clean_at = 1000 + t; busy_until = t + 1; }
-                Obs { present: true, registered: true, state: "online".into(), busy: if t < busy_until { Some("check".into()) } else { None }, check_clean: Some(true), check_at: clean_at, ..Default::default() }
+                if a == Some(Act::Check) {
+                    clean_at = 1000 + t;
+                    busy_until = t + 1;
+                }
+                Obs {
+                    present: true,
+                    registered: true,
+                    state: "online".into(),
+                    busy: if t < busy_until {
+                        Some("check".into())
+                    } else {
+                        None
+                    },
+                    check_clean: Some(true),
+                    check_at: clean_at,
+                    ..Default::default()
+                }
             },
             100,
         );
@@ -771,19 +1050,48 @@ mod tests {
                 &mut run,
                 |a, t, _| {
                     match a {
-                        Some(Act::Check) => { clean_at = 1000 + t; busy_until = t + 1; }
-                        Some(Act::Eject) => { state = "ejected".into(); busy_until = t + 1; }
-                        Some(Act::Attach) => { state = end_state.into(); busy_until = t + 1; }
+                        Some(Act::Check) => {
+                            clean_at = 1000 + t;
+                            busy_until = t + 1;
+                        }
+                        Some(Act::Eject) => {
+                            state = "ejected".into();
+                            busy_until = t + 1;
+                        }
+                        Some(Act::Attach) => {
+                            state = end_state.into();
+                            busy_until = t + 1;
+                        }
                         _ => {}
                     }
-                    Obs { present: true, registered: true, state: state.clone(), busy: if t < busy_until { Some("x".into()) } else { None }, check_clean: Some(false), check_at: clean_at, read_only: Some(ro), ..Default::default() }
+                    Obs {
+                        present: true,
+                        registered: true,
+                        state: state.clone(),
+                        busy: if t < busy_until {
+                            Some("x".into())
+                        } else {
+                            None
+                        },
+                        check_clean: Some(false),
+                        check_at: clean_at,
+                        read_only: Some(ro),
+                        ..Default::default()
+                    }
                 },
                 400,
             );
             run
         };
-        assert_eq!(go(true, "read-only-fallback", true).outcome, Some(Outcome::Pass));
-        assert_eq!(go(true, "online", false).outcome, Some(Outcome::Fail), "a damaged rw drive mounted online is a failure");
+        assert_eq!(
+            go(true, "read-only-fallback", true).outcome,
+            Some(Outcome::Pass)
+        );
+        assert_eq!(
+            go(true, "online", false).outcome,
+            Some(Outcome::Fail),
+            "a damaged rw drive mounted online is a failure"
+        );
         assert_eq!(go(false, "online", true).outcome, Some(Outcome::Pass));
     }
 
@@ -798,29 +1106,64 @@ mod tests {
         let mut acts = Vec::new();
         for t in 1..=60u64 {
             now += 1;
-            let o = Obs { present: true, registered: true, state: state.clone(), busy: if t < busy_until { Some("x".into()) } else { None }, check_clean: Some(fixed), check_at: clean_at, ..Default::default() };
+            let o = Obs {
+                present: true,
+                registered: true,
+                state: state.clone(),
+                busy: if t < busy_until {
+                    Some("x".into())
+                } else {
+                    None
+                },
+                check_clean: Some(fixed),
+                check_at: clean_at,
+                ..Default::default()
+            };
             if let Tick::Do(a) = run.tick(&o, now) {
                 acts.push(a);
                 match a {
-                    Act::Check => { clean_at = now; busy_until = t + 1; }
-                    Act::Repair => { fixed = true; busy_until = t + 1; state = "online".into(); }
+                    Act::Check => {
+                        clean_at = now;
+                        busy_until = t + 1;
+                    }
+                    Act::Repair => {
+                        fixed = true;
+                        busy_until = t + 1;
+                        state = "online".into();
+                    }
                     _ => {}
                 }
             }
             if t == 30 {
-                assert!(run.prompt().unwrap().contains("spare-1"), "the prompt names the drive");
-                assert!(!acts.contains(&Act::Repair), "no repair before the confirmation");
+                assert!(
+                    run.prompt().unwrap().contains("spare-1"),
+                    "the prompt names the drive"
+                );
+                assert!(
+                    !acts.contains(&Act::Repair),
+                    "no repair before the confirmation"
+                );
                 assert!(run.confirm("spare").is_err());
                 assert!(run.confirm("").is_err());
                 assert!(run.confirm("SPARE-1").is_err(), "case matters");
                 assert!(!acts.contains(&Act::Repair));
                 run.confirm(" spare-1 ").unwrap();
             }
-            if run.finished() { break; }
+            if run.finished() {
+                break;
+            }
         }
-        assert_eq!(run.outcome, Some(Outcome::Pass), "{}", run.report("", "now"));
+        assert_eq!(
+            run.outcome,
+            Some(Outcome::Pass),
+            "{}",
+            run.report("", "now")
+        );
         assert_eq!(acts, vec![Act::Check, Act::Repair, Act::Check]);
-        assert!(run.confirm("spare-1").is_err(), "nothing to confirm once finished");
+        assert!(
+            run.confirm("spare-1").is_err(),
+            "nothing to confirm once finished"
+        );
     }
 
     #[test]
@@ -831,14 +1174,32 @@ mod tests {
         let acts = play(
             &mut run,
             |a, t, _| {
-                if a == Some(Act::Check) { clean_at = 1000 + t; busy_until = t + 1; }
-                Obs { present: true, registered: true, state: "online".into(), busy: if t < busy_until { Some("x".into()) } else { None }, check_clean: Some(false), check_at: clean_at, ..Default::default() }
+                if a == Some(Act::Check) {
+                    clean_at = 1000 + t;
+                    busy_until = t + 1;
+                }
+                Obs {
+                    present: true,
+                    registered: true,
+                    state: "online".into(),
+                    busy: if t < busy_until {
+                        Some("x".into())
+                    } else {
+                        None
+                    },
+                    check_clean: Some(false),
+                    check_at: clean_at,
+                    ..Default::default()
+                }
             },
             600,
         );
         assert!(!acts.contains(&Act::Repair));
         assert_eq!(run.outcome, Some(Outcome::Fail));
-        assert!(run.results.iter().any(|r| r.id == "confirm" && r.note.contains("no confirmation")));
+        assert!(run
+            .results
+            .iter()
+            .any(|r| r.id == "confirm" && r.note.contains("no confirmation")));
     }
 
     #[test]
@@ -851,23 +1212,59 @@ mod tests {
                 &mut run,
                 |a, t, _| {
                     match a {
-                        Some(Act::Register) => { registered = true; busy_until = t + 1; }
-                        Some(Act::Forget) => { registered = false; busy_until = t + 1; }
+                        Some(Act::Register) => {
+                            registered = true;
+                            busy_until = t + 1;
+                        }
+                        Some(Act::Forget) => {
+                            registered = false;
+                            busy_until = t + 1;
+                        }
                         _ => {}
                     }
-                    Obs { present: true, registered, state: if registered { end_state.into() } else { String::new() }, fstype: "ntfs".into(), busy: if t < busy_until { Some("x".into()) } else { None }, read_only: ro, message: "cannot mount filesystem type 'ntfs'".into(), ..Default::default() }
+                    Obs {
+                        present: true,
+                        registered,
+                        state: if registered {
+                            end_state.into()
+                        } else {
+                            String::new()
+                        },
+                        fstype: "ntfs".into(),
+                        busy: if t < busy_until {
+                            Some("x".into())
+                        } else {
+                            None
+                        },
+                        read_only: ro,
+                        message: "cannot mount filesystem type 'ntfs'".into(),
+                        ..Default::default()
+                    }
                 },
                 100,
             );
             (run, acts)
         };
         let (run, acts) = go("error", None);
-        assert_eq!(run.outcome, Some(Outcome::Pass), "{}", run.report("", "now"));
+        assert_eq!(
+            run.outcome,
+            Some(Outcome::Pass),
+            "{}",
+            run.report("", "now")
+        );
         assert_eq!(acts, vec![Act::Register, Act::Forget]);
         let (run, _) = go("online", Some(false));
-        assert_eq!(run.outcome, Some(Outcome::Fail), "mounting NTFS writable is a failure");
+        assert_eq!(
+            run.outcome,
+            Some(Outcome::Fail),
+            "mounting NTFS writable is a failure"
+        );
         let (run, _) = go("online", Some(true));
-        assert_eq!(run.outcome, Some(Outcome::Fail), "this unit does not support NTFS, so mounting it at all is unexpected");
+        assert_eq!(
+            run.outcome,
+            Some(Outcome::Fail),
+            "this unit does not support NTFS, so mounting it at all is unexpected"
+        );
     }
 
     #[test]
@@ -878,7 +1275,10 @@ mod tests {
         run.abort(1002, "stopped by the person");
         assert_eq!(run.outcome, Some(Outcome::Aborted));
         assert!(run.prompt().is_none());
-        assert!(run.results.iter().all(|r| matches!(r.status, Status::Skipped)));
+        assert!(run
+            .results
+            .iter()
+            .all(|r| matches!(r.status, Status::Skipped)));
         assert!(matches!(run.tick(&obs(true, "online"), 1003), Tick::Idle));
     }
 
@@ -887,7 +1287,12 @@ mod tests {
         let mut run = Run::new(Case::Unplug, "x", "u", true, 1000);
         play(&mut run, |_, _, _| obs(false, "offline"), 400);
         let rep = run.report("exfat, 931 GB", "2026-12-08 17:00");
-        assert!(rep.contains("Result: FAIL") && rep.contains("[FAIL] Plug in the drive") && rep.contains("never formats a drive"), "{rep}");
+        assert!(
+            rep.contains("Result: FAIL")
+                && rep.contains("[FAIL] Plug in the drive")
+                && rep.contains("never formats a drive"),
+            "{rep}"
+        );
         let v = run.view(2000);
         assert_eq!(v["outcome"], "fail");
         assert_eq!(v["case"], "unplug");

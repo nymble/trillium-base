@@ -61,7 +61,15 @@ struct Rt {
 
 impl Default for Rt {
     fn default() -> Self {
-        Rt { state: State::Offline, message: String::new(), since: now(), busy: None, check: None, health: "unknown".into(), initialized: false }
+        Rt {
+            state: State::Offline,
+            message: String::new(),
+            since: now(),
+            busy: None,
+            check: None,
+            health: "unknown".into(),
+            initialized: false,
+        }
     }
 }
 
@@ -77,7 +85,10 @@ pub struct Mgr {
 static MGR: OnceLock<Arc<Mgr>> = OnceLock::new();
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 // ------------------------------------------------------------------ helper + system reads
@@ -86,7 +97,12 @@ fn helper(args: &[&str]) -> Result<Value, String> {
     if !Path::new(HELPER).exists() {
         return Err("The drive helper is missing on this unit (tbase-storage-helper). Update the unit's software.".into());
     }
-    let o = Command::new("sudo").arg("-n").arg(HELPER).args(args).output().map_err(|e| format!("drive helper: {e}"))?;
+    let o = Command::new("sudo")
+        .arg("-n")
+        .arg(HELPER)
+        .args(args)
+        .output()
+        .map_err(|e| format!("drive helper: {e}"))?;
     let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
     if err.contains("password is required") {
         return Err("The drive helper is not allowed to run (its sudoers rule is missing). Update the unit's software.".into());
@@ -95,12 +111,22 @@ fn helper(args: &[&str]) -> Result<Value, String> {
     if o.status.success() && v["ok"] == true {
         Ok(v)
     } else {
-        Err(v["error"].as_str().unwrap_or("drive helper failed").to_string())
+        Err(v["error"]
+            .as_str()
+            .unwrap_or("drive helper failed")
+            .to_string())
     }
 }
 
 fn lsblk() -> Vec<Seen> {
-    let o = Command::new("lsblk").args(["-J", "-b", "-o", "NAME,PATH,UUID,LABEL,FSTYPE,SIZE,FSAVAIL,FSSIZE,MOUNTPOINT,TRAN,MODEL"]).output();
+    let o = Command::new("lsblk")
+        .args([
+            "-J",
+            "-b",
+            "-o",
+            "NAME,PATH,UUID,LABEL,FSTYPE,SIZE,FSAVAIL,FSSIZE,MOUNTPOINT,TRAN,MODEL",
+        ])
+        .output();
     match o {
         Ok(o) if o.status.success() => model::parse_lsblk(&String::from_utf8_lossy(&o.stdout)),
         _ => Vec::new(),
@@ -114,7 +140,12 @@ fn mounts_ro() -> BTreeMap<String, bool> {
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
-            (f.len() >= 4).then(|| (f[1].replace("\\040", " "), f[3].split(',').next() == Some("ro")))
+            (f.len() >= 4).then(|| {
+                (
+                    f[1].replace("\\040", " "),
+                    f[3].split(',').next() == Some("ro"),
+                )
+            })
         })
         .collect()
 }
@@ -122,11 +153,19 @@ fn mounts_ro() -> BTreeMap<String, bool> {
 /// Drives ejected but still plugged in. Kept in the runtime directory (cleared at boot) so a
 /// tbased restart, for example after an update, does not mount a drive the owner just ejected.
 fn ejected_path() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("trillium-base-ejected")
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("trillium-base-ejected")
 }
 
 fn ejected() -> Vec<String> {
-    std::fs::read_to_string(ejected_path()).unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+    std::fs::read_to_string(ejected_path())
+        .unwrap_or_default()
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
 }
 
 fn mark_ejected(uuid: &str, on: bool) {
@@ -148,11 +187,14 @@ fn mark_ejected(uuid: &str, on: bool) {
 impl Mgr {
     fn save(&self) -> Result<(), String> {
         let r = self.reg.lock().unwrap().clone();
-        crate::paths::write_atomic(&self.path, r.to_toml().as_bytes()).map_err(|e| format!("{}: {e}", self.path.display()))?;
+        crate::paths::write_atomic(&self.path, r.to_toml().as_bytes())
+            .map_err(|e| format!("{}: {e}", self.path.display()))?;
         // Keep the desktop automounter away from registered drives (background; may take a moment).
         let uuids: Vec<String> = r.drive.iter().map(|d| d.uuid.clone()).collect();
         std::thread::spawn(move || {
-            let a: Vec<&str> = std::iter::once("udisks-rules").chain(uuids.iter().map(|s| s.as_str())).collect();
+            let a: Vec<&str> = std::iter::once("udisks-rules")
+                .chain(uuids.iter().map(|s| s.as_str()))
+                .collect();
             let _ = helper(&a);
         });
         Ok(())
@@ -160,11 +202,19 @@ impl Mgr {
 
     fn cfg(&self, id: &str) -> Result<DriveCfg, String> {
         let r = self.reg.lock().unwrap();
-        r.get(id).or_else(|| r.by_name(id)).cloned().ok_or_else(|| format!("no registered drive {id:?}"))
+        r.get(id)
+            .or_else(|| r.by_name(id))
+            .cloned()
+            .ok_or_else(|| format!("no registered drive {id:?}"))
     }
 
     fn seen(&self, uuid: &str) -> Option<Seen> {
-        self.seen.lock().unwrap().iter().find(|s| s.uuid.eq_ignore_ascii_case(uuid)).cloned()
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|s| s.uuid.eq_ignore_ascii_case(uuid))
+            .cloned()
     }
 
     fn set(&self, uuid: &str, st: State, msg: impl Into<String>) {
@@ -183,7 +233,9 @@ impl Mgr {
         let mut rt = self.rt.lock().unwrap();
         let r = rt.entry(uuid.to_string()).or_default();
         if let Some(b) = &r.busy {
-            return Err(format!("the drive is busy ({b}); try again when it finishes"));
+            return Err(format!(
+                "the drive is busy ({b}); try again when it finishes"
+            ));
         }
         r.busy = Some(op.to_string());
         r.state = st;
@@ -203,7 +255,18 @@ impl Mgr {
         let mount = cfg.mount_path();
         crate::music::storage_changed(&mount, online, &cfg.name);
         crate::spoken::storage_changed();
-        self.app.event("info", format!("drive {}: {}", cfg.name, if online { "attached; its library items are back" } else { "not attached; its library items are shown offline" }));
+        self.app.event(
+            "info",
+            format!(
+                "drive {}: {}",
+                cfg.name,
+                if online {
+                    "attached; its library items are back"
+                } else {
+                    "not attached; its library items are shown offline"
+                }
+            ),
+        );
     }
 
     fn poll(self: &Arc<Self>) {
@@ -217,7 +280,9 @@ impl Mgr {
             let obs = Obs {
                 present: s.is_some(),
                 mounted_at: s.map(|s| s.mountpoint.clone()).unwrap_or_default(),
-                mounted_ro: s.and_then(|s| ro.get(&s.mountpoint).copied()).unwrap_or(false),
+                mounted_ro: s
+                    .and_then(|s| ro.get(&s.mountpoint).copied())
+                    .unwrap_or(false),
             };
             let (prev, first) = {
                 let mut rt = self.rt.lock().unwrap();
@@ -238,7 +303,11 @@ impl Mgr {
                 if r.state != st {
                     r.since = now();
                     if st == State::Foreign {
-                        r.message = format!("Mounted by the system at {}. Attach moves it to {}.", obs.mounted_at, cfg.mount_path());
+                        r.message = format!(
+                            "Mounted by the system at {}. Attach moves it to {}.",
+                            obs.mounted_at,
+                            cfg.mount_path()
+                        );
                     } else if st == State::ReadOnlyFallback && r.message.is_empty() {
                         r.message = "Mounted read-only (the system switched it after errors). Check, then Repair.".into();
                     } else if st == State::Online || st == State::Offline {
@@ -248,7 +317,10 @@ impl Mgr {
                 }
             }
             if !first && prev != st {
-                self.app.event(if st == State::Removed { "warn" } else { "info" }, format!("drive {}: {}", cfg.name, model::label(&st)));
+                self.app.event(
+                    if st == State::Removed { "warn" } else { "info" },
+                    format!("drive {}: {}", cfg.name, model::label(&st)),
+                );
             }
             if first && obs.present {
                 // Health for drives that were already attached when tbased started.
@@ -270,7 +342,12 @@ impl Mgr {
         }
     }
 
-    fn spawn_op(self: &Arc<Self>, uuid: &str, op: &'static str, f: fn(&Arc<Mgr>, &DriveCfg) -> Result<(), String>) {
+    fn spawn_op(
+        self: &Arc<Self>,
+        uuid: &str,
+        op: &'static str,
+        f: fn(&Arc<Mgr>, &DriveCfg) -> Result<(), String>,
+    ) {
         let cfg = match self.cfg(uuid) {
             Ok(c) => c,
             Err(_) => return,
@@ -294,7 +371,8 @@ impl Mgr {
                     } else {
                         m.set(&cfg.uuid, cur.unwrap(), e.clone());
                     }
-                    m.app.event("warn", format!("drive {}: {op} failed: {e}", cfg.name));
+                    m.app
+                        .event("warn", format!("drive {}: {op} failed: {e}", cfg.name));
                 }
                 m.end(&cfg.uuid);
             })
@@ -308,11 +386,26 @@ impl Mgr {
         let mount = cfg.mount_path();
         let s = self.seen(&cfg.uuid).ok_or("The drive is not connected.")?;
         if !s.mountpoint.is_empty() && s.mountpoint != mount {
-            helper(&["unmount", &cfg.uuid]).map_err(|e| format!("It is mounted at {} and could not be unmounted: {e}", s.mountpoint))?;
+            helper(&["unmount", &cfg.uuid]).map_err(|e| {
+                format!(
+                    "It is mounted at {} and could not be unmounted: {e}",
+                    s.mountpoint
+                )
+            })?;
         }
         if s.mountpoint == mount {
-            let ro = self.ro.lock().unwrap().get(&mount).copied().unwrap_or(false);
-            let st = if cfg.writable() && ro { State::ReadOnlyFallback } else { State::Online };
+            let ro = self
+                .ro
+                .lock()
+                .unwrap()
+                .get(&mount)
+                .copied()
+                .unwrap_or(false);
+            let st = if cfg.writable() && ro {
+                State::ReadOnlyFallback
+            } else {
+                State::Online
+            };
             self.set(&cfg.uuid, st, "");
             return Ok(());
         }
@@ -320,14 +413,32 @@ impl Mgr {
         let (clean, note) = match helper(&["check", &cfg.uuid]) {
             Ok(v) => {
                 let clean = v["clean"] == true;
-                if let Some(r) = self.rt.lock().unwrap().get_mut(&cfg.uuid) { r.check = Some(json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"] })); }
-                (clean, if clean { String::new() } else { "The check found problems, so it is mounted read-only. Use Repair to fix them.".to_string() })
+                if let Some(r) = self.rt.lock().unwrap().get_mut(&cfg.uuid) {
+                    r.check = Some(
+                        json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"] }),
+                    );
+                }
+                (
+                    clean,
+                    if clean {
+                        String::new()
+                    } else {
+                        "The check found problems, so it is mounted read-only. Use Repair to fix them.".to_string()
+                    },
+                )
             }
-            Err(e) => (false, format!("The check could not run ({e}), so it is mounted read-only.")),
+            Err(e) => (
+                false,
+                format!("The check could not run ({e}), so it is mounted read-only."),
+            ),
         };
         let (mode, fallback) = model::mount_mode(cfg, clean);
         helper(&["mount", &cfg.uuid, &mount, mode]).map_err(|e| format!("Mount failed: {e}"))?;
-        let st = if fallback { State::ReadOnlyFallback } else { State::Online };
+        let st = if fallback {
+            State::ReadOnlyFallback
+        } else {
+            State::Online
+        };
         self.set(&cfg.uuid, st, note);
         self.health(cfg);
         self.notify(cfg, true);
@@ -335,7 +446,10 @@ impl Mgr {
     }
 
     fn health(&self, cfg: &DriveCfg) {
-        let h = helper(&["smart", &cfg.uuid]).ok().and_then(|v| v["health"].as_str().map(String::from)).unwrap_or_else(|| "unknown".into());
+        let h = helper(&["smart", &cfg.uuid])
+            .ok()
+            .and_then(|v| v["health"].as_str().map(String::from))
+            .unwrap_or_else(|| "unknown".into());
         if let Some(r) = self.rt.lock().unwrap().get_mut(&cfg.uuid) {
             r.health = h;
         }
@@ -345,10 +459,22 @@ impl Mgr {
     fn quiesce(&self, cfg: &DriveCfg) -> Result<(), String> {
         let mount = cfg.mount_path();
         if crate::music::release_path(&mount) {
-            self.app.event("info", format!("drive {}: stopped the player (it was playing from this drive)", cfg.name));
+            self.app.event(
+                "info",
+                format!(
+                    "drive {}: stopped the player (it was playing from this drive)",
+                    cfg.name
+                ),
+            );
         }
         if crate::spoken::release_path(&mount) {
-            self.app.event("info", format!("drive {}: paused Spoken (it was playing from this drive)", cfg.name));
+            self.app.event(
+                "info",
+                format!(
+                    "drive {}: paused Spoken (it was playing from this drive)",
+                    cfg.name
+                ),
+            );
         }
         let end = Instant::now() + BUSY_WAIT;
         let me = std::process::id() as u64;
@@ -358,7 +484,13 @@ impl Mgr {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|p| if p["pid"].as_u64() == Some(me) { "the console (a copy job)".to_string() } else { format!("{} (pid {})", p["name"].as_str().unwrap_or("?"), p["pid"]) })
+                .map(|p| {
+                    if p["pid"].as_u64() == Some(me) {
+                        "the console (a copy job)".to_string()
+                    } else {
+                        format!("{} (pid {})", p["name"].as_str().unwrap_or("?"), p["pid"])
+                    }
+                })
                 .collect();
             if procs.is_empty() {
                 return Ok(());
@@ -378,8 +510,22 @@ impl Mgr {
         }
         if mounted {
             if let Err(e) = self.quiesce(cfg) {
-                let ro = self.ro.lock().unwrap().get(&cfg.mount_path()).copied().unwrap_or(false);
-                self.set(&cfg.uuid, if cfg.writable() && ro { State::ReadOnlyFallback } else { State::Online }, "");
+                let ro = self
+                    .ro
+                    .lock()
+                    .unwrap()
+                    .get(&cfg.mount_path())
+                    .copied()
+                    .unwrap_or(false);
+                self.set(
+                    &cfg.uuid,
+                    if cfg.writable() && ro {
+                        State::ReadOnlyFallback
+                    } else {
+                        State::Online
+                    },
+                    "",
+                );
                 return Err(e);
             }
             helper(&["unmount", &cfg.uuid]).map_err(|e| format!("Unmount failed: {e}"))?;
@@ -407,8 +553,18 @@ impl Mgr {
         match self.seen(&cfg.uuid) {
             None => State::Offline,
             Some(s) if s.mountpoint == cfg.mount_path() => {
-                let ro = self.ro.lock().unwrap().get(&s.mountpoint).copied().unwrap_or(false);
-                if cfg.writable() && ro { State::ReadOnlyFallback } else { State::Online }
+                let ro = self
+                    .ro
+                    .lock()
+                    .unwrap()
+                    .get(&s.mountpoint)
+                    .copied()
+                    .unwrap_or(false);
+                if cfg.writable() && ro {
+                    State::ReadOnlyFallback
+                } else {
+                    State::Online
+                }
             }
             Some(s) if !s.mountpoint.is_empty() => State::Foreign,
             Some(_) => State::Idle,
@@ -416,12 +572,22 @@ impl Mgr {
     }
 
     fn check(self: &Arc<Self>, cfg: &DriveCfg) -> Result<(), String> {
-        let mounted = self.seen(&cfg.uuid).is_some_and(|s| !s.mountpoint.is_empty());
+        let mounted = self
+            .seen(&cfg.uuid)
+            .is_some_and(|s| !s.mountpoint.is_empty());
         let msg = match helper(&["check", &cfg.uuid]) {
             Ok(v) => {
                 let clean = v["clean"] == true;
-                if let Some(x) = self.rt.lock().unwrap().get_mut(&cfg.uuid) { x.check = Some(json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"], "while_mounted": mounted })); }
-                if clean { "Check: no problems found.".to_string() } else { "Check: problems found. Repair fixes them (the drive is unmounted while it is repaired).".to_string() }
+                if let Some(x) = self.rt.lock().unwrap().get_mut(&cfg.uuid) {
+                    x.check = Some(
+                        json!({ "at": now(), "clean": clean, "output": v["output"], "fstype": v["fstype"], "while_mounted": mounted }),
+                    );
+                }
+                if clean {
+                    "Check: no problems found.".to_string()
+                } else {
+                    "Check: problems found. Repair fixes them (the drive is unmounted while it is repaired).".to_string()
+                }
             }
             Err(e) => format!("Check failed: {e}"),
         };
@@ -440,7 +606,11 @@ impl Mgr {
         self.set(&cfg.uuid, State::Checking, "Repairing…");
         let v = helper(&["repair", &cfg.uuid]).map_err(|e| format!("Repair failed: {e}"))?;
         let fixed = v["clean"] == true;
-        if let Some(x) = self.rt.lock().unwrap().get_mut(&cfg.uuid) { x.check = Some(json!({ "at": now(), "clean": fixed, "output": v["output"], "fstype": v["fstype"], "repair": true })); }
+        if let Some(x) = self.rt.lock().unwrap().get_mut(&cfg.uuid) {
+            x.check = Some(
+                json!({ "at": now(), "clean": fixed, "output": v["output"], "fstype": v["fstype"], "repair": true }),
+            );
+        }
         // Refresh what is mounted before attaching again.
         *self.seen.lock().unwrap() = lsblk();
         self.attach(cfg)?;
@@ -461,25 +631,47 @@ fn config_path(app: &App) -> PathBuf {
 /// set up by hand moves to the manager without losing its mount point.
 fn seed_from_fstab(seen: &[Seen]) -> Registry {
     let mut r = Registry::default();
-    for l in std::fs::read_to_string("/etc/fstab").unwrap_or_default().lines() {
+    for l in std::fs::read_to_string("/etc/fstab")
+        .unwrap_or_default()
+        .lines()
+    {
         let f: Vec<&str> = l.split_whitespace().collect();
         if f.len() < 4 || f[0].starts_with('#') {
             continue;
         }
-        let Some(uuid) = f[0].strip_prefix("UUID=") else { continue };
+        let Some(uuid) = f[0].strip_prefix("UUID=") else {
+            continue;
+        };
         let path = f[1];
         if path != model::LEGACY_MOUNT && !path.starts_with(&format!("{}/", model::MOUNT_ROOT)) {
             continue;
         }
-        let label = seen.iter().find(|s| s.uuid.eq_ignore_ascii_case(uuid)).map(|s| s.label.clone()).unwrap_or_default();
+        let label = seen
+            .iter()
+            .find(|s| s.uuid.eq_ignore_ascii_case(uuid))
+            .map(|s| s.label.clone())
+            .unwrap_or_default();
         let base = path.rsplit('/').next().unwrap_or("drive");
-        let name = if model::valid_name(&label) { label } else { base.to_string() };
+        let name = if model::valid_name(&label) {
+            label
+        } else {
+            base.to_string()
+        };
         let d = DriveCfg {
             uuid: uuid.to_string(),
             name,
             role: "library".into(),
-            access: if f[3].split(',').any(|o| o == "ro") { "ro" } else { "rw" }.into(),
-            mount: if path == model::LEGACY_MOUNT { path.to_string() } else { String::new() },
+            access: if f[3].split(',').any(|o| o == "ro") {
+                "ro"
+            } else {
+                "rw"
+            }
+            .into(),
+            mount: if path == model::LEGACY_MOUNT {
+                path.to_string()
+            } else {
+                String::new()
+            },
             auto: true,
         };
         let _ = r.upsert(d);
@@ -489,7 +681,14 @@ fn seed_from_fstab(seen: &[Seen]) -> Registry {
 
 pub fn init(app: Arc<App>) {
     let path = config_path(&app);
-    let m = Arc::new(Mgr { app: app.clone(), path: path.clone(), reg: Mutex::new(Registry::default()), rt: Mutex::new(BTreeMap::new()), seen: Mutex::new(Vec::new()), ro: Mutex::new(BTreeMap::new()) });
+    let m = Arc::new(Mgr {
+        app: app.clone(),
+        path: path.clone(),
+        reg: Mutex::new(Registry::default()),
+        rt: Mutex::new(BTreeMap::new()),
+        seen: Mutex::new(Vec::new()),
+        ro: Mutex::new(BTreeMap::new()),
+    });
     let _ = MGR.set(m.clone());
     std::thread::Builder::new()
         .name("storage".into())
@@ -497,14 +696,26 @@ pub fn init(app: Arc<App>) {
             let seen = lsblk();
             let reg = match std::fs::read_to_string(&path) {
                 Ok(t) => Registry::parse(&t).unwrap_or_else(|e| {
-                    m.app.event("warn", format!("storage: {}: {e}; no drives are managed until it is fixed", path.display()));
+                    m.app.event(
+                        "warn",
+                        format!(
+                            "storage: {}: {e}; no drives are managed until it is fixed",
+                            path.display()
+                        ),
+                    );
                     Registry::default()
                 }),
                 Err(_) => {
                     let r = seed_from_fstab(&seen);
                     *m.reg.lock().unwrap() = r.clone();
                     if m.save().is_ok() && !r.drive.is_empty() {
-                        m.app.event("info", format!("storage: registered {} drive(s) from /etc/fstab", r.drive.len()));
+                        m.app.event(
+                            "info",
+                            format!(
+                                "storage: registered {} drive(s) from /etc/fstab",
+                                r.drive.len()
+                            ),
+                        );
                     }
                     r
                 }
@@ -514,14 +725,25 @@ pub fn init(app: Arc<App>) {
             for d in &reg.drive {
                 if let Ok(v) = helper(&["fstab-release", &d.uuid]) {
                     if v["changed"] == true {
-                        m.app.event("info", format!("storage: {} moved out of /etc/fstab (backup {})", d.name, v["backup"].as_str().unwrap_or("")));
+                        m.app.event(
+                            "info",
+                            format!(
+                                "storage: {} moved out of /etc/fstab (backup {})",
+                                d.name,
+                                v["backup"].as_str().unwrap_or("")
+                            ),
+                        );
                     }
                 }
             }
             // Still plugged in after an Eject before this restart: stay ejected.
             let ej = ejected();
             for d in &reg.drive {
-                if ej.contains(&d.uuid) && seen.iter().any(|s| s.uuid.eq_ignore_ascii_case(&d.uuid) && s.mountpoint.is_empty()) {
+                if ej.contains(&d.uuid)
+                    && seen
+                        .iter()
+                        .any(|s| s.uuid.eq_ignore_ascii_case(&d.uuid) && s.mountpoint.is_empty())
+                {
                     let mut rt = m.rt.lock().unwrap();
                     let r = rt.entry(d.uuid.clone()).or_default();
                     r.state = State::Ejected;
@@ -542,8 +764,16 @@ pub fn init(app: Arc<App>) {
 pub fn drive_for_path(path: &str) -> Option<Value> {
     let m = MGR.get()?;
     let reg = m.reg.lock().unwrap();
-    let d = reg.drive.iter().find(|d| model::under(path, &d.mount_path()))?;
-    let st = m.rt.lock().unwrap().get(&d.uuid).map(|r| r.state.clone()).unwrap_or(State::Offline);
+    let d = reg
+        .drive
+        .iter()
+        .find(|d| model::under(path, &d.mount_path()))?;
+    let st =
+        m.rt.lock()
+            .unwrap()
+            .get(&d.uuid)
+            .map(|r| r.state.clone())
+            .unwrap_or(State::Offline);
     Some(json!({ "uuid": d.uuid, "name": d.name, "state": st, "label": model::label(&st) }))
 }
 
@@ -552,11 +782,16 @@ pub fn drive_for_path(path: &str) -> Option<Value> {
 type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
 
 fn bad(e: impl ToString) -> (StatusCode, Json<Value>) {
-    (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() })))
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "error": e.to_string() })),
+    )
 }
 
 fn mgr() -> Result<Arc<Mgr>, (StatusCode, Json<Value>)> {
-    MGR.get().cloned().ok_or_else(|| bad("drive manager not started"))
+    MGR.get()
+        .cloned()
+        .ok_or_else(|| bad("drive manager not started"))
 }
 
 fn status_json(m: &Mgr) -> Value {
@@ -622,15 +857,35 @@ fn ro() -> String {
 
 async fn add(Json(b): Json<AddBody>) -> R {
     let m = mgr()?;
-    let s = m.seen(&b.uuid).ok_or_else(|| bad("That drive is not connected."))?;
-    let d = DriveCfg { uuid: s.uuid.clone(), name: b.name.trim().to_string(), role: b.role, access: b.access, mount: b.mount, auto: true };
+    let s = m
+        .seen(&b.uuid)
+        .ok_or_else(|| bad("That drive is not connected."))?;
+    let d = DriveCfg {
+        uuid: s.uuid.clone(),
+        name: b.name.trim().to_string(),
+        role: b.role,
+        access: b.access,
+        mount: b.mount,
+        auto: true,
+    };
     m.reg.lock().unwrap().upsert(d.clone()).map_err(bad)?;
     m.save().map_err(bad)?;
-    m.app.event("info", format!("drive {} registered ({}, {})", d.name, d.role, d.access));
+    m.app.event(
+        "info",
+        format!("drive {} registered ({}, {})", d.name, d.role, d.access),
+    );
     if s.mountpoint.is_empty() {
         m.spawn_op(&d.uuid, "attach", |m, c| m.attach(c));
     } else {
-        m.set(&d.uuid, State::Foreign, format!("Mounted by the system at {}. Attach moves it to {}.", s.mountpoint, d.mount_path()));
+        m.set(
+            &d.uuid,
+            State::Foreign,
+            format!(
+                "Mounted by the system at {}. Attach moves it to {}.",
+                s.mountpoint,
+                d.mount_path()
+            ),
+        );
     }
     Ok(Json(status_json(&m)))
 }
@@ -673,7 +928,9 @@ async fn op(UrlPath((id, action)): UrlPath<(String, String)>, body: Option<Json<
         "check" => start(&m, &cfg, "check", |m, c| m.check(c))?,
         "repair" => {
             if !b.confirm {
-                return Err(bad("Repair changes the filesystem. Send confirm: true to go ahead."));
+                return Err(bad(
+                    "Repair changes the filesystem. Send confirm: true to go ahead.",
+                ));
             }
             start(&m, &cfg, "repair", |m, c| m.repair(c))?;
         }
@@ -716,7 +973,9 @@ async fn op(UrlPath((id, action)): UrlPath<(String, String)>, body: Option<Json<
 /// Unregister a drive (ejecting it first if it is mounted at its own mount point). Files are
 /// not touched.
 fn forget_op(m: &Arc<Mgr>, c: &DriveCfg) -> Result<(), String> {
-    let mounted_ours = m.seen(&c.uuid).is_some_and(|s| s.mountpoint == c.mount_path());
+    let mounted_ours = m
+        .seen(&c.uuid)
+        .is_some_and(|s| s.mountpoint == c.mount_path());
     if mounted_ours {
         m.eject_inner(c, false)?;
     }
@@ -727,9 +986,24 @@ fn forget_op(m: &Arc<Mgr>, c: &DriveCfg) -> Result<(), String> {
     Ok(())
 }
 
-fn start(m: &Arc<Mgr>, cfg: &DriveCfg, op: &'static str, f: fn(&Arc<Mgr>, &DriveCfg) -> Result<(), String>) -> Result<(), (StatusCode, Json<Value>)> {
-    if let Some(b) = m.rt.lock().unwrap().get(&cfg.uuid).and_then(|r| r.busy.clone()) {
-        return Err((StatusCode::CONFLICT, Json(json!({ "error": format!("The drive is busy ({b}). Try again when it finishes.") }))));
+fn start(
+    m: &Arc<Mgr>,
+    cfg: &DriveCfg,
+    op: &'static str,
+    f: fn(&Arc<Mgr>, &DriveCfg) -> Result<(), String>,
+) -> Result<(), (StatusCode, Json<Value>)> {
+    if let Some(b) =
+        m.rt.lock()
+            .unwrap()
+            .get(&cfg.uuid)
+            .and_then(|r| r.busy.clone())
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            Json(
+                json!({ "error": format!("The drive is busy ({b}). Try again when it finishes.") }),
+            ),
+        ));
     }
     m.spawn_op(&cfg.uuid, op, f);
     Ok(())

@@ -56,7 +56,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { skip_back_s: 15, skip_fwd_s: 30, smart_rewind: true, volume: 50, default_speed: 1.0 }
+        Settings {
+            skip_back_s: 15,
+            skip_fwd_s: 30,
+            smart_rewind: true,
+            volume: 50,
+            default_speed: 1.0,
+        }
     }
 }
 
@@ -73,7 +79,10 @@ pub struct ListenState {
 
 /// Unix seconds.
 pub fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 impl ListenState {
@@ -104,10 +113,23 @@ impl ListenState {
             s.finished = true;
         }
     }
-    pub fn add_bookmark(&mut self, item_id: &str, pos_ms: u64, chapter: &str, note: &str) -> Bookmark {
+    pub fn add_bookmark(
+        &mut self,
+        item_id: &str,
+        pos_ms: u64,
+        chapter: &str,
+        note: &str,
+    ) -> Bookmark {
         let t = now();
         let id = format!("b{}{:03}", t, self.bookmarks.len() % 1000);
-        let b = Bookmark { id, item_id: item_id.into(), pos_ms, chapter: chapter.into(), note: note.trim().into(), created: t };
+        let b = Bookmark {
+            id,
+            item_id: item_id.into(),
+            pos_ms,
+            chapter: chapter.into(),
+            note: note.trim().into(),
+            created: t,
+        };
         self.bookmarks.push(b.clone());
         b
     }
@@ -143,9 +165,15 @@ mod tests {
         let mut s = ListenState::default();
         s.record("a", 10_000, 100_000, (1, 8_000, 3));
         assert!(!s.items["a"].finished);
-        assert_eq!(resume_ms(&s.items["a"], &[0, 8_000, 50_000], 100_000), 10_000);
+        assert_eq!(
+            resume_ms(&s.items["a"], &[0, 8_000, 50_000], 100_000),
+            10_000
+        );
         // Re-chaptered with the same count: chapter 1 moved, the offset follows it.
-        assert_eq!(resume_ms(&s.items["a"], &[0, 9_000, 50_000], 100_000), 11_000);
+        assert_eq!(
+            resume_ms(&s.items["a"], &[0, 9_000, 50_000], 100_000),
+            11_000
+        );
         // Different shape: the timeline position is used.
         assert_eq!(resume_ms(&s.items["a"], &[0, 9_000], 100_000), 10_000);
         s.record("a", 75_000, 100_000, (2, 50_000, 3));

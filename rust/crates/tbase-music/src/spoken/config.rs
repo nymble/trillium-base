@@ -42,7 +42,12 @@ pub struct Local {
 
 impl Default for Local {
     fn default() -> Self {
-        Local { dir: "/data/tbase".into(), library: "library/spoken".into(), cap_gb: 20.0, floor_gb: 20.0 }
+        Local {
+            dir: "/data/tbase".into(),
+            library: "library/spoken".into(),
+            cap_gb: 20.0,
+            floor_gb: 20.0,
+        }
     }
 }
 
@@ -77,7 +82,11 @@ impl Config {
     pub fn libraries(&self) -> Vec<Library> {
         let mut v = self.library.clone();
         if !v.iter().any(|l| l.is_local()) {
-            let mirror = v.iter().find(|l| !l.is_local()).map(|l| l.id.clone()).unwrap_or_default();
+            let mirror = v
+                .iter()
+                .find(|l| !l.is_local())
+                .map(|l| l.id.clone())
+                .unwrap_or_default();
             v.push(Library {
                 id: LOCAL_ID.into(),
                 name: "Pi library".into(),
@@ -97,7 +106,11 @@ impl Config {
         if !p.is_empty() {
             return vec![crate::spoken::scan::expand(p)];
         }
-        self.library.iter().filter(|l| !l.is_local()).map(|l| crate::spoken::scan::expand(&l.root).join("_meta/catalog")).collect()
+        self.library
+            .iter()
+            .filter(|l| !l.is_local())
+            .map(|l| crate::spoken::scan::expand(&l.root).join("_meta/catalog"))
+            .collect()
     }
 
     /// The Pi-local library (declared or default).
@@ -192,20 +205,32 @@ mod tests {
     #[test]
     fn default_catalog_is_the_nas_mirror_and_local_library_is_implied() {
         let c = parse("[[library]]\nid = \"nas\"\nname = \"Spoken\"\nroot = \"/mnt/net/nas-music\"\nscan = [\"Spoken\"]\n").unwrap();
-        assert_eq!(c.catalog_candidates(), vec![std::path::PathBuf::from("/mnt/net/nas-music/_meta/catalog")]);
+        assert_eq!(
+            c.catalog_candidates(),
+            vec![std::path::PathBuf::from("/mnt/net/nas-music/_meta/catalog")]
+        );
         let libs = c.libraries();
         assert_eq!(libs.len(), 2);
         let l = c.local_library().unwrap();
         assert!(l.is_local() && l.mirror_of == "nas" && l.root == "/data/tbase/library/spoken");
-        assert_eq!(c.local.manifest_path(), std::path::PathBuf::from("/data/tbase/manifest.json"));
+        assert_eq!(
+            c.local.manifest_path(),
+            std::path::PathBuf::from("/data/tbase/manifest.json")
+        );
         let c2 = parse("catalog = \"/x/cat\"\n").unwrap();
-        assert_eq!(c2.catalog_candidates(), vec![std::path::PathBuf::from("/x/cat")]);
+        assert_eq!(
+            c2.catalog_candidates(),
+            vec![std::path::PathBuf::from("/x/cat")]
+        );
     }
 
     #[test]
     fn local_table_sets_the_drive() {
         let c = parse("[local]\ndir = \"/media/lab/drive/tbase\"\ncap_gb = 5\n").unwrap();
-        assert_eq!(c.local.root(), std::path::PathBuf::from("/media/lab/drive/tbase/library/spoken"));
+        assert_eq!(
+            c.local.root(),
+            std::path::PathBuf::from("/media/lab/drive/tbase/library/spoken")
+        );
         assert_eq!(c.local.cap_gb, 5.0);
     }
 }

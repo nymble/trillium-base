@@ -121,7 +121,11 @@ pub struct Resources {
 
 impl Default for Resources {
     fn default() -> Self {
-        Resources { rt_class: "none".into(), cpus: "0-2".into(), memory_max: String::new() }
+        Resources {
+            rt_class: "none".into(),
+            cpus: "0-2".into(),
+            memory_max: String::new(),
+        }
     }
 }
 
@@ -183,18 +187,34 @@ pub struct Security {
 
 impl Default for Security {
     fn default() -> Self {
-        Security { risk: String::new(), radio: false, needs_root: false, hardening: "none".into() }
+        Security {
+            risk: String::new(),
+            radio: false,
+            needs_root: false,
+            hardening: "none".into(),
+        }
     }
 }
 
 fn id_ok(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 48 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && !s.starts_with('-')
+    !s.is_empty()
+        && s.len() <= 48
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !s.starts_with('-')
 }
 
 fn unit_ok(u: &str) -> bool {
-    let Some(stem) = u.strip_suffix(".service") else { return false };
+    let Some(stem) = u.strip_suffix(".service") else {
+        return false;
+    };
     // the first character must not be '-', or the unit name would read as an option to systemctl
-    stem.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric()) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
+    stem.bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_alphanumeric())
+        && stem
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
 }
 
 impl Manifest {
@@ -212,55 +232,132 @@ impl Manifest {
                 p.push(m)
             }
         };
-        bad(self.schema != SCHEMA, format!("schema must be {SCHEMA}, not {}", self.schema));
-        bad(!id_ok(&self.app.id), "app.id: lower-case letters, digits and dashes, at most 48".into());
+        bad(
+            self.schema != SCHEMA,
+            format!("schema must be {SCHEMA}, not {}", self.schema),
+        );
+        bad(
+            !id_ok(&self.app.id),
+            "app.id: lower-case letters, digits and dashes, at most 48".into(),
+        );
         bad(self.app.name.trim().is_empty(), "app.name is empty".into());
-        bad(self.app.version.trim().is_empty(), "app.version is empty".into());
-        bad(self.app.license.trim().is_empty(), "app.license must be an SPDX expression".into());
-        bad(self.app.summary.trim().is_empty(), "app.summary is empty".into());
+        bad(
+            self.app.version.trim().is_empty(),
+            "app.version is empty".into(),
+        );
+        bad(
+            self.app.license.trim().is_empty(),
+            "app.license must be an SPDX expression".into(),
+        );
+        bad(
+            self.app.summary.trim().is_empty(),
+            "app.summary is empty".into(),
+        );
         bad(
             !["audio", "midi", "control", "network", "analysis", "sdr", "generative", "host", "media"].contains(&self.app.kind.as_str()),
             format!("app.kind {:?} is not one of audio, midi, control, network, analysis, sdr, generative, host, media", self.app.kind),
         );
         bad(
             !["base", "apt", "oci", "local-build"].contains(&self.app.source.as_str()),
-            format!("app.source {:?} is not one of base, apt, oci, local-build", self.app.source),
+            format!(
+                "app.source {:?} is not one of base, apt, oci, local-build",
+                self.app.source
+            ),
         );
         if let Some(s) = &self.service {
-            bad(!unit_ok(&s.unit), format!("service.unit {:?} must be a plain *.service name", s.unit));
-            bad(!["user", "system"].contains(&s.scope.as_str()), format!("service.scope {:?} must be user or system", s.scope));
+            bad(
+                !unit_ok(&s.unit),
+                format!("service.unit {:?} must be a plain *.service name", s.unit),
+            );
+            bad(
+                !["user", "system"].contains(&s.scope.as_str()),
+                format!("service.scope {:?} must be user or system", s.scope),
+            );
             for r in &s.requires {
-                bad(!unit_ok(&r.unit), format!("service.requires unit {:?} must be a plain *.service name", r.unit));
-                bad(!["user", "system"].contains(&r.scope.as_str()), format!("service.requires scope {:?} must be user or system", r.scope));
+                bad(
+                    !unit_ok(&r.unit),
+                    format!(
+                        "service.requires unit {:?} must be a plain *.service name",
+                        r.unit
+                    ),
+                );
+                bad(
+                    !["user", "system"].contains(&r.scope.as_str()),
+                    format!(
+                        "service.requires scope {:?} must be user or system",
+                        r.scope
+                    ),
+                );
             }
         }
-        bad(!["none", "soft", "rt"].contains(&self.resources.rt_class.as_str()), format!("resources.rt_class {:?} must be none, soft or rt", self.resources.rt_class));
-        bad(!["none", "basic", "strict"].contains(&self.security.hardening.as_str()), format!("security.hardening {:?} must be none, basic or strict", self.security.hardening));
+        bad(
+            !["none", "soft", "rt"].contains(&self.resources.rt_class.as_str()),
+            format!(
+                "resources.rt_class {:?} must be none, soft or rt",
+                self.resources.rt_class
+            ),
+        );
+        bad(
+            !["none", "basic", "strict"].contains(&self.security.hardening.as_str()),
+            format!(
+                "security.hardening {:?} must be none, basic or strict",
+                self.security.hardening
+            ),
+        );
         for n in &self.network {
-            bad(!["tcp", "udp"].contains(&n.proto.as_str()), format!("network port {}: proto must be tcp or udp", n.port));
+            bad(
+                !["tcp", "udp"].contains(&n.proto.as_str()),
+                format!("network port {}: proto must be tcp or udp", n.port),
+            );
             bad(n.port == 0, "network port 0".into());
-            bad(!["localhost", "lan", "outbound"].contains(&n.exposure.as_str()), format!("network port {}: exposure must be localhost, lan or outbound", n.port));
+            bad(
+                !["localhost", "lan", "outbound"].contains(&n.exposure.as_str()),
+                format!(
+                    "network port {}: exposure must be localhost, lan or outbound",
+                    n.port
+                ),
+            );
         }
         bad(
-            self.network.iter().any(|n| n.exposure == "lan") && self.security.risk.trim().is_empty(),
+            self.network.iter().any(|n| n.exposure == "lan")
+                && self.security.risk.trim().is_empty(),
             "security.risk is required when a port is exposed to the LAN".into(),
         );
-        bad(self.security.needs_root && self.service.as_ref().is_some_and(|s| s.scope == "user"), "security.needs_root with a user service: use scope = \"system\"".into());
+        bad(
+            self.security.needs_root && self.service.as_ref().is_some_and(|s| s.scope == "user"),
+            "security.needs_root with a user service: use scope = \"system\"".into(),
+        );
         if let Some(c) = &self.console {
-            bad(!id_ok(&c.page), "console.page: lower-case letters, digits and dashes".into());
+            bad(
+                !id_ok(&c.page),
+                "console.page: lower-case letters, digits and dashes".into(),
+            );
             bad(c.nav.trim().is_empty(), "console.nav is empty".into());
-            bad(!c.script.starts_with('/') || c.script.contains(".."), "console.script must be an absolute path served by the console".into());
-            bad(!c.api.starts_with('/') || c.api.contains(".."), "console.api must start with /".into());
+            bad(
+                !c.script.starts_with('/') || c.script.contains(".."),
+                "console.script must be an absolute path served by the console".into(),
+            );
+            bad(
+                !c.api.starts_with('/') || c.api.contains(".."),
+                "console.api must start with /".into(),
+            );
         }
         if let Some(c) = &self.config {
-            bad(c.schema.starts_with('/') || c.schema.contains(".."), "config.schema must be a relative path inside the app".into());
+            bad(
+                c.schema.starts_with('/') || c.schema.contains(".."),
+                "config.schema must be a relative path inside the app".into(),
+            );
         }
         p
     }
 
     pub fn validate(&self) -> Result<(), String> {
         let p = self.problems();
-        if p.is_empty() { Ok(()) } else { Err(p.join("; ")) }
+        if p.is_empty() {
+            Ok(())
+        } else {
+            Err(p.join("; "))
+        }
     }
 }
 
@@ -268,7 +365,10 @@ impl Manifest {
     /// systemd drop-in that applies the manifest's `security.hardening` level to its unit.
     /// Not installed automatically: `trillium-base apps show ID` prints it for review.
     pub fn hardening_dropin(&self) -> String {
-        let mut o = format!("# Generated from the {} manifest (security.hardening = {}).\n[Service]\n", self.app.id, self.security.hardening);
+        let mut o = format!(
+            "# Generated from the {} manifest (security.hardening = {}).\n[Service]\n",
+            self.app.id, self.security.hardening
+        );
         if self.security.hardening == "none" {
             o.push_str("# none: no sandbox options.\n");
             return o;
@@ -295,14 +395,24 @@ impl Manifest {
 /// reported, not skipped silently.
 pub fn load_dir(dir: &Path) -> Vec<Result<(PathBuf, Manifest), (PathBuf, String)>> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect())
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+                .collect()
+        })
         .unwrap_or_default();
     files.sort();
     files
         .into_iter()
-        .map(|p| match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| Manifest::parse(&t)) {
-            Ok(m) => Ok((p, m)),
-            Err(e) => Err((p, e)),
+        .map(|p| {
+            match std::fs::read_to_string(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|t| Manifest::parse(&t))
+            {
+                Ok(m) => Ok((p, m)),
+                Err(e) => Err((p, e)),
+            }
         })
         .collect()
 }

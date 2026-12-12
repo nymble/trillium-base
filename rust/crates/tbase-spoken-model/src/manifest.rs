@@ -86,7 +86,9 @@ impl std::fmt::Display for ManifestError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ManifestError::Parse(e) => write!(f, "manifest: {e}"),
-            ManifestError::UnsupportedVersion(v) => write!(f, "manifest version {v} is newer than {MANIFEST_VERSION}"),
+            ManifestError::UnsupportedVersion(v) => {
+                write!(f, "manifest version {v} is newer than {MANIFEST_VERSION}")
+            }
         }
     }
 }
@@ -106,7 +108,11 @@ pub struct Manifest {
 
 impl Default for Manifest {
     fn default() -> Self {
-        Manifest { version: MANIFEST_VERSION, root: None, items: BTreeMap::new() }
+        Manifest {
+            version: MANIFEST_VERSION,
+            root: None,
+            items: BTreeMap::new(),
+        }
     }
 }
 
@@ -114,7 +120,8 @@ impl Manifest {
     /// Strict read: bad JSON and a version newer than [`MANIFEST_VERSION`] are errors. Version 0
     /// (a hand-made file) is accepted as 1.
     pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
-        let m: Manifest = serde_json::from_slice(bytes).map_err(|e| ManifestError::Parse(e.to_string()))?;
+        let m: Manifest =
+            serde_json::from_slice(bytes).map_err(|e| ManifestError::Parse(e.to_string()))?;
         if m.version > MANIFEST_VERSION {
             return Err(ManifestError::UnsupportedVersion(m.version));
         }
@@ -123,7 +130,10 @@ impl Manifest {
 
     /// Lenient read used by the Trillium Base: a missing or unreadable file is an empty manifest.
     pub fn load(path: &Path) -> Manifest {
-        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
     }
 
     /// Write atomically (temp file, then rename).
@@ -135,7 +145,10 @@ impl Manifest {
     }
 
     pub fn tier_bytes(&self, tier: &str) -> (usize, u64) {
-        self.items.values().filter(|e| e.tier == tier).fold((0, 0), |(n, b), e| (n + 1, b + e.bytes))
+        self.items
+            .values()
+            .filter(|e| e.tier == tier)
+            .fold((0, 0), |(n, b), e| (n + 1, b + e.bytes))
     }
 
     /// The library root for this manifest: its own `root`, else `default_root`.
@@ -186,7 +199,9 @@ mod tests {
         assert!(e.profile.is_none() && e.checkout_id.is_none() && m.root.is_none());
         // Written back, the optional keys do not appear.
         let out = String::from_utf8(serde_json::to_vec(&m).unwrap()).unwrap();
-        assert!(!out.contains("profile") && !out.contains("checkout_id") && !out.contains("\"root\""));
+        assert!(
+            !out.contains("profile") && !out.contains("checkout_id") && !out.contains("\"root\"")
+        );
         // And the written form parses to the same thing.
         let again = Manifest::parse(out.as_bytes()).unwrap();
         assert_eq!(again.items.len(), 1);
@@ -204,8 +219,14 @@ mod tests {
         assert_eq!(e.profile.as_deref(), Some("zpod-spoken-v1"));
         assert_eq!(e.checkout_id.as_deref(), Some("co-1"));
         let dflt = Path::new("/elsewhere");
-        assert_eq!(m2.item_dir(e, dflt), Path::new("/data/media/spoken/Some Creator/Some Title (2001)"));
-        assert_eq!(m2.file_path(&e.files[0], dflt), Path::new("/data/media/spoken/Some Creator/Some Title (2001)/a.mp3"));
+        assert_eq!(
+            m2.item_dir(e, dflt),
+            Path::new("/data/media/spoken/Some Creator/Some Title (2001)")
+        );
+        assert_eq!(
+            m2.file_path(&e.files[0], dflt),
+            Path::new("/data/media/spoken/Some Creator/Some Title (2001)/a.mp3")
+        );
         let m3 = Manifest::default();
         assert_eq!(m3.root_or(dflt), dflt);
     }
@@ -215,9 +236,17 @@ mod tests {
         let j = V1_PI.replace("\"version\": 1,", "\"version\": 1, \"future_key\": [1,2],");
         assert!(Manifest::parse(j.as_bytes()).is_ok());
         let j = V1_PI.replace("\"version\": 1,", "\"version\": 2,");
-        assert_eq!(Manifest::parse(j.as_bytes()).unwrap_err(), ManifestError::UnsupportedVersion(2));
-        assert!(matches!(Manifest::parse(b"{"), Err(ManifestError::Parse(_))));
+        assert_eq!(
+            Manifest::parse(j.as_bytes()).unwrap_err(),
+            ManifestError::UnsupportedVersion(2)
+        );
+        assert!(matches!(
+            Manifest::parse(b"{"),
+            Err(ManifestError::Parse(_))
+        ));
         // The Trillium Base's lenient load is unchanged: unreadable means empty.
-        assert!(Manifest::load(Path::new("/nonexistent/manifest.json")).items.is_empty());
+        assert!(Manifest::load(Path::new("/nonexistent/manifest.json"))
+            .items
+            .is_empty());
     }
 }

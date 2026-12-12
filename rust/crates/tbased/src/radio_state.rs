@@ -74,7 +74,10 @@ fn bad(msg: &str) -> (StatusCode, Json<Value>) {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -201,7 +204,12 @@ fn write_json<T: Serialize>(p: &Path, v: &T) {
 pub fn valid_key(k: &str) -> bool {
     match k.strip_prefix("u:") {
         Some(u) => public_url(u),
-        None => !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+        None => {
+            !k.is_empty()
+                && k.len() <= 64
+                && k.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        }
     }
 }
 
@@ -233,7 +241,12 @@ impl Store {
 }
 
 fn st() -> Result<&'static Store, (StatusCode, Json<Value>)> {
-    store().ok_or_else(|| (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "radio is still starting" }))))
+    store().ok_or_else(|| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "radio is still starting" })),
+        )
+    })
 }
 
 // ---- probe ----------------------------------------------------------------------------------
@@ -261,7 +274,10 @@ pub fn sniff_codec(b: &[u8]) -> &'static str {
     }
     let mut b = b;
     if b.starts_with(b"ID3") && b.len() > 10 {
-        let n = ((b[6] as usize & 0x7f) << 21) | ((b[7] as usize & 0x7f) << 14) | ((b[8] as usize & 0x7f) << 7) | (b[9] as usize & 0x7f);
+        let n = ((b[6] as usize & 0x7f) << 21)
+            | ((b[7] as usize & 0x7f) << 14)
+            | ((b[8] as usize & 0x7f) << 7)
+            | (b[9] as usize & 0x7f);
         b = b.get(10 + n..).unwrap_or(&[]);
     }
     let adts_len = |i: usize| -> Option<usize> {
@@ -284,12 +300,25 @@ pub fn sniff_codec(b: &[u8]) -> &'static str {
         if ver == 1 || layer != 1 || bri == 0 || bri == 15 || sri == 3 {
             return None;
         }
-        const BR1: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+        const BR1: [u32; 15] = [
+            0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+        ];
         const BR2: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
-        let sr = [44100u32, 48000, 32000][sri] >> if ver == 3 { 0 } else if ver == 2 { 1 } else { 2 };
+        let sr = [44100u32, 48000, 32000][sri]
+            >> if ver == 3 {
+                0
+            } else if ver == 2 {
+                1
+            } else {
+                2
+            };
         let br = if ver == 3 { BR1[bri] } else { BR2[bri] } * 1000;
         let pad = ((h[2] >> 1) & 1) as u32;
-        let n = if ver == 3 { 144 * br / sr + pad } else { 72 * br / sr + pad } as usize;
+        let n = if ver == 3 {
+            144 * br / sr + pad
+        } else {
+            72 * br / sr + pad
+        } as usize;
         (n > 4).then_some(n)
     };
     // Three frames in a row of the same kind.
@@ -322,7 +351,9 @@ pub fn sniff_codec(b: &[u8]) -> &'static str {
 pub fn suffix_codec(url: &str) -> &'static str {
     let path = url.split(['?', '#']).next().unwrap_or("");
     let last = path.rsplit('/').next().unwrap_or("");
-    let Some((_, ext)) = last.rsplit_once('.') else { return "" };
+    let Some((_, ext)) = last.rsplit_once('.') else {
+        return "";
+    };
     match ext.to_ascii_lowercase().as_str() {
         "mp3" | "mp2" | "mpga" => "mp3",
         "aac" | "aacp" | "adts" => "aac",
@@ -369,11 +400,20 @@ fn codec_cache() -> &'static Mutex<HashMap<String, String>> {
 /// this address on this unit (the Radio page checks right before it plays).
 pub fn play_uri(url: &str) -> String {
     let base = strip_hint(url);
-    let mut codec = codec_cache().lock().unwrap().get(base).cloned().unwrap_or_default();
+    let mut codec = codec_cache()
+        .lock()
+        .unwrap()
+        .get(base)
+        .cloned()
+        .unwrap_or_default();
     if codec.is_empty() {
         if let Some(s) = store() {
             let h = s.health.lock().unwrap();
-            if let Some(c) = targets().into_iter().filter(|(_, u)| u == base).find_map(|(k, _)| h.get(&k).map(|x| x.codec.clone()).filter(|c| !c.is_empty())) {
+            if let Some(c) = targets()
+                .into_iter()
+                .filter(|(_, u)| u == base)
+                .find_map(|(k, _)| h.get(&k).map(|x| x.codec.clone()).filter(|c| !c.is_empty()))
+            {
                 codec = c;
             }
         }
@@ -387,7 +427,11 @@ pub fn note_play(url: &str, ok: bool, note: &str) {
     let Some(s) = store() else { return };
     let base = strip_hint(url);
     let at = now();
-    let keys: Vec<String> = targets().into_iter().filter(|(_, u)| u == base).map(|(k, _)| k).collect();
+    let keys: Vec<String> = targets()
+        .into_iter()
+        .filter(|(_, u)| u == base)
+        .map(|(k, _)| k)
+        .collect();
     if keys.is_empty() {
         return;
     }
@@ -411,13 +455,19 @@ fn looks_like_audio(b: &[u8]) -> bool {
         || b.starts_with(b"OggS")
         || b.starts_with(b"fLaC")
         || b.starts_with(b"RIFF")
-        || b.windows(4).take(4096).any(|w| w[0] == 0xFF && (w[1] & 0xE0) == 0xE0 && (w[1] & 0x06) != 0x00 && w[2] != 0xFF)
+        || b.windows(4)
+            .take(4096)
+            .any(|w| w[0] == 0xFF && (w[1] & 0xE0) == 0xE0 && (w[1] & 0x06) != 0x00 && w[2] != 0xFF)
         || b.get(4..8) == Some(b"ftyp")
 }
 
 /// Judge the bytes curl printed with `-i` (every redirect's header block, then the body).
 pub fn judge(buf: &[u8]) -> Probe {
-    let fail = |n: &str| Probe { ok: false, note: n.to_string(), codec: String::new() };
+    let fail = |n: &str| Probe {
+        ok: false,
+        note: n.to_string(),
+        codec: String::new(),
+    };
     if buf.is_empty() {
         return fail("no answer");
     }
@@ -429,8 +479,16 @@ pub fn judge(buf: &[u8]) -> Probe {
         };
         let head = String::from_utf8_lossy(&rest[..i]).to_string();
         let mut lines = head.lines();
-        let st = lines.next().and_then(|l| l.split_whitespace().nth(1)).and_then(|c| c.parse().ok()).unwrap_or(0u16);
-        let ct = lines.filter_map(|l| l.split_once(':')).find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.trim().to_ascii_lowercase()).unwrap_or_default();
+        let st = lines
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(0u16);
+        let ct = lines
+            .filter_map(|l| l.split_once(':'))
+            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+            .map(|(_, v)| v.trim().to_ascii_lowercase())
+            .unwrap_or_default();
         rest = &rest[i + 4..];
         if !(rest.starts_with(b"HTTP/") || rest.starts_with(b"ICY ")) {
             (status, ctype) = (st, ct);
@@ -444,14 +502,25 @@ pub fn judge(buf: &[u8]) -> Probe {
         return fail("a web page, not audio");
     }
     if rest.starts_with(b"[playlist]") || rest.starts_with(b"#EXTM3U") {
-        return Probe { ok: true, note: "playlist".into(), codec: String::new() };
+        return Probe {
+            ok: true,
+            note: "playlist".into(),
+            codec: String::new(),
+        };
     }
     if rest.len() < 2048 {
         return fail("sent too little audio");
     }
-    let audio_ct = ctype.contains("audio") || ctype.contains("ogg") || ctype.contains("mpeg") || ctype.contains("aac");
+    let audio_ct = ctype.contains("audio")
+        || ctype.contains("ogg")
+        || ctype.contains("mpeg")
+        || ctype.contains("aac");
     if audio_ct || looks_like_audio(rest) {
-        Probe { ok: true, note: String::new(), codec: sniff_codec(rest).to_string() }
+        Probe {
+            ok: true,
+            note: String::new(),
+            codec: sniff_codec(rest).to_string(),
+        }
     } else {
         fail("not audio")
     }
@@ -468,16 +537,45 @@ pub fn probe_for(f: Feature, url: &str) -> Result<Probe, String> {
 /// Open the stream, read about 12 KB, close. Blocks for at most ~10 s.
 fn probe(mut cmd: Command, url: &str) -> Probe {
     if !public_url(url) {
-        return Probe { ok: false, note: "not a public address".into(), ..Default::default() };
+        return Probe {
+            ok: false,
+            note: "not a public address".into(),
+            ..Default::default()
+        };
     }
     let mut child = match cmd
-        .args(["-sS", "-i", "-L", "-m", "9", "--connect-timeout", "5", "--max-redirs", "5", "--proto", "=http,https", "--proto-redir", "=http,https", "-A", "trillium-base-radio/1", "-H", "Icy-MetaData: 0", url])
+        .args([
+            "-sS",
+            "-i",
+            "-L",
+            "-m",
+            "9",
+            "--connect-timeout",
+            "5",
+            "--max-redirs",
+            "5",
+            "--proto",
+            "=http,https",
+            "--proto-redir",
+            "=http,https",
+            "-A",
+            "trillium-base-radio/1",
+            "-H",
+            "Icy-MetaData: 0",
+            url,
+        ])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
     {
         Ok(c) => c,
-        Err(_) => return Probe { ok: false, note: "could not run the check".into(), ..Default::default() },
+        Err(_) => {
+            return Probe {
+                ok: false,
+                note: "could not run the check".into(),
+                ..Default::default()
+            }
+        }
     };
     let mut buf = Vec::with_capacity(16384);
     if let Some(mut out) = child.stdout.take() {
@@ -495,9 +593,22 @@ fn probe(mut cmd: Command, url: &str) -> Probe {
     if !r.codec.is_empty() {
         let have = suffix_codec(url);
         if !have.is_empty() && have != r.codec {
-            r.note = format!("sends {} at a .{} address (played as {})", r.codec.to_uppercase(), url.split(['?', '#']).next().unwrap_or("").rsplit('.').next().unwrap_or(""), r.codec.to_uppercase());
+            r.note = format!(
+                "sends {} at a .{} address (played as {})",
+                r.codec.to_uppercase(),
+                url.split(['?', '#'])
+                    .next()
+                    .unwrap_or("")
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(""),
+                r.codec.to_uppercase()
+            );
         }
-        codec_cache().lock().unwrap().insert(url.to_string(), r.codec.clone());
+        codec_cache()
+            .lock()
+            .unwrap()
+            .insert(url.to_string(), r.codec.clone());
     }
     r
 }
@@ -508,14 +619,46 @@ fn probe(mut cmd: Command, url: &str) -> Probe {
 fn targets() -> Vec<(String, String)> {
     static CAT: OnceLock<Vec<(String, String)>> = OnceLock::new();
     let cat = CAT.get_or_init(|| {
-        let v: Value = crate::assets::get("/data/radio-stations.json").and_then(|(_, b)| serde_json::from_slice(b).ok()).unwrap_or_default();
-        v["stations"].as_array().map(|a| a.iter().filter_map(|s| Some((s["id"].as_str()?.to_string(), s["url"].as_str()?.to_string()))).collect()).unwrap_or_default()
+        let v: Value = crate::assets::get("/data/radio-stations.json")
+            .and_then(|(_, b)| serde_json::from_slice(b).ok())
+            .unwrap_or_default();
+        v["stations"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|s| {
+                        Some((
+                            s["id"].as_str()?.to_string(),
+                            s["url"].as_str()?.to_string(),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     });
     let Some(s) = store() else { return vec![] };
     let saved = s.saved.lock().unwrap().clone();
-    let mut out: Vec<(String, String)> = cat.iter().map(|(k, u)| (k.clone(), saved.overrides.get(k).map(|o| o.url.clone()).unwrap_or_else(|| u.clone()))).collect();
+    let mut out: Vec<(String, String)> = cat
+        .iter()
+        .map(|(k, u)| {
+            (
+                k.clone(),
+                saved
+                    .overrides
+                    .get(k)
+                    .map(|o| o.url.clone())
+                    .unwrap_or_else(|| u.clone()),
+            )
+        })
+        .collect();
     let mut have: HashSet<String> = out.iter().map(|(k, _)| k.clone()).collect();
-    let streams = s.saved_path.parent().map(|d| d.join("music/streams.m3u")).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| tbase_music::m3u::parse(&t)).unwrap_or_default();
+    let streams = s
+        .saved_path
+        .parent()
+        .map(|d| d.join("music/streams.m3u"))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| tbase_music::m3u::parse(&t))
+        .unwrap_or_default();
     for e in streams {
         let k = format!("u:{}", e.url);
         if have.insert(k.clone()) {
@@ -533,17 +676,34 @@ fn targets() -> Vec<(String, String)> {
 /// Pick the station due for a background re-check: the one checked longest ago among those a full
 /// `period` old or never checked. A listed (My stations) station that is due goes first. None
 /// when nothing is due, so a station is never checked more often than the period.
-fn pick(t: &[(String, String)], health: &HashMap<String, Health>, mine: &[String], at: u64, period: u64) -> Option<(String, String)> {
+fn pick(
+    t: &[(String, String)],
+    health: &HashMap<String, Health>,
+    mine: &[String],
+    at: u64,
+    period: u64,
+) -> Option<(String, String)> {
     let age = |k: &String| health.get(k).map(|h| h.checked).unwrap_or(0);
-    let due = |k: &String| { let c = age(k); c == 0 || at.saturating_sub(c) >= period };
+    let due = |k: &String| {
+        let c = age(k);
+        c == 0 || at.saturating_sub(c) >= period
+    };
     let listed: HashSet<&String> = mine.iter().collect();
-    let first = t.iter().filter(|(k, _)| listed.contains(k) && due(k)).min_by_key(|(k, _)| age(k));
-    first.or_else(|| t.iter().filter(|(k, _)| due(k)).min_by_key(|(k, _)| age(k))).cloned()
+    let first = t
+        .iter()
+        .filter(|(k, _)| listed.contains(k) && due(k))
+        .min_by_key(|(k, _)| age(k));
+    first
+        .or_else(|| t.iter().filter(|(k, _)| due(k)).min_by_key(|(k, _)| age(k)))
+        .cloned()
 }
 
 /// Seconds between two background checks of one station, from the setting; None when off.
 fn background_period() -> (String, Option<u64>) {
-    let mode = APP.get().map(|a| a.settings().radio.background_check.clone()).unwrap_or_else(|| "off".into());
+    let mode = APP
+        .get()
+        .map(|a| a.settings().radio.background_check.clone())
+        .unwrap_or_else(|| "off".into());
     let p = match mode.as_str() {
         "off" => None,
         "daily" => Some(86400),
@@ -560,7 +720,11 @@ pub fn check_added(key: String, url: String) {
     tokio::spawn(async move {
         let Some(s) = store() else { return };
         let _slot = crate::radio::net_slots().acquire().await;
-        let Ok(Ok(r)) = tokio::task::spawn_blocking(move || probe_for(Feature::StationAdded, &url)).await else { return };
+        let Ok(Ok(r)) =
+            tokio::task::spawn_blocking(move || probe_for(Feature::StationAdded, &url)).await
+        else {
+            return;
+        };
         {
             let mut h = s.health.lock().unwrap();
             let e = h.entry(key).or_default();
@@ -575,7 +739,12 @@ pub fn check_added(key: String, url: String) {
 
 pub fn start(app: Arc<App>) {
     let dir = radio_dir(&app);
-    let s = Store { saved_path: app.paths.config.join("radio.json"), health_path: dir.join("health.json"), saved: Mutex::new(Saved::default()), health: Mutex::new(HashMap::new()) };
+    let s = Store {
+        saved_path: app.paths.config.join("radio.json"),
+        health_path: dir.join("health.json"),
+        saved: Mutex::new(Saved::default()),
+        health: Mutex::new(HashMap::new()),
+    };
     *s.saved.lock().unwrap() = load(&s.saved_path);
     *s.health.lock().unwrap() = load(&s.health_path);
     if STORE.set(s).is_err() {
@@ -608,7 +777,9 @@ pub fn start(app: Arc<App>) {
         loop {
             let (_, period) = background_period();
             // Off, or offline mode on: no background checks (and no "checked" times recorded).
-            let allowed = APP.get().is_some_and(|a| a.settings().net_allows(Feature::RadioCheck).is_ok());
+            let allowed = APP
+                .get()
+                .is_some_and(|a| a.settings().net_allows(Feature::RadioCheck).is_ok());
             let Some(period) = period.filter(|_| allowed) else {
                 tokio::time::sleep(Duration::from_secs(300)).await;
                 continue;
@@ -622,14 +793,24 @@ pub fn start(app: Arc<App>) {
             // One check at a time, spread evenly over the period (at most one a minute when
             // stations are newly due, at most one every six hours when the list is short).
             let gap = (period / t.len() as u64).clamp(60, 6 * 3600);
-            let (health, mine) = (s.health.lock().unwrap().clone(), s.saved.lock().unwrap().mine.clone());
+            let (health, mine) = (
+                s.health.lock().unwrap().clone(),
+                s.saved.lock().unwrap().mine.clone(),
+            );
             if let Some((k, u)) = pick(&t, &health, &mine, now(), period) {
                 let _slot = crate::radio::net_slots().acquire().await;
-                let r = match tokio::task::spawn_blocking(move || probe_for(Feature::RadioCheck, &u)).await {
-                    Ok(Ok(r)) => r,
-                    Ok(Err(_)) => continue,
-                    Err(_) => Probe { ok: false, note: "check failed".into(), codec: String::new() },
-                };
+                let r =
+                    match tokio::task::spawn_blocking(move || probe_for(Feature::RadioCheck, &u))
+                        .await
+                    {
+                        Ok(Ok(r)) => r,
+                        Ok(Err(_)) => continue,
+                        Err(_) => Probe {
+                            ok: false,
+                            note: "check failed".into(),
+                            codec: String::new(),
+                        },
+                    };
                 {
                     let mut h = s.health.lock().unwrap();
                     let e = h.entry(k).or_default();
@@ -646,7 +827,11 @@ pub fn start(app: Arc<App>) {
                 tokio::time::sleep(Duration::from_secs(gap)).await;
             } else {
                 // Nothing due: wait until the oldest check reaches the period (bounded).
-                let oldest = t.iter().map(|(k, _)| health.get(k).map(|h| h.checked).unwrap_or(0)).min().unwrap_or(0);
+                let oldest = t
+                    .iter()
+                    .map(|(k, _)| health.get(k).map(|h| h.checked).unwrap_or(0))
+                    .min()
+                    .unwrap_or(0);
                 let wait = (oldest + period).saturating_sub(now()).clamp(60, 6 * 3600);
                 tokio::time::sleep(Duration::from_secs(wait)).await;
             }
@@ -695,7 +880,13 @@ async fn mine_post(Json(b): Json<EditBody>) -> R {
     let remove: HashSet<String> = clean_keys(&b.remove)?.into_iter().collect();
     let mut g = s.saved.lock().unwrap();
     g.mine.retain(|k| !remove.contains(k));
-    for k in add.iter().rev().filter(|k| !g.mine.contains(k)).cloned().collect::<Vec<_>>() {
+    for k in add
+        .iter()
+        .rev()
+        .filter(|k| !g.mine.contains(k))
+        .cloned()
+        .collect::<Vec<_>>()
+    {
         if b.front {
             g.mine.insert(0, k);
         }
@@ -720,7 +911,10 @@ struct IdsBody {
 
 async fn hidden_put(Json(b): Json<IdsBody>) -> R {
     let s = st()?;
-    let ids: Vec<String> = clean_keys(&b.ids)?.into_iter().filter(|k| !k.starts_with("u:")).collect();
+    let ids: Vec<String> = clean_keys(&b.ids)?
+        .into_iter()
+        .filter(|k| !k.starts_with("u:"))
+        .collect();
     s.saved.lock().unwrap().hidden = ids.clone();
     s.save();
     Ok(Json(json!({ "ok": true, "hidden": ids })))
@@ -774,7 +968,14 @@ async fn override_put(Json(b): Json<OverBody>) -> R {
         if url.is_empty() {
             g.overrides.remove(&b.key);
         } else {
-            g.overrides.insert(b.key.clone(), Over { url, codec: b.codec.chars().take(12).collect(), br: b.br.clamp(0, 5000) });
+            g.overrides.insert(
+                b.key.clone(),
+                Over {
+                    url,
+                    codec: b.codec.chars().take(12).collect(),
+                    br: b.br.clamp(0, 5000),
+                },
+            );
         }
     }
     s.health.lock().unwrap().remove(&b.key);
@@ -789,7 +990,12 @@ struct FavsBody {
 
 async fn migrate(Json(b): Json<FavsBody>) -> R {
     let s = st()?;
-    let favs: Vec<String> = b.favs.into_iter().filter(|k| valid_key(k)).take(500).collect();
+    let favs: Vec<String> = b
+        .favs
+        .into_iter()
+        .filter(|k| valid_key(k))
+        .take(500)
+        .collect();
     let mut g = s.saved.lock().unwrap();
     if !g.migrated {
         for k in favs {
@@ -818,9 +1024,15 @@ async fn check(Json(b): Json<CheckBody>) -> R {
         return Err(bad("the stream address is not a public http(s) address"));
     }
     let url = b.url.clone();
-    let _slot = crate::radio::net_slots().acquire().await.map_err(|_| bad("busy"))?;
+    let _slot = crate::radio::net_slots()
+        .acquire()
+        .await
+        .map_err(|_| bad("busy"))?;
     // The check just before or after Play: the owner's own request, allowed in offline mode.
-    let r = tokio::task::spawn_blocking(move || probe_for(Feature::RadioPlay, &url)).await.map_err(|_| bad("check failed"))?.map_err(|e| bad(&e))?;
+    let r = tokio::task::spawn_blocking(move || probe_for(Feature::RadioPlay, &url))
+        .await
+        .map_err(|_| bad("check failed"))?
+        .map_err(|e| bad(&e))?;
     let at = now();
     if let Some(k) = b.key.filter(|k| valid_key(k)) {
         {
@@ -833,7 +1045,9 @@ async fn check(Json(b): Json<CheckBody>) -> R {
         }
         s.save_health();
     }
-    Ok(Json(json!({ "ok": r.ok, "note": r.note, "checked": at, "codec": r.codec })))
+    Ok(Json(
+        json!({ "ok": r.ok, "note": r.note, "checked": at, "codec": r.codec }),
+    ))
 }
 
 #[cfg(test)]
@@ -853,13 +1067,50 @@ mod tests {
         assert!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/mpeg", &mp3)).ok);
         assert!(judge(&resp("ICY 200 OK\nicy-name: x", &mp3)).ok);
         // a redirect's header block comes first
-        let two = [resp("HTTP/1.1 302 Found\nLocation: http://x/", b"").as_slice(), &resp("HTTP/2 200\ncontent-type: application/ogg", &b"OggS".iter().chain([0u8; 3000].iter()).copied().collect::<Vec<u8>>())].concat();
+        let two = [
+            resp("HTTP/1.1 302 Found\nLocation: http://x/", b"").as_slice(),
+            &resp(
+                "HTTP/2 200\ncontent-type: application/ogg",
+                &b"OggS"
+                    .iter()
+                    .chain([0u8; 3000].iter())
+                    .copied()
+                    .collect::<Vec<u8>>(),
+            ),
+        ]
+        .concat();
         assert!(judge(&two).ok);
-        assert_eq!(judge(&resp("HTTP/1.1 404 Not Found", b"x")).note, "answered 404");
-        assert_eq!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: text/html", &[b'a'; 5000])).note, "a web page, not audio");
-        assert_eq!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/mpeg", b"short")).note, "sent too little audio");
-        assert_eq!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: application/octet-stream", &[7u8; 5000])).note, "not audio");
-        assert!(judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/x-scpls", b"[playlist]\nFile1=http://x")).ok);
+        assert_eq!(
+            judge(&resp("HTTP/1.1 404 Not Found", b"x")).note,
+            "answered 404"
+        );
+        assert_eq!(
+            judge(&resp(
+                "HTTP/1.1 200 OK\nContent-Type: text/html",
+                &[b'a'; 5000]
+            ))
+            .note,
+            "a web page, not audio"
+        );
+        assert_eq!(
+            judge(&resp("HTTP/1.1 200 OK\nContent-Type: audio/mpeg", b"short")).note,
+            "sent too little audio"
+        );
+        assert_eq!(
+            judge(&resp(
+                "HTTP/1.1 200 OK\nContent-Type: application/octet-stream",
+                &[7u8; 5000]
+            ))
+            .note,
+            "not audio"
+        );
+        assert!(
+            judge(&resp(
+                "HTTP/1.1 200 OK\nContent-Type: audio/x-scpls",
+                b"[playlist]\nFile1=http://x"
+            ))
+            .ok
+        );
         assert_eq!(judge(b"").note, "no answer");
     }
 
@@ -877,8 +1128,17 @@ mod tests {
 
     #[test]
     fn keys() {
-        assert!(valid_key("nts1") && valid_key("u:https://example.org/stream") && valid_key("a.b-c_d"));
-        for k in ["", "a b", "u:http://127.0.0.1/x", "u:ftp://x.org/a", "../x", "a/b"] {
+        assert!(
+            valid_key("nts1") && valid_key("u:https://example.org/stream") && valid_key("a.b-c_d")
+        );
+        for k in [
+            "",
+            "a b",
+            "u:http://127.0.0.1/x",
+            "u:ftp://x.org/a",
+            "../x",
+            "a/b",
+        ] {
             assert!(!valid_key(k), "{k}");
         }
     }
@@ -886,30 +1146,82 @@ mod tests {
     #[test]
     fn picks_oldest_due_only_listed_first() {
         let week = 7 * 86400;
-        let t: Vec<(String, String)> = ["a", "b", "c"].iter().map(|k| (k.to_string(), format!("http://x.org/{k}"))).collect();
+        let t: Vec<(String, String)> = ["a", "b", "c"]
+            .iter()
+            .map(|k| (k.to_string(), format!("http://x.org/{k}")))
+            .collect();
         let mut h = HashMap::new();
-        h.insert("a".to_string(), Health { checked: 900, ..Default::default() });
-        h.insert("b".to_string(), Health { checked: 500, ..Default::default() });
-        h.insert("c".to_string(), Health { checked: 800, ..Default::default() });
+        h.insert(
+            "a".to_string(),
+            Health {
+                checked: 900,
+                ..Default::default()
+            },
+        );
+        h.insert(
+            "b".to_string(),
+            Health {
+                checked: 500,
+                ..Default::default()
+            },
+        );
+        h.insert(
+            "c".to_string(),
+            Health {
+                checked: 800,
+                ..Default::default()
+            },
+        );
         // None is a week old: nothing is due, so the background pass waits.
         assert!(pick(&t, &h, &[], 1000, week).is_none());
         let now = week + 850;
         assert_eq!(pick(&t, &h, &[], now, week).unwrap().0, "b");
         assert_eq!(pick(&t, &h, &["c".to_string()], now, week).unwrap().0, "c");
         // A listed station that is not due does not jump the queue.
-        assert_eq!(pick(&t, &h, &["c".to_string()], week + 750, week).unwrap().0, "b");
+        assert_eq!(
+            pick(&t, &h, &["c".to_string()], week + 750, week)
+                .unwrap()
+                .0,
+            "b"
+        );
         // Never checked counts as due; daily is a day.
-        assert!(pick(&t, &HashMap::new(), &[], 1000, 86400).unwrap().1.starts_with("http"));
+        assert!(pick(&t, &HashMap::new(), &[], 1000, 86400)
+            .unwrap()
+            .1
+            .starts_with("http"));
     }
 
     #[test]
     fn sniffs_the_real_format() {
         // ADTS AAC frames (the Voice of Indonesia stream starts like this), length 0x1A0 each.
-        let frame = |n: usize| { let mut f = vec![0xFF, 0xF1, 0x50, 0x80 | ((n >> 11) as u8 & 3), (n >> 3) as u8, ((n & 7) << 5) as u8 | 0x1F, 0xFC]; f.resize(n, 0x21); f };
-        let aac: Vec<u8> = [vec![0x12u8; 207], frame(416), frame(416), frame(416), frame(416)].concat();
+        let frame = |n: usize| {
+            let mut f = vec![
+                0xFF,
+                0xF1,
+                0x50,
+                0x80 | ((n >> 11) as u8 & 3),
+                (n >> 3) as u8,
+                ((n & 7) << 5) as u8 | 0x1F,
+                0xFC,
+            ];
+            f.resize(n, 0x21);
+            f
+        };
+        let aac: Vec<u8> = [
+            vec![0x12u8; 207],
+            frame(416),
+            frame(416),
+            frame(416),
+            frame(416),
+        ]
+        .concat();
         assert_eq!(sniff_codec(&aac), "aac");
         // MPEG-1 layer III, 128 kbit/s, 44.1 kHz: 417-byte frames.
-        let mf = |pad: u8| { let mut f = vec![0xFF, 0xFB, 0x90 | (pad << 1), 0x64]; f.resize(417 + pad as usize, 0); f };
+        let mf = |pad: u8| {
+            let mut f = vec![0xFF, 0xFB, 0x90 | (pad << 1), 0x64];
+            f.resize(417 + pad as usize, 0);
+            f
+        };
         let mp3: Vec<u8> = [mf(0), mf(0), mf(0), mf(0)].concat();
         assert_eq!(sniff_codec(&mp3), "mp3");
         assert_eq!(sniff_codec(b"OggS\0\0"), "ogg");
@@ -925,13 +1237,19 @@ mod tests {
         assert_eq!(hinted(u, "mp3"), u);
         assert_eq!(hinted(u, ""), u);
         assert_eq!(hinted("https://x.org/live", "aac"), "https://x.org/live");
-        assert_eq!(hinted("https://x.org/a.aac?x=1.mp3", "aac"), "https://x.org/a.aac?x=1.mp3");
+        assert_eq!(
+            hinted("https://x.org/a.aac?x=1.mp3", "aac"),
+            "https://x.org/a.aac?x=1.mp3"
+        );
         assert_eq!(hinted(&hinted(u, "aac"), "aac"), format!("{u}#tbase.aac"));
     }
 
     #[test]
     fn old_health_files_still_load() {
-        let h: HashMap<String, Health> = serde_json::from_str(r#"{"a":{"checked":5,"ok":true,"ok_at":5,"fail_at":0,"since":0,"fails":0,"note":""}}"#).unwrap();
+        let h: HashMap<String, Health> = serde_json::from_str(
+            r#"{"a":{"checked":5,"ok":true,"ok_at":5,"fail_at":0,"since":0,"fails":0,"note":""}}"#,
+        )
+        .unwrap();
         assert_eq!(h["a"].play_fail_at, 0);
     }
 }

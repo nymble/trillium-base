@@ -28,7 +28,14 @@ use axum::Json;
 use serde_json::json;
 
 /// Name suffixes that only resolve on private networks.
-const PRIVATE_SUFFIXES: &[&str] = &[".local", ".localdomain", ".lan", ".home.arpa", ".internal", ".ts.net"];
+const PRIVATE_SUFFIXES: &[&str] = &[
+    ".local",
+    ".localdomain",
+    ".lan",
+    ".home.arpa",
+    ".internal",
+    ".ts.net",
+];
 
 pub struct Guard {
     own_host: String,
@@ -37,12 +44,21 @@ pub struct Guard {
 }
 
 fn list(var: &str) -> Vec<String> {
-    tbase_core::legacy::env(var).unwrap_or_default().split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect()
+    tbase_core::legacy::env(var)
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 impl Guard {
     pub fn new(own_host: &str) -> Guard {
-        Guard { own_host: own_host.to_ascii_lowercase(), hosts: list("TBASE_ALLOWED_HOSTS"), origins: list("TBASE_ALLOWED_ORIGINS") }
+        Guard {
+            own_host: own_host.to_ascii_lowercase(),
+            hosts: list("TBASE_ALLOWED_HOSTS"),
+            origins: list("TBASE_ALLOWED_ORIGINS"),
+        }
     }
 
     #[cfg(test)]
@@ -65,7 +81,9 @@ impl Guard {
             }
         } else {
             match h.rsplit_once(':') {
-                Some((n, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => n.to_string(),
+                Some((n, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => {
+                    n.to_string()
+                }
                 _ => h.clone(),
             }
         };
@@ -73,7 +91,11 @@ impl Guard {
         if name.is_empty() {
             return false;
         }
-        if name.parse::<IpAddr>().is_ok() || name == "localhost" || !name.contains('.') || name == self.own_host {
+        if name.parse::<IpAddr>().is_ok()
+            || name == "localhost"
+            || !name.contains('.')
+            || name == self.own_host
+        {
             return true;
         }
         if PRIVATE_SUFFIXES.iter().any(|s| name.ends_with(s)) {
@@ -110,7 +132,10 @@ impl Guard {
         let writes = !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS);
         if writes || upgrade {
             if let Some(o) = headers.get(header::ORIGIN) {
-                let ok = o.to_str().ok().is_some_and(|o| self.origin_ok(o, host.unwrap_or("")));
+                let ok = o
+                    .to_str()
+                    .ok()
+                    .is_some_and(|o| self.origin_ok(o, host.unwrap_or("")));
                 if !ok {
                     return Some("cross-origin request refused (set TBASE_ALLOWED_ORIGINS to allow an origin)");
                 }
@@ -136,10 +161,19 @@ pub async fn guard(State(g): State<Arc<Guard>>, req: Request, next: Next) -> Res
 /// the internet by itself (station logos come through the unit's own cache).
 fn harden(r: &mut Response, api: bool) {
     let h = r.headers_mut();
-    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("frame-ancestors 'none'; img-src 'self' data: blob:"));
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("frame-ancestors 'none'; img-src 'self' data: blob:"),
+    );
     if api && !h.contains_key(header::CACHE_CONTROL) {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
@@ -155,10 +189,33 @@ mod tests {
     #[test]
     fn hosts() {
         let g = Guard::with("tbase-1a2b", &["studio.example.com", "*.corp.test"], &[]);
-        for ok in ["pilab.local:8410", "192.168.1.20:8410", "[fe80::1]:8410", "[::1]", "localhost:8410", "tbase", "TBASE-1A2B", "tbase-1a2b.local.", "box.tail1234.ts.net", "studio.example.com:8410", "a.corp.test", "10.0.0.1"] {
+        for ok in [
+            "pilab.local:8410",
+            "192.168.1.20:8410",
+            "[fe80::1]:8410",
+            "[::1]",
+            "localhost:8410",
+            "tbase",
+            "TBASE-1A2B",
+            "tbase-1a2b.local.",
+            "box.tail1234.ts.net",
+            "studio.example.com:8410",
+            "a.corp.test",
+            "10.0.0.1",
+        ] {
             assert!(g.host_ok(ok), "{ok} should pass");
         }
-        for bad in ["evil.example.com", "evil.example.com:8410", "pilab.local.evil.com", "tbase-1a2b.example", "corp.test.evil.com", "", ":8410", "[::1", "x.y"] {
+        for bad in [
+            "evil.example.com",
+            "evil.example.com:8410",
+            "pilab.local.evil.com",
+            "tbase-1a2b.example",
+            "corp.test.evil.com",
+            "",
+            ":8410",
+            "[::1",
+            "x.y",
+        ] {
             assert!(!g.host_ok(bad), "{bad:?} should be refused");
         }
     }
@@ -205,7 +262,12 @@ mod tests {
             let nul = a2("POST", "/api/x", &h2, "Origin: null\r\n");
             let rebind = a2("GET", "/api/x", "evil.example.com:8410", "");
             let read_cross = a2("GET", "/api/x", &h2, "Origin: http://evil.example\r\n");
-            let ws_cross = a2("GET", "/api/x", &h2, "Upgrade: websocket\r\nConnection: Upgrade\r\nOrigin: http://evil.example\r\n");
+            let ws_cross = a2(
+                "GET",
+                "/api/x",
+                &h2,
+                "Upgrade: websocket\r\nConnection: Upgrade\r\nOrigin: http://evil.example\r\n",
+            );
             let page = a2("GET", "/page", &h2, "");
             (same, none, cross, nul, rebind, read_cross, ws_cross, page)
         })
@@ -214,15 +276,37 @@ mod tests {
         let lower = |s: &String| s.to_ascii_lowercase();
         assert!(r.0.starts_with("HTTP/1.1 200"), "same-origin post: {}", r.0);
         assert!(r.1.starts_with("HTTP/1.1 200"), "no Origin (CLI): {}", r.1);
-        assert!(r.2.starts_with("HTTP/1.1 403"), "cross-origin post: {}", r.2);
+        assert!(
+            r.2.starts_with("HTTP/1.1 403"),
+            "cross-origin post: {}",
+            r.2
+        );
         assert!(r.3.starts_with("HTTP/1.1 403"), "null origin: {}", r.3);
         assert!(r.4.starts_with("HTTP/1.1 403"), "rebinding Host: {}", r.4);
-        assert!(r.5.starts_with("HTTP/1.1 200"), "plain cross-origin GET is the browser's job (no CORS headers): {}", r.5);
-        assert!(r.6.starts_with("HTTP/1.1 403"), "cross-origin websocket upgrade: {}", r.6);
+        assert!(
+            r.5.starts_with("HTTP/1.1 200"),
+            "plain cross-origin GET is the browser's job (no CORS headers): {}",
+            r.5
+        );
+        assert!(
+            r.6.starts_with("HTTP/1.1 403"),
+            "cross-origin websocket upgrade: {}",
+            r.6
+        );
         let ok = lower(&r.0);
-        assert!(ok.contains("x-content-type-options: nosniff") && ok.contains("x-frame-options: deny") && ok.contains("referrer-policy: no-referrer"));
-        assert!(ok.contains("cache-control: no-store"), "API responses are not cached");
-        assert!(!lower(&r.7).contains("cache-control"), "non-API paths keep their own caching");
+        assert!(
+            ok.contains("x-content-type-options: nosniff")
+                && ok.contains("x-frame-options: deny")
+                && ok.contains("referrer-policy: no-referrer")
+        );
+        assert!(
+            ok.contains("cache-control: no-store"),
+            "API responses are not cached"
+        );
+        assert!(
+            !lower(&r.7).contains("cache-control"),
+            "non-API paths keep their own caching"
+        );
         assert!(lower(&r.7).contains("frame-ancestors 'none'"));
     }
 }

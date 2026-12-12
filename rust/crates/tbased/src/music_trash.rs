@@ -35,7 +35,9 @@ pub struct Entry {
 
 fn size_of(p: &Path) -> u64 {
     if p.is_dir() {
-        std::fs::read_dir(p).map(|rd| rd.flatten().map(|e| size_of(&e.path())).sum()).unwrap_or(0)
+        std::fs::read_dir(p)
+            .map(|rd| rd.flatten().map(|e| size_of(&e.path())).sum())
+            .unwrap_or(0)
     } else {
         std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
     }
@@ -58,8 +60,14 @@ pub fn unit_for(file: &Path, root: &Path) -> Result<PathBuf, String> {
     }
     let parent = f.parent().map(Path::to_path_buf).unwrap_or_default();
     if parent != r && parent.starts_with(&r) {
-        let stem = f.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let dir_name = parent.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let stem = f
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let dir_name = parent
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
         if parent.join("record.toml").exists() || dir_name == stem {
             return Ok(parent);
         }
@@ -68,12 +76,21 @@ pub fn unit_for(file: &Path, root: &Path) -> Result<PathBuf, String> {
 }
 
 /// Move a take into `root/.trash/`. Returns the entry written beside it.
-pub fn trash(file: &Path, root: &Path, take_id: &str, title: &str, now: i64) -> Result<Entry, String> {
+pub fn trash(
+    file: &Path,
+    root: &Path,
+    take_id: &str,
+    title: &str,
+    now: i64,
+) -> Result<Entry, String> {
     let unit = unit_for(file, root)?;
     let r = canon(root);
     let tdir = r.join(TRASH);
     std::fs::create_dir_all(&tdir).map_err(|e| format!("trash folder: {e}"))?;
-    let base = unit.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "take".into());
+    let base = unit
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "take".into());
     let mut id = format!("{now}-{base}");
     let mut n = 1;
     while tdir.join(&id).exists() {
@@ -83,8 +100,20 @@ pub fn trash(file: &Path, root: &Path, take_id: &str, title: &str, now: i64) -> 
     let bytes = size_of(&unit);
     let what = if unit.is_dir() { "folder" } else { "file" }.to_string();
     std::fs::rename(&unit, tdir.join(&id)).map_err(|e| format!("move to trash: {e}"))?;
-    let e = Entry { id: id.clone(), take_id: take_id.into(), title: title.into(), original: unit.display().to_string(), root: r.display().to_string(), deleted_unix: now, bytes, what };
-    let _ = std::fs::write(tdir.join(format!("{id}.json")), serde_json::to_string_pretty(&e).unwrap_or_default());
+    let e = Entry {
+        id: id.clone(),
+        take_id: take_id.into(),
+        title: title.into(),
+        original: unit.display().to_string(),
+        root: r.display().to_string(),
+        deleted_unix: now,
+        bytes,
+        what,
+    };
+    let _ = std::fs::write(
+        tdir.join(format!("{id}.json")),
+        serde_json::to_string_pretty(&e).unwrap_or_default(),
+    );
     Ok(e)
 }
 
@@ -93,11 +122,16 @@ pub fn list(roots: &[PathBuf]) -> Vec<Entry> {
     let mut v = vec![];
     for r in roots {
         let t = canon(r).join(TRASH);
-        let Ok(rd) = std::fs::read_dir(&t) else { continue };
+        let Ok(rd) = std::fs::read_dir(&t) else {
+            continue;
+        };
         for e in rd.flatten() {
             let p = e.path();
             if p.extension().is_some_and(|x| x == "json") {
-                if let Some(en) = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str::<Entry>(&s).ok()) {
+                if let Some(en) = std::fs::read_to_string(&p)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Entry>(&s).ok())
+                {
                     if t.join(&en.id).exists() {
                         v.push(en);
                     }
@@ -115,7 +149,10 @@ fn find(roots: &[PathBuf], id: &str) -> Result<(PathBuf, Entry), String> {
     }
     for r in roots {
         let t = canon(r).join(TRASH);
-        if let Some(en) = std::fs::read_to_string(t.join(format!("{id}.json"))).ok().and_then(|s| serde_json::from_str::<Entry>(&s).ok()) {
+        if let Some(en) = std::fs::read_to_string(t.join(format!("{id}.json")))
+            .ok()
+            .and_then(|s| serde_json::from_str::<Entry>(&s).ok())
+        {
             if t.join(id).exists() {
                 return Ok((t, en));
             }
@@ -152,7 +189,11 @@ pub fn purge(roots: &[PathBuf], id: Option<&str>) -> Result<(usize, u64), String
     for en in items {
         let t = PathBuf::from(&en.root).join(TRASH);
         let p = t.join(&en.id);
-        let r = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        let r = if p.is_dir() {
+            std::fs::remove_dir_all(&p)
+        } else {
+            std::fs::remove_file(&p)
+        };
         r.map_err(|e| format!("delete {}: {e}", en.id))?;
         let _ = std::fs::remove_file(t.join(format!("{}.json", en.id)));
         n += 1;
@@ -179,7 +220,14 @@ mod tests {
         std::fs::create_dir_all(&take).unwrap();
         std::fs::write(take.join("pilab-rec-20261125-084304.wav"), b"RIFFdata").unwrap();
         std::fs::write(take.join("record.toml"), b"id = \"x\"\n").unwrap();
-        let e = trash(&take.join("pilab-rec-20261125-084304.wav"), &root, "pilab-rec-20261125-084304", "Take 08:43:04", 100).unwrap();
+        let e = trash(
+            &take.join("pilab-rec-20261125-084304.wav"),
+            &root,
+            "pilab-rec-20261125-084304",
+            "Take 08:43:04",
+            100,
+        )
+        .unwrap();
         assert_eq!(e.what, "folder");
         assert!(!take.exists());
         let roots = vec![root.clone()];
@@ -188,7 +236,14 @@ mod tests {
         assert!(take.join("record.toml").exists());
         assert!(list(&roots).is_empty());
         // Trash then empty for good.
-        let e = trash(&take.join("pilab-rec-20261125-084304.wav"), &root, "t", "t", 101).unwrap();
+        let e = trash(
+            &take.join("pilab-rec-20261125-084304.wav"),
+            &root,
+            "t",
+            "t",
+            101,
+        )
+        .unwrap();
         assert_eq!(purge(&roots, Some(&e.id)).unwrap().0, 1);
         assert!(list(&roots).is_empty());
         let _ = std::fs::remove_dir_all(&root);

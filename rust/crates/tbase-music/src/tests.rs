@@ -1220,7 +1220,11 @@ fn albums_list_is_batched_and_pageable() {
         assert!(v.get("catalog_id").is_none(), "{v}");
         assert!(v.get("group_id").is_none(), "{v}");
     }
-    assert!(locs.iter().all(|l| l.get("kind").is_none() && l.get("state").is_none()), "{locs:?}");
+    assert!(
+        locs.iter()
+            .all(|l| l.get("kind").is_none() && l.get("state").is_none()),
+        "{locs:?}"
+    );
 
     let local_only = ix.albums_list("title", Some("local"), None, 0).unwrap();
     let local_titles: Vec<_> = local_only
@@ -1433,7 +1437,8 @@ fn local_holding_map_and_retired_alias_join_the_catalog_edition() {
     assert_eq!(albums[0].catalog_id, kept);
     let locs = ix
         .locations_for_releases(&[albums[0]
-            .editions.first()
+            .editions
+            .first()
             .map(|e| e.id)
             .unwrap_or(albums[0].id)])
         .unwrap();
@@ -1639,7 +1644,8 @@ fn same_edition_holdings_collapse_to_one_tracklist() {
     let locs = ix
         .album_locations(
             albums[0]
-                .editions.first()
+                .editions
+                .first()
                 .map(|e| e.id)
                 .unwrap_or(albums[0].id),
         )
@@ -1660,7 +1666,11 @@ fn ordinary_scan_recleans_names_stored_by_an_earlier_build() {
     let essay = "Executive Summary\n\nFor a Raspberry Pi 5 audio system, splitting your DSP architecture...\n\nWould you like the complete Rust code? Let me know which module to build out first.";
     {
         let mut st = ix.db.prepare("SELECT id, meta FROM holding").unwrap();
-        let rows: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
+        let rows: Vec<(i64, String)> = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
         let mut n = 0;
         for (id, js) in rows {
             let mut m: tags::Meta = serde_json::from_str(&js).unwrap();
@@ -1669,17 +1679,38 @@ fn ordinary_scan_recleans_names_stored_by_an_earlier_build() {
                 if m.title == "Noon" {
                     m.title = essay.into();
                 }
-                ix.db.execute("UPDATE holding SET meta = ?2 WHERE id = ?1", rusqlite::params![id, serde_json::to_string(&m).unwrap()]).unwrap();
+                ix.db
+                    .execute(
+                        "UPDATE holding SET meta = ?2 WHERE id = ?1",
+                        rusqlite::params![id, serde_json::to_string(&m).unwrap()],
+                    )
+                    .unwrap();
                 n += 1;
             }
         }
         assert!(n >= 3);
     }
     let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
-    assert_eq!(rep.sources[0].changed, 0, "files are unchanged, so tags are not re-read");
-    let albums: Vec<String> = ix.albums("title").unwrap().into_iter().map(|a| a.title).collect();
-    assert!(!albums.iter().any(|t| t.contains("Executive Summary") || t.contains("Would you like")), "{albums:?}");
-    assert!(albums.iter().any(|t| t == "First Light"), "folder fallback: {albums:?}");
+    assert_eq!(
+        rep.sources[0].changed, 0,
+        "files are unchanged, so tags are not re-read"
+    );
+    let albums: Vec<String> = ix
+        .albums("title")
+        .unwrap()
+        .into_iter()
+        .map(|a| a.title)
+        .collect();
+    assert!(
+        !albums
+            .iter()
+            .any(|t| t.contains("Executive Summary") || t.contains("Would you like")),
+        "{albums:?}"
+    );
+    assert!(
+        albums.iter().any(|t| t == "First Light"),
+        "folder fallback: {albums:?}"
+    );
     let noon = ix.search("noon", 5).unwrap().tracks;
     assert!(noon.iter().any(|t| t.title == "Noon"), "file-name fallback");
 }
