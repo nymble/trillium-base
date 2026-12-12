@@ -28,11 +28,13 @@ use serde_json::{json, Value};
 use crate::eqdsp::{self, Sweep, RATE};
 use crate::paths;
 use crate::state::App;
+use tbase_core::netpolicy::Feature;
 
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/eq/mic", "Measurement microphones found (the UMIK-1 is recognised) and the imported calibration files"),
     ("POST", "/api/v1/eq/calibration", "Import a microphone calibration file: {\"text\":\"...\",\"orientation\":\"0deg\"|\"90deg\"}"),
-    ("GET", "/api/v1/eq/calibration/{id}", "One calibration file: serial, sensitivity and its points"),
+    ("POST", "/api/v1/eq/calibration/fetch", "Download a UMIK-1's 0 and 90 degree calibration files from miniDSP by serial and import them: {\"serial\":\"722-1506\"} (the owner's request; refused in offline mode)"),
+    ("GET", "/api/v1/eq/calibration/{id}", "One calibration file for review: serial, angle, sensitivity_db, point_count, min/max Hz, min/max dB, header lines and points [[hz, db], ...]"),
     ("DELETE", "/api/v1/eq/calibration/{id}", "Delete an imported calibration file"),
     ("POST", "/api/v1/eq/measure", "Measure one speaker with a sweep: {\"output\":\"<chain id or sink>\",\"mic\":\"<source>\",\"channel\":\"left|right|both\",\"calibration\":\"<id>\",\"confirm\":true}"),
     ("GET", "/api/v1/eq/measure", "State of the running measurement, or the last one"),
@@ -186,10 +188,120 @@ pub fn delete_cal(app: &App, id: &str) -> Result<(), String> {
 
 pub fn cal_json(app: &App, id: &str) -> Result<Value, String> {
     let c = load_cal(app, id)?;
-    let mut v = cal_summary(&c);
+    let text = std::fs::read_to_string(cal_dir(app).join(format!("{id}.txt"))).unwrap_or_default();
+    Ok(cal_detail(&c, &text))
+}
+
+/// Everything the console's calibration review shows: the summary plus the angle, the
+/// sensitivity factor, the correction range, the file's header lines and every point.
+pub fn cal_detail(c: &Cal, text: &str) -> Value {
+    let mut v = cal_summary(c);
+    let (lo, hi) = c.points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
+    v["angle"] = json!(if c.orientation == "90deg" { 90 } else { 0 });
+    v["sensitivity_db"] = json!(c.sens_db);
+    v["point_count"] = json!(c.points.len());
+    v["min_hz"] = json!(c.points.first().map(|p| p.0));
+    v["max_hz"] = json!(c.points.last().map(|p| p.0));
+    v["min_db"] = json!(lo);
+    v["max_db"] = json!(hi);
+    v["header"] = json!(header_lines(text));
+    v["points"] = json!(c.points.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>());
     v["freq"] = json!(c.points.iter().map(|p| p.0).collect::<Vec<_>>());
     v["db"] = json!(c.points.iter().map(|p| p.1).collect::<Vec<_>>());
-    Ok(v)
+    v
+}
+
+/// The lines of a calibration file that are not points (the quoted header, comments).
+pub fn header_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|l| l.trim().trim_start_matches('\u{feff}'))
+        .filter(|l| {
+            let x = l.to_ascii_lowercase();
+            !l.is_empty() && (l.starts_with('"') || l.starts_with('*') || l.starts_with('#') || x.contains("sens") || x.contains("serno"))
+        })
+        .map(String::from)
+        .collect()
+}
+
+// ------------------------------------------------------------------ calibration download (UMIK-1)
+
+const MINIDSP_0: &str = "https://www.minidsp.com/scripts/umikcal/umik.php/";
+const MINIDSP_90: &str = "https://www.minidsp.com/scripts/umikcal/umik90.php/";
+const FETCH_UA: &str = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+/// A UMIK-1 serial as the 7 digits miniDSP uses: "722-1506", "7221506" and "722 1506" are the same.
+pub fn normalize_serial(s: &str) -> Result<String, String> {
+    let d: String = s.chars().filter(|c| !matches!(c, '-' | ' ' | '\t')).collect();
+    if d.len() == 7 && d.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(d)
+    } else {
+        Err(format!("a UMIK-1 serial number is 7 digits, like 722-1506 (got \"{}\")", s.trim()))
+    }
+}
+
+/// The two files miniDSP publishes for a serial: (orientation, URL).
+pub fn cal_urls(sn: &str) -> [(&'static str, String); 2] {
+    [("0deg", format!("{MINIDSP_0}{sn}.txt")), ("90deg", format!("{MINIDSP_90}{sn}_90deg.txt"))]
+}
+
+fn dashed(sn: &str) -> String {
+    if sn.len() == 7 { format!("{}-{}", &sn[..3], &sn[3..]) } else { sn.to_string() }
+}
+
+fn angle_name(o: &str) -> &'static str {
+    if o == "90deg" { "90\u{b0}" } else { "0\u{b0}" }
+}
+
+/// Check that what miniDSP sent is a calibration file for the serial. For an unknown serial
+/// it answers with an HTML page ("Unable to locate calibration data"), not an HTTP error.
+pub fn check_download(body: &str, sn: &str, orientation: &str) -> Result<Cal, String> {
+    let low = body.to_ascii_lowercase();
+    if body.trim().is_empty() || low.contains("unable to locate") || low.contains("<html") || low.contains("<!doctype") || low.contains("<body") {
+        return Err(format!("miniDSP has no {} calibration file for serial {}; check the number on the mic", angle_name(orientation), dashed(sn)));
+    }
+    let c = parse_cal(body, orientation).map_err(|e| format!("the {} file from miniDSP is not a calibration file: {e}", angle_name(orientation)))?;
+    if c.serial != sn {
+        let got = if c.serial.is_empty() { "no serial".to_string() } else { format!("serial {}", dashed(&c.serial)) };
+        return Err(format!("the {} file from miniDSP is for {got}, not {}", angle_name(orientation), dashed(sn)));
+    }
+    Ok(c)
+}
+
+fn curl_err(code: Option<i32>, stderr: &[u8]) -> String {
+    match code {
+        Some(6) | Some(7) => "could not reach www.minidsp.com (no internet?). Import the calibration file instead; that works offline".into(),
+        Some(28) => "www.minidsp.com did not answer in time; try again, or import the file".into(),
+        Some(22) => "miniDSP answered with an error: no file for this serial?".into(),
+        _ => format!("download failed: {}", String::from_utf8_lossy(stderr).trim()),
+    }
+}
+
+/// Download a UMIK-1's calibration files from miniDSP and import them, only when the owner
+/// asks (Fetch in the console, or tbasectl eq cal fetch). The 0deg file is required; the
+/// 90deg file is imported when miniDSP has one. Nothing is saved unless the 0deg file checks out.
+pub fn fetch_cal(app: &App, serial: &str) -> Result<Value, String> {
+    let sn = normalize_serial(serial)?;
+    let settings = app.settings();
+    let mut got: Vec<(&str, String)> = vec![];
+    let mut warnings: Vec<String> = vec![];
+    for (o, url) in cal_urls(&sn) {
+        let out = crate::net::curl(&settings, Feature::MicCalibration, true)?
+            .args(["-fsSL", "--proto", "=https", "--connect-timeout", "6", "--max-time", "15", "--max-filesize", "300000", "-A", FETCH_UA, &url])
+            .output()
+            .map_err(|e| format!("curl: {e}"))?;
+        let body = String::from_utf8_lossy(&out.stdout).into_owned();
+        let r = if out.status.success() { check_download(&body, &sn, o).map(|_| ()) } else { Err(curl_err(out.status.code(), &out.stderr)) };
+        match r {
+            Ok(()) => got.push((o, body)),
+            Err(e) if o == "0deg" => return Err(e),
+            Err(e) => warnings.push(e),
+        }
+    }
+    let mut imported = vec![];
+    for (o, text) in got {
+        imported.push(import_cal(app, &text, o)?);
+    }
+    Ok(json!({ "serial": sn, "imported": imported, "warnings": warnings, "source": "www.minidsp.com" }))
 }
 
 // ------------------------------------------------------------------ microphones
@@ -801,5 +913,62 @@ mod tests {
         let r = Request { channel: "left".into(), ..Request::default() };
         assert!(!r.confirm);
         assert!((-50.0..=-12.0).contains(&-24.0));
+    }
+}
+
+#[cfg(test)]
+mod cal_review_tests {
+    use super::*;
+
+    fn umik(sn: &str) -> String {
+        let mut s = format!("\"Sens Factor =-0.914dB, AGain =18dB, SERNO: {sn}\"\n");
+        for (f, d) in [(10.0, -3.1), (20.0, -1.2), (50.0, -0.4), (100.0, -0.1), (200.0, 0.0), (500.0, 0.05), (1000.0, 0.0), (2000.0, 0.2), (5000.0, 0.8), (10000.0, 1.5), (15000.0, 2.4), (20000.0, 4.2)] {
+            s += &format!("{f:.3}\t{d:.3}\n");
+        }
+        s
+    }
+
+    #[test]
+    fn serial_normalisation() {
+        assert_eq!(normalize_serial("722-1506").unwrap(), "7221506");
+        assert_eq!(normalize_serial("7221506").unwrap(), "7221506");
+        assert_eq!(normalize_serial(" 722 1506 ").unwrap(), "7221506");
+        for bad in ["", "72-1506", "722-15066", "722-150a", "abc"] {
+            assert!(normalize_serial(bad).unwrap_err().contains("7 digits"), "{bad}");
+        }
+        let u = cal_urls("7221506");
+        assert_eq!(u[0], ("0deg", "https://www.minidsp.com/scripts/umikcal/umik.php/7221506.txt".to_string()));
+        assert_eq!(u[1], ("90deg", "https://www.minidsp.com/scripts/umikcal/umik90.php/7221506_90deg.txt".to_string()));
+    }
+
+    #[test]
+    fn sensitivity_factor_and_detail() {
+        let text = umik("7221506");
+        let c = parse_cal(&text, "90deg").unwrap();
+        assert_eq!(c.sens_db, Some(-0.914));
+        assert_eq!(c.again_db, Some(18.0));
+        assert_eq!(c.id, "7221506-90deg");
+        let d = cal_detail(&c, &text);
+        assert_eq!(d["angle"], 90);
+        assert_eq!(d["sensitivity_db"].as_f64(), Some(-0.914));
+        assert_eq!(d["point_count"], 12);
+        assert_eq!(d["min_hz"].as_f64(), Some(10.0));
+        assert_eq!(d["max_hz"].as_f64(), Some(20000.0));
+        assert_eq!(d["min_db"].as_f64(), Some(-3.1));
+        assert_eq!(d["max_db"].as_f64(), Some(4.2));
+        assert_eq!(d["points"][0][0].as_f64(), Some(10.0));
+        assert_eq!(d["header"].as_array().unwrap().len(), 1);
+        assert!(d["header"][0].as_str().unwrap().contains("SERNO: 7221506"));
+    }
+
+    #[test]
+    fn rejects_html_error_pages_and_wrong_serials() {
+        let page = "<!DOCTYPE html><html><body><p>Unable to locate calibration data for serial 7000000</p></body></html>";
+        assert!(check_download(page, "7000000", "0deg").unwrap_err().contains("no 0\u{b0} calibration file"));
+        assert!(check_download("Unable to locate calibration data.", "7000000", "90deg").unwrap_err().contains("no 90\u{b0}"));
+        assert!(check_download("", "7000000", "0deg").is_err());
+        assert!(check_download(&umik("7111111"), "7221506", "0deg").unwrap_err().contains("not 722-1506"));
+        assert!(check_download("hello\nworld\n", "7221506", "0deg").unwrap_err().contains("not a calibration file"));
+        assert_eq!(check_download(&umik("7221506"), "7221506", "0deg").unwrap().points.len(), 12);
     }
 }

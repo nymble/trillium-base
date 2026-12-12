@@ -210,6 +210,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/eq/tap", put(eq_tap))
         .route("/eq/mic", get(eq_mic))
         .route("/eq/calibration", post(eq_cal_import))
+        .route("/eq/calibration/fetch", post(eq_cal_fetch))
         .route("/eq/calibration/{id}", get(eq_cal_get).delete(eq_cal_delete))
         .route("/eq/measure", get(eq_measure_get).post(eq_measure_start))
         .route("/eq/measure/cancel", post(eq_measure_cancel))
@@ -1134,6 +1135,15 @@ struct CalBody {
 async fn eq_cal_import(State(app): S, Json(b): Json<CalBody>) -> R {
     let o = if b.orientation.is_empty() { "0deg".to_string() } else { b.orientation };
     ok(crate::eqmeasure::import_cal(&app, &b.text, &o).map_err(bad)?)
+}
+
+#[derive(Deserialize)]
+struct CalFetchBody {
+    serial: String,
+}
+
+async fn eq_cal_fetch(State(app): S, Json(b): Json<CalFetchBody>) -> R {
+    ok(tokio::task::spawn_blocking(move || crate::eqmeasure::fetch_cal(&app, &b.serial)).await.map_err(bad)?.map_err(bad)?)
 }
 
 async fn eq_cal_get(State(app): S, Path(id): Path<String>) -> R {
