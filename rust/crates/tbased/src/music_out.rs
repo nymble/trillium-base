@@ -948,7 +948,7 @@ impl Out {
     /// The outputs the players use now, as (sink node name, label): the chosen ones that are
     /// present, else the DAC (from the last graph read; no PipeWire call).
     pub fn current_targets(&self) -> Vec<(String, String)> {
-        let g = self.graph();
+        let g = self.last.lock().unwrap().clone();
         effective(&g, &self.wanted(), &self.dac())
             .into_iter()
             .map(|n| {
