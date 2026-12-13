@@ -32,6 +32,7 @@ mod music_out;
 mod music_trash;
 mod net;
 mod paths;
+mod playback;
 mod pwgraph;
 mod radio;
 mod radio_state;
@@ -330,6 +331,7 @@ async fn main() {
     radio_state::start(app.clone());
     console_apps::init(&app);
     spoken::init(app.clone());
+    playback::init(app.clone());
     storage::init(app.clone());
 
     let addr: std::net::SocketAddr = match format!("[{}]:{}", a.bind, a.port)

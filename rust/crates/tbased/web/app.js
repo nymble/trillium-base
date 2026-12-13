@@ -288,9 +288,64 @@ function connectWs() {
     else if (d.t === "sys") { S.sys = d; onSys(); }
     else if (d.t === "meters") { SP.meters = d.m || {}; SP.metersAt = performance.now(); if (S.view === "signals") paintMeters(); }
     else if (d.t === "music") { onMusicPlayer(d.player, d.volume_max); if (typeof muOnPush === "function") muOnPush(d); }
+    else if (d.t === "playback") onPlayback(d.playback);
   };
+  ws.onopen = () => { get("/playback").then(onPlayback).catch(() => {}); };
   ws.onclose = () => { S.ws = null; setTimeout(pollBuild, 3000); setTimeout(() => { if (!$("#app").classList.contains("hidden")) connectWs(); }, 1500); };
 }
+
+// ------------------------------------------------------------------ now playing (playback arbiter)
+// One player per destination: the header chip shows what plays where with one-click Stop, and
+// a one-line note on Music, Radio and Spoken says when the other player is playing or was paused by a switch.
+const PB = { snap: null };
+const PB_PAGE = { music: "music", spoken: "spoken" };
+function onPlayback(p) {
+  if (!p) return;
+  PB.snap = p;
+  const el = $("#np-chip");
+  if (!el) return;
+  const act = p.active || [];
+  const a = act[0];
+  const parked = (p.zones || []).map((z) => z.parked).find((x) => x && x.switched && !act.some((y) => y.kind === x.kind));
+  if (!a) { el.classList.add("hidden"); el.innerHTML = ""; pbNote(); return; }
+  const where = (a.dests || []).join(", ");
+  const more = act.length > 1 ? ` + ${act.length - 1}` : "";
+  el.innerHTML = `<a class="np-main" href="#${PB_PAGE[a.kind] || "music"}" title="${esc(`${a.label}: ${a.title || ""} on ${where}`)}"><span class="np-k">${esc(a.label)}</span><span class="np-t">${esc(a.title || "Playing")}</span><span class="np-w">${esc(where)}${more}</span></a>`
+    + (parked ? `<button type="button" class="np-btn" data-np-switch="${esc(parked.kind)}" title="Switch back to ${esc(parked.label)} (pauses ${esc(a.label)})">⇄ ${esc(parked.label)}</button>` : "")
+    + `<button type="button" class="np-btn" data-np-stop="${esc(a.kind)}" title="Stop ${esc(a.label)} (the position is kept)" aria-label="Stop ${esc(a.label)}">■</button>`;
+  el.classList.remove("hidden");
+  pbNote();
+}
+document.addEventListener("click", (e) => {
+  const st = e.target.closest("[data-np-stop]");
+  if (st) { post("/playback/stop", { kind: st.dataset.npStop }).then(onPlayback).catch(fail); return; }
+  const sw = e.target.closest("[data-np-switch]");
+  if (sw) {
+    const k = sw.dataset.npSwitch;
+    (k === "spoken" ? post("/spoken/control", { action: "resume" }) : post("/music/control", { action: "play" })).catch(fail);
+  }
+});
+function pbNote() {
+  const main = $("#main");
+  if (!main) return;
+  const page = (S.view || "").split("/")[0];
+  let n = $("#pb-note", main);
+  const p = PB.snap;
+  let text = "", kind = "";
+  if (p && (page === "music" || page === "spoken" || page === "radio")) {
+    const me = page === "spoken" ? "spoken" : "music";
+    const act = p.active || [];
+    const other = act.find((x) => x.kind !== me);
+    const parked = (p.zones || []).map((z) => z.parked).find((x) => x && x.kind === me && x.switched);
+    const meOn = act.some((x) => x.kind === me);
+    if (other) { text = `${other.label} is playing${other.title ? ` “${other.title}”` : ""} on ${(other.dests || []).join(", ")}. Playing here pauses it.`; kind = other.kind; }
+    else if (parked && !meOn) text = `${parked.label} was paused when ${parked.by === "spoken" ? "Spoken" : "Music"} started.`;
+  }
+  if (!text) { if (n) n.remove(); return; }
+  if (!n) { n = document.createElement("div"); n.id = "pb-note"; n.className = "pb-note"; n.setAttribute("role", "status"); main.prepend(n); }
+  n.innerHTML = esc(text) + (kind ? ` <button type="button" class="np-btn" data-np-stop="${esc(kind)}">Stop ${kind === "spoken" ? "Spoken" : "Music"}</button>` : "");
+}
+setInterval(pbNote, 1500);
 
 // ------------------------------------------------------------------ live header
 function onStatus(d) {

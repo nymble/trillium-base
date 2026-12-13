@@ -12,8 +12,9 @@
 //! - `~/.local/share/trillium-base/spoken/state.json`  resume, finished, bookmarks, settings
 //!
 //! Playback is a PipeWire client stream routed by the Music page's output picker. Starting it
-//! pauses the music player (MPD); the DAC level and the synth master are never touched; the
-//! Spoken volume is a gain on its own samples.
+//! claims those speakers through the playback arbiter (`playback.rs`), which pauses the music
+//! player (MPD) there; the DAC level and the synth master are never touched; the Spoken volume
+//! is a gain on its own samples.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -97,13 +98,30 @@ pub fn is_playing() -> bool {
     SP.get().is_some_and(|s| s.engine.is_running())
 }
 
-/// Music is about to play: pause Spoken so the two never talk over each other.
-pub fn yield_to_music() {
+/// Another player took the speakers (playback arbiter), or the console's Stop: pause Spoken
+/// (the position is kept).
+pub fn suspend(why: &str) {
     if let Some(s) = SP.get() {
         if s.engine.is_running() {
-            s.pause("paused for music");
+            s.pause(why);
         }
     }
+}
+
+/// The title Spoken is playing aloud now (None when stopped, paused or in a silent test).
+pub fn audible_title() -> Option<String> {
+    let s = SP.get()?;
+    if !s.engine.is_running() {
+        return None;
+    }
+    let id = {
+        let n = s.now.lock().unwrap();
+        if !n.playing || n.test {
+            return None;
+        }
+        n.item_id.clone()
+    };
+    s.index().item(&id).map(|it| it.title.clone())
 }
 
 /// The app was switched off: stop playback (the position is kept).
@@ -235,6 +253,7 @@ impl Spoken {
         }
         drop(n);
         self.save_state();
+        crate::playback::release(crate::playback::Kind::Spoken, why);
     }
 
     fn start(&self, it: &Item, pos: u64, test: bool) -> Result<(), String> {
@@ -266,8 +285,8 @@ impl Spoken {
             (sp.clamp(0.5, 3.0), master_volume())
         };
         if !test {
-            // Pause the music player (MPD) while Spoken plays.
-            crate::music::pause_player(true);
+            // Take the speakers: the arbiter pauses any other player on them (Music).
+            crate::playback::claim(crate::playback::Kind::Spoken, &it.title);
         }
         let ends: Vec<u64> = it
             .chapters
@@ -373,7 +392,13 @@ impl Spoken {
                 _ => String::new(),
             };
             let test = n.test;
+            let why = if n.note.is_empty() {
+                "stopped".to_string()
+            } else {
+                n.note.clone()
+            };
             drop(n);
+            crate::playback::release(crate::playback::Kind::Spoken, &why);
             if !test {
                 self.record(it, pos);
                 if ended == Ended::EndOfItem && it.resume {
