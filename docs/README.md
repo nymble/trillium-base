@@ -20,6 +20,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [zpod-convergence.md](zpod-convergence.md) | ZPOD reuse and proposed API changes |
 | [robustness.md](robustness.md) | Robustness review |
 | [security.md](security.md) | Threat model, defaults and gaps |
+| [enrollment.md](enrollment.md) | Pairing a new device: state machine, key handling, recovery |
 
 ## Console and players
 
