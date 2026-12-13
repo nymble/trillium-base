@@ -954,6 +954,19 @@ impl Out {
         self.want.lock().unwrap().clone()
     }
 
+    /// The outputs the players use now, as (sink node name, label): the chosen ones that are
+    /// present, else the DAC (from the last graph read; no PipeWire call).
+    pub fn current_targets(&self) -> Vec<(String, String)> {
+        let g = self.last.lock().unwrap().clone();
+        effective(&g, &self.wanted(), &self.dac())
+            .into_iter()
+            .map(|n| {
+                let l = labels_for(&g, std::slice::from_ref(&n));
+                (n, l)
+            })
+            .collect()
+    }
+
     /// Choose the outputs (sink node names). Empty means the DAC.
     pub fn set(&self, names: Vec<String>) -> Result<Value, String> {
         let mut v: Vec<String> = vec![];

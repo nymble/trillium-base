@@ -285,6 +285,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::radio_state::routes())
         .merge(crate::console_apps::routes())
         .merge(crate::spoken::routes())
+        .merge(crate::playback::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let guard = Arc::new(crate::security::Guard::new(&app.hostname));
     Router::new()
@@ -538,6 +539,7 @@ async fn endpoints() -> Json<Value> {
             .chain(crate::updates::ENDPOINTS)
             .chain(crate::storage::ENDPOINTS)
             .chain(crate::firstrun::ENDPOINTS)
+            .chain(crate::playback::ENDPOINTS)
             .map(|(m, p, d)| json!({ "method": m, "path": p, "what": d }))
             .collect(),
     ))
@@ -554,6 +556,11 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
         return;
     }
     if let Some(m) = crate::music::last_push() {
+        if sock.send(Message::Text(m.into())).await.is_err() {
+            return;
+        }
+    }
+    if let Some(m) = crate::playback::last_push() {
         if sock.send(Message::Text(m.into())).await.is_err() {
             return;
         }

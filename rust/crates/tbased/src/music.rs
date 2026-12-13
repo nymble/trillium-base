@@ -1760,9 +1760,17 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
         .ok();
 }
 
+/// Whether a `/music/play` mode starts audible playback (a replace) rather than only
+/// queueing (append, next), which never takes the speakers.
+pub fn queue_mode_starts_playback(mode: &str) -> bool {
+    !matches!(mode, "append" | "next")
+}
+
 async fn play(Json(b): Json<PlayBody>) -> R {
     blk(move |m| {
-        crate::spoken::yield_to_music();
+        if queue_mode_starts_playback(&b.mode) {
+            crate::playback::claim(crate::playback::Kind::Music, "");
+        }
         let gen = bump_ctl();
         let mut items = playables(m, &b)?;
         // A stream whose address suffix names another format gets a decoder hint.
@@ -1842,7 +1850,7 @@ async fn queue_rm(Path(pos): Path<usize>) -> R {
 
 async fn queue_play(Path(pos): Path<usize>) -> R {
     blk(move |m| {
-        crate::spoken::yield_to_music();
+        crate::playback::claim(crate::playback::Kind::Music, "");
         m.with_mpd(|c| {
             guard_volume(c)?;
             c.simple(&format!("play {pos}"))
@@ -1879,8 +1887,14 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
         if !matches!(a, "volume" | "repeat" | "random") {
             bump_ctl();
         }
-        if matches!(a, "play" | "toggle" | "next" | "prev") {
-            crate::spoken::yield_to_music();
+        // Starting or resuming the player takes the speakers (Spoken pauses); pausing does not.
+        let resuming = match a {
+            "play" => true,
+            "toggle" => player_brief().is_none_or(|b| b.0 != "play"),
+            _ => false,
+        };
+        if resuming {
+            crate::playback::claim(crate::playback::Kind::Music, "");
         }
         let mut capped = false;
         m.with_mpd(|c| match a {
@@ -1916,6 +1930,12 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
             "random" => c.simple(&format!("random {}", (b.value.unwrap_or(0.0) != 0.0) as u8)),
             _ => Err(zpod_mpd::Error::Ack(format!("ACK [2@0] {{{a}}} unknown action"))),
         })?;
+        if matches!(a, "pause" | "stop") || (a == "toggle" && !resuming) {
+            crate::playback::release(
+                crate::playback::Kind::Music,
+                if a == "stop" { "stopped" } else { "paused" },
+            );
+        }
         crate::bitperfect::kick();
         Ok(json!({ "ok": true, "capped": capped, "volume_max": MAX_VOLUME, "player": player_json(m) }))
     })

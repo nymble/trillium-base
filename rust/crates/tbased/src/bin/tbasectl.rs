@@ -398,6 +398,7 @@ fn main() {
         ["midi", rest @ ..] => midi_cli(rest),
         ["engines", rest @ ..] => engines_cli(rest),
         ["music", rest @ ..] => music_cli::run(rest, &http),
+        ["playback", rest @ ..] => playback_cli(rest),
         ["eq", rest @ ..] => eq_cli::run(rest, &|m, p, b| http_timeout(m, p, b, 40)),
         ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
         ["net", "show"] => out(http("GET", "/aoip", None).map(|b| {
@@ -1462,5 +1463,56 @@ fn engines_cli(args: &[&str]) {
         ["program", id, ch, p] => out(http("POST", &format!("/engines/{id}/program"), Some(serde_json::json!({ "channel": ch.parse::<u8>().unwrap_or(0), "program": p.parse::<u8>().unwrap_or(0) }).to_string()))),
         ["scene", id] => out(http("POST", &format!("/engines/{id}/scene"), Some("{}".into()))),
         _ => die(format!("usage: {} engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID]   (ID: fluidsynth, zynaddsubfx)", prog())),
+    }
+}
+
+/// `playback`: who plays where (the playback arbiter); `playback stop [music|spoken]`.
+fn playback_cli(args: &[&str]) {
+    match args {
+        [] | ["show"] => {
+            let v = get_json("/playback");
+            let zones = v["zones"].as_array().cloned().unwrap_or_default();
+            if zones.is_empty() {
+                println!("Nothing playing.");
+                return;
+            }
+            for z in zones {
+                let dest = z["dest_label"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .or(z["dest"].as_str())
+                    .unwrap_or("");
+                match z["owner"].as_object() {
+                    Some(o) => println!(
+                        "{dest}: {} playing {}",
+                        o.get("label").and_then(|x| x.as_str()).unwrap_or(""),
+                        o.get("title")
+                            .and_then(|x| x.as_str())
+                            .filter(|t| !t.is_empty())
+                            .map(|t| format!("\"{t}\""))
+                            .unwrap_or_else(|| "(untitled)".into())
+                    ),
+                    None => println!("{dest}: quiet"),
+                }
+                if let Some(p) = z["parked"].as_object() {
+                    println!(
+                        "    last: {} ({})",
+                        p.get("label").and_then(|x| x.as_str()).unwrap_or(""),
+                        p.get("why").and_then(|x| x.as_str()).unwrap_or("")
+                    );
+                }
+            }
+        }
+        ["json"] => out(http("GET", "/playback", None)),
+        ["stop"] => out(http("POST", "/playback/stop", Some("{}".into()))),
+        ["stop", k @ ("music" | "spoken")] => out(http(
+            "POST",
+            "/playback/stop",
+            Some(format!("{{\"kind\":\"{k}\"}}")),
+        )),
+        _ => die(format!(
+            "usage: {} playback [show | json | stop [music|spoken]]",
+            prog()
+        )),
     }
 }

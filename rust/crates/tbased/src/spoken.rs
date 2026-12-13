@@ -12,12 +12,13 @@
 //! - `~/.local/share/trillium-base/spoken/state.json`  resume, finished, bookmarks, settings
 //!
 //! Playback is a PipeWire client stream routed by the Music page's output picker. Starting it
-//! pauses the music player (MPD); the DAC level and the synth master are never touched; the
-//! Spoken volume is a gain on its own samples.
+//! claims those speakers through the playback arbiter (`playback.rs`), which pauses the music
+//! player (MPD) there; the DAC level and the synth master are never touched; the Spoken volume
+//! is a gain on its own samples.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{mpsc, Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
@@ -74,12 +75,45 @@ pub struct Spoken {
     cfg: RwLock<Config>,
     index: RwLock<Arc<Index>>,
     state: Mutex<ListenState>,
-    store: JsonFile,
+    store: StateWriter,
     engine: Engine,
     now: Mutex<Now>,
     scanning: Mutex<Option<String>>,
     covers: Mutex<HashMap<String, (String, Arc<Vec<u8>>)>>,
     jobs: local::Jobs,
+}
+
+/// Listening state is written by one background thread, newest state wins. Writing replaces
+/// the file with an fsync, and on a busy SD card one fsync can wait many seconds behind other
+/// writes; no request handler, the tick thread or the playback arbiter's pause may wait on it
+/// (they did, and the whole console stopped answering). One writer also means two saves never
+/// race on the same temp file.
+pub(crate) struct StateWriter {
+    tx: Mutex<mpsc::Sender<ListenState>>,
+}
+
+impl StateWriter {
+    pub(crate) fn spawn(store: Box<dyn Store>) -> StateWriter {
+        let (tx, rx) = mpsc::channel::<ListenState>();
+        let _ = std::thread::Builder::new()
+            .name("spoken-save".into())
+            .spawn(move || {
+                while let Ok(mut s) = rx.recv() {
+                    while let Ok(newer) = rx.try_recv() {
+                        s = newer;
+                    }
+                    if let Err(e) = store.save(&s) {
+                        eprintln!("[warn] spoken: saving state: {e}");
+                    }
+                }
+            });
+        StateWriter { tx: Mutex::new(tx) }
+    }
+
+    /// Queue a state to write; returns at once.
+    pub(crate) fn queue(&self, s: ListenState) {
+        let _ = self.tx.lock().unwrap().send(s);
+    }
 }
 
 static SP: OnceLock<Arc<Spoken>> = OnceLock::new();
@@ -102,13 +136,30 @@ pub fn is_playing() -> bool {
     SP.get().is_some_and(|s| s.engine.is_running())
 }
 
-/// Music is about to play: pause Spoken so the two never talk over each other.
-pub fn yield_to_music() {
+/// Another player took the speakers (playback arbiter), or the console's Stop: pause Spoken
+/// (the position is kept).
+pub fn suspend(why: &str) {
     if let Some(s) = SP.get() {
         if s.engine.is_running() {
-            s.pause("paused for music");
+            s.pause(why);
         }
     }
+}
+
+/// The title Spoken is playing aloud now (None when stopped, paused or in a silent test).
+pub fn audible_title() -> Option<String> {
+    let s = SP.get()?;
+    if !s.engine.is_running() {
+        return None;
+    }
+    let id = {
+        let n = s.now.lock().unwrap();
+        if !n.playing || n.test {
+            return None;
+        }
+        n.item_id.clone()
+    };
+    s.index().item(&id).map(|it| it.title.clone())
 }
 
 /// The app was switched off: stop playback (the position is kept).
@@ -155,9 +206,7 @@ impl Spoken {
 
     fn save_state(&self) {
         let s = self.state.lock().unwrap().clone();
-        if let Err(e) = self.store.save(&s) {
-            eprintln!("[warn] spoken: saving state: {e}");
-        }
+        self.store.queue(s);
     }
 
     fn record(&self, it: &Item, pos: u64) {
@@ -240,6 +289,7 @@ impl Spoken {
         }
         drop(n);
         self.save_state();
+        crate::playback::release(crate::playback::Kind::Spoken, why);
     }
 
     fn start(&self, it: &Item, pos: u64, test: bool) -> Result<(), String> {
@@ -271,8 +321,8 @@ impl Spoken {
             (sp.clamp(0.5, 3.0), master_volume())
         };
         if !test {
-            // Pause the music player (MPD) while Spoken plays.
-            crate::music::pause_player(true);
+            // Take the speakers: the arbiter pauses any other player on them (Music).
+            crate::playback::claim(crate::playback::Kind::Spoken, &it.title);
         }
         let ends: Vec<u64> = it
             .chapters
@@ -378,7 +428,13 @@ impl Spoken {
                 _ => String::new(),
             };
             let test = n.test;
+            let why = if n.note.is_empty() {
+                "stopped".to_string()
+            } else {
+                n.note.clone()
+            };
             drop(n);
+            crate::playback::release(crate::playback::Kind::Spoken, &why);
             if !test {
                 self.record(it, pos);
                 if ended == Ended::EndOfItem && it.resume {
@@ -449,7 +505,7 @@ pub fn init(app: Arc<App>) {
         cfg: RwLock::new(cfg),
         index: RwLock::new(Arc::new(index.unwrap_or_default())),
         state: Mutex::new(state),
-        store,
+        store: StateWriter::spawn(Box::new(store)),
         engine: Engine::new(),
         now: Mutex::new(Now {
             item_id: current,
@@ -1290,5 +1346,82 @@ mod master_tests {
             assert!((gain_of(p) - mpd(p as f32)).abs() < 1e-6, "{p}");
         }
         assert!(gain_of(63) < gain_of(88));
+    }
+
+    use super::StateWriter;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    use tbase_music::spoken::store::{ListenState, Store};
+
+    struct SlowStore {
+        saved: Arc<Mutex<Vec<Vec<u8>>>>,
+        busy: Arc<Mutex<u32>>,
+        overlap: Arc<Mutex<bool>>,
+    }
+
+    impl Store for SlowStore {
+        fn load(&self) -> Result<ListenState, String> {
+            Ok(ListenState::default())
+        }
+        fn save(&self, s: &ListenState) -> Result<(), String> {
+            {
+                let mut b = self.busy.lock().unwrap();
+                *b += 1;
+                if *b > 1 {
+                    *self.overlap.lock().unwrap() = true;
+                }
+            }
+            // A busy SD card: the fsync waits behind other writes.
+            std::thread::sleep(Duration::from_millis(400));
+            self.saved.lock().unwrap().push(s.to_json());
+            *self.busy.lock().unwrap() -= 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn switching_players_never_waits_on_a_slow_state_write() {
+        // Music <-> Spoken switching pauses Spoken (save on every pause) from request threads
+        // and the arbiter's pause thread. A slow disk must not hold any of them.
+        let saved = Arc::new(Mutex::new(vec![]));
+        let busy = Arc::new(Mutex::new(0));
+        let overlap = Arc::new(Mutex::new(false));
+        let w = StateWriter::spawn(Box::new(SlowStore {
+            saved: saved.clone(),
+            busy,
+            overlap: overlap.clone(),
+        }));
+        let mut last = ListenState::default();
+        let t0 = Instant::now();
+        for i in 0..6u64 {
+            let mut s = ListenState::default();
+            s.record("book", 1_000 * (i + 1), 100_000, (0, 0, 1));
+            last = s.clone();
+            w.queue(s);
+        }
+        assert!(
+            t0.elapsed() < Duration::from_millis(100),
+            "queueing waited on the disk: {:?}",
+            t0.elapsed()
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if saved.lock().unwrap().last() == Some(&last.to_json()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let saved = saved.lock().unwrap();
+        assert_eq!(
+            saved.last(),
+            Some(&last.to_json()),
+            "the newest state is written last"
+        );
+        assert!(
+            saved.len() < 6,
+            "pending states coalesce ({} writes)",
+            saved.len()
+        );
+        assert!(!*overlap.lock().unwrap(), "one writer at a time");
     }
 }
