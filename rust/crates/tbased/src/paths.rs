@@ -35,6 +35,15 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// Replace a rebuildable cache file without forcing it to the card: temp file and rename,
+/// no fsync. A power cut may lose the newest copy (it is rebuilt), never tear it. Use
+/// write_atomic for settings, tokens and anything the owner made.
+pub fn write_atomic_cache(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path)
+}
+
 /// Keep a copy of a config file that failed to parse before it is replaced by defaults.
 pub fn keep_bad_copy(path: &Path) -> Option<PathBuf> {
     let stamp = std::time::SystemTime::now()

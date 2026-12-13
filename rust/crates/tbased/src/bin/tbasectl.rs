@@ -42,6 +42,8 @@ mod firstrun_cli;
 mod music_cli;
 #[path = "../net.rs"]
 mod net;
+#[path = "../flash.rs"]
+mod flash;
 #[path = "../storage_cli.rs"]
 mod storage_cli;
 #[path = "../update_cli.rs"]
@@ -442,6 +444,7 @@ fn main() {
             };
             out(body.and_then(|b| http("PUT", "/aoip", Some(b))))
         }
+        ["flash", rest @ ..] => std::process::exit(flash::cli(rest)),
         ["storage", rest @ ..] => std::process::exit(storage_cli::run(rest, http)),
         ["firstrun", rest @ ..] => std::process::exit(firstrun_cli::run(rest, http)),
         ["drivetest", rest @ ..] => std::process::exit(drivetest_cli::run(rest, http)),
@@ -500,7 +503,7 @@ fn main() {
         )),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {}", prog(), music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
             std::process::exit(2);
         }
     }

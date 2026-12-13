@@ -21,6 +21,7 @@ mod eqdsp;
 mod eqmeasure;
 mod firmware;
 mod firstrun;
+mod flash;
 mod identity;
 mod input_graph;
 mod library;
