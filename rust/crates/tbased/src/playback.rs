@@ -365,6 +365,7 @@ impl Arbiter {
     }
 
     /// `kind` is about to play on `dests`.
+    #[cfg_attr(not(test), allow(dead_code))] // step 2: per-player destinations
     pub fn claim_on(&self, kind: Kind, title: &str, dests: &[(String, String)]) -> Vec<Kind> {
         let _g = self.gate.lock().unwrap();
         self.claim_locked(kind, title, dests)
