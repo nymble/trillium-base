@@ -43,8 +43,10 @@ mod radio_state;
 mod raop;
 mod record;
 mod record_ready;
+mod recovery;
 mod router;
 mod samples;
+mod sdnotify;
 mod security;
 mod spoken;
 mod state;
@@ -366,16 +368,25 @@ async fn main() {
             a.port
         ),
     );
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(a.port);
+    sdnotify::notify(&sdnotify::message(&[
+        ("READY", "1"),
+        ("STATUS", &format!("console listening on port {port}")),
+    ]));
+    sdnotify::spawn_watchdog(app.clone(), port);
     let router = api::router(app.clone());
     let app2 = app.clone();
     let jack2 = jack.clone();
     let shutdown = async move {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .expect("signal");
-        tokio::select! {
-            _ = term.recv() => {},
-            _ = tokio::signal::ctrl_c() => {},
-        }
+        // A recovery restart exits with RESTART_EXIT_CODE so systemd starts tbased again.
+        let code = tokio::select! {
+            _ = term.recv() => 0,
+            _ = tokio::signal::ctrl_c() => 0,
+            _ = recovery::restart_requested() => recovery::RESTART_EXIT_CODE,
+        };
+        sdnotify::notify(&sdnotify::message(&[("STOPPING", "1")]));
         app2.event("info", "stopping: fading out");
         bitperfect::shutdown();
         let _ = app2.send(tbase_synth::Cmd::Run(false));
@@ -386,7 +397,7 @@ async fn main() {
         if let Some(j) = jack2 {
             j.close();
         }
-        std::process::exit(0);
+        std::process::exit(code);
     };
     if let Err(e) = axum::serve(
         listener,

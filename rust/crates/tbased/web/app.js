@@ -38,17 +38,55 @@ const S = {
 };
 
 // ------------------------------------------------------------------ API
-async function api(method, path, body) {
-  const r = await fetch(API + path, {
-    method,
-    headers: { "Authorization": "Bearer " + S.token, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  if (r.status === 401) { showPair("The pairing token was not accepted."); throw new Error("unauthorized"); }
-  const ct = r.headers.get("content-type") || "";
-  const data = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) throw new Error((data && data.error) || r.statusText);
-  return data;
+// Resilience (docs/console-resilience.md): every request has a deadline, identical mutating
+// requests in flight share one answer, and the button that started one is held busy.
+const API_TIMEOUT = 20000, API_TIMEOUT_LONG = 180000;
+const LONG_API = /^\/(updates|firmware|storage|drivetest|eq\/measure|eq\/calibration\/fetch|aoip\/discover|music\/(scan|jobs|import|trash))/;
+const inflight = new Map();
+let lastBtn = null, lastBtnAt = 0;
+document.addEventListener("click", (e) => {
+  const b = e.target && e.target.closest ? e.target.closest("button") : null;
+  if (!b) return;
+  if (b.getAttribute("aria-busy") === "true") { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  lastBtn = b; lastBtnAt = performance.now();
+}, true);
+const recentButton = () => (lastBtn && lastBtn.isConnected && performance.now() - lastBtnAt < 1000 ? lastBtn : null);
+// For handlers that do more than one request: hold the button busy until fn settles.
+async function busy(btn, fn) {
+  if (btn && btn.getAttribute("aria-busy") === "true") return undefined;
+  if (btn) btn.setAttribute("aria-busy", "true");
+  try { return await fn(); } finally { if (btn) btn.removeAttribute("aria-busy"); }
+}
+function api(method, path, body, opts = {}) {
+  if (method === "GET") return apiFetch(method, path, body, opts);
+  const key = method + " " + path + " " + (body === undefined ? "" : JSON.stringify(body));
+  if (inflight.has(key)) return inflight.get(key);
+  const btn = recentButton();
+  if (btn) btn.setAttribute("aria-busy", "true");
+  const p = apiFetch(method, path, body, opts).finally(() => { inflight.delete(key); if (btn) btn.removeAttribute("aria-busy"); });
+  inflight.set(key, p);
+  return p;
+}
+async function apiFetch(method, path, body, opts) {
+  const ms = opts.timeout || (LONG_API.test(path) ? API_TIMEOUT_LONG : API_TIMEOUT);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(API + path, {
+      method,
+      headers: { "Authorization": "Bearer " + S.token, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: ctl.signal,
+    });
+    if (r.status === 401) { showPair("The pairing token was not accepted."); throw new Error("unauthorized"); }
+    const ct = r.headers.get("content-type") || "";
+    const data = ct.includes("json") ? await r.json() : await r.text();
+    if (!r.ok) throw new Error((data && data.error) || r.statusText);
+    return data;
+  } catch (e) {
+    if (e && e.name === "AbortError") throw new Error("No answer from the device within " + Math.round(ms / 1000) + " s; it may still be working");
+    throw e;
+  } finally { clearTimeout(timer); }
 }
 const get = (p) => api("GET", p);
 const post = (p, b = {}) => api("POST", p, b);
@@ -279,6 +317,7 @@ async function loadConsoleApps() {
 }
 
 function connectWs() {
+  clearTimeout(wsTimer);
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}${API}/ws?token=${encodeURIComponent(S.token)}`);
   S.ws = ws;
@@ -290,9 +329,29 @@ function connectWs() {
     else if (d.t === "music") { onMusicPlayer(d.player, d.volume_max); if (typeof muOnPush === "function") muOnPush(d); }
     else if (d.t === "playback") onPlayback(d.playback);
   };
-  ws.onopen = () => { get("/playback").then(onPlayback).catch(() => {}); };
-  ws.onclose = () => { S.ws = null; setTimeout(pollBuild, 3000); setTimeout(() => { if (!$("#app").classList.contains("hidden")) connectWs(); }, 1500); };
+  ws.onopen = () => { wsRetry = 0; wsDownSince = 0; setLink(true); get("/playback").then(onPlayback).catch(() => {}); };
+  ws.onclose = () => { S.ws = null; if (!wsDownSince) wsDownSince = Date.now(); setTimeout(pollBuild, 3000); scheduleWs(); };
 }
+// Reconnect with bounded exponential backoff (1 s, 2 s, 4 s ... 30 s, with jitter); after a
+// long outage a banner offers Retry now and the zero-dependency /recovery page.
+const WS_BACKOFF_MAX = 30000, WS_LONG_OUTAGE = 20000;
+let wsRetry = 0, wsTimer = 0, wsDownSince = 0;
+function scheduleWs() {
+  clearTimeout(wsTimer);
+  if ($("#app").classList.contains("hidden")) return;
+  const base = Math.min(WS_BACKOFF_MAX, 1000 * 2 ** wsRetry);
+  wsRetry = Math.min(wsRetry + 1, 5);
+  const delay = Math.round(base * (0.8 + Math.random() * 0.4));
+  setLink(false, delay);
+  wsTimer = setTimeout(() => { if (!S.ws) connectWs(); }, delay);
+}
+function setLink(up, retryMs) {
+  const d = $("#st-link"), v = $("#st-link-v"), bar = $("#connlost");
+  if (d) d.className = "dot" + (up ? " ok" : " warn");
+  if (v) v.textContent = up ? "live" : "retry " + Math.max(1, Math.round((retryMs || 0) / 1000)) + " s";
+  if (bar) bar.classList.toggle("hidden", up || !wsDownSince || Date.now() - wsDownSince < WS_LONG_OUTAGE);
+}
+$("#connlost-retry").addEventListener("click", () => { wsRetry = 0; clearTimeout(wsTimer); if (!S.ws) connectWs(); });
 
 // ------------------------------------------------------------------ now playing (playback arbiter)
 // One player per destination: the header chip shows what plays where with one-click Stop, and
@@ -563,12 +622,36 @@ function render() {
   const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, eq: renderEq, settings: renderSettings, fabric: renderFabric };
   const app = APPS.list.find((a) => a.page === navView && a.enabled);
   if (app && !views[S.view]) {
-    if (APPS.pages[navView]) APPS.pages[navView](S.view.slice(navView.length + 1));
+    if (APPS.pages[navView]) guardView(S.view, () => APPS.pages[navView](S.view.slice(navView.length + 1)));
     else $("#main").innerHTML = head(app.nav, "Loading…");
     return;
   }
-  (views[S.view] || renderPlay)();
+  guardView(S.view, views[S.view] || renderPlay);
 }
+
+// Error boundary per page: a view that throws or rejects shows an inline notice with Retry
+// (and a link to /recovery) above whatever it managed to draw; nav, header and Settings stay live.
+function guardView(name, fn) {
+  const oops = (e) => viewError(name, e);
+  try { const r = fn(); if (r && typeof r.then === "function") r.catch(oops); } catch (e) { oops(e); }
+}
+function viewError(name, e) {
+  if (S.view !== name || (e && e.message === "unauthorized")) return;
+  console.error(e);
+  const main = $("#main");
+  $$(".view-error", main).forEach((x) => x.remove());
+  const box = document.createElement("div");
+  box.className = "card view-error";
+  box.setAttribute("role", "alert");
+  box.innerHTML = '<b>This page hit a problem</b><div class="muted small"></div><div class="row tight"><button class="btn small" type="button">Retry</button><a class="small" href="/recovery">Recovery page</a></div>';
+  box.querySelector(".muted").textContent = (e && e.message) || String(e);
+  box.querySelector("button").addEventListener("click", () => render());
+  main.prepend(box);
+}
+window.addEventListener("unhandledrejection", (ev) => {
+  const m = ev.reason && ev.reason.message;
+  if (m && m !== "unauthorized") toast(m, true);
+});
 
 // Accessibility pass over whatever a view just rendered: label the controls the views
 // build as plain markup, and make clickable rows reachable and operable from the keyboard.

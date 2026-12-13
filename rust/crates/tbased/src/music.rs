@@ -1044,6 +1044,17 @@ async fn scan() -> R {
     blk(|m| Ok(json!({ "ok": true, "started": start_scan(m), "queued": m.pending_rescan.load(Ordering::Relaxed) }))).await
 }
 
+/// Recovery soft reset: ask a running library scan to stop. `None` before Music has started;
+/// otherwise whether a scan was running when asked.
+pub fn cancel_scan() -> Option<bool> {
+    let m = MUSIC.get()?;
+    let s = m.scan.lock().unwrap();
+    if let Some(ctl) = &s.ctl {
+        ctl.cancel.store(true, Ordering::SeqCst);
+    }
+    Some(s.running)
+}
+
 async fn scan_cancel() -> R {
     blk(|m| {
         let s = m.scan.lock().unwrap();

@@ -395,6 +395,22 @@ async fn confirm(Json(b): Json<ConfirmBody>) -> super::R {
     Ok(Json(run.view(secs())))
 }
 
+/// Recovery soft reset: stop a running drive test the same way the Abort button does.
+/// Idle or finished is not an error here; the result says what was found.
+pub fn abort_running(reason: &str) -> Value {
+    let mut g = RUN.lock().unwrap();
+    match g.as_mut() {
+        None => json!({ "running": false }),
+        Some(run) if run.finished() => {
+            json!({ "running": false, "note": "the last drive test already finished" })
+        }
+        Some(run) => {
+            run.abort(secs(), reason);
+            json!({ "running": true, "aborted": true })
+        }
+    }
+}
+
 async fn abort() -> super::R {
     let mut g = RUN.lock().unwrap();
     let run = g

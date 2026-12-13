@@ -118,6 +118,12 @@ impl StateWriter {
 
 static SP: OnceLock<Arc<Spoken>> = OnceLock::new();
 
+/// Recovery status: the folder a Spoken scan is reading now, if one is running. Spoken scans
+/// are short and not cancellable; recovery reports them rather than killing them.
+pub fn scanning_now() -> Option<String> {
+    SP.get()?.scanning.lock().unwrap().clone()
+}
+
 fn svc() -> Result<Arc<Spoken>, (StatusCode, Json<Value>)> {
     if !crate::console_apps::enabled("spoken") {
         return Err((

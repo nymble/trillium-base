@@ -409,6 +409,14 @@ impl Store {
         &self.path
     }
 
+    /// Forget every per-source failure budget and lockout (recovery soft reset).
+    pub fn forget_sources(&self) {
+        self.sources
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+
     /// Load the record, removing it when missing, corrupt or expired. Caller holds the lock.
     fn load(&self, now: u64) -> io::Result<(Option<Record>, bool)> {
         let raw = match fs::read(&self.path) {

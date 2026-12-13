@@ -653,3 +653,7 @@ dialog.dlg .row .btn.primary { order: 2; }
 .mu-scope .np-btn.on { background: rgba(127, 127, 127, 0.25); }
 .mu-scope-link { margin-left: auto; font-size: 12px; }
 a.np-btn { text-decoration: none; }
+/* Resilience: busy buttons, the long-outage banner and the per-page error notice. */
+button[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+.connlost { top: 96px; }
+.view-error { border-left: 3px solid var(--meter); margin-bottom: 12px; display: grid; gap: 6px; }
