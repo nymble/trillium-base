@@ -73,7 +73,7 @@ changes with sudo -n, only where the file or live value differs (running it twic
 | /etc/sysctl.d/90-tbase-flash.conf | vm.dirty_background_bytes = 33554432, vm.dirty_bytes = 134217728 (a big write can no longer stall a small fsync) |
 | /etc/systemd/journald.conf.d/90-tbase-flash.conf | Storage=persistent, SystemMaxUse=32M, RuntimeMaxUse=64M, SyncIntervalSec=5min, RateLimitIntervalSec=30s, RateLimitBurst=200; vacuumed to 32 MB |
 | /etc/systemd/system/avahi-daemon.service.d/90-tbase-quiet.conf | LogLevelMax=err: drops avahi's per-query warnings; mDNS is unchanged |
-| rpi-zram-writeback.timer | disabled; a loop device holding a deleted /var/swap is detached (only when zram has no pages on it) |
+| rpi-zram-writeback.timer | masked (it is generated, so it cannot be disabled); a loop device holding a deleted /var/swap is detached (only when zram has no pages on it) |
 | Root ext4 | noatime,commit=60 in /etc/fstab (edited only when the root line is the expected single ext4 noatime line; backup at /etc/fstab.tbase-flash.bak) and remounted live |
 
 The persistent journal stays, now capped and rate limited (log2ram would lose the minutes before a crash).

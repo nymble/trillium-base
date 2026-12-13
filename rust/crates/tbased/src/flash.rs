@@ -223,14 +223,21 @@ fn journal_bytes() -> u64 {
     t
 }
 
+/// True unless the unit is masked, disabled or missing. A unit made by a generator
+/// ("generated", as rpi-swap does for the zram timer) cannot be disabled, only masked.
 fn timer_enabled(name: &str) -> bool {
-    Command::new("systemctl")
-        .args(["is-enabled", "--quiet", name])
-        .stdout(Stdio::null())
+    let state = Command::new("systemctl")
+        .args(["is-enabled", name])
         .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    unit_file_on(&state)
+}
+
+/// systemctl is-enabled output that means the unit can still start.
+pub fn unit_file_on(state: &str) -> bool {
+    !matches!(state, "" | "masked" | "masked-runtime" | "disabled" | "not-found")
 }
 
 fn zram_bd_stat(field: usize) -> u64 {
@@ -369,7 +376,8 @@ fn steps() -> Vec<(&'static str, StepFn)> {
         })),
         ("journald cap", Box::new(|really| {
             let ch = ensure_file(JOURNALD_PATH, JOURNALD_CONF, really)?;
-            let big = journal_bytes() > 40 * 1024 * 1024;
+            // The active files cannot be vacuumed, so only a journal well past the cap counts.
+            let big = journal_bytes() > 64 * 1024 * 1024;
             if really && ch {
                 sudo(&["systemctl", "restart", "systemd-journald"])?;
             }
@@ -389,9 +397,9 @@ fn steps() -> Vec<(&'static str, StepFn)> {
         ("zram writeback timer", Box::new(|really| {
             let on = timer_enabled(ZRAM_TIMER);
             if really && on {
-                sudo(&["systemctl", "disable", "--now", ZRAM_TIMER])?;
+                sudo(&["systemctl", "mask", "--now", ZRAM_TIMER])?;
             }
-            Ok((on, format!("{ZRAM_TIMER} disabled (idle swap pages stay in RAM)")))
+            Ok((on, format!("{ZRAM_TIMER} masked (idle swap pages stay in RAM)")))
         })),
         ("deleted loop files", Box::new(|really| {
             let loops = deleted_loops();
@@ -573,5 +581,15 @@ PARTUUID=2471e4de-02  /               ext4    defaults,noatime  0       1\n\
             assert!(JOURNALD_CONF.lines().any(|l| l == k), "{k}");
         }
         assert!(AVAHI_CONF.lines().any(|l| l == "LogLevelMax=err"));
+    }
+
+    #[test]
+    fn generated_units_count_as_on() {
+        assert!(unit_file_on("enabled"));
+        assert!(unit_file_on("generated"));
+        assert!(unit_file_on("static"));
+        assert!(!unit_file_on("masked"));
+        assert!(!unit_file_on("disabled"));
+        assert!(!unit_file_on(""));
     }
 }
