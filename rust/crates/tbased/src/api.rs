@@ -101,7 +101,11 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/graph/disconnect", "{from,to} unlink two ports"),
     ("GET", "/api/v1/settings", "Settings"),
     ("PUT", "/api/v1/settings", "Replace settings (archive 'configured' is not settable here)"),
-    ("POST", "/api/v1/record", "{on:bool, from?: auto|player|synth} start/stop local recording; auto records the player (Music, Radio, Spoken) when it is playing, else the synth master"),
+    ("POST", "/api/v1/record", "{on:bool, from?: auto|player|synth, allow_missing?} start/stop local recording; a synth take with an armed input not attached is refused unless allow_missing; auto records the player (Music, Radio, Spoken) when it is playing, else the synth master"),
+    ("GET", "/api/v1/record/ready", "Armed input stems and whether each is attached to this unit (Record captures the unit's inputs, not the browser microphone)"),
+    ("POST", "/api/v1/record/preview", "Keep armed inputs linked for the pre-record meter for 15 s (never to the DAC unless Monitor is on); also {t:'record-preview'} on the WebSocket"),
+    ("GET", "/api/v1/audio/restart-devices", "Restart audio devices: the last result and the automatic stuck-card nudge state"),
+    ("POST", "/api/v1/audio/restart-devices", "Restart audio devices (WirePlumber), wait for recovery and report; never changes volumes"),
     ("GET", "/api/v1/recordings", "Recording cards, newest first"),
     ("GET", "/api/v1/recordings/{id}/audio", "A recording's WAV (for playback in the browser)"),
     ("GET", "/api/v1/input", "Audio input strip: source glob, connected ports, gain, monitor (off by default), record"),
@@ -235,6 +239,12 @@ pub fn router(app: Arc<App>) -> Router {
             get(eq_measurement_get).delete(eq_measurement_delete),
         )
         .route("/record", post(record_toggle))
+        .route("/record/ready", get(record_ready))
+        .route("/record/preview", post(record_preview))
+        .route(
+            "/audio/restart-devices",
+            get(audio_recovery).post(audio_restart),
+        )
         .route("/recordings", get(recordings))
         .route("/recordings/{id}/audio", get(recording_audio))
         .route("/input", get(input_get).post(input_set))
@@ -477,6 +487,9 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
                     if let Ok(v) = serde_json::from_str::<Value>(&t) {
                         if v["t"] == "meters" {
                             app.meters_keepalive();
+                        } else if v["t"] == "record-preview" {
+                            let a = app.clone();
+                            tokio::task::spawn_blocking(move || a.record_preview_touch());
                         } else if v["t"] == "midi" {
                             if let Ok(b) = serde_json::from_value::<MidiBody>(v.clone()) {
                                 if let Ok(bytes) = encode(&b) {
@@ -1452,6 +1465,37 @@ struct RecBody {
     /// auto (default) | player | synth
     #[serde(default)]
     from: String,
+    /// Start a synth take even when an armed input is not attached.
+    #[serde(default)]
+    allow_missing: bool,
+}
+
+async fn record_ready(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || app.record_ready_json())
+        .await
+        .map_err(|e| bad(e.to_string()))?)
+}
+
+async fn record_preview(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || {
+        app.record_preview_touch();
+        app.record_ready_json()
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?)
+}
+
+async fn audio_recovery(State(app): S) -> R {
+    ok(app.audio_recovery_json())
+}
+
+async fn audio_restart(State(app): S) -> R {
+    ok(
+        tokio::task::spawn_blocking(move || app.restart_audio_devices("manual"))
+            .await
+            .map_err(|e| bad(e.to_string()))?
+            .map_err(bad)?,
+    )
 }
 
 async fn record_toggle(State(app): S, Json(b): Json<RecBody>) -> R {
@@ -1466,7 +1510,7 @@ async fn record_toggle(State(app): S, Json(b): Json<RecBody>) -> R {
         return Err(bad("from: auto, player or synth"));
     }
     ok(
-        tokio::task::spawn_blocking(move || a.record_from(b.on, &from))
+        tokio::task::spawn_blocking(move || a.record_from(b.on, &from, b.allow_missing))
             .await
             .map_err(|e| bad(e.to_string()))?
             .map_err(bad)?,

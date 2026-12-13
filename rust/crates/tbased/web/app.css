@@ -437,6 +437,11 @@ input[type=range].mini::-moz-range-thumb { width: 10px; height: 10px; }
 .mute.on { background: var(--text-2); color: var(--bg); border-color: var(--text-2); }
 .strip .sv { font-size: 10px; color: var(--text-3); width: 34px; text-align: right; flex: none; }
 .tiny { font-size: 10px; }
+.r-stem { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+.r-stem .r-stem-l { flex: 1 1 120px; font-weight: 500; }
+.r-stem input[type=range].mini { width: 96px; flex: none; }
+.r-stem .sv { width: 34px; }
+.badge.clip { color: #fff; background: #c0392b; font-weight: 600; }
 .inctl { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; margin-top: 4px; width: 100%; }
 .inctl .fmt { font-size: 10px; color: var(--text-3); flex: 1 1 100%; line-height: 1.3; }
 .inctl label { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-2); }

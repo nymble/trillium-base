@@ -378,9 +378,34 @@ function onSys() {
 }
 
 $("#btn-panic").addEventListener("click", () => post("/panic").then(() => toast("All sound off")).catch(fail));
+// Start or stop a take. Starting refuses when an armed input is not attached to the unit
+// (its stem would be silent); the person can record anyway after the warning.
+async function recPost(on) {
+  if (!on) return post("/record", { on });
+  try { return await post("/record", { on }); }
+  catch (e) {
+    const msg = String((e && e.message) || e);
+    if (!/not attached to/.test(msg)) throw e;
+    if (!(await ask("Armed input not attached", esc(msg), "Record anyway"))) return null;
+    return post("/record", { on, allow_missing: true });
+  }
+}
+// Restart audio devices (WirePlumber) from Settings or an unclaimed-card notice. Volumes are kept.
+async function restartAudioDevices(btn) {
+  const st = $("#aud-restart-st");
+  if (btn) btn.disabled = true;
+  if (st) st.textContent = "Restarting audio devices…";
+  try {
+    const r = await post("/audio/restart-devices");
+    if (st) st.textContent = r.message + ` (${(r.took_ms / 1000).toFixed(1)} s)`;
+    toast(r.message, !r.ok);
+  } catch (e) { if (st) st.textContent = ""; fail(e); }
+  finally { if (btn) btn.disabled = false; }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-restart-audio]"); if (b) { e.preventDefault(); restartAudioDevices(b); } });
 $("#btn-rec").addEventListener("click", async () => {
   const on = !(S.status && S.status.rec.recording);
-  try { const r = await post("/record", { on }); toast(on ? `Recording ${r.what === "player" ? `what is playing${r.playing ? `: ${r.playing}` : ""}` : "the synth"} (${r.id})` : `Saved ${r.card.id} (${r.card.duration_s.toFixed(1)} s)${recSilent(r.card) ? ", but it is silent" : ""}. Stays on this device until filed to the NAS.`); } catch (e) { fail(e); }
+  try { const r = await recPost(on); if (!r) return; toast(on ? `Recording ${r.what === "player" ? `what is playing${r.playing ? `: ${r.playing}` : ""}` : "the synth"} (${r.id})` : `Saved ${r.card.id} (${r.card.duration_s.toFixed(1)} s)${recSilent(r.card) ? ", but it is silent" : ""}. Stays on this device until filed to the NAS.`); } catch (e) { fail(e); }
 });
 
 const timers = {};
@@ -1980,6 +2005,9 @@ async function renderSettingsBase() {
         <input class="input mono" id="wd-rate" aria-label="Dropouts per second" type="number" min="1" step="1" value="${st.watchdog.xruns_per_s}" style="width:70px"><span>dropouts/s for</span>
         <input class="input mono" id="wd-hold" aria-label="Seconds over the limit" type="number" min="2" step="1" value="${st.watchdog.hold_s}" style="width:70px"><span>s</span></div>
       <div class="muted small" style="margin-top:6px">Causes about one second of silence on the DAC when it fires. Cooldown ${st.watchdog.cooldown_s} s.</div>
+      <div class="lbl" style="margin:14px 0 6px">Audio devices</div>
+      <div class="row"><button class="btn ghost" id="aud-restart" data-restart-audio>Restart audio devices</button><span class="muted small" id="aud-restart-st"></span></div>
+      <div class="muted small" style="margin-top:6px">Restarts WirePlumber so a USB microphone or sound card that is plugged in but not set up by PipeWire is taken up (a few seconds; playback may pause). Volumes are kept. When a USB card stays unclaimed for more than 10 s, this runs once by itself, at most every 10 minutes and never during a take.</div>
     </div>
     <div class="card">
       <div class="card-head"><h3>MIDI</h3></div>
@@ -2752,8 +2780,8 @@ async function playRecording(id, where) {
 
 // ------------------------------------------------------------------ Record
 async function renderRecord() {
-  let recs = { recordings: [], location: "" };
-  try { recs = await get("/recordings"); } catch (e) { fail(e); }
+  let recs = { recordings: [], location: "" }, ready = { stems: [], missing: [], captures: "" };
+  try { [recs, ready] = await Promise.all([get("/recordings"), post("/record/preview")]); } catch (e) { fail(e); }
   if (S.view !== "record") return;
   const rec = (S.status && S.status.rec) || {};
   const inp = (S.status && S.status.input) || {};
@@ -2764,20 +2792,68 @@ async function renderRecord() {
         <button class="btn big ${rec.recording ? "panic" : "primary"}" id="r-toggle" style="width:100%">${rec.recording ? `Stop · ${fmtTime(rec.seconds || 0)}` : "● Start recording"}</button>
         <div class="muted small" style="margin-top:10px">Records what is playing, as 32-bit float WAV. While Music, Radio or Spoken plays, a take records the player (the signal the speakers get). Otherwise it records the synth master (after the limiter), plus a stem WAV for each armed input. Arm inputs on <a href="#signals">Signals</a> (or the Devices picker). ${inp.connected ? "An input is connected now." : ""}</div>
       </section>
+      <section class="pcard" id="r-inputs"><h2>Armed inputs</h2>
+        <div class="muted small">${esc(ready.captures || "Record captures inputs attached to this unit, not this browser's microphone")}. Meters show the armed inputs live, before and during a take; Monitor stays as set, so nothing is sent to the speakers unless Monitor is on.</div>
+        <div id="r-warn">${recWarn(ready.missing)}</div>
+        <div id="r-stems">${(ready.stems || []).map(recStemHtml).join("") || `<div class="muted small" style="margin-top:8px">No inputs armed. A take records the master only. Arm inputs on <a href="#signals">Signals</a>.</div>`}</div>
+      </section>
       <section class="pcard"><h2>Where takes go</h2><div class="mono small">${esc(recs.location)}</div><div class="muted small" style="margin-top:6px">Takes stay on this unit until filed to the NAS archive (Settings).</div><a class="btn ghost" href="#settings" style="margin-top:10px">Recording settings</a></section>
       <section class="pcard pads-card"><h2>Recordings</h2><div id="r-player"></div><div class="tbl-scroll"><table class="tbl"><thead><tr><th><span class="sr">Play</span></th><th>When</th><th>Source</th><th class="num">Length</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div></section>
     </div>`;
   $("#r-toggle").onclick = async () => {
     const on = !(S.status && S.status.rec.recording);
-    try { const r = await post("/record", { on }); toast(on ? `Recording ${r.id}` : `Saved ${r.card.id} (${r.card.duration_s.toFixed(1)} s)`); setTimeout(renderRecord, 300); } catch (e) { fail(e); }
+    try { const r = await recPost(on); if (!r) return; toast(on ? `Recording ${r.id}` : `Saved ${r.card.id} (${r.card.duration_s.toFixed(1)} s)`); setTimeout(renderRecord, 300); } catch (e) { fail(e); }
   };
   $$("[data-rplay]").forEach((b) => b.onclick = () => playRecording(b.dataset.rplay, $("#r-player")));
+  $$("[data-r-gain]").forEach((el) => {
+    const id = el.dataset.rGain;
+    bindCtl(el, "ingain:" + id, (db) => post(`/input/sources/${encodeURIComponent(id)}`, { gain_db: db }),
+      (db) => { const gv = document.querySelector(`[data-r-gv="${CSS.escape(id)}"]`); if (gv) gv.textContent = fmtDb(db).replace(" dB", ""); });
+  });
   clearInterval(S.recTimer);
+  let ticks = 0;
   S.recTimer = setInterval(() => {
     if (S.view !== "record") { clearInterval(S.recTimer); return; }
     const b = $("#r-toggle"), r = S.status && S.status.rec;
     if (b && r) b.textContent = r.recording ? `Stop · ${fmtTime(r.seconds || 0)}` : "● Start recording";
+    // Keep the pre-record meter lease (15 s) while this page is open.
+    if (++ticks % 10 === 0) {
+      if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "record-preview" }));
+      else post("/record/preview").catch(() => {});
+    }
+    paintRecordInputs(S.status && S.status.input);
   }, 500);
+}
+function recWarn(missing) {
+  if (!missing || !missing.length) return "";
+  return `<div class="risk caution" style="margin-top:8px"><b>!</b> Armed but not attached to this unit: ${missing.map(esc).join(", ")}. A synth take would write a silent stem for it. Plug it in, <button class="btn ghost small" data-restart-audio>Restart audio devices</button>, or disarm it on <a href="#signals">Signals</a>. Start recording asks before recording anyway.</div>`;
+}
+function recStemHtml(s) {
+  const id = esc(s.id), db = s.gain_db == null ? 0 : s.gain_db;
+  return `<div class="r-stem" data-r-stem="${id}">
+    <span class="badge ${s.present ? "ok" : "caution"}" data-r-pres="${id}">${s.present ? "connected" : "missing"}</span>
+    <b class="r-stem-l">${esc(s.label)}</b>
+    <span class="mtr" data-in-mtr="${id}" title="Live peak after gain"><i><b></b></i><i><b></b></i></span>
+    <input type="range" class="mini" data-r-gain="${id}" min="-60" max="24" step="0.5" value="${db}" aria-label="${esc(s.label)} gain" title="Input gain (−60 to +24 dB)">
+    <span class="sv mono small" data-r-gv="${id}">${fmtDb(db).replace(" dB", "")}</span>
+    <span class="badge mono" data-r-clip="${id}" title="Peak after gain; CLIP at −0.1 dBFS or above (held 2 s)">—</span>
+  </div>`;
+}
+function paintRecordInputs(inp) {
+  if (!inp || S.view !== "record") return;
+  const w = $("#r-warn");
+  if (w) { const h = recWarn(inp.missing); if (w.dataset.h !== h) { w.dataset.h = h; w.innerHTML = h; } }
+  for (const s of inp.sources || []) {
+    const pres = document.querySelector(`[data-r-pres="${CSS.escape(s.id)}"]`);
+    if (pres && s.present != null) { pres.className = "badge " + (s.present ? "ok" : "caution"); pres.textContent = s.present ? "connected" : "missing"; }
+    const clip = document.querySelector(`[data-r-clip="${CSS.escape(s.id)}"]`);
+    if (clip) {
+      const pk = Math.max(...(s.peak_db || [-120]));
+      clip.className = "badge mono " + (s.clip ? "clip" : pk > -6 ? "caution" : "");
+      clip.textContent = s.clip ? "CLIP" : pk <= -119 ? "—" : pk.toFixed(1) + " dB";
+    }
+    if (s.gain_db != null) ctlServer("ingain:" + s.id, s.gain_db);
+  }
 }
 
 // ------------------------------------------------------------------ Devices: MIDI router + monitor

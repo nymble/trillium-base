@@ -988,4 +988,41 @@ mod tests {
         assert!(is_meter_port("Trillium Synth:meter_3"));
         assert!(!is_meter_port("Trillium Synth:midi_in"));
     }
+
+    fn host(shared: &Arc<RtShared>) -> RtHost {
+        let mut h = rt_pair(Engine::new(48_000.0), shared.clone(), usize::MAX, 48_000.0).0;
+        h.pinned = true; // as in the null backend: never pin a test thread
+        h
+    }
+
+    #[test]
+    fn armed_input_is_metered_but_never_reaches_the_dac_with_monitor_off() {
+        let n = 128;
+        let (inl, inr) = (vec![0.5f32; n], vec![-0.25f32; n]);
+        let quiet = Arc::new(RtShared::default());
+        let mut h0 = host(&quiet);
+        let (mut l0, mut r0) = (vec![0f32; n], vec![0f32; n]);
+        h0.render_ext(&mut l0, &mut r0, &[], None);
+
+        let shared = Arc::new(RtShared::default());
+        shared.in_gain[0].store(1.0f32.to_bits(), Ordering::Relaxed);
+        shared.in_record[0].store(true, Ordering::Relaxed);
+        let mut h = host(&shared);
+        let (mut l, mut r) = (vec![0f32; n], vec![0f32; n]);
+        h.render_ext(&mut l, &mut r, &[(&inl, &inr)], None);
+        // Linked for the pre-record meter: the output is exactly the synth alone.
+        assert_eq!(l, l0);
+        assert_eq!(r, r0);
+        assert_eq!(shared.take_input_peaks()[0], [0.5, 0.25]);
+
+        // Monitor on (asked for and confirmed by a person) is the only path to the DAC.
+        let mon = Arc::new(RtShared::default());
+        mon.in_gain[0].store(1.0f32.to_bits(), Ordering::Relaxed);
+        mon.in_monitor[0].store(true, Ordering::Relaxed);
+        let mut hm = host(&mon);
+        let (mut lm, mut rm) = (vec![0f32; n], vec![0f32; n]);
+        hm.render_ext(&mut lm, &mut rm, &[(&inl, &inr)], None);
+        assert_ne!(lm, l0);
+        assert_ne!(rm, r0);
+    }
 }
