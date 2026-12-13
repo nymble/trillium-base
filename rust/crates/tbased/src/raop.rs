@@ -117,7 +117,11 @@ fn avahi_recs(text: &str) -> Vec<Rec> {
             continue;
         }
         let inst = crate::music_out::avahi_unescape(f[3]);
-        let name = inst.split_once('@').map(|x| x.1).unwrap_or(&inst).to_string();
+        let name = inst
+            .split_once('@')
+            .map(|x| x.1)
+            .unwrap_or(&inst)
+            .to_string();
         v.push(Rec {
             proto: f[2].to_string(),
             name,
@@ -167,7 +171,9 @@ pub fn parse_meta(raop: &str, airplay: &str) -> Vec<Meta> {
         if !seen.insert(r.name.clone()) {
             continue;
         }
-        let Some(m) = by.get_mut(&r.name) else { continue };
+        let Some(m) = by.get_mut(&r.name) else {
+            continue;
+        };
         let t = &r.txt;
         if m.model.is_empty() {
             m.model = t.get("model").cloned().unwrap_or_default();
@@ -248,7 +254,9 @@ pub fn parse_proc_net(text: &str, udp: bool) -> Vec<NetSock> {
         if c.len() < 4 {
             continue;
         }
-        let Some((rip, rport)) = c[2].split_once(':') else { continue };
+        let Some((rip, rport)) = c[2].split_once(':') else {
+            continue;
+        };
         let (Some(remote), Ok(rport), Ok(state)) = (
             hex_ip(rip),
             u16::from_str_radix(rport, 16),
@@ -256,14 +264,24 @@ pub fn parse_proc_net(text: &str, udp: bool) -> Vec<NetSock> {
         ) else {
             continue;
         };
-        v.push(NetSock { udp, remote, rport, state });
+        v.push(NetSock {
+            udp,
+            remote,
+            rport,
+            state,
+        });
     }
     v
 }
 
 fn read_socks() -> Vec<NetSock> {
     let mut v = vec![];
-    for (f, udp) in [("tcp", false), ("tcp6", false), ("udp", true), ("udp6", true)] {
+    for (f, udp) in [
+        ("tcp", false),
+        ("tcp6", false),
+        ("udp", true),
+        ("udp6", true),
+    ] {
         if let Ok(t) = std::fs::read_to_string(format!("/proc/net/{f}")) {
             v.extend(parse_proc_net(&t, udp));
         }
@@ -280,7 +298,9 @@ pub struct PeerLink {
 }
 
 pub fn peer_link(socks: &[NetSock], ip: &str, port: u16) -> PeerLink {
-    let Ok(ip) = ip.parse::<IpAddr>() else { return PeerLink::default() };
+    let Ok(ip) = ip.parse::<IpAddr>() else {
+        return PeerLink::default();
+    };
     let mut p = PeerLink::default();
     for s in socks {
         if s.remote != ip {
@@ -322,9 +342,18 @@ impl State {
 
 /// Session state from the sink's PipeWire node state, whether anything feeds it, the sockets
 /// to the speaker, and how long it has been fed without a stream.
-pub fn classify(node_state: &str, fed: bool, link: &PeerLink, starved: Option<Duration>, ip: &str) -> (State, String) {
+pub fn classify(
+    node_state: &str,
+    fed: bool,
+    link: &PeerLink,
+    starved: Option<Duration>,
+    ip: &str,
+) -> (State, String) {
     if node_state == "error" {
-        return (State::Error, "PipeWire reports an error on this speaker's sink".into());
+        return (
+            State::Error,
+            "PipeWire reports an error on this speaker's sink".into(),
+        );
     }
     if node_state != "running" {
         return (State::Idle, String::new());
@@ -373,7 +402,15 @@ pub struct Supervisor {
 
 impl Supervisor {
     /// One look at one sink. Returns its state, the reason, and what to do.
-    pub fn observe(&mut self, name: &str, node_state: &str, fed: bool, link: &PeerLink, ip: &str, now: Instant) -> (State, String, Action) {
+    pub fn observe(
+        &mut self,
+        name: &str,
+        node_state: &str,
+        fed: bool,
+        link: &PeerLink,
+        ip: &str,
+        now: Instant,
+    ) -> (State, String, Action) {
         let t = self.tracks.entry(name.to_string()).or_default();
         let streaming = link.rtsp && link.udp > 0;
         if node_state == "running" && fed && !streaming {
@@ -381,7 +418,13 @@ impl Supervisor {
         } else {
             t.starved_since = None;
         }
-        let (st, reason) = classify(node_state, fed, link, t.starved_since.map(|s| now.saturating_duration_since(s)), ip);
+        let (st, reason) = classify(
+            node_state,
+            fed,
+            link,
+            t.starved_since.map(|s| now.saturating_duration_since(s)),
+            ip,
+        );
         if st == State::Stalled && t.state != Some(State::Stalled) {
             t.stalls += 1;
             t.last_stall = Some(now);
@@ -393,13 +436,18 @@ impl Supervisor {
         t.reason = reason.clone();
         let mut act = Action::None;
         if st == State::Stalled {
-            t.auto.retain(|a| now.saturating_duration_since(*a) < AUTO_WINDOW);
+            t.auto
+                .retain(|a| now.saturating_duration_since(*a) < AUTO_WINDOW);
             if t.auto.len() >= AUTO_MAX {
                 if !t.gave_up {
                     t.gave_up = true;
                     act = Action::GiveUp;
                 }
-            } else if t.auto.last().is_none_or(|l| now.saturating_duration_since(*l) >= AUTO_COOLDOWN) {
+            } else if t
+                .auto
+                .last()
+                .is_none_or(|l| now.saturating_duration_since(*l) >= AUTO_COOLDOWN)
+            {
                 t.auto.push(now);
                 // A fresh grace period for the new session.
                 t.starved_since = None;
@@ -413,7 +461,9 @@ impl Supervisor {
     /// recovery for this speaker.
     pub fn manual(&mut self, name: &str, now: Instant) -> Result<(), String> {
         let t = self.tracks.entry(name.to_string()).or_default();
-        if t.manual.is_some_and(|m| now.saturating_duration_since(m) < MANUAL_MIN_GAP) {
+        if t.manual
+            .is_some_and(|m| now.saturating_duration_since(m) < MANUAL_MIN_GAP)
+        {
             return Err("a reconnect of this speaker just ran; try again in a few seconds".into());
         }
         t.manual = Some(now);
@@ -429,7 +479,9 @@ impl Supervisor {
     }
 
     pub fn view(&self, name: &str, now: Instant) -> Value {
-        let Some(t) = self.tracks.get(name) else { return json!({}) };
+        let Some(t) = self.tracks.get(name) else {
+            return json!({});
+        };
         json!({
             "stalls": t.stalls,
             "last_stall_s_ago": t.last_stall.map(|x| now.saturating_duration_since(x).as_secs()),
@@ -457,7 +509,9 @@ pub fn get() -> Option<Arc<Sessions>> {
 }
 
 fn short(name: &str) -> String {
-    parse_sink_name(name).map(|t| t.host).unwrap_or_else(|| name.to_string())
+    parse_sink_name(name)
+        .map(|t| t.host)
+        .unwrap_or_else(|| name.to_string())
 }
 
 /// Suspend and resume one sink so raop-sink opens a fresh session. Never changes a volume.
@@ -468,7 +522,10 @@ fn bounce(name: &str) -> Result<(), String> {
     if a.status.success() && b.status.success() {
         Ok(())
     } else {
-        Err(format!("pactl suspend-sink failed: {}", String::from_utf8_lossy(&b.stderr).trim()))
+        Err(format!(
+            "pactl suspend-sink failed: {}",
+            String::from_utf8_lossy(&b.stderr).trim()
+        ))
     }
 }
 
@@ -493,7 +550,12 @@ impl Sessions {
 
     /// Session view of one sink (for the output picker).
     pub fn session_for(&self, name: &str) -> Option<Value> {
-        self.view.lock().unwrap().iter().find(|v| v["sink"] == name).cloned()
+        self.view
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|v| v["sink"] == name)
+            .cloned()
     }
 
     pub fn sessions(&self) -> Vec<Value> {
@@ -501,11 +563,21 @@ impl Sessions {
     }
 
     fn tick(&self) {
-        let Some(o) = crate::music_out::get() else { return };
+        let Some(o) = crate::music_out::get() else {
+            return;
+        };
         let g = o.graph();
-        let raop: Vec<&crate::music_out::Sink> = g.sinks.iter().filter(|s| s.name.starts_with("raop_sink.")).collect();
+        let raop: Vec<&crate::music_out::Sink> = g
+            .sinks
+            .iter()
+            .filter(|s| s.name.starts_with("raop_sink."))
+            .collect();
         let names: Vec<String> = raop.iter().map(|s| s.name.clone()).collect();
-        let socks = if raop.iter().any(|s| s.state == "running") { read_socks() } else { vec![] };
+        let socks = if raop.iter().any(|s| s.state == "running") {
+            read_socks()
+        } else {
+            vec![]
+        };
         let meta = self.meta();
         let now = Instant::now();
         let mut rows = vec![];
@@ -514,12 +586,19 @@ impl Sessions {
             let mut sup = self.sup.lock().unwrap();
             sup.retain(&names);
             for sk in &raop {
-                let Some(t) = parse_sink_name(&sk.name) else { continue };
-                let fed = g.links.iter().any(|l| sk.ports.iter().any(|p| p.0 == l.in_port));
+                let Some(t) = parse_sink_name(&sk.name) else {
+                    continue;
+                };
+                let fed = g
+                    .links
+                    .iter()
+                    .any(|l| sk.ports.iter().any(|p| p.0 == l.in_port));
                 let link = peer_link(&socks, &t.ip, t.port);
                 let (st, reason, act) = sup.observe(&sk.name, &sk.state, fed, &link, &t.ip, now);
                 let m = meta_for(&meta, &t);
-                let leader = m.and_then(|m| pair_leader_of(&meta, m)).map(|x| x.name.clone());
+                let leader = m
+                    .and_then(|m| pair_leader_of(&meta, m))
+                    .map(|x| x.name.clone());
                 rows.push(json!({
                     "sink": sk.name, "node_id": sk.id, "label": sk.label, "host": t.host, "ip": t.ip, "port": t.port,
                     "node_state": sk.state, "fed": fed, "rtsp": link.rtsp, "udp_sockets": link.udp,
@@ -556,8 +635,11 @@ impl Sessions {
 
     /// User-requested reconnect of one AirPlay speaker. Volumes are not touched.
     pub fn reconnect(&self, name: &str) -> Result<Value, String> {
-        let Some(t) = parse_sink_name(name) else { return Err("not an AirPlay speaker".into()) };
-        let present = crate::music_out::get().is_some_and(|o| o.graph().sinks.iter().any(|s| s.name == name));
+        let Some(t) = parse_sink_name(name) else {
+            return Err("not an AirPlay speaker".into());
+        };
+        let present =
+            crate::music_out::get().is_some_and(|o| o.graph().sinks.iter().any(|s| s.name == name));
         if !present {
             return Err("that speaker is not in PipeWire right now".into());
         }
@@ -565,15 +647,27 @@ impl Sessions {
         let _g = self.bounce_gate.lock().unwrap();
         bounce(name)?;
         let ok = wait_stream(&t, Duration::from_secs(5));
-        self.app.event("info", format!("AirPlay {}: reconnect requested{}", short(name), if ok { "; streaming" } else { "" }));
-        Ok(json!({ "sink": name, "streaming": ok, "note": if ok { "" } else { "no stream yet: the speaker opens one only while something plays to it" } }))
+        self.app.event(
+            "info",
+            format!(
+                "AirPlay {}: reconnect requested{}",
+                short(name),
+                if ok { "; streaming" } else { "" }
+            ),
+        );
+        Ok(
+            json!({ "sink": name, "streaming": ok, "note": if ok { "" } else { "no stream yet: the speaker opens one only while something plays to it" } }),
+        )
     }
 
     fn refresh_meta(&self) {
         let r = crate::music_out::run_timeout("avahi-browse", &["-rtp", "_raop._tcp"], 8);
         let a = crate::music_out::run_timeout("avahi-browse", &["-rtp", "_airplay._tcp"], 8);
         if let (Ok(r), Ok(a)) = (r, a) {
-            let m = parse_meta(&String::from_utf8_lossy(&r.stdout), &String::from_utf8_lossy(&a.stdout));
+            let m = parse_meta(
+                &String::from_utf8_lossy(&r.stdout),
+                &String::from_utf8_lossy(&a.stdout),
+            );
             if !m.is_empty() {
                 *self.meta.lock().unwrap() = m;
             }
@@ -592,17 +686,21 @@ pub fn init(app: Arc<App>) {
     });
     let _ = S.set(s.clone());
     let m = s.clone();
-    let _ = std::thread::Builder::new().name("raop-meta".into()).spawn(move || loop {
-        m.refresh_meta();
-        std::thread::sleep(META_EVERY);
-    });
-    let _ = std::thread::Builder::new().name("raop-watch".into()).spawn(move || {
-        std::thread::sleep(Duration::from_secs(5));
-        loop {
-            s.tick();
-            std::thread::sleep(TICK);
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("raop-meta".into())
+        .spawn(move || loop {
+            m.refresh_meta();
+            std::thread::sleep(META_EVERY);
+        });
+    let _ = std::thread::Builder::new()
+        .name("raop-watch".into())
+        .spawn(move || {
+            std::thread::sleep(Duration::from_secs(5));
+            loop {
+                s.tick();
+                std::thread::sleep(TICK);
+            }
+        });
 }
 
 // ---- PipeWire node view ---------------------------------------------------------------------
@@ -628,7 +726,9 @@ pub fn parse_pw_top(text: &str) -> Vec<NodeStat> {
         if c.len() < 10 || c[0] == "S" && c[1] == "ID" {
             continue;
         }
-        let Ok(id) = c[1].parse::<u32>() else { continue };
+        let Ok(id) = c[1].parse::<u32>() else {
+            continue;
+        };
         if c[0].len() != 1 {
             continue;
         }
@@ -636,7 +736,9 @@ pub fn parse_pw_top(text: &str) -> Vec<NodeStat> {
         let mut format = String::new();
         if rest.len() >= 3
             && rest[0].len() >= 3
-            && rest[0].chars().all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
+            && rest[0]
+                .chars()
+                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
             && rest[1].parse::<u32>().is_ok()
             && rest[2].parse::<u32>().is_ok()
         {
@@ -647,16 +749,19 @@ pub fn parse_pw_top(text: &str) -> Vec<NodeStat> {
         if follower {
             rest = &rest[1..];
         }
-        by.insert(id, NodeStat {
+        by.insert(
             id,
-            state: c[0].to_string(),
-            quantum: c[2].parse().unwrap_or(0),
-            rate: c[3].parse().unwrap_or(0),
-            errors: c[8].parse().unwrap_or(0),
-            format,
-            follower,
-            name: rest.join(" "),
-        });
+            NodeStat {
+                id,
+                state: c[0].to_string(),
+                quantum: c[2].parse().unwrap_or(0),
+                rate: c[3].parse().unwrap_or(0),
+                errors: c[8].parse().unwrap_or(0),
+                format,
+                follower,
+                name: rest.join(" "),
+            },
+        );
     }
     by.into_values().collect()
 }
@@ -667,7 +772,15 @@ pub fn parse_is_active(units: &[&str], out: &str) -> Vec<(String, String)> {
     units
         .iter()
         .enumerate()
-        .map(|(i, u)| (u.to_string(), lines.get(i).map(|s| s.trim().to_string()).unwrap_or_else(|| "unknown".into())))
+        .map(|(i, u)| {
+            (
+                u.to_string(),
+                lines
+                    .get(i)
+                    .map(|s| s.trim().to_string())
+                    .unwrap_or_else(|| "unknown".into()),
+            )
+        })
         .collect()
 }
 
@@ -727,10 +840,20 @@ mod tests {
     #[test]
     fn sink_names() {
         let t = parse_sink_name("raop_sink.Office.local.10.10.1.141.7000").unwrap();
-        assert_eq!((t.host.as_str(), t.ip.as_str(), t.port), ("Office", "10.10.1.141", 7000));
-        let t = parse_sink_name("raop_sink.Kitchen.local.fd72:803e:ea64:4a23:1021:710f:190d:7588.7000").unwrap();
+        assert_eq!(
+            (t.host.as_str(), t.ip.as_str(), t.port),
+            ("Office", "10.10.1.141", 7000)
+        );
+        let t =
+            parse_sink_name("raop_sink.Kitchen.local.fd72:803e:ea64:4a23:1021:710f:190d:7588.7000")
+                .unwrap();
         assert_eq!(t.ip, "fd72:803e:ea64:4a23:1021:710f:190d:7588");
-        assert_eq!(parse_sink_name("raop_sink.Office-2.local.10.10.1.136.7000").unwrap().host, "Office-2");
+        assert_eq!(
+            parse_sink_name("raop_sink.Office-2.local.10.10.1.136.7000")
+                .unwrap()
+                .host,
+            "Office-2"
+        );
         assert!(parse_sink_name("alsa_output.x").is_none());
         assert!(parse_sink_name("raop_sink.X.local.notanip.7000").is_none());
     }
@@ -805,11 +928,20 @@ mod tests {
         assert_eq!(classify("idle", true, &none, None, ip).0, State::Idle);
         assert_eq!(classify("running", false, &none, None, ip).0, State::Idle);
         assert_eq!(classify("error", true, &up, None, ip).0, State::Error);
-        assert_eq!(classify("running", true, &none, Some(Duration::from_secs(2)), ip).0, State::Connecting);
+        assert_eq!(
+            classify("running", true, &none, Some(Duration::from_secs(2)), ip).0,
+            State::Connecting
+        );
         let (st, why) = classify("running", true, &none, Some(Duration::from_secs(7)), ip);
         assert_eq!(st, State::Stalled);
         assert!(why.contains("no active stream to 10.10.1.141"));
-        let (st, why) = classify("running", true, &PeerLink { rtsp: true, udp: 0 }, Some(Duration::from_secs(7)), ip);
+        let (st, why) = classify(
+            "running",
+            true,
+            &PeerLink { rtsp: true, udp: 0 },
+            Some(Duration::from_secs(7)),
+            ip,
+        );
         assert_eq!(st, State::Stalled);
         assert!(why.contains("handshake"));
     }
@@ -823,35 +955,65 @@ mod tests {
         let t0 = Instant::now();
         let at = |secs: u64| t0 + Duration::from_secs(secs);
         // Fed with no stream: connecting, then stalled after STALL_AFTER -> one reconnect.
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(0)).0, State::Connecting);
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(4)).2, Action::None);
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(0)).0,
+            State::Connecting
+        );
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(4)).2,
+            Action::None
+        );
         let (st, _, act) = s.observe(n, "running", true, &none, ip, at(7));
         assert_eq!((st, act), (State::Stalled, Action::AutoReconnect));
         // Still no stream: grace again, then stalled but within the cooldown -> nothing.
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(9)).0, State::Connecting);
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(9)).0,
+            State::Connecting
+        );
         let (st, _, act) = s.observe(n, "running", true, &none, ip, at(20));
         assert_eq!((st, act), (State::Stalled, Action::None));
         // After the cooldown: second and third attempts, then it gives up once.
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(70)).2, Action::AutoReconnect);
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(70)).2,
+            Action::AutoReconnect
+        );
         s.observe(n, "running", true, &none, ip, at(72));
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(140)).2, Action::AutoReconnect);
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(140)).2,
+            Action::AutoReconnect
+        );
         s.observe(n, "running", true, &none, ip, at(142));
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(210)).2, Action::GiveUp);
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(280)).2, Action::None);
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(210)).2,
+            Action::GiveUp
+        );
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(280)).2,
+            Action::None
+        );
         // A manual reconnect re-arms it; manual reconnects are rate limited.
         assert!(s.manual(n, at(300)).is_ok());
         assert!(s.manual(n, at(302)).is_err());
         assert!(s.manual(n, at(306)).is_ok());
         s.observe(n, "running", true, &none, ip, at(306));
-        assert_eq!(s.observe(n, "running", true, &none, ip, at(313)).2, Action::AutoReconnect);
+        assert_eq!(
+            s.observe(n, "running", true, &none, ip, at(313)).2,
+            Action::AutoReconnect
+        );
         // Old attempts age out of the window.
         let mut s2 = Supervisor::default();
         for k in 0..3u64 {
             s2.observe(n, "running", true, &none, ip, at(k * 100));
-            assert_eq!(s2.observe(n, "running", true, &none, ip, at(k * 100 + 7)).2, Action::AutoReconnect);
+            assert_eq!(
+                s2.observe(n, "running", true, &none, ip, at(k * 100 + 7)).2,
+                Action::AutoReconnect
+            );
         }
         s2.observe(n, "running", true, &none, ip, at(700));
-        assert_eq!(s2.observe(n, "running", true, &none, ip, at(708)).2, Action::AutoReconnect);
+        assert_eq!(
+            s2.observe(n, "running", true, &none, ip, at(708)).2,
+            Action::AutoReconnect
+        );
     }
 
     #[test]
@@ -861,8 +1023,30 @@ mod tests {
         let t0 = Instant::now();
         let up = PeerLink { rtsp: true, udp: 2 };
         for k in 0..60u64 {
-            assert_eq!(s.observe(n, "running", true, &up, "10.10.1.141", t0 + Duration::from_secs(k)).2, Action::None);
-            assert_eq!(s.observe(n, "suspended", true, &PeerLink::default(), "10.10.1.141", t0 + Duration::from_secs(k)).2, Action::None);
+            assert_eq!(
+                s.observe(
+                    n,
+                    "running",
+                    true,
+                    &up,
+                    "10.10.1.141",
+                    t0 + Duration::from_secs(k)
+                )
+                .2,
+                Action::None
+            );
+            assert_eq!(
+                s.observe(
+                    n,
+                    "suspended",
+                    true,
+                    &PeerLink::default(),
+                    "10.10.1.141",
+                    t0 + Duration::from_secs(k)
+                )
+                .2,
+                Action::None
+            );
         }
         let v = s.view(n, t0);
         assert_eq!(v["stalls"], 0);
@@ -880,11 +1064,20 @@ R  172  10944  44100   8.0us  23.9us  0.01  0.02   31    S16LE 2 44100  + raop_s
         let n = parse_pw_top(t);
         assert_eq!(n.len(), 3);
         let o = n.iter().find(|x| x.id == 172).unwrap();
-        assert_eq!((o.errors, o.rate, o.quantum, o.follower), (31, 44100, 10944, true));
+        assert_eq!(
+            (o.errors, o.rate, o.quantum, o.follower),
+            (31, 44100, 10944, true)
+        );
         assert_eq!(o.format, "S16LE 2 44100");
-        assert_eq!(n.iter().find(|x| x.id == 131).unwrap().name, "mpd.Trillium Base player");
+        assert_eq!(
+            n.iter().find(|x| x.id == 131).unwrap().name,
+            "mpd.Trillium Base player"
+        );
         let m = n.iter().find(|x| x.id == 146).unwrap();
-        assert_eq!((m.state.as_str(), m.format.as_str(), m.follower), ("S", "", false));
+        assert_eq!(
+            (m.state.as_str(), m.format.as_str(), m.follower),
+            ("S", "", false)
+        );
     }
 
     #[test]

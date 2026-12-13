@@ -742,7 +742,11 @@ pub fn level_key(name: &str) -> String {
     name.to_string()
 }
 
-pub(crate) fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
+pub(crate) fn run_timeout(
+    cmd: &str,
+    args: &[&str],
+    secs: u64,
+) -> Result<std::process::Output, String> {
     Command::new("timeout")
         .arg(format!("{secs}s"))
         .arg(cmd)

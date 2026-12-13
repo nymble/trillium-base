@@ -524,11 +524,22 @@ pub fn run(args: &[&str], http: Http) {
             let hit = list
                 .iter()
                 .find(|x| s(x, "name") == *name || s(x, "label").to_lowercase() == l)
-                .or_else(|| list.iter().find(|x| s(x, "label").to_lowercase().starts_with(&l)))
-                .unwrap_or_else(|| die(format!("no AirPlay speaker matches {name:?} (see: trillium-base music outputs)")));
+                .or_else(|| {
+                    list.iter()
+                        .find(|x| s(x, "label").to_lowercase().starts_with(&l))
+                })
+                .unwrap_or_else(|| {
+                    die(format!(
+                        "no AirPlay speaker matches {name:?} (see: trillium-base music outputs)"
+                    ))
+                });
             println!(
                 "{}",
-                post(http, "/music/outputs/reconnect", json!({ "name": s(hit, "name") }))
+                post(
+                    http,
+                    "/music/outputs/reconnect",
+                    json!({ "name": s(hit, "name") })
+                )
             );
         }
         ["output-volume", name, pct] => {
