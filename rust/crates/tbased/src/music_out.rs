@@ -14,11 +14,11 @@
 //! to the DAC when the DAC's PipeWire node is re-created (e.g. after WirePlumber restarts).
 //! It also flags a sound card the kernel has but PipeWire has not picked up.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -217,7 +217,7 @@ pub fn parse_raop_models(text: &str) -> BTreeMap<String, String> {
 }
 
 /// Avahi escapes bytes as `\DDD` (decimal) in `-p` output.
-fn avahi_unescape(s: &str) -> String {
+pub(crate) fn avahi_unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out: Vec<u8> = vec![];
     let mut i = 0;
@@ -428,21 +428,59 @@ pub fn effective(g: &Graph, want: &[String], dac: &str) -> Vec<String> {
 /// Links to add (out port, in port) and link ids to remove so that every player stream
 /// feeds exactly the `targets` sinks: first output channel to the sink's first input,
 /// second to its second; a one-input sink gets both.
-/// The sources of the console. One plays at a time (modal).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The sources of the console. Each player stream plays on its own speakers: the default list,
+/// or its own list when one is chosen for it. Players on the same speakers hand off, one at a
+/// time (playback.rs); players on different speakers play side by side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
-    /// The player side: Music, Radio, Spoken and Listen recordings (MPD and `tbase.spoken`).
-    Player,
-    /// The synth and sound engines.
-    #[allow(dead_code)] // seam for per-source speaker routing; not constructed yet
+    /// The music player (MPD): Music, Radio and Listen takes.
+    Music,
+    /// The Spoken player (tbase.spoken).
+    Spoken,
+    /// The synth and sound engines (always on the DAC; never routed here).
+    #[allow(dead_code)]
     Synth,
 }
 
-/// Seam for a later split: the speakers one source plays on. Today every source gets the
-/// same chosen list. Sending different sources to different speakers would only ever be an
-/// explicit user choice, decided here; nothing does that now.
-pub fn targets_for_source(_source: Source, common: &[String]) -> Vec<String> {
-    common.to_vec()
+impl Source {
+    pub fn id(self) -> &'static str {
+        match self {
+            Source::Music => "music",
+            Source::Spoken => "spoken",
+            Source::Synth => "synth",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Source> {
+        match s {
+            "music" | "radio" => Some(Source::Music),
+            "spoken" => Some(Source::Spoken),
+            _ => None,
+        }
+    }
+
+    /// The source a player stream (by node name) belongs to.
+    pub fn of_stream(name: &str) -> Option<Source> {
+        if name.starts_with(PLAYER_PREFIX) {
+            Some(Source::Music)
+        } else if name == tbase_spoken::engine::NODE_NAME {
+            Some(Source::Spoken)
+        } else {
+            None
+        }
+    }
+}
+
+/// The speakers one source plays on: its own list when it has one, else the default list.
+pub fn targets_for_source(
+    source: Source,
+    common: &[String],
+    per: &BTreeMap<String, Vec<String>>,
+) -> Vec<String> {
+    match per.get(source.id()) {
+        Some(v) if !v.is_empty() => v.clone(),
+        _ => common.to_vec(),
+    }
 }
 
 /// The input port of `sk` for each output port `outs` (channel match, else by position; a
@@ -494,10 +532,21 @@ pub fn through_chains(g: &Graph, targets: &[String], routes: &[crate::eq::Route]
         .collect()
 }
 
+/// Links to add and link ids to remove so that every player stream feeds exactly the
+/// targets sinks (the same for every player).
+#[cfg(test)]
 pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
+    plan_per(g, &|_| targets.to_vec())
+}
+
+/// Per player: each player stream feeds exactly its own targets (never another player's).
+pub fn plan_per(g: &Graph, targets: &dyn Fn(Source) -> Vec<String>) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut want: BTreeSet<(u32, u32)> = BTreeSet::new();
-    for (_, _, outs) in &g.players {
-        for t in targets {
+    for (_, name, outs) in &g.players {
+        let Some(src) = Source::of_stream(name) else {
+            continue;
+        };
+        for t in &targets(src) {
             let Some(sk) = g
                 .sinks
                 .iter()
@@ -742,13 +791,22 @@ pub fn level_key(name: &str) -> String {
     name.to_string()
 }
 
-fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
+pub(crate) fn run_timeout(
+    cmd: &str,
+    args: &[&str],
+    secs: u64,
+) -> Result<std::process::Output, String> {
     Command::new("timeout")
         .arg(format!("{secs}s"))
         .arg(cmd)
         .args(args)
         .output()
         .map_err(|e| format!("{cmd}: {e}"))
+}
+
+/// Remove one PipeWire link by id (fabric reconcile). A link already gone is not a failure.
+pub(crate) fn unlink(id: u32) -> Result<(), String> {
+    pw_link(&["-d", &id.to_string()])
 }
 
 fn pw_link(args: &[&str]) -> Result<(), String> {
@@ -869,6 +927,41 @@ pub fn alsa_cards(text: &str) -> Vec<(u32, String, String)> {
     v
 }
 
+/// USB sound cards the kernel lists that PipeWire has not taken up: (card, id, name).
+pub fn unclaimed_usb(
+    cards: Vec<(u32, String, String)>,
+    claimed: &BTreeSet<u32>,
+    is_usb: impl Fn(u32) -> bool,
+) -> Vec<(u32, String, String)> {
+    cards
+        .into_iter()
+        .filter(|(n, _, _)| is_usb(*n) && !claimed.contains(n))
+        .collect()
+}
+
+fn card_is_usb(n: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/asound/card{n}/usbid")).is_ok()
+}
+
+/// Unclaimed USB sound card numbers from a fresh read of the graph (for a restart's report).
+pub fn unclaimed_usb_now() -> Vec<u32> {
+    let dac = get().map(|o| o.dac()).unwrap_or_default();
+    let claimed: BTreeSet<u32> = dump()
+        .map(|v| {
+            parse(&v, &dac)
+                .devices
+                .iter()
+                .filter_map(|d| d.card)
+                .collect()
+        })
+        .unwrap_or_default();
+    let cards = alsa_cards(&std::fs::read_to_string("/proc/asound/cards").unwrap_or_default());
+    unclaimed_usb(cards, &claimed, card_is_usb)
+        .into_iter()
+        .map(|c| c.0)
+        .collect()
+}
+
 /// USB audio stream capabilities (`/proc/asound/cardN/stream0`): "2 out, 2 in; 44.1-192 kHz; 24-bit".
 pub fn usb_caps(text: &str) -> Value {
     let mut out = json!({});
@@ -903,6 +996,9 @@ struct Saved {
     /// Each speaker's own level as the user left it (by `level_key`).
     #[serde(default)]
     levels: BTreeMap<String, f32>,
+    /// A player's own speakers ("music", "spoken"); a player without an entry uses outputs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    per_source: BTreeMap<String, Vec<String>>,
 }
 
 pub struct Out {
@@ -919,6 +1015,8 @@ pub struct Out {
     gone: Mutex<BTreeMap<String, std::time::Instant>>,
     /// The user's level per speaker (`level_key`), saved with the choice.
     levels: Mutex<BTreeMap<String, f32>>,
+    /// A player's own speakers, by source id (see Saved::per_source).
+    per: Mutex<BTreeMap<String, Vec<String>>>,
 }
 
 fn pause_player(on: bool) -> bool {
@@ -941,12 +1039,54 @@ impl Out {
         self.app.settings().audio.dac_sink.clone()
     }
 
+    /// The graph as the output loop last read it (no PipeWire call).
+    pub fn graph(&self) -> Graph {
+        self.last.lock().unwrap().clone()
+    }
+
     pub fn wanted(&self) -> Vec<String> {
         self.want.lock().unwrap().clone()
     }
 
-    /// Choose the outputs (sink node names). Empty means the DAC.
-    pub fn set(&self, names: Vec<String>) -> Result<Value, String> {
+    /// Each player's own speakers (by source id); a player without an entry uses the default.
+    pub fn overrides(&self) -> BTreeMap<String, Vec<String>> {
+        self.per.lock().unwrap().clone()
+    }
+
+    /// The speakers one source plays on now, as (sink node name, label): its own or the default
+    /// choice, the ones present, else the DAC (from the last graph read; no PipeWire call).
+    pub fn targets_for(&self, src: Source) -> Vec<(String, String)> {
+        let g = self.last.lock().unwrap().clone();
+        let want = targets_for_source(src, &self.wanted(), &self.overrides());
+        effective(&g, &want, &self.dac())
+            .into_iter()
+            .map(|n| {
+                let l = labels_for(&g, std::slice::from_ref(&n));
+                (n, l)
+            })
+            .collect()
+    }
+
+    /// Chosen speakers (default or a player's own) that are not in PipeWire now.
+    pub fn missing(&self) -> Vec<String> {
+        let g = self.last.lock().unwrap().clone();
+        let mut all: BTreeSet<String> = self.wanted().into_iter().collect();
+        for v in self.overrides().into_values() {
+            all.extend(v);
+        }
+        all.into_iter()
+            .filter(|w| !g.sinks.iter().any(|s| &s.name == w))
+            .collect()
+    }
+
+    /// Choose the outputs for every player (source None: the default list; empty means the
+    /// DAC), or one player's own list (names None or empty: that player follows the default).
+    pub fn set_for(
+        &self,
+        source: Option<Source>,
+        names: Option<Vec<String>>,
+    ) -> Result<Value, String> {
+        let names = names.unwrap_or_default();
         let mut v: Vec<String> = vec![];
         for n in names {
             if n.is_empty() || n.len() > 200 || n.contains('\n') {
@@ -959,14 +1099,28 @@ impl Out {
         if v.len() > 4 {
             return Err("at most 4 outputs at once".into());
         }
-        *self.want.lock().unwrap() = v.clone();
+        match source {
+            None => *self.want.lock().unwrap() = v.clone(),
+            Some(s) if !v.is_empty() => {
+                self.per
+                    .lock()
+                    .unwrap()
+                    .insert(s.id().to_string(), v.clone());
+            }
+            Some(s) => {
+                self.per.lock().unwrap().remove(s.id());
+            }
+        }
         self.save()?;
         let dac = self.dac();
+        // The music player's stream always exists (MPD keeps it open), so its links tell
+        // whether the routing took; Spoken has a stream only while it plays.
+        let music_want = || targets_for_source(Source::Music, &self.wanted(), &self.overrides());
         let mut err = None;
         let mut g = Graph::default();
         for i in 0..5 {
             g = self.apply();
-            let targets = effective(&g, &self.wanted(), &dac);
+            let targets = effective(&g, &music_want(), &dac);
             err = route_gap(&g, &targets);
             if err.is_none() {
                 break;
@@ -975,7 +1129,11 @@ impl Out {
                 std::thread::sleep(Duration::from_millis(250));
             }
         }
-        let targets = effective(&g, &self.wanted(), &dac);
+        let shown = match source {
+            Some(s) => targets_for_source(s, &self.wanted(), &self.overrides()),
+            None => self.wanted(),
+        };
+        let targets = effective(&g, &shown, &dac);
         let where_ = if targets.is_empty() {
             "no output".to_string()
         } else {
@@ -985,8 +1143,13 @@ impl Out {
             self.app.event("error", format!("music output: {e}"));
             return Err(e);
         }
+        let who = match source {
+            Some(s) if !v.is_empty() => format!("{} output", s.id()),
+            Some(s) => format!("{} output (follows all players)", s.id()),
+            None => "music output".to_string(),
+        };
         self.app
-            .event("info", format!("music output: playing on {where_}"));
+            .event("info", format!("{who}: playing on {where_}"));
         Ok(self.json())
     }
 
@@ -994,6 +1157,7 @@ impl Out {
         let txt = serde_json::to_string_pretty(&Saved {
             outputs: self.wanted(),
             levels: self.levels.lock().unwrap().clone(),
+            per_source: self.overrides(),
         })
         .unwrap_or_default();
         if let Some(d) = self.path.parent() {
@@ -1062,12 +1226,18 @@ impl Out {
             return self.last.lock().unwrap().clone();
         };
         let g = parse(&v, &dac);
-        // One routing for every source (see `targets_for_source`).
-        let targets = targets_for_source(Source::Player, &effective(&g, &self.wanted(), &dac));
-        // A speaker with a running Output chain is fed through it (eq.rs); with none, nothing changes.
+        // Each player stream on its own speakers (see targets_for_source). A speaker with a
+        // running Output chain is fed through it (eq.rs); with none, nothing changes.
+        let (want, per) = (self.wanted(), self.overrides());
         let routes = crate::eq::routes();
-        let routed = through_chains(&g, &targets, &routes);
-        let (mut add, mut rm) = plan(&g, &routed);
+        let per_src = |s: Source| {
+            through_chains(
+                &g,
+                &effective(&g, &targets_for_source(s, &want, &per), &dac),
+                &routes,
+            )
+        };
+        let (mut add, mut rm) = plan_per(&g, &per_src);
         let (cadd, crm) = plan_chains(&g, &routes);
         add.extend(cadd);
         rm.extend(crm);
@@ -1151,6 +1321,19 @@ impl Out {
         let want = self.wanted();
         let eff = effective(&g, &want, &dac);
         let act = active(&g);
+        let per = self.overrides();
+        let per_json: serde_json::Map<String, Value> = [Source::Music, Source::Spoken]
+            .into_iter()
+            .map(|src| {
+                (
+                    src.id().to_string(),
+                    json!({
+                        "override": per.get(src.id()),
+                        "used": effective(&g, &targets_for_source(src, &want, &per), &dac),
+                    }),
+                )
+            })
+            .collect();
         let caps = |card: Option<u32>| {
             card.and_then(|c| std::fs::read_to_string(format!("/proc/asound/card{c}/stream0")).ok())
                 .map(|t| usb_caps(&t))
@@ -1168,6 +1351,8 @@ impl Out {
                     "volume": if s.kind == "dac" { Value::Null } else { s.volume.map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "level_saved": if s.kind == "dac" { Value::Null } else { self.levels.lock().unwrap().get(&level_key(&s.name)).map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "latency": if s.kind == "airplay" { "about 2 s" } else if s.kind == "bluetooth" { "about 0.2 s" } else { "" },
+                    // AirPlay session state and speaker role (see raop.rs).
+                    "session": if s.kind == "airplay" { crate::raop::get().and_then(|r| r.session_for(&s.name)).unwrap_or(Value::Null) } else { Value::Null },
                 })
             })
             .collect();
@@ -1179,6 +1364,8 @@ impl Out {
             "outputs": outs, "chosen": want, "used": eff, "active": act, "missing": missing,
             "dac": dac, "player_linked": !g.players.is_empty(),
             "unclaimed_cards": self.unclaimed.lock().unwrap().clone(),
+            "default": want,
+            "per_source": per_json,
         })
     }
 }
@@ -1200,6 +1387,7 @@ pub fn init(app: Arc<App>) {
         apply_lock: Mutex::new(()),
         gone: Mutex::new(BTreeMap::new()),
         levels: Mutex::new(saved.levels),
+        per: Mutex::new(saved.per_source),
     });
     let _ = OUT.set(o.clone());
     let _ = START.set(std::time::Instant::now());
@@ -1215,6 +1403,9 @@ pub fn init(app: Arc<App>) {
             let mut dac_id: Option<u32> = None;
             let mut devices: BTreeMap<String, String> = BTreeMap::new();
             let mut sinks: BTreeMap<String, String> = BTreeMap::new();
+            // AirPlay speakers drop out of PipeWire discovery and come back every few minutes;
+            // say "found" only for a new one or one gone for more than RAOP_GONE.
+            let mut raop_last: HashMap<String, Instant> = HashMap::new();
             let mut cards_seen: BTreeSet<u32> = BTreeSet::new();
             let mut pending: Vec<String> = vec![];
             let mut ever: BTreeSet<String> = BTreeSet::new();
@@ -1278,7 +1469,7 @@ pub fn init(app: Arc<App>) {
                         }
                     }
                     for (n, l) in &snk {
-                        if !sinks.contains_key(n) && n.starts_with("raop_sink") {
+                        if !sinks.contains_key(n) && n.starts_with("raop_sink") && raop_is_news(raop_last.get(n).copied(), Instant::now()) {
                             o.app.event("info", format!("AirPlay speaker found: {l}"));
                         }
                     }
@@ -1286,34 +1477,61 @@ pub fn init(app: Arc<App>) {
                     ever.extend(devs.keys().cloned());
                 }
                 devices = devs;
+                let now_i = Instant::now();
+                for n in snk.keys().filter(|n| n.starts_with("raop_sink")) {
+                    raop_last.insert(n.clone(), now_i);
+                }
                 sinks = snk;
-                // Every ~10 s: kernel sound cards PipeWire has not taken up.
-                if last_cards.elapsed() >= Duration::from_secs(10) {
+                // Kernel sound cards PipeWire has not taken up: every ~10 s, every LOOP while one
+                // is being watched for the automatic nudge (audio_recover).
+                let watching = crate::audio_recover::with_machine(|m, _| m.tracking() > 0);
+                let every = if watching { LOOP } else { Duration::from_secs(10) };
+                if last_cards.elapsed() >= every {
                     last_cards = std::time::Instant::now();
                     let cards = alsa_cards(&std::fs::read_to_string("/proc/asound/cards").unwrap_or_default());
                     let claimed: BTreeSet<u32> = g.devices.iter().filter_map(|d| d.card).collect();
+                    // HDMI cards without a profile are normal; only USB ones are reported.
+                    let list = unclaimed_usb(cards, &claimed, card_is_usb);
                     let mut un = vec![];
-                    for (n, id, long) in cards {
-                        // HDMI cards without a profile are normal; only report USB ones.
-                        let usb = std::fs::read_to_string(format!("/proc/asound/card{n}/usbid")).is_ok();
-                        if usb && !claimed.contains(&n) {
-                            if !cards_seen.contains(&n) {
-                                o.app.event("warn", format!("sound card {n} ({long}) is attached but PipeWire has not set it up; restart audio devices (Settings) or replug it"));
-                                cards_seen.insert(n);
-                            }
-                            un.push(json!({ "card": n, "id": id, "name": long }));
-                        } else {
-                            cards_seen.remove(&n);
+                    for (n, id, long) in &list {
+                        if !cards_seen.contains(n) {
+                            o.app.event("warn", format!("sound card {n} ({long}) is attached but PipeWire has not set it up; restart audio devices (Settings) or replug it"));
+                            cards_seen.insert(*n);
                         }
+                        un.push(json!({ "card": n, "id": id, "name": long }));
                     }
+                    cards_seen.retain(|n| list.iter().any(|c| c.0 == *n));
                     *o.unclaimed.lock().unwrap() = un;
+                    let keys: Vec<crate::audio_recover::CardKey> = list.iter().map(|c| (c.0, c.1.clone())).collect();
+                    let busy = crate::audio_recover::busy() || o.app.recorder.is_recording();
+                    let step = crate::audio_recover::with_machine(|m, now| m.observe(now, &keys, busy));
+                    let name = |k: &crate::audio_recover::CardKey| {
+                        let l = list.iter().find(|c| c.0 == k.0).map(|c| c.2.clone()).unwrap_or_else(|| k.1.clone());
+                        format!("{} ({l})", k.0)
+                    };
+                    for k in &step.recovered {
+                        o.app.event("info", format!("sound card {} is set up now", k.0));
+                    }
+                    for k in &step.gave_up {
+                        o.app.event("warn", format!("sound card {} is still not set up after the automatic restart of audio devices; replug it (no further automatic restarts for it)", name(k)));
+                    }
+                    if !step.nudge.is_empty() {
+                        let names: Vec<String> = step.nudge.iter().map(name).collect();
+                        o.app.event("warn", format!("sound card {} still not set up by PipeWire after {} s; restarting audio devices once (automatic, rate limited)", names.join(", "), crate::audio_recover::STUCK_MS / 1000));
+                        let app = o.app.clone();
+                        let _ = std::thread::Builder::new().name("audio-nudge".into()).spawn(move || {
+                            if let Err(e) = app.restart_audio_devices("auto") {
+                                app.event("warn", format!("automatic restart of audio devices skipped: {e}"));
+                            }
+                        });
+                    }
                 }
                 first = false;
                 // Wake when the PipeWire graph changes (live monitor), at the latest every
                 // LOOP_IDLE; without the monitor, poll every LOOP as before.
                 if crate::pwgraph::is_live() {
                     // Right after a move the watchdog above needs a look every LOOP.
-                    let wait = if o.moved.lock().unwrap().is_some() || !pending.is_empty() { LOOP } else { LOOP_IDLE };
+                    let wait = if o.moved.lock().unwrap().is_some() || !pending.is_empty() || crate::audio_recover::with_machine(|m, _| m.pending()) { LOOP } else { LOOP_IDLE };
                     let _ = crate::pwgraph::wait_change(gen, wait);
                     // Settle: a device or a stream arrives as a burst of objects.
                     std::thread::sleep(Duration::from_millis(150));
@@ -1455,6 +1673,21 @@ mod tests {
     }
 
     #[test]
+    fn unclaimed_usb_skips_claimed_and_non_usb_cards() {
+        let cards = vec![
+            (0, "vc4hdmi0".to_string(), "vc4-hdmi-0".to_string()),
+            (3, "Katana".to_string(), "Allo Katana".to_string()),
+            (4, "Nano".to_string(), "Yeti Nano".to_string()),
+            (5, "U192k".to_string(), "UMIK-1".to_string()),
+        ];
+        let claimed: BTreeSet<u32> = [3, 4].into_iter().collect();
+        let un = unclaimed_usb(cards, &claimed, |n| n >= 4);
+        assert_eq!(un.len(), 1);
+        assert_eq!(un[0].0, 5);
+        assert_eq!(un[0].2, "UMIK-1");
+    }
+
+    #[test]
     fn alsa_cards_and_usb_caps() {
         let cards = " 3 [Katana         ]: Allo_Katana - Allo Katana\n                      Allo Katana\n 5 [USB            ]: USB-Audio - Scarlett 2i2 USB\n                      Focusrite Scarlett 2i2 USB at usb-xhci-hcd.1-1, high speed\n";
         let c = alsa_cards(cards);
@@ -1554,8 +1787,8 @@ mod tests {
     #[test]
     fn one_routing_for_every_source() {
         let common = vec!["raop_sink.Dining.local".to_string(), DAC.to_string()];
-        for src in [Source::Player, Source::Synth] {
-            assert_eq!(targets_for_source(src, &common), common);
+        for src in [Source::Music, Source::Spoken] {
+            assert_eq!(targets_for_source(src, &common, &BTreeMap::new()), common);
         }
     }
 
@@ -1715,5 +1948,100 @@ mod tests {
         let (_, rm) = plan(&g, &[]);
         // With no targets the player's links go; the chain's output link to the speaker stays.
         assert_eq!(rm, vec![900, 901]);
+    }
+
+    fn two_player_fixture() -> Value {
+        json!([
+            {"id": 96, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": DAC, "node.description": "Allo Katana"}}},
+            {"id": 300, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.Office.local", "node.description": "Office", "device.api": "raop"}}},
+            {"id": 165, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "mpd.Trillium Base player"}}},
+            {"id": 166, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "tbase.spoken"}}},
+            {"id": 50, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FL"}}},
+            {"id": 53, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FR"}}},
+            {"id": 60, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 166, "audio.channel": "FL"}}},
+            {"id": 63, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 166, "audio.channel": "FR"}}},
+            {"id": 11, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 96, "audio.channel": "FL"}}},
+            {"id": 10, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 96, "audio.channel": "FR"}}},
+            {"id": 30, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 300, "audio.channel": "FL"}}},
+            {"id": 31, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 300, "audio.channel": "FR"}}},
+            {"id": 900, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 50, "input-port-id": 11}},
+            {"id": 901, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 53, "input-port-id": 10}},
+            {"id": 910, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 60, "input-port-id": 11}},
+            {"id": 911, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 63, "input-port-id": 10}}
+        ])
+    }
+
+    #[test]
+    fn per_player_plan_links_each_player_only_to_its_own_speakers() {
+        let g = parse(&two_player_fixture(), DAC);
+        assert_eq!(g.players.len(), 2);
+        let office = "raop_sink.Office.local".to_string();
+        // Music to Office, Spoken stays on the DAC: Music's DAC links go, Music gains Office,
+        // Spoken is untouched and never linked to Office.
+        let t = |s: Source| match s {
+            Source::Music => vec![office.clone()],
+            _ => vec![DAC.to_string()],
+        };
+        let (add, rm) = plan_per(&g, &t);
+        assert_eq!(add, vec![(50, 30), (53, 31)]);
+        assert_eq!(rm, vec![900, 901]);
+        // The same targets for both: the old all-to-all plan.
+        assert_eq!(plan(&g, &[DAC.to_string()]), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_player_without_its_own_list_follows_the_default() {
+        let mut per = BTreeMap::new();
+        let common = vec![DAC.to_string()];
+        assert_eq!(targets_for_source(Source::Spoken, &common, &per), common);
+        per.insert(
+            "spoken".to_string(),
+            vec!["raop_sink.Office.local".to_string()],
+        );
+        assert_eq!(
+            targets_for_source(Source::Spoken, &common, &per),
+            vec!["raop_sink.Office.local".to_string()]
+        );
+        assert_eq!(targets_for_source(Source::Music, &common, &per), common);
+        per.insert("music".to_string(), vec![]);
+        assert_eq!(
+            targets_for_source(Source::Music, &common, &per),
+            common,
+            "an empty list follows the default"
+        );
+    }
+
+    #[test]
+    fn streams_map_to_their_sources_and_old_saved_files_still_load() {
+        assert_eq!(
+            Source::of_stream("mpd.Trillium Base player"),
+            Some(Source::Music)
+        );
+        assert_eq!(Source::of_stream("tbase.spoken"), Some(Source::Spoken));
+        assert_eq!(Source::of_stream("pw-cat"), None);
+        let old: Saved = serde_json::from_str(r#"{"outputs":["x"],"levels":{}}"#).unwrap();
+        assert!(old.per_source.is_empty());
+        assert_eq!(old.outputs, vec!["x".to_string()]);
+    }
+}
+
+/// How long an AirPlay speaker must be missing before its return is reported again.
+const RAOP_GONE: Duration = Duration::from_secs(600);
+
+/// Report an AirPlay speaker as found: first sighting, or back after RAOP_GONE.
+fn raop_is_news(last_seen: Option<Instant>, now: Instant) -> bool {
+    last_seen.is_none_or(|t| now.duration_since(t) >= RAOP_GONE)
+}
+
+#[cfg(test)]
+mod raop_log_tests {
+    use super::*;
+
+    #[test]
+    fn airplay_found_is_logged_once_not_on_every_flap() {
+        let t0 = Instant::now();
+        assert!(raop_is_news(None, t0));
+        assert!(!raop_is_news(Some(t0), t0 + Duration::from_secs(30)));
+        assert!(raop_is_news(Some(t0), t0 + RAOP_GONE));
     }
 }

@@ -40,7 +40,9 @@ fn ok(v: Value) -> R {
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/info", "Product, version, device id, pairing requirement (no token needed)"),
     ("POST", "/api/v1/pair/check", "200 if the bearer token is valid"),
-    ("POST", "/api/v1/pair/code", "New one-time pairing code (5 min, single use) with its URL and QR code, to pair another device"),
+    ("POST", "/api/v1/pair/code", "One-time pairing code (5 min, single use) with its URL and QR code; repeated calls return the active code, {new:true} replaces it"),
+    ("GET", "/api/v1/pair/code", "Pairing state without the code: idle or pending, time left, failed attempts"),
+    ("DELETE", "/api/v1/pair/code", "Withdraw the active pairing code"),
     ("GET", "/api/v1/midi/router", "MIDI router: routes, per-device profiles, live status, sources, destinations, engines"),
     ("PUT", "/api/v1/midi/router", "{routes, profiles} replace the router configuration (saved, applied live)"),
     ("POST", "/api/v1/midi/router/reset", "Back to one route: every input to the scene"),
@@ -101,7 +103,11 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/graph/disconnect", "{from,to} unlink two ports"),
     ("GET", "/api/v1/settings", "Settings"),
     ("PUT", "/api/v1/settings", "Replace settings (archive 'configured' is not settable here)"),
-    ("POST", "/api/v1/record", "{on:bool, from?: auto|player|synth} start/stop local recording; auto records the player (Music, Radio, Spoken) when it is playing, else the synth master"),
+    ("POST", "/api/v1/record", "{on:bool, from?: auto|player|synth, allow_missing?} start/stop local recording; a synth take with an armed input not attached is refused unless allow_missing; auto records the player (Music, Radio, Spoken) when it is playing, else the synth master"),
+    ("GET", "/api/v1/record/ready", "Armed input stems and whether each is attached to this unit (Record captures the unit's inputs, not the browser microphone)"),
+    ("POST", "/api/v1/record/preview", "Keep armed inputs linked for the pre-record meter for 15 s (never to the DAC unless Monitor is on); also {t:'record-preview'} on the WebSocket"),
+    ("GET", "/api/v1/audio/restart-devices", "Restart audio devices: the last result and the automatic stuck-card nudge state"),
+    ("POST", "/api/v1/audio/restart-devices", "Restart audio devices (WirePlumber), wait for recovery and report; never changes volumes"),
     ("GET", "/api/v1/recordings", "Recording cards, newest first"),
     ("GET", "/api/v1/recordings/{id}/audio", "A recording's WAV (for playback in the browser)"),
     ("GET", "/api/v1/input", "Audio input strip: source glob, connected ports, gain, monitor (off by default), record"),
@@ -149,6 +155,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ws", get(ws))
         .route("/status", get(status))
         .route("/system", get(system))
+        .route("/system/flash", get(system_flash))
         .route("/services/{id}", post(service_toggle))
         .route("/versions", get(versions))
         .route("/storage", get(storage))
@@ -183,7 +190,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/engines/{id}/sound", post(engine_sound))
         .route("/engines/{id}/program", post(engine_program))
         .route("/engines/{id}/scene", post(engine_scene))
-        .route("/pair/code", post(pair_code))
+        .route(
+            "/pair/code",
+            post(pair_code).get(pair_status).delete(pair_cancel),
+        )
         .route("/audition", post(audition))
         .route("/audition/play", post(audition_play))
         .route("/audition/render", get(audition_render))
@@ -235,6 +245,12 @@ pub fn router(app: Arc<App>) -> Router {
             get(eq_measurement_get).delete(eq_measurement_delete),
         )
         .route("/record", post(record_toggle))
+        .route("/record/ready", get(record_ready))
+        .route("/record/preview", post(record_preview))
+        .route(
+            "/audio/restart-devices",
+            get(audio_recovery).post(audio_restart),
+        )
         .route("/recordings", get(recordings))
         .route("/recordings/{id}/audio", get(recording_audio))
         .route("/input", get(input_get).post(input_set))
@@ -279,6 +295,8 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::radio_state::routes())
         .merge(crate::console_apps::routes())
         .merge(crate::spoken::routes())
+        .merge(crate::playback::routes())
+        .merge(crate::fabric::routes())
         .merge(crate::recovery::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let guard = Arc::new(crate::security::Guard::new(&app.hostname));
@@ -294,7 +312,7 @@ pub fn router(app: Arc<App>) -> Router {
 }
 
 async fn auth(State(app): S, req: Request, next: Next) -> Response {
-    let token = app.token.read().unwrap().clone();
+    let token = app.token.read().unwrap_or_else(|e| e.into_inner()).clone();
     gate(&token, req, next).await
 }
 
@@ -372,64 +390,155 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Failed redeem attempts against the current code; five failures burn the code.
-static PAIR_FAILS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-/// Recovery: forget wrong-guess counts along with the code files.
-pub fn reset_pair_failures() {
-    PAIR_FAILS.store(0, std::sync::atomic::Ordering::SeqCst);
+/// The daemon's enrollment store (docs/enrollment.md). One per process: it keeps the
+/// per-source failure budgets; the code itself lives in the 0600 file the CLI also uses.
+fn enroll_store(app: &App) -> &'static crate::enroll::Store {
+    static STORE: std::sync::OnceLock<crate::enroll::Store> = std::sync::OnceLock::new();
+    STORE.get_or_init(|| crate::enroll::Store::new(app.paths.pair_code()))
 }
 
-#[derive(Deserialize)]
-struct PairRedeem {
-    code: String,
+/// Recovery: after the code files are removed, forget the per-address wrong-guess budgets
+/// and the cached QR picture so the next "Show a pairing code" starts clean.
+pub fn reset_pair_failures(app: &App) {
+    enroll_store(app).forget_sources();
+    if let Ok(mut g) = pair_gate().try_lock() {
+        *g = None;
+    }
 }
 
-fn normalize_code(c: &str) -> String {
-    c.chars()
-        .filter(|ch| ch.is_ascii_alphanumeric())
-        .map(|ch| ch.to_ascii_uppercase())
-        .collect()
+/// Serialises "show a code" requests and caches the QR picture of the active code, so a
+/// burst of clicks runs one issue at a time and spawns qrencode at most once per code.
+fn pair_gate() -> &'static tokio::sync::Mutex<Option<(String, Option<String>)>> {
+    static GATE: std::sync::OnceLock<tokio::sync::Mutex<Option<(String, Option<String>)>>> =
+        std::sync::OnceLock::new();
+    GATE.get_or_init(|| tokio::sync::Mutex::new(None))
 }
 
-/// Exchange a one-time pairing code for the console token. The code is single use, expires
-/// (tbasectl sets 5 minutes), and is destroyed after 5 wrong guesses. Each failure waits.
-async fn pair_redeem(State(app): S, Json(r): Json<PairRedeem>) -> Response {
-    use std::sync::atomic::Ordering::SeqCst;
-    let path = app.paths.pair_code();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let stored = std::fs::read_to_string(&path).ok().and_then(|s| {
-        let mut it = s.split_whitespace();
-        Some((normalize_code(it.next()?), it.next()?.parse::<u64>().ok()?))
+/// Run enrollment file work off the async workers (the runtime has only two), giving up
+/// with 503 after 5 s so a slow disk never leaves the console waiting.
+async fn enroll_blocking<T: Send + 'static>(
+    f: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Result<T, (StatusCode, Json<Value>)> {
+    let busy = || {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "pairing is busy, try again" })),
+        )
+    };
+    let job = tokio::task::spawn_blocking(f);
+    let Ok(done) = tokio::time::timeout(std::time::Duration::from_secs(5), job).await else {
+        return Err(busy());
+    };
+    match done {
+        Ok(Ok(v)) => Ok(v),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => Err(busy()),
+        Ok(Err(e)) => Err(bad(format!("pairing state: {e}"))),
+        Err(_) => Err(bad("pairing task failed")),
+    }
+}
+
+/// QR code as SVG via qrencode, killed after 3 s. Blocking: call from spawn_blocking.
+fn qr_svg(url: &str) -> Option<String> {
+    use std::io::Read;
+    let mut child = std::process::Command::new("qrencode")
+        .args(["-t", "svg", "-m", "2", "-o", "-", url])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = out.by_ref().take(256 * 1024).read_to_string(&mut s);
+        s
     });
-    let deny = |msg: &'static str| {
-        (StatusCode::UNAUTHORIZED, Json(json!({ "error": msg, "hint": "run `trillium-base pair --qr` on the device for a new code" }))).into_response()
+    let start = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) if start.elapsed() < std::time::Duration::from_secs(3) => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
     };
-    let Some((code, expires)) = stored else {
-        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-        return deny("no pairing code is active");
+    let svg = reader.join().ok()?;
+    (status?.success() && svg.contains("<svg")).then_some(svg)
+}
+
+/// Peer address, when the server was started with connect info.
+fn peer_ip(req: &Request) -> Option<std::net::IpAddr> {
+    req.extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip())
+}
+
+/// Exchange a one-time pairing code for the console token (no token needed). Single use,
+/// 5 minutes, per-address and per-code attempt limits, 0.7 s delay on every miss.
+async fn pair_redeem(State(app): S, req: Request) -> Response {
+    use crate::enroll::{Deny, Redeem};
+    let source = peer_ip(&req);
+    let body = match axum::body::to_bytes(req.into_body(), 4096).await {
+        Ok(b) => b,
+        Err(_) => {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(json!({ "error": "request too large" })),
+            )
+                .into_response()
+        }
     };
-    if now > expires {
-        let _ = std::fs::remove_file(&path);
-        return deny("pairing code expired");
+    let code = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|v| {
+            v.get("code")
+                .and_then(|c| c.as_str())
+                .map(crate::enroll::Secret::from_str)
+        })
+        .unwrap_or_else(|| crate::enroll::Secret::new(Vec::new()));
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let res = enroll_blocking(move || store.redeem(code.as_str(), source, now)).await;
+    let deny = |status: StatusCode, msg: &'static str, extra: Value| {
+        let mut v = json!({ "error": msg, "hint": "open Settings › Pair another device on a paired console, or run `trillium-base pair --qr` on the device" });
+        if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
+            o.extend(e.clone());
+        }
+        (status, Json(v)).into_response()
+    };
+    match res {
+        Ok(Redeem::Accepted) => {
+            app.event("info", "console paired with a one-time code");
+            let token = app.token.read().unwrap_or_else(|e| e.into_inner()).clone();
+            Json(json!({ "ok": true, "token": token })).into_response()
+        }
+        Ok(Redeem::Denied(d @ Deny::SourceLocked { retry_after })) => deny(
+            StatusCode::TOO_MANY_REQUESTS,
+            d.message(),
+            json!({ "retry_after": retry_after }),
+        ),
+        Ok(Redeem::Denied(d)) => {
+            if d == (Deny::Wrong { burned: true }) {
+                app.event(
+                    "warn",
+                    "pairing code destroyed after too many wrong attempts",
+                );
+                if let Ok(mut g) = pair_gate().try_lock() {
+                    *g = None;
+                }
+            }
+            if !matches!(d, Deny::Expired) {
+                tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+            }
+            deny(StatusCode::UNAUTHORIZED, d.message(), json!({}))
+        }
+        Err(e) => e.into_response(),
     }
-    if code.len() >= 8 && ct_eq(&normalize_code(&r.code), &code) {
-        let _ = std::fs::remove_file(&path);
-        PAIR_FAILS.store(0, SeqCst);
-        app.event("info", "console paired with a one-time code");
-        let token = app.token.read().unwrap().clone();
-        return Json(json!({ "ok": true, "token": token })).into_response();
-    }
-    if PAIR_FAILS.fetch_add(1, SeqCst) + 1 >= 5 {
-        let _ = std::fs::remove_file(&path);
-        PAIR_FAILS.store(0, SeqCst);
-        app.event("warn", "pairing code destroyed after 5 wrong attempts");
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-    deny("pairing code not accepted")
 }
 
 async fn info(State(app): S) -> Json<Value> {
@@ -465,6 +574,8 @@ async fn endpoints() -> Json<Value> {
             .chain(crate::updates::ENDPOINTS)
             .chain(crate::storage::ENDPOINTS)
             .chain(crate::firstrun::ENDPOINTS)
+            .chain(crate::playback::ENDPOINTS)
+            .chain(crate::fabric::ENDPOINTS)
             .chain(crate::recovery::ENDPOINTS)
             .map(|(m, p, d)| json!({ "method": m, "path": p, "what": d }))
             .collect(),
@@ -486,6 +597,11 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
             return;
         }
     }
+    if let Some(m) = crate::playback::last_push() {
+        if sock.send(Message::Text(m.into())).await.is_err() {
+            return;
+        }
+    }
     loop {
         tokio::select! {
             m = rx.recv() => match m {
@@ -498,6 +614,9 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
                     if let Ok(v) = serde_json::from_str::<Value>(&t) {
                         if v["t"] == "meters" {
                             app.meters_keepalive();
+                        } else if v["t"] == "record-preview" {
+                            let a = app.clone();
+                            tokio::task::spawn_blocking(move || a.record_preview_touch());
                         } else if v["t"] == "midi" {
                             if let Ok(b) = serde_json::from_value::<MidiBody>(v.clone()) {
                                 if let Ok(bytes) = encode(&b) {
@@ -519,6 +638,11 @@ async fn status(State(app): S) -> R {
 }
 async fn system(State(app): S) -> R {
     ok(app.system_json())
+}
+
+/// SD card wear: bytes written since boot, GB/day, fill, and the longevity settings.
+async fn system_flash() -> R {
+    ok(tokio::task::spawn_blocking(crate::flash::status).await.unwrap_or_default())
 }
 
 #[derive(Deserialize, Default)]
@@ -1473,6 +1597,37 @@ struct RecBody {
     /// auto (default) | player | synth
     #[serde(default)]
     from: String,
+    /// Start a synth take even when an armed input is not attached.
+    #[serde(default)]
+    allow_missing: bool,
+}
+
+async fn record_ready(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || app.record_ready_json())
+        .await
+        .map_err(|e| bad(e.to_string()))?)
+}
+
+async fn record_preview(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || {
+        app.record_preview_touch();
+        app.record_ready_json()
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?)
+}
+
+async fn audio_recovery(State(app): S) -> R {
+    ok(app.audio_recovery_json())
+}
+
+async fn audio_restart(State(app): S) -> R {
+    ok(
+        tokio::task::spawn_blocking(move || app.restart_audio_devices("manual"))
+            .await
+            .map_err(|e| bad(e.to_string()))?
+            .map_err(bad)?,
+    )
 }
 
 async fn record_toggle(State(app): S, Json(b): Json<RecBody>) -> R {
@@ -1487,7 +1642,7 @@ async fn record_toggle(State(app): S, Json(b): Json<RecBody>) -> R {
         return Err(bad("from: auto, player or synth"));
     }
     ok(
-        tokio::task::spawn_blocking(move || a.record_from(b.on, &from))
+        tokio::task::spawn_blocking(move || a.record_from(b.on, &from, b.allow_missing))
             .await
             .map_err(|e| bad(e.to_string()))?
             .map_err(bad)?,
@@ -2235,48 +2390,74 @@ async fn engine_scene(State(app): S, Path(id): Path<String>) -> R {
     ok(json!({ "ok": true, "scene": applied.name }))
 }
 
-/// A one-time pairing code for another phone, tablet or computer (same rules as
-/// `trillium-base pair --qr`: 5 minutes, single use, destroyed after 5 wrong guesses).
-async fn pair_code(State(app): S) -> R {
-    use std::io::{Read, Write};
-    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    const TTL: u64 = 300;
-    let mut buf = [0u8; 8];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut buf))
-        .map_err(bad)?;
-    let code: String = buf
-        .iter()
-        .map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char)
-        .collect();
-    let shown = format!("{}-{}", &code[..4], &code[4..]);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let path = app.paths.pair_code();
-    let tmp = path.with_extension("tmp");
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)
-            .map_err(bad)?;
-        writeln!(f, "{code} {}", now + TTL).map_err(bad)?;
-    }
-    std::fs::rename(&tmp, &path).map_err(bad)?;
-    let url = format!("http://{}.local:{}/#pair={shown}", app.hostname, app.port);
-    let svg = std::process::Command::new("qrencode")
-        .args(["-t", "svg", "-m", "2", "-o", "-", &url])
-        .output()
+/// A one-time pairing code for another phone, tablet or computer (docs/enrollment.md).
+/// Idempotent: repeated requests return the active code while it has a minute left;
+/// body {"new": true} replaces it. Never blocks the async workers.
+async fn pair_code(State(app): S, body: axum::body::Bytes) -> R {
+    use crate::enroll::{display, IssueMode, TTL_SECS};
+    let rotate = serde_json::from_slice::<Value>(&body)
         .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_string());
-    app.event("info", "pairing code created for another device");
-    ok(json!({ "code": shown, "url": url, "expires": now + TTL, "ttl": TTL, "qr_svg": svg }))
+        .and_then(|v| v.get("new").and_then(|n| n.as_bool()))
+        .unwrap_or(false);
+    let mode = if rotate {
+        IssueMode::Rotate
+    } else {
+        IssueMode::Reuse
+    };
+    let mut gate = pair_gate().lock().await;
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let issued = enroll_blocking(move || store.issue(mode, now)).await?;
+    let shown = display(&issued.code);
+    drop(issued.code);
+    let url = format!("http://{}.local:{}/#pair={shown}", app.hostname, app.port);
+    let svg = match gate.as_ref() {
+        Some((u, svg)) if *u == url => svg.clone(),
+        _ => {
+            let u = url.clone();
+            let svg = tokio::task::spawn_blocking(move || qr_svg(&u))
+                .await
+                .ok()
+                .flatten();
+            *gate = Some((url.clone(), svg.clone()));
+            svg
+        }
+    };
+    drop(gate);
+    if !issued.reused {
+        app.event("info", "pairing code created for another device");
+    }
+    let left = issued.expires.saturating_sub(now);
+    ok(
+        json!({ "code": shown, "url": url, "expires": issued.expires, "ttl": left, "max_ttl": TTL_SECS, "reused": issued.reused, "qr_svg": svg }),
+    )
+}
+
+/// Enrollment state without the code: {"state": "idle"} or {"state": "pending", ...}.
+async fn pair_status(State(app): S) -> R {
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let phase = enroll_blocking(move || store.status(now)).await?;
+    ok(match phase {
+        crate::enroll::Phase::Idle => json!({ "state": "idle" }),
+        crate::enroll::Phase::Pending { expires, fails } => {
+            json!({ "state": "pending", "expires": expires, "ttl": expires.saturating_sub(now), "failed_attempts": fails })
+        }
+    })
+}
+
+/// Withdraw the active pairing code.
+async fn pair_cancel(State(app): S) -> R {
+    let mut gate = pair_gate().lock().await;
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let had = enroll_blocking(move || store.cancel(now)).await?;
+    *gate = None;
+    drop(gate);
+    if had {
+        app.event("info", "pairing code withdrawn");
+    }
+    ok(json!({ "ok": true, "cancelled": had }))
 }
 
 #[cfg(test)]

@@ -69,6 +69,8 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/music/outputs", "Where music plays: every audio output (DAC, USB, AirPlay, ...) with channels, chosen/used/active, and sound cards PipeWire has not set up"),
     ("PUT", "/api/v1/music/outputs", "{outputs:[sink node.name, ...]} route music to these outputs (empty = the DAC); never moves the synth"),
     ("PUT", "/api/v1/music/outputs/volume", "{name, volume 0..1} one output's own level (an AirPlay speaker's volume; not the DAC, whose control is the player volume)"),
+    ("POST", "/api/v1/music/outputs/reconnect", "{name} reopen one AirPlay speaker's session (suspend and resume its sink; volumes unchanged; rate limited)"),
+    ("GET", "/api/v1/audio/pipewire", "PipeWire nodes (state, rate, quantum, errors), AirPlay sessions (streaming, connecting, idle, stalled, error; stereo pair role), audio service states"),
     ("DELETE", "/api/v1/music/takes/{id}", "Move a recording to the trash of its recordings folder (restorable; never published music)"),
     ("GET", "/api/v1/music/trash", "Recordings in the trash"),
     ("POST", "/api/v1/music/trash/{id}/restore", "Put a trashed recording back"),
@@ -198,6 +200,7 @@ pub fn init(app: Arc<App>) {
     });
     let _ = MUSIC.set(m.clone());
     crate::music_out::init(app.clone());
+    crate::raop::init(app.clone());
     spawn_watchdog(m.clone());
     crate::bitperfect::start(app.clone());
     spawn_push(m.clone());
@@ -344,6 +347,17 @@ pub fn now_title() -> Option<String> {
             format!("{t} — {sub}")
         }
     })
+}
+
+/// (state, the current item is a stream such as radio, title) of the player, for the fabric.
+pub fn now_brief() -> Option<(String, bool, String)> {
+    let m = svc().ok()?;
+    let p = player_json(&m);
+    Some((
+        p["state"].as_str().unwrap_or("").to_string(),
+        p["current"]["stream"].as_bool().unwrap_or(false),
+        p["current"]["title"].as_str().unwrap_or("").to_string(),
+    ))
 }
 
 /// (state, volume, decoder rate) of the player, for the bit-perfect controller.
@@ -617,6 +631,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/control", post(control))
         .route("/music/outputs", get(outputs_get).put(outputs_put))
         .route("/music/outputs/volume", put(outputs_volume))
+        .route("/music/outputs/reconnect", post(outputs_reconnect))
+        .route("/audio/pipewire", get(audio_pipewire))
         .route("/music/takes/{id}", delete(take_del))
         .route("/music/trash", get(trash_list))
         .route("/music/trash/empty", post(trash_empty))
@@ -1766,9 +1782,17 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
         .ok();
 }
 
+/// Whether a `/music/play` mode starts audible playback (a replace) rather than only
+/// queueing (append, next), which never takes the speakers.
+pub fn queue_mode_starts_playback(mode: &str) -> bool {
+    !matches!(mode, "append" | "next")
+}
+
 async fn play(Json(b): Json<PlayBody>) -> R {
     blk(move |m| {
-        crate::spoken::yield_to_music();
+        if queue_mode_starts_playback(&b.mode) {
+            crate::playback::claim(crate::playback::Kind::Music, "");
+        }
         let gen = bump_ctl();
         let mut items = playables(m, &b)?;
         // A stream whose address suffix names another format gets a decoder hint.
@@ -1848,7 +1872,7 @@ async fn queue_rm(Path(pos): Path<usize>) -> R {
 
 async fn queue_play(Path(pos): Path<usize>) -> R {
     blk(move |m| {
-        crate::spoken::yield_to_music();
+        crate::playback::claim(crate::playback::Kind::Music, "");
         m.with_mpd(|c| {
             guard_volume(c)?;
             c.simple(&format!("play {pos}"))
@@ -1885,8 +1909,14 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
         if !matches!(a, "volume" | "repeat" | "random") {
             bump_ctl();
         }
-        if matches!(a, "play" | "toggle" | "next" | "prev") {
-            crate::spoken::yield_to_music();
+        // Starting or resuming the player takes the speakers (Spoken pauses); pausing does not.
+        let resuming = match a {
+            "play" => true,
+            "toggle" => player_brief().is_none_or(|b| b.0 != "play"),
+            _ => false,
+        };
+        if resuming {
+            crate::playback::claim(crate::playback::Kind::Music, "");
         }
         let mut capped = false;
         m.with_mpd(|c| match a {
@@ -1922,6 +1952,12 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
             "random" => c.simple(&format!("random {}", (b.value.unwrap_or(0.0) != 0.0) as u8)),
             _ => Err(zpod_mpd::Error::Ack(format!("ACK [2@0] {{{a}}} unknown action"))),
         })?;
+        if matches!(a, "pause" | "stop") || (a == "toggle" && !resuming) {
+            crate::playback::release(
+                crate::playback::Kind::Music,
+                if a == "stop" { "stopped" } else { "paused" },
+            );
+        }
         crate::bitperfect::kick();
         Ok(json!({ "ok": true, "capped": capped, "volume_max": MAX_VOLUME, "player": player_json(m) }))
     })
@@ -2061,13 +2097,47 @@ async fn outputs_get() -> R {
 
 #[derive(Deserialize)]
 struct OutBody {
+    /// Sink names; for a player's own list, null or "inherit" follows the default again.
     #[serde(default)]
-    outputs: Vec<String>,
+    outputs: Value,
+    /// "music" or "spoken" for that player's own speakers; absent for every player.
+    #[serde(default)]
+    source: Option<String>,
+}
+
+/// The output list of a PUT: None means follow the default (a player's own list only).
+fn out_names(v: &Value) -> Result<Option<Vec<String>>, String> {
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) if s == "inherit" => Ok(None),
+        Value::Array(a) => a
+            .iter()
+            .map(|x| {
+                x.as_str()
+                    .map(str::to_string)
+                    .ok_or("outputs: names".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        _ => Err("outputs: a list of output names, null or inherit".into()),
+    }
 }
 
 async fn outputs_put(Json(b): Json<OutBody>) -> R {
     let o = crate::music_out::get().ok_or_else(|| bad("outputs not started"))?;
-    match tokio::task::spawn_blocking(move || o.set(b.outputs)).await {
+    let source = match b.source.as_deref() {
+        None | Some("") | Some("all") | Some("default") => None,
+        Some(s) => {
+            Some(crate::music_out::Source::parse(s).ok_or_else(|| bad("source: music or spoken"))?)
+        }
+    };
+    let names = out_names(&b.outputs).map_err(bad)?;
+    let names = if source.is_none() {
+        Some(names.unwrap_or_default())
+    } else {
+        names
+    };
+    match tokio::task::spawn_blocking(move || o.set_for(source, names)).await {
         Ok(Ok(v)) => Ok(Json(v)),
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),
@@ -2088,6 +2158,29 @@ async fn outputs_volume(Json(b): Json<OutVol>) -> R {
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),
     }
+}
+
+#[derive(Deserialize)]
+struct OutName {
+    name: String,
+}
+
+/// Reopen one AirPlay speaker's session (see raop.rs). Never changes a volume.
+async fn outputs_reconnect(Json(b): Json<OutName>) -> R {
+    let s = crate::raop::get().ok_or_else(|| bad("AirPlay sessions not started"))?;
+    match tokio::task::spawn_blocking(move || s.reconnect(&b.name)).await {
+        Ok(Ok(v)) => Ok(Json(v)),
+        Ok(Err(e)) => Err(bad(e)),
+        Err(e) => Err(bad(e)),
+    }
+}
+
+/// PipeWire nodes, AirPlay sessions and audio services (see raop.rs).
+async fn audio_pipewire() -> R {
+    tokio::task::spawn_blocking(crate::raop::snapshot)
+        .await
+        .map_err(bad)
+        .map(|v| Ok(Json(v)))?
 }
 
 // ---- recordings trash -------------------------------------------------------------------------

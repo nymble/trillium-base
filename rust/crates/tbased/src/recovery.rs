@@ -114,7 +114,7 @@ async fn reset(
     .map_err(|e| refuse(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
     .map_err(|e| refuse(StatusCode::CONFLICT, e))?;
     if feature == "enrollment" {
-        crate::api::reset_pair_failures();
+        crate::api::reset_pair_failures(&app);
     }
     app.event("warn", format!("recovery: {feature} soft reset"));
     Ok(Json(
