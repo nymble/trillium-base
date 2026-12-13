@@ -37,6 +37,7 @@ mod paths;
 mod pwgraph;
 mod radio;
 mod radio_state;
+mod raop;
 mod record;
 mod router;
 mod samples;

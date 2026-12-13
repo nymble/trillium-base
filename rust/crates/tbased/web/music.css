@@ -274,3 +274,17 @@ a.badge.mu-mb:hover { border-color: var(--accent); }
 /* Now playing: names are one plain line from the unit (tbase_music::display); clamp anyway so
    no text can push the controls off the screen. */
 .mu-now-t, #mu-now-s, #mu-now-live { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* AirPlay session badges and the PipeWire & AirPlay sessions panel (raop.rs) */
+.mu-ses { display: inline-block; font-size: 11px; line-height: 1.5; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
+.mu-ses-streaming { color: var(--ok, #3a9d5d); }
+.mu-ses-connecting { color: var(--text-2, #888); }
+.mu-ses-idle, .mu-ses-role { color: var(--text-3, #888); }
+.mu-ses-stalled, .mu-ses-error { color: #d9534f; background: var(--warn-tint); }
+.mu-recon { margin: 0 6px; }
+.mu-pw { margin-top: 10px; }
+.mu-pw summary { cursor: pointer; }
+.mu-pw-body { overflow-x: auto; }
+.mu-pw-h { margin: 8px 0 4px; }
+.mu-pw-t { border-collapse: collapse; width: 100%; font-size: 12px; }
+.mu-pw-t th, .mu-pw-t td { text-align: left; padding: 2px 6px; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); vertical-align: top; }

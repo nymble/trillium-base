@@ -86,7 +86,8 @@ Some AirPort Express units announce two addresses, a self-assigned `169.254.x.x`
 - Computers and phones that advertise "AirPlay Receiver" (mDNS model `Mac*`, `iMac*`, `iPhone*`, `iPad*`) are hidden from the music output picker.
 - The music output loop makes links with `pw-link` and moves on as soon as the link shows up in the graph (it no longer waits for `pw-link` to exit, which took 2 s per link while the player was paused).
 - If a chosen AirPlay speaker disappears, music plays on the DAC (or on the chosen speakers that remain). After 20 s the missing speaker is dropped from the choice, with a console event, so music does not jump to it if it returns later.
-- A stereo pair (two HomePods grouped in Home) shows up as two speakers, each playing the whole stream on its own. PipeWire 1.4's client speaks classic AirPlay, not AirPlay 2 multi-room, so it cannot drive the pair as one stereo target.
+- An Apple stereo pair (two HomePods grouped in Home) shows up as two speakers. The pair leader (mDNS igl=1) plays the pair as one stereo target; the follower (igl=0) is labelled in the console. Choose the leader only. See [audio-supervision.md](./audio-supervision.md).
+- A dropped AirPlay session is detected and reopened by tbased (raop.rs), with no volume change. See [audio-supervision.md](./audio-supervision.md).
 
 ### Volume
 
