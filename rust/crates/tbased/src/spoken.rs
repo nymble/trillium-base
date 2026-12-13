@@ -1339,6 +1339,11 @@ mod master_tests {
         assert!(gain_of(63) < gain_of(88));
     }
 
+    use super::StateWriter;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    use tbase_music::spoken::store::{ListenState, Store};
+
     struct SlowStore {
         saved: Arc<Mutex<Vec<Vec<u8>>>>,
         busy: Arc<Mutex<u32>>,
