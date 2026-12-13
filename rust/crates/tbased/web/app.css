@@ -618,3 +618,8 @@ dialog.dlg .row .btn.primary { order: 2; }
    by Music, Radio, Spoken and Listen). The synth master is on the Play page's Level card and
    the Signals patch panel, not in the header. */
 .master-synth { display: none; }
+
+/* Resilience: busy buttons, the long-outage banner and the per-page error notice. */
+button[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+.connlost { top: 96px; }
+.view-error { border-left: 3px solid var(--meter); margin-bottom: 12px; display: grid; gap: 6px; }

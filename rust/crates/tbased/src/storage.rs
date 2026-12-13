@@ -24,7 +24,7 @@ use tbase_core::storage::{self as model, Action, DriveCfg, Obs, Registry, Seen, 
 
 use crate::state::App;
 
-mod drivetest;
+pub(crate) mod drivetest;
 
 pub const HELPER: &str = "/usr/local/sbin/tbase-storage-helper";
 const POLL: Duration = Duration::from_secs(2);

@@ -7,6 +7,8 @@ Measured on the lab unit on 2026-11-24 (Pi 5 16 GB, 32 GB SD, kernel 6.18.60 RT,
 0.4.0-beta.1). IT Department owns backups and hardening baselines; this page lists what they
 need to cover rather than doing it.
 
+Console isolation, the systemd watchdog and the no-SSH recovery path (`/recovery`): see [console-resilience.md](console-resilience.md).
+
 ## What is already solid
 
 | Area | State |

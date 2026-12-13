@@ -279,10 +279,12 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::radio_state::routes())
         .merge(crate::console_apps::routes())
         .merge(crate::spoken::routes())
+        .merge(crate::recovery::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let guard = Arc::new(crate::security::Guard::new(&app.hostname));
     Router::new()
         .nest(API_PREFIX, api)
+        .route("/recovery", get(crate::recovery::page))
         .fallback(static_file)
         .with_state(app)
         .layer(middleware::from_fn_with_state(
@@ -292,11 +294,24 @@ pub fn router(app: Arc<App>) -> Router {
 }
 
 async fn auth(State(app): S, req: Request, next: Next) -> Response {
+    let token = app.token.read().unwrap().clone();
+    gate(&token, req, next).await
+}
+
+/// Routes that answer without the token. Matched exactly (with or without the API prefix),
+/// so a path that merely ends in one of these names (`/recovery/reset/info`) still needs it.
+fn public_path(path: &str) -> bool {
+    let p = path.strip_prefix(API_PREFIX).unwrap_or(path);
+    matches!(p, "/info" | "/endpoints" | "/pair/redeem")
+}
+
+/// The token check itself, separate from `App` so it can be tested on its own.
+async fn gate(token: &str, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
-    if path.ends_with("/info") || path.ends_with("/endpoints") || path.ends_with("/pair/redeem") {
+    if public_path(&path) {
         return next.run(req).await;
     }
-    let token = app.token.read().unwrap().clone();
+    let token = token.to_string();
     let mut okay = req
         .headers()
         .get(header::AUTHORIZATION)
@@ -359,6 +374,11 @@ fn percent_decode(s: &str) -> String {
 
 /// Failed redeem attempts against the current code; five failures burn the code.
 static PAIR_FAILS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Recovery: forget wrong-guess counts along with the code files.
+pub fn reset_pair_failures() {
+    PAIR_FAILS.store(0, std::sync::atomic::Ordering::SeqCst);
+}
 
 #[derive(Deserialize)]
 struct PairRedeem {
@@ -445,6 +465,7 @@ async fn endpoints() -> Json<Value> {
             .chain(crate::updates::ENDPOINTS)
             .chain(crate::storage::ENDPOINTS)
             .chain(crate::firstrun::ENDPOINTS)
+            .chain(crate::recovery::ENDPOINTS)
             .map(|(m, p, d)| json!({ "method": m, "path": p, "what": d }))
             .collect(),
     ))
@@ -2256,4 +2277,105 @@ async fn pair_code(State(app): S) -> R {
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string());
     app.event("info", "pairing code created for another device");
     ok(json!({ "code": shown, "url": url, "expires": now + TTL, "ttl": TTL, "qr_svg": svg }))
+}
+
+#[cfg(test)]
+mod recovery_auth_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    fn raw(addr: std::net::SocketAddr, req: String) -> String {
+        let mut s = std::net::TcpStream::connect(addr).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn public_paths_are_exact() {
+        for p in [
+            "/info",
+            "/api/v1/info",
+            "/endpoints",
+            "/pair/redeem",
+            "/api/v1/pair/redeem",
+        ] {
+            assert!(public_path(p), "{p}");
+        }
+        for p in [
+            "/recovery/reset/info",
+            "/api/v1/recovery/reset/info",
+            "/recovery/restart",
+            "/api/v1/recovery/rollback",
+            "/x/endpoints",
+            "/pair/redeem/x",
+        ] {
+            assert!(!public_path(p), "{p} must need the token");
+        }
+    }
+
+    /// The recovery routes behind the same token gate and Host/Origin guard as the console.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn recovery_routes_need_token_and_same_origin() {
+        let g = Arc::new(crate::security::Guard::new("tbase"));
+        let api = Router::new()
+            .route(
+                "/recovery/reset/{feature}",
+                post(|Path(f): Path<String>| async move { f }),
+            )
+            .route("/recovery/restart", post(|| async { "restart" }))
+            .route_layer(middleware::from_fn(|req: Request, next: Next| async move {
+                gate("s3cret-token", req, next).await
+            }));
+        let app = Router::new()
+            .nest(API_PREFIX, api)
+            .route("/recovery", get(crate::recovery::page))
+            .layer(middleware::from_fn_with_state(g, crate::security::guard));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let h = format!("127.0.0.1:{}", addr.port());
+        let r = tokio::task::spawn_blocking(move || {
+            let ask = |method: &str, path: &str, host: &str, extra: &str| {
+                raw(addr, format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: 0\r\n{extra}\r\n"))
+            };
+            let bearer = "Authorization: Bearer s3cret-token\r\n";
+            vec![
+                ask("POST", "/api/v1/recovery/reset/enrollment", &h, ""),
+                ask("POST", "/api/v1/recovery/reset/enrollment", &h, "Authorization: Bearer wrong\r\n"),
+                ask("POST", "/api/v1/recovery/reset/enrollment", &h, bearer),
+                ask("POST", "/api/v1/recovery/reset/info", &h, ""),
+                ask("POST", "/api/v1/recovery/restart", &h, &format!("{bearer}Origin: http://evil.example\r\n")),
+                ask("POST", "/api/v1/recovery/restart", "evil.example.com", bearer),
+                ask("POST", "/api/v1/recovery/restart", &h, &format!("{bearer}Origin: http://{h}\r\n")),
+                ask("GET", "/recovery", &h, ""),
+            ]
+        })
+        .await
+        .unwrap();
+        assert!(r[0].starts_with("HTTP/1.1 401"), "no token: {}", r[0]);
+        assert!(r[1].starts_with("HTTP/1.1 401"), "wrong token: {}", r[1]);
+        assert!(
+            r[2].starts_with("HTTP/1.1 200") && r[2].ends_with("enrollment"),
+            "token: {}",
+            r[2]
+        );
+        assert!(
+            r[3].starts_with("HTTP/1.1 401"),
+            "suffix /info is not public: {}",
+            r[3]
+        );
+        assert!(r[4].starts_with("HTTP/1.1 403"), "cross-origin: {}", r[4]);
+        assert!(r[5].starts_with("HTTP/1.1 403"), "rebinding Host: {}", r[5]);
+        assert!(r[6].starts_with("HTTP/1.1 200"), "same origin: {}", r[6]);
+        assert!(
+            r[7].starts_with("HTTP/1.1 200"),
+            "/recovery page loads without a token: {}",
+            r[7]
+        );
+        let page = r[7].to_ascii_lowercase();
+        assert!(page.contains("cache-control: no-store") && page.contains("x-frame-options: deny"));
+        assert!(page.contains("trillium base recovery"));
+    }
 }
