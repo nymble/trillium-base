@@ -217,7 +217,7 @@ pub fn parse_raop_models(text: &str) -> BTreeMap<String, String> {
 }
 
 /// Avahi escapes bytes as `\DDD` (decimal) in `-p` output.
-fn avahi_unescape(s: &str) -> String {
+pub(crate) fn avahi_unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out: Vec<u8> = vec![];
     let mut i = 0;
@@ -742,7 +742,7 @@ pub fn level_key(name: &str) -> String {
     name.to_string()
 }
 
-fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
+pub(crate) fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
     Command::new("timeout")
         .arg(format!("{secs}s"))
         .arg(cmd)
@@ -939,6 +939,11 @@ fn dump() -> Option<Value> {
 impl Out {
     fn dac(&self) -> String {
         self.app.settings().audio.dac_sink.clone()
+    }
+
+    /// The graph as the output loop last read it (no PipeWire call).
+    pub fn graph(&self) -> Graph {
+        self.last.lock().unwrap().clone()
     }
 
     pub fn wanted(&self) -> Vec<String> {
@@ -1168,6 +1173,8 @@ impl Out {
                     "volume": if s.kind == "dac" { Value::Null } else { s.volume.map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "level_saved": if s.kind == "dac" { Value::Null } else { self.levels.lock().unwrap().get(&level_key(&s.name)).map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "latency": if s.kind == "airplay" { "about 2 s" } else if s.kind == "bluetooth" { "about 0.2 s" } else { "" },
+                    // AirPlay session state and speaker role (see raop.rs).
+                    "session": if s.kind == "airplay" { crate::raop::get().and_then(|r| r.session_for(&s.name)).unwrap_or(Value::Null) } else { Value::Null },
                 })
             })
             .collect();

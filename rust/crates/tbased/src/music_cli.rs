@@ -10,7 +10,7 @@ type Http<'a> = &'a dyn Fn(&str, &str, Option<String>) -> Result<String, String>
 pub const USAGE: &str = "music [status | scan [--wait] | sources | albums | artists | songs | takes | streams | search TEXT.. | playlists | \
 play album|artist|track|take|stream|playlist ID | play url URL | play TEXT.. | add KIND ID | next-up KIND ID | queue [clear] | \
 toggle | pause | resume | stop | next | prev | seek SECS | vol N | repeat on|off | shuffle on|off | stream add NAME URL | stream rm ID | \
-outputs | output dac|NAME.. | output-volume NAME PERCENT | take rm ID | trash | trash restore ID | trash empty --yes | libraries | library add library|folder PATH | library add smb HOST SHARE | discover | cache | cache budget GIB | cache evict | copy ALBUM_ID | pin ALBUM_ID | unpin ALBUM_ID | outbox | outbox new [--notes TEXT] [--playlist ID]]";
+outputs | output dac|NAME.. | output-volume NAME PERCENT | sessions | reconnect NAME | take rm ID | trash | trash restore ID | trash empty --yes | libraries | library add library|folder PATH | library add smb HOST SHARE | discover | cache | cache budget GIB | cache evict | copy ALBUM_ID | pin ALBUM_ID | unpin ALBUM_ID | outbox | outbox new [--notes TEXT] [--playlist ID]]";
 
 fn die(e: impl std::fmt::Display) -> ! {
     eprintln!("{e}");
@@ -492,6 +492,45 @@ pub fn run(args: &[&str], http: Http) {
         ["repeat", v] => control(http, "repeat", Some((*v == "on") as u8 as f64)),
         ["shuffle", v] => control(http, "random", Some((*v == "on") as u8 as f64)),
         ["outputs"] => print_outputs(&get(http, "/music/outputs")),
+        ["sessions"] => {
+            let v = get(http, "/audio/pipewire");
+            for x in v["sessions"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "{:<12} {:<11} {:<14} node {} {} rtsp={} udp={} {}",
+                    s(&x, "host"),
+                    s(&x, "state"),
+                    s(&x, "role"),
+                    x["node_id"],
+                    s(&x, "node_state"),
+                    x["rtsp"],
+                    x["udp_sockets"],
+                    s(&x, "reason")
+                );
+            }
+            for x in v["services"].as_array().cloned().unwrap_or_default() {
+                println!("{:<30} {}", s(&x, "unit"), s(&x, "state"));
+            }
+        }
+        ["reconnect", name] => {
+            let all = get(http, "/music/outputs");
+            let l = name.to_lowercase();
+            let list: Vec<Value> = all["outputs"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|x| s(x, "kind") == "airplay")
+                .collect();
+            let hit = list
+                .iter()
+                .find(|x| s(x, "name") == *name || s(x, "label").to_lowercase() == l)
+                .or_else(|| list.iter().find(|x| s(x, "label").to_lowercase().starts_with(&l)))
+                .unwrap_or_else(|| die(format!("no AirPlay speaker matches {name:?} (see: trillium-base music outputs)")));
+            println!(
+                "{}",
+                post(http, "/music/outputs/reconnect", json!({ "name": s(hit, "name") }))
+            );
+        }
         ["output-volume", name, pct] => {
             let all = get(http, "/music/outputs");
             let l = name.to_lowercase();
