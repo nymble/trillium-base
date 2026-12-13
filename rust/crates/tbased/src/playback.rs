@@ -9,9 +9,10 @@
 //! destination quiet; nothing resumes by itself. Claims are keyed per destination, so two
 //! players on different speakers never displace each other (per-player outputs, step 2).
 //!
-//! Step 1: Music (MPD, including Radio and Listen takes) and Spoken are arbitrated; both play
-//! on the speakers chosen in the one output picker, so they always share their destinations.
-//! The synth and the AirPlay receiver are not arbitrated yet (kinds reserved).
+//! Music (MPD, including Radio and Listen takes) and Spoken are arbitrated. Each plays on its
+//! own speakers (music_out::targets_for_source: the default list, or its own list): on shared
+//! speakers they hand off, on different speakers they play side by side. The synth and the
+//! AirPlay receiver are not arbitrated (kinds reserved; the fabric view reports them).
 //!
 //! A light reconcile pass (once a second) keeps the zones true to the players: an owner whose
 //! player stopped or paused by itself is released, and a player that started without asking
@@ -243,48 +244,41 @@ impl Zones {
         changed
     }
 
-    /// Step 1: every player plays on the one chosen list of speakers. When that list changes,
-    /// move the owner and the parked entry to the new destinations. True if anything changed.
-    pub fn retarget(&mut self, dests: &[(String, String)]) -> bool {
+    /// The speakers of a playing player changed: drop it from the destinations it no longer
+    /// plays on and return its title, so the caller claims the new ones (handing off where
+    /// they overlap another player). None when it does not play or nothing changed.
+    pub fn retarget_kind(&mut self, kind: Kind, dests: &[(String, String)]) -> Option<String> {
         let dests = or_default(dests);
-        let used: Vec<&String> = self
+        let mine: Vec<String> = self
             .map
             .iter()
-            .filter(|(_, z)| z.owner.is_some() || z.parked.is_some())
-            .map(|(k, _)| k)
+            .filter(|(_, z)| z.owner.as_ref().is_some_and(|o| o.kind == kind))
+            .map(|(k, _)| k.clone())
             .collect();
-        let same_keys = used.len() == dests.len() && dests.iter().all(|(k, _)| used.contains(&k));
-        let same_labels = dests
-            .iter()
-            .all(|(k, l)| self.map.get(k).is_none_or(|z| &z.label == l));
-        if (same_keys || used.is_empty()) && same_labels {
-            return false;
+        if mine.is_empty() {
+            return None;
         }
-        let owner = self
-            .map
-            .values()
-            .filter_map(|z| z.owner.clone())
-            .min_by_key(|o| o.since_ms);
-        let parked = self
-            .map
-            .values()
-            .filter_map(|z| z.parked.clone())
-            .max_by_key(|p| p.at_ms);
-        self.map.clear();
-        if owner.is_none() && parked.is_none() {
-            return true;
+        let same = mine.len() == dests.len()
+            && dests
+                .iter()
+                .all(|(k, l)| mine.contains(k) && self.map.get(k).is_some_and(|z| &z.label == l));
+        if same {
+            return None;
         }
-        for (k, l) in dests {
-            self.map.insert(
-                k,
-                Zone {
-                    label: l,
-                    owner: owner.clone(),
-                    parked: parked.clone(),
-                },
-            );
+        let mut title = String::new();
+        for k in &mine {
+            let keep = dests.iter().any(|(d, _)| d == k);
+            if let Some(z) = self.map.get_mut(k) {
+                if keep {
+                    if let Some(o) = z.owner.as_ref() {
+                        title = o.title.clone();
+                    }
+                } else if let Some(o) = z.owner.take() {
+                    title = o.title;
+                }
+            }
         }
-        true
+        Some(title)
     }
 
     pub fn json(&self) -> Value {
@@ -326,8 +320,8 @@ impl Zones {
 pub trait Hooks: Send + Sync {
     /// Pause `kind` (keep its position) because `by` takes its destination.
     fn suspend(&self, kind: Kind, by: Kind);
-    /// The destinations the players play on now: (sink node name, label).
-    fn dests(&self) -> Vec<(String, String)>;
+    /// The destinations one player plays on now: (sink node name, label).
+    fn dests(&self, kind: Kind) -> Vec<(String, String)>;
     /// Ownership changed: the new snapshot.
     fn changed(&self, _snapshot: &Value) {}
     /// A handoff happened (console event log).
@@ -360,7 +354,7 @@ impl Arbiter {
     /// `kind` is about to play on the current destinations. Returns the players it paused.
     pub fn claim(&self, kind: Kind, title: &str) -> Vec<Kind> {
         let _g = self.gate.lock().unwrap();
-        let d = self.hooks.dests();
+        let d = self.hooks.dests(kind);
         self.claim_locked(kind, title, &d)
     }
 
@@ -455,12 +449,15 @@ impl Arbiter {
     /// audible, None while not. `misses` / `hits` count consecutive disagreeing reads per player.
     pub fn reconcile(&self, music: Option<String>, spoken: Option<String>, st: &mut Reconcile) {
         let _g = self.gate.lock().unwrap();
-        let d = self.hooks.dests();
-        if self.zones.lock().unwrap().retarget(&d) {
-            self.notify();
-        }
         let now = now_ms();
         for (kind, heard) in [(Kind::Music, music), (Kind::Spoken, spoken)] {
+            let d = self.hooks.dests(kind);
+            // The player's speakers changed while it plays: move it there, handing off where
+            // they now overlap another player.
+            let moved = self.zones.lock().unwrap().retarget_kind(kind, &d);
+            if let Some(t) = moved {
+                self.claim_locked(kind, &t, &d);
+            }
             let (owns, since, last) = {
                 let z = self.zones.lock().unwrap();
                 (z.owns(kind), z.since(kind), z.last_claim())
@@ -521,9 +518,14 @@ impl Hooks for Live {
             Kind::AirplayRx | Kind::Synth => {}
         }
     }
-    fn dests(&self) -> Vec<(String, String)> {
+    fn dests(&self, kind: Kind) -> Vec<(String, String)> {
+        let src = match kind {
+            Kind::Music => crate::music_out::Source::Music,
+            Kind::Spoken => crate::music_out::Source::Spoken,
+            Kind::AirplayRx | Kind::Synth => return vec![],
+        };
         crate::music_out::get()
-            .map(|o| o.current_targets())
+            .map(|o| o.targets_for(src))
             .unwrap_or_default()
     }
     fn changed(&self, snapshot: &Value) {
@@ -664,6 +666,7 @@ mod tests {
     #[derive(Default)]
     struct Mock {
         dests: Mutex<Vec<(String, String)>>,
+        per: Mutex<BTreeMap<Kind, Vec<(String, String)>>>,
         paused: Mutex<Vec<(Kind, Kind)>>,
         notes: Mutex<usize>,
     }
@@ -672,8 +675,13 @@ mod tests {
         fn suspend(&self, kind: Kind, by: Kind) {
             self.paused.lock().unwrap().push((kind, by));
         }
-        fn dests(&self) -> Vec<(String, String)> {
-            self.dests.lock().unwrap().clone()
+        fn dests(&self, kind: Kind) -> Vec<(String, String)> {
+            self.per
+                .lock()
+                .unwrap()
+                .get(&kind)
+                .cloned()
+                .unwrap_or_else(|| self.dests.lock().unwrap().clone())
         }
         fn changed(&self, _s: &Value) {
             *self.notes.lock().unwrap() += 1;
@@ -780,14 +788,68 @@ mod tests {
     }
 
     #[test]
-    fn retarget_moves_the_owner_to_the_new_speakers() {
+    fn retarget_moves_a_playing_player_to_its_new_speakers() {
         let mut z = Zones::default();
         z.claim(Kind::Music, "Song", &d("dac"), 1);
-        assert!(z.retarget(&d("office")));
-        let j = z.json();
-        assert_eq!(j["zones"][0]["dest"], "office");
-        assert_eq!(j["zones"][0]["owner"]["kind"], "music");
-        assert!(!z.retarget(&d("office")));
+        assert_eq!(
+            z.retarget_kind(Kind::Music, &d("office")),
+            Some("Song".to_string())
+        );
+        assert!(z.json()["active"].as_array().unwrap().is_empty() || !z.owns(Kind::Music));
+        assert_eq!(
+            z.retarget_kind(Kind::Spoken, &d("office")),
+            None,
+            "not playing"
+        );
+        z.claim(Kind::Music, "Song", &d("office"), 2);
+        assert_eq!(
+            z.retarget_kind(Kind::Music, &d("office")),
+            None,
+            "unchanged"
+        );
+    }
+
+    #[test]
+    fn per_player_speakers_disjoint_play_side_by_side() {
+        let (m, a) = arb("dac");
+        m.per.lock().unwrap().insert(Kind::Music, d("office"));
+        m.per.lock().unwrap().insert(Kind::Spoken, d("dac"));
+        assert!(a.claim(Kind::Music, "Song").is_empty());
+        assert!(a.claim(Kind::Spoken, "Book").is_empty());
+        assert!(m.paused.lock().unwrap().is_empty());
+        assert_eq!(a.snapshot()["active_count"], 2);
+    }
+
+    #[test]
+    fn per_player_speakers_overlapping_hand_off() {
+        let (m, a) = arb("dac");
+        let both = vec![
+            ("office".to_string(), "OFFICE".to_string()),
+            ("dac".to_string(), "DAC".to_string()),
+        ];
+        m.per.lock().unwrap().insert(Kind::Music, both);
+        m.per.lock().unwrap().insert(Kind::Spoken, d("dac"));
+        a.claim(Kind::Music, "Song");
+        assert_eq!(a.claim(Kind::Spoken, "Book"), vec![Kind::Music]);
+        assert!(!a.owns(Kind::Music));
+    }
+
+    #[test]
+    fn moving_a_player_onto_anothers_speakers_hands_off() {
+        let (m, a) = arb("dac");
+        m.per.lock().unwrap().insert(Kind::Music, d("office"));
+        m.per.lock().unwrap().insert(Kind::Spoken, d("dac"));
+        {
+            let mut z = a.zones.lock().unwrap();
+            z.claim(Kind::Music, "Song", &d("office"), now_ms() - 10_000);
+            z.claim(Kind::Spoken, "Book", &d("dac"), now_ms() - 10_000);
+        }
+        // Spoken is moved to Office (where Music plays): Music pauses, Spoken owns Office.
+        m.per.lock().unwrap().insert(Kind::Spoken, d("office"));
+        let mut st = Reconcile::default();
+        a.reconcile(Some("Song".into()), Some("Book".into()), &mut st);
+        assert_eq!(*m.paused.lock().unwrap(), vec![(Kind::Music, Kind::Spoken)]);
+        assert!(a.owns(Kind::Spoken) && !a.owns(Kind::Music));
     }
 
     #[test]

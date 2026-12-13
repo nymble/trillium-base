@@ -437,7 +437,15 @@ fn run(app: Arc<App>, conf: PathBuf) {
         let monitoring = input.monitor || input.sources.iter().any(|c| c.enabled && c.monitor);
         let dac = s.audio.dac_sink.clone();
         let dac_only = crate::music_out::get()
-            .map(|o| o.wanted().iter().all(|n| n.is_empty() || *n == dac))
+            .map(|o| {
+                crate::music_out::targets_for_source(
+                    crate::music_out::Source::Music,
+                    &o.wanted(),
+                    &o.overrides(),
+                )
+                .iter()
+                .all(|n| n.is_empty() || *n == dac)
+            })
             .unwrap_or(true);
         let inputs = Inputs {
             mode,

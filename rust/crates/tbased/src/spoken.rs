@@ -146,6 +146,11 @@ pub fn suspend(why: &str) {
     }
 }
 
+/// True while the Spoken engine runs (its stream exists), for the fabric.
+pub fn engine_running() -> bool {
+    SP.get().is_some_and(|s| s.engine.is_running())
+}
+
 /// The title Spoken is playing aloud now (None when stopped, paused or in a silent test).
 pub fn audible_title() -> Option<String> {
     let s = SP.get()?;
