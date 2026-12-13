@@ -21,6 +21,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [robustness.md](robustness.md) | Robustness review |
 | [playback-architecture.md](playback-architecture.md) | Playback architecture: one owner per destination (Music and Spoken handoff) |
 | [security.md](security.md) | Threat model, defaults and gaps |
+| [enrollment.md](enrollment.md) | Pairing a new device: state machine, key handling, recovery |
 
 ## Console and players
 
@@ -46,6 +47,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [devices.md](devices.md) | Devices and the audio input strip |
 | [usb-hotplug.md](usb-hotplug.md) | Plugging in USB audio and MIDI devices |
 | [airplay.md](airplay.md) | AirPlay 2 receiver and sender |
+- [audio-supervision.md](./audio-supervision.md): who supervises each audio service, AirPlay session states and automatic recovery
 | [network-audio.md](network-audio.md) | AES67 streams, hub buses and the unit profile |
 | [eq.md](eq.md) | Output chain (per-speaker EQ, delay, trim) and speaker measurement |
 | [latency.md](latency.md) | Gesture-to-sound latency |

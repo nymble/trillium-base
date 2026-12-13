@@ -278,16 +278,27 @@ async function muOutputs() {
   const level = (x) => x.kind === "dac" ? { key: "music", v: Math.max(0, (MU.st && MU.st.player && MU.st.player.volume) || 0), off: !(MU.st && MU.st.player && MU.st.player.volume >= 0), t: "Player volume; the DAC level and synth master are unchanged" }
     : x.volume == null ? null : { key: "out:" + x.name, v: Math.round(x.volume * 100), off: false, t: "This speaker's own volume" };
   const slider = (x) => { const l = level(x); return l ? `<div class="mu-out-vol" title="${esc(l.t)}">${muIcon("vol")}<input type="range" min="0" max="100" step="1" value="${l.v}" data-out-vol="${esc(x.name)}" data-pct="1" aria-label="${esc(x.label)} volume" ${l.off ? "disabled" : ""}><span class="sv mono small">${l.v}%</span></div>` : ""; };
+  // AirPlay session state (raop.rs): a badge, the stereo pair role, and Reconnect when stalled.
+  const SES = { streaming: "Streaming", connecting: "Connecting", idle: "Idle", stalled: "Stalled", error: "Error" };
+  const ROLE = { "pair-leader": "Stereo pair · leader", "pair-follower": "Stereo pair · follower" };
+  const ses = (x) => {
+    const s = x.session;
+    if (!s || !s.state) return "";
+    const tip = [s.reason, s.ip ? "AirPlay " + s.ip : "", s.role === "pair-follower" && s.pair_leader ? "Play to " + s.pair_leader + " (pair leader) for both speakers" : ""].filter(Boolean).join("\n");
+    return ' <span class="mu-ses mu-ses-' + esc(s.state) + '" title="' + esc(tip) + '">' + (SES[s.state] || esc(s.state)) + '</span>' + (ROLE[s.role] ? ' <span class="mu-ses mu-ses-role" title="Apple stereo pair ' + esc(s.pair_name || "") + '">' + ROLE[s.role] + '</span>' : "");
+  };
+  const recon = (x) => x.kind === "airplay" && x.session && (x.session.state === "stalled" || x.session.state === "error" || x.used) ? '<button class="btn ghost small mu-recon" data-recon="' + esc(x.name) + '" title="Reopen this speaker\'s AirPlay session (volume unchanged)">Reconnect</button>' : "";
   const row = (x) => `<div class="mu-out-item"><label class="mu-out-row">
       <input type="checkbox" value="${esc(x.name)}" data-kind="${esc(x.kind)}" ${x.used ? "checked" : ""}>
-      <span class="grow"><span class="mu-t1">${esc(x.label)}${x.kind === "dac" ? ' <span class="muted small">(default)</span>' : ""}</span>
-      <span class="mu-t2">${esc([(x.channels || []).join(" "), caps(x.caps), x.latency ? `delay ${x.latency}` : "", x.active ? "playing now" : ""].filter(Boolean).join(" · "))}</span></span></label>${slider(x)}</div>`;
+      <span class="grow"><span class="mu-t1">${esc(x.label)}${x.kind === "dac" ? ' <span class="muted small">(default)</span>' : ""}${ses(x)}</span>
+      <span class="mu-t2">${esc([(x.channels || []).join(" "), caps(x.caps), x.latency ? `delay ${x.latency}` : "", x.active ? "playing now" : "", x.session && x.session.state === "stalled" ? x.session.reason : ""].filter(Boolean).join(" · "))}</span></span></label>${recon(x)}${slider(x)}</div>`;
   const airplay = groups.airplay ? "" : `<div class="mu-out-hint"><div class="muted small">AirPlay speakers appear here when the AirPlay sender is on (about 2 s delay; for listening, not playing live).</div><button class="btn ghost small" id="mu-ap-on">Find AirPlay speakers</button></div>`;
   const un = (o.unclaimed_cards || []).map((c) => `<div class="mu-out-warn">Sound card ${c.card} (${esc(c.name)}) is attached but PipeWire has not set it up yet. Replug it, or restart audio devices.</div>`).join("");
   const miss = (o.missing || []).length ? `<div class="mu-out-warn">Chosen but not connected: ${o.missing.map(esc).join(", ")}. Playing on ${esc(muOutLabel(o))} meanwhile.</div>` : "";
   d.innerHTML = `<h3>Speakers</h3><div class="dlg-body">
     ${order.map((k) => `<div class="mu-out-group"><div class="mu-out-h muted small">${MU_KIND[k]}</div>${groups[k].map(row).join("")}</div>`).join("")}
     ${airplay}${un}${miss}
+    <details class="mu-pw"><summary class="muted small">PipeWire &amp; AirPlay sessions</summary><div class="mu-pw-body muted small">Loading…</div></details>
     <p class="muted small">Music, Radio, Spoken and Listen all play on the speakers ticked here, each at its own level. Levels are yours: the unit reads each speaker's level and leaves it as it is. Switching players, changing speed, a restart or a speaker dropping off the network never changes them. The synth always plays on the DAC; the DAC level and synth master are unchanged.</p></div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" data-x="dac">DAC only</button><span><button class="btn ghost" data-x="cancel">Cancel</button> <button class="btn primary" data-x="ok">Play here</button></span></div>`;
   document.body.appendChild(d);
@@ -307,6 +318,17 @@ async function muOutputs() {
       $$("input[type=checkbox]", d).forEach((o) => { if (o.getAttribute("data-kind") === "dac") o.checked = false; });
     });
   });
+  $$("[data-recon]", d).forEach((b) => {
+    b.onclick = async (ev) => {
+      ev.preventDefault();
+      b.disabled = true;
+      try { const r = await post("/music/outputs/reconnect", { name: b.dataset.recon }); toast(r.streaming ? "AirPlay session reopened" : (r.note || "Reconnect sent")); }
+      catch (e) { fail(e); }
+      finally { b.disabled = false; }
+    };
+  });
+  const pw = $(".mu-pw", d);
+  if (pw) pw.addEventListener("toggle", () => { if (pw.open) muPwPanel($(".mu-pw-body", d)); });
   const ap = $("#mu-ap-on", d);
   if (ap) ap.onclick = async () => {
     if (!(await ask("Turn on the AirPlay sender?", "The unit looks for AirPlay speakers on this network and lists them here. Nothing plays on them until you pick one.", "Turn on"))) return;
@@ -321,6 +343,20 @@ async function muOutputs() {
   });
   d.addEventListener("cancel", close);
   d.showModal();
+}
+
+// PipeWire nodes, AirPlay sessions and audio services (GET /audio/pipewire), read on open.
+async function muPwPanel(el) {
+  let v;
+  try { v = await get("/audio/pipewire"); } catch (e) { el.textContent = "Could not read PipeWire: " + (e.message || e); return; }
+  const ST = { R: "running", I: "idle", S: "suspended", C: "creating", E: "error" };
+  const ses = (v.sessions || []).map((s) => `<tr><td>${esc(s.host)}</td><td><span class="mu-ses mu-ses-${esc(s.state)}">${esc(s.state)}</span></td><td class="mono">${esc(s.ip)}</td><td>${s.rtsp ? "RTSP" : "no RTSP"} · ${s.udp_sockets} UDP</td><td class="mono">${s.errors == null ? "" : s.errors}</td><td>${esc(s.role === "solo" ? "" : s.role)}</td><td>${esc(s.reason || "")}${s.recovery && s.recovery.stalls ? ` <span class="muted">(${s.recovery.stalls} stall${s.recovery.stalls > 1 ? "s" : ""}${s.recovery.auto_paused ? ", auto reconnect paused" : ""})</span>` : ""}</td></tr>`).join("");
+  const nodes = (v.nodes || []).filter((n) => n.state === "R" || n.errors).map((n) => `<tr><td class="mono">${n.id}</td><td>${esc(n.name)}</td><td>${ST[n.state] || esc(n.state)}</td><td class="mono">${n.rate ? n.rate / 1000 + " kHz" : ""}</td><td class="mono">${n.quantum || ""}</td><td class="mono">${n.errors}</td></tr>`).join("");
+  const svc = (v.services || []).map((s) => `<span class="mu-ses ${s.state === "active" ? "mu-ses-streaming" : s.state === "failed" ? "mu-ses-stalled" : "mu-ses-idle"}" title="${esc(s.state)}">${esc(s.unit.replace(/\.service$/, ""))}</span>`).join(" ");
+  el.innerHTML = `<div class="mu-pw-h">AirPlay sessions</div>${ses ? `<table class="mu-pw-t"><tr><th>Speaker</th><th>Session</th><th>Address</th><th>Sockets</th><th>Errors</th><th>Role</th><th>Note</th></tr>${ses}</table>` : "<div>No AirPlay speakers in PipeWire.</div>"}
+    <div class="mu-pw-h">Active PipeWire nodes</div>${nodes ? `<table class="mu-pw-t"><tr><th>ID</th><th>Node</th><th>State</th><th>Rate</th><th>Quantum</th><th>Errors</th></tr>${nodes}</table>` : "<div>No node is running.</div>"}
+    <div class="mu-pw-h">Audio services</div><div>${svc}</div>
+    <div class="mu-pw-h">A session counts as stalled after ${v.stall_after_s} s of playing with no stream; it is reopened automatically at most ${v.auto_max} times per ${v.auto_window_s / 60} min, ${v.auto_cooldown_s} s apart. Volumes are never changed.</div>`;
 }
 
 // ------------------------------------------------------------------ page
@@ -1401,7 +1437,7 @@ function muBar() {
   const o = st && st.outputs;
   const ol = muOutLabel(o);
   if ($("#mu-out-l").textContent !== ol) $("#mu-out-l").textContent = ol;
-  const warn = o && ((o.missing || []).length || (o.unclaimed_cards || []).length || (o.outputs || []).some((x) => x.used && !x.active));
+  const warn = o && ((o.missing || []).length || (o.unclaimed_cards || []).length || (o.outputs || []).some((x) => (x.used && !x.active) || (x.session && x.session.state === "stalled")));
   $("#mu-out").classList.toggle("warn", !!warn);
   $("#mu-out").title = `Music plays on: ${ol}${p.output_path ? `\n${p.output_path}` : ""}`;
   if (MU.nowOpen) muNowPaint();

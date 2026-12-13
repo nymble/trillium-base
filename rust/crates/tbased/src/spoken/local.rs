@@ -62,7 +62,7 @@ pub fn load_manifest(dir: &std::path::Path, l: &tbase_music::spoken::config::Loc
         let m = Manifest::load(&l.manifest_path());
         if let Ok(b) = std::fs::read(l.manifest_path()) {
             if std::fs::read(&cache).ok().as_deref() != Some(b.as_slice()) {
-                let _ = crate::paths::write_atomic(&cache, &b);
+                let _ = crate::paths::write_atomic_cache(&cache, &b);
             }
         }
         m
@@ -110,7 +110,7 @@ impl Spoken {
         tbase_music::spoken::local::sync_index(&mut ix, &cfg, &mf);
         *self.index.write().unwrap() = Arc::new(ix.clone());
         self.covers.lock().unwrap().clear();
-        let _ = crate::paths::write_atomic(
+        let _ = crate::paths::write_atomic_cache(
             &self.dir.join("index.json"),
             &serde_json::to_vec(&ix).unwrap_or_default(),
         );

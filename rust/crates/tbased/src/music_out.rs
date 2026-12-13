@@ -14,11 +14,11 @@
 //! to the DAC when the DAC's PipeWire node is re-created (e.g. after WirePlumber restarts).
 //! It also flags a sound card the kernel has but PipeWire has not picked up.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -217,7 +217,7 @@ pub fn parse_raop_models(text: &str) -> BTreeMap<String, String> {
 }
 
 /// Avahi escapes bytes as `\DDD` (decimal) in `-p` output.
-fn avahi_unescape(s: &str) -> String {
+pub(crate) fn avahi_unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out: Vec<u8> = vec![];
     let mut i = 0;
@@ -742,7 +742,11 @@ pub fn level_key(name: &str) -> String {
     name.to_string()
 }
 
-fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Output, String> {
+pub(crate) fn run_timeout(
+    cmd: &str,
+    args: &[&str],
+    secs: u64,
+) -> Result<std::process::Output, String> {
     Command::new("timeout")
         .arg(format!("{secs}s"))
         .arg(cmd)
@@ -939,6 +943,11 @@ fn dump() -> Option<Value> {
 impl Out {
     fn dac(&self) -> String {
         self.app.settings().audio.dac_sink.clone()
+    }
+
+    /// The graph as the output loop last read it (no PipeWire call).
+    pub fn graph(&self) -> Graph {
+        self.last.lock().unwrap().clone()
     }
 
     pub fn wanted(&self) -> Vec<String> {
@@ -1181,6 +1190,8 @@ impl Out {
                     "volume": if s.kind == "dac" { Value::Null } else { s.volume.map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "level_saved": if s.kind == "dac" { Value::Null } else { self.levels.lock().unwrap().get(&level_key(&s.name)).map(|v| json!((v * 1000.0).round() / 1000.0)).unwrap_or(Value::Null) },
                     "latency": if s.kind == "airplay" { "about 2 s" } else if s.kind == "bluetooth" { "about 0.2 s" } else { "" },
+                    // AirPlay session state and speaker role (see raop.rs).
+                    "session": if s.kind == "airplay" { crate::raop::get().and_then(|r| r.session_for(&s.name)).unwrap_or(Value::Null) } else { Value::Null },
                 })
             })
             .collect();
@@ -1228,6 +1239,9 @@ pub fn init(app: Arc<App>) {
             let mut dac_id: Option<u32> = None;
             let mut devices: BTreeMap<String, String> = BTreeMap::new();
             let mut sinks: BTreeMap<String, String> = BTreeMap::new();
+            // AirPlay speakers drop out of PipeWire discovery and come back every few minutes;
+            // say "found" only for a new one or one gone for more than RAOP_GONE.
+            let mut raop_last: HashMap<String, Instant> = HashMap::new();
             let mut cards_seen: BTreeSet<u32> = BTreeSet::new();
             let mut pending: Vec<String> = vec![];
             let mut ever: BTreeSet<String> = BTreeSet::new();
@@ -1291,7 +1305,7 @@ pub fn init(app: Arc<App>) {
                         }
                     }
                     for (n, l) in &snk {
-                        if !sinks.contains_key(n) && n.starts_with("raop_sink") {
+                        if !sinks.contains_key(n) && n.starts_with("raop_sink") && raop_is_news(raop_last.get(n).copied(), Instant::now()) {
                             o.app.event("info", format!("AirPlay speaker found: {l}"));
                         }
                     }
@@ -1299,6 +1313,10 @@ pub fn init(app: Arc<App>) {
                     ever.extend(devs.keys().cloned());
                 }
                 devices = devs;
+                let now_i = Instant::now();
+                for n in snk.keys().filter(|n| n.starts_with("raop_sink")) {
+                    raop_last.insert(n.clone(), now_i);
+                }
                 sinks = snk;
                 // Every ~10 s: kernel sound cards PipeWire has not taken up.
                 if last_cards.elapsed() >= Duration::from_secs(10) {
@@ -1728,5 +1746,26 @@ mod tests {
         let (_, rm) = plan(&g, &[]);
         // With no targets the player's links go; the chain's output link to the speaker stays.
         assert_eq!(rm, vec![900, 901]);
+    }
+}
+
+/// How long an AirPlay speaker must be missing before its return is reported again.
+const RAOP_GONE: Duration = Duration::from_secs(600);
+
+/// Report an AirPlay speaker as found: first sighting, or back after RAOP_GONE.
+fn raop_is_news(last_seen: Option<Instant>, now: Instant) -> bool {
+    last_seen.is_none_or(|t| now.duration_since(t) >= RAOP_GONE)
+}
+
+#[cfg(test)]
+mod raop_log_tests {
+    use super::*;
+
+    #[test]
+    fn airplay_found_is_logged_once_not_on_every_flap() {
+        let t0 = Instant::now();
+        assert!(raop_is_news(None, t0));
+        assert!(!raop_is_news(Some(t0), t0 + Duration::from_secs(30)));
+        assert!(raop_is_news(Some(t0), t0 + RAOP_GONE));
     }
 }
