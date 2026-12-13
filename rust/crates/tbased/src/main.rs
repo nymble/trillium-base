@@ -16,6 +16,7 @@ mod brand;
 mod console_apps;
 mod devices;
 mod engines;
+mod enroll;
 mod eq;
 mod eqdsp;
 mod eqmeasure;
@@ -380,9 +381,12 @@ async fn main() {
         }
         std::process::exit(0);
     };
-    if let Err(e) = axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown)
-        .await
+    if let Err(e) = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown)
+    .await
     {
         eprintln!("[error] server: {e}");
     }

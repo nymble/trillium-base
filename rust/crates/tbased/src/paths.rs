@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 pub fn home() -> PathBuf {
@@ -155,17 +155,7 @@ pub fn write_new_token(path: &Path) -> std::io::Result<String> {
         let _ = fs::set_permissions(d, fs::Permissions::from_mode(0o700));
     }
     let t = random_hex(24)?;
-    let tmp = path.with_extension("tmp");
-    {
-        let mut f = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        writeln!(f, "{t}")?;
-    }
-    fs::rename(&tmp, path)?;
+    crate::enroll::atomic_write(path, format!("{t}\n").as_bytes(), 0o600)?;
     Ok(t)
 }
 

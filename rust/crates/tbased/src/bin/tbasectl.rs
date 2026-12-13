@@ -6,6 +6,7 @@
 //! ```text
 //! tbasectl pair [--rotate]      show (or replace) the pairing token and console URLs
 //! tbasectl pair --qr            one-time pairing code (5 min, single use) as a QR code + URL
+//! tbasectl pair --status | --cancel   pairing-code state (never the code) | withdraw it
 //! tbasectl status               engine and machine status
 //! tbasectl note NOTE [VEL] [SECONDS]   play a test note through the console port
 //! tbasectl gain DB              set the master level (capped at -6 dBFS)
@@ -34,6 +35,8 @@ use std::time::Duration;
 mod apps_cli;
 #[path = "../drivetest_cli.rs"]
 mod drivetest_cli;
+#[path = "../enroll.rs"]
+mod enroll;
 #[path = "../eq_cli.rs"]
 mod eq_cli;
 #[path = "../firstrun_cli.rs"]
@@ -147,46 +150,19 @@ fn addrs() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Writes a one-time pairing code (8 characters, no look-alikes, valid 5 minutes, single
-/// use) and shows it as a QR code pointing at the console. The console exchanges it for
-/// the token, so the token itself never has to be typed or shown.
+/// Shows a fresh one-time pairing code (always a new one; the old one stops working) as a
+/// QR code pointing at the console. Same store and rules as the console's Settings page
+/// (src/enroll.rs, docs/enrollment.md). The token itself is never shown.
 fn pair_qr() {
-    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    const TTL: u64 = 300;
-    let mut buf = [0u8; 8];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut buf))
-        .expect("urandom");
-    let code: String = buf
-        .iter()
-        .map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char)
-        .collect();
-    let shown = format!("{}-{}", &code[..4], &code[4..]);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let path = config_dir().join("pair-code");
-    let tmp = path.with_extension("tmp");
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        let _ = std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(config_dir());
-    }
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)
-            .expect("write pairing code");
-        writeln!(f, "{code} {}", now + TTL).unwrap();
-    }
-    std::fs::rename(&tmp, &path).expect("rename pairing code");
+    let store = enroll::Store::new(config_dir().join("pair-code"));
+    let issued = match store.issue(enroll::IssueMode::Rotate, enroll::now_secs()) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("could not create a pairing code: {e}");
+            std::process::exit(1);
+        }
+    };
+    let shown = enroll::display(&issued.code);
     let url = format!("http://{}.local:{}/#pair={shown}", hostname(), port());
     let qr = std::process::Command::new("qrencode")
         .args(["-t", "ansiutf8", "-m", "2", &url])
@@ -198,9 +174,39 @@ fn pair_qr() {
     println!("Scan with a phone camera, or open:\n\n    {url}\n");
     println!("Or type the code into the console's pairing box:  {shown}");
     println!(
-        "Valid for {} minutes, works once. A new `pair --qr` replaces it.",
-        TTL / 60
+        "Valid for {} minutes, works once. A new `pair --qr` replaces it; `pair --cancel` withdraws it.",
+        enroll::TTL_SECS / 60
     );
+}
+
+/// `pair --status`: the enrollment state, never the code.
+fn pair_status() {
+    let store = enroll::Store::new(config_dir().join("pair-code"));
+    let now = enroll::now_secs();
+    match store.status(now) {
+        Ok(enroll::Phase::Idle) => println!("No pairing code is active."),
+        Ok(enroll::Phase::Pending { expires, fails }) => println!(
+            "A pairing code is active: {} s left, {fails} wrong attempt(s) so far.",
+            expires.saturating_sub(now)
+        ),
+        Err(e) => {
+            eprintln!("pairing state: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// `pair --cancel`: withdraw the active code.
+fn pair_cancel() {
+    let store = enroll::Store::new(config_dir().join("pair-code"));
+    match store.cancel(enroll::now_secs()) {
+        Ok(true) => println!("Pairing code withdrawn."),
+        Ok(false) => println!("No pairing code was active."),
+        Err(e) => {
+            eprintln!("pairing state: {e}");
+            std::process::exit(1);
+        }
+    }
 }
 
 fn hostname() -> String {
@@ -228,6 +234,8 @@ fn main() {
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     match a.as_slice() {
         ["pair", rest @ ..] if rest.contains(&"--qr") => pair_qr(),
+        ["pair", rest @ ..] if rest.contains(&"--status") => pair_status(),
+        ["pair", rest @ ..] if rest.contains(&"--cancel") => pair_cancel(),
         ["pair", rest @ ..] => {
             let path = config_dir().join("console-token");
             if rest.contains(&"--rotate") {
@@ -235,20 +243,12 @@ fn main() {
                 std::fs::File::open("/dev/urandom")
                     .and_then(|mut f| f.read_exact(&mut buf))
                     .expect("urandom");
-                let t: String = buf.iter().map(|b| format!("{b:02x}")).collect();
-                let tmp = path.with_extension("tmp");
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    let mut f = std::fs::OpenOptions::new()
-                        .write(true)
-                        .create(true)
-                        .truncate(true)
-                        .mode(0o600)
-                        .open(&tmp)
-                        .expect("write token");
-                    writeln!(f, "{t}").unwrap();
-                }
-                std::fs::rename(&tmp, &path).expect("rename token");
+                let mut t: String = buf.iter().map(|b| format!("{b:02x}")).collect();
+                enroll::wipe(&mut buf);
+                t.push('\n');
+                enroll::atomic_write(&path, t.as_bytes(), 0o600).expect("write token");
+                // SAFETY: overwritten with zero bytes, which keeps the string valid UTF-8.
+                enroll::wipe(unsafe { t.as_bytes_mut() });
                 println!("New token written; paired browsers must re-enter it (tbased picks it up within 2 s).");
             }
             let t = token();
