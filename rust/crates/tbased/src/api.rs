@@ -149,6 +149,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ws", get(ws))
         .route("/status", get(status))
         .route("/system", get(system))
+        .route("/system/flash", get(system_flash))
         .route("/services/{id}", post(service_toggle))
         .route("/versions", get(versions))
         .route("/storage", get(storage))
@@ -498,6 +499,11 @@ async fn status(State(app): S) -> R {
 }
 async fn system(State(app): S) -> R {
     ok(app.system_json())
+}
+
+/// SD card wear: bytes written since boot, GB/day, fill, and the longevity settings.
+async fn system_flash() -> R {
+    ok(tokio::task::spawn_blocking(crate::flash::status).await.unwrap_or_default())
 }
 
 #[derive(Deserialize, Default)]
