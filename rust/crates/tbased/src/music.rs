@@ -69,6 +69,8 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/music/outputs", "Where music plays: every audio output (DAC, USB, AirPlay, ...) with channels, chosen/used/active, and sound cards PipeWire has not set up"),
     ("PUT", "/api/v1/music/outputs", "{outputs:[sink node.name, ...]} route music to these outputs (empty = the DAC); never moves the synth"),
     ("PUT", "/api/v1/music/outputs/volume", "{name, volume 0..1} one output's own level (an AirPlay speaker's volume; not the DAC, whose control is the player volume)"),
+    ("POST", "/api/v1/music/outputs/reconnect", "{name} reopen one AirPlay speaker's session (suspend and resume its sink; volumes unchanged; rate limited)"),
+    ("GET", "/api/v1/audio/pipewire", "PipeWire nodes (state, rate, quantum, errors), AirPlay sessions (streaming, connecting, idle, stalled, error; stereo pair role), audio service states"),
     ("DELETE", "/api/v1/music/takes/{id}", "Move a recording to the trash of its recordings folder (restorable; never published music)"),
     ("GET", "/api/v1/music/trash", "Recordings in the trash"),
     ("POST", "/api/v1/music/trash/{id}/restore", "Put a trashed recording back"),
@@ -198,6 +200,7 @@ pub fn init(app: Arc<App>) {
     });
     let _ = MUSIC.set(m.clone());
     crate::music_out::init(app.clone());
+    crate::raop::init(app.clone());
     spawn_watchdog(m.clone());
     crate::bitperfect::start(app.clone());
     spawn_push(m.clone());
@@ -628,6 +631,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/control", post(control))
         .route("/music/outputs", get(outputs_get).put(outputs_put))
         .route("/music/outputs/volume", put(outputs_volume))
+        .route("/music/outputs/reconnect", post(outputs_reconnect))
+        .route("/audio/pipewire", get(audio_pipewire))
         .route("/music/takes/{id}", delete(take_del))
         .route("/music/trash", get(trash_list))
         .route("/music/trash/empty", post(trash_empty))
@@ -2142,6 +2147,29 @@ async fn outputs_volume(Json(b): Json<OutVol>) -> R {
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),
     }
+}
+
+#[derive(Deserialize)]
+struct OutName {
+    name: String,
+}
+
+/// Reopen one AirPlay speaker's session (see raop.rs). Never changes a volume.
+async fn outputs_reconnect(Json(b): Json<OutName>) -> R {
+    let s = crate::raop::get().ok_or_else(|| bad("AirPlay sessions not started"))?;
+    match tokio::task::spawn_blocking(move || s.reconnect(&b.name)).await {
+        Ok(Ok(v)) => Ok(Json(v)),
+        Ok(Err(e)) => Err(bad(e)),
+        Err(e) => Err(bad(e)),
+    }
+}
+
+/// PipeWire nodes, AirPlay sessions and audio services (see raop.rs).
+async fn audio_pipewire() -> R {
+    tokio::task::spawn_blocking(crate::raop::snapshot)
+        .await
+        .map_err(bad)
+        .map(|v| Ok(Json(v)))?
 }
 
 // ---- recordings trash -------------------------------------------------------------------------

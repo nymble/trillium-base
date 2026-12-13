@@ -3136,13 +3136,27 @@ async function renderSettings() {
     });
   };
   appsList();
-  $("#pair-new").onclick = async () => {
+  // One request at a time; a repeated click shows the same active code (the server is
+  // idempotent), "New code" replaces it, "Withdraw" cancels it (docs/enrollment.md).
+  const showPairCode = async (fresh) => {
+    const btn = $("#pair-new");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
     try {
-      const r = await post("/pair/code");
-      $("#pair-out").innerHTML = `<div class="pairbox">${r.qr_svg ? `<div class="qr" aria-hidden="true">${r.qr_svg.replace(/<\?xml[^>]*>/, "").replace(/<!DOCTYPE[^>]*>/, "")}</div>` : ""}<div><div class="lbl">Code</div><div class="code mono">${esc(r.code)}</div><div class="lbl" style="margin-top:8px">Or open</div><div class="mono small brk">${esc(r.url)}</div><div class="muted small" id="pair-ttl"></div></div></div>`;
+      const r = await post("/pair/code", fresh ? { new: true } : {});
+      const svg = r.qr_svg ? r.qr_svg.replace(/<\?xml[^>]*>/, "").replace(/<!DOCTYPE[^>]*>/, "") : "";
+      $("#pair-out").innerHTML = `<div class="pairbox">${svg ? `<div class="qr" aria-hidden="true">${svg}</div>` : ""}<div><div class="lbl">Code</div><div class="code mono">${esc(r.code)}</div><div class="lbl" style="margin-top:8px">Or open</div><div class="mono small brk">${esc(r.url)}</div><div class="muted small" id="pair-ttl"></div><div class="row" style="margin-top:8px"><button class="btn ghost small" id="pair-rotate">New code</button><button class="btn ghost small" id="pair-cancel">Withdraw</button></div></div></div>`;
+      $("#pair-rotate").onclick = () => showPairCode(true);
+      $("#pair-cancel").onclick = async () => {
+        try { await api("DELETE", "/pair/code"); clearInterval(S.pairTimer); $("#pair-out").innerHTML = `<div class="muted small" style="margin-top:10px">Code withdrawn.</div>`; } catch (e) { fail(e); }
+      };
       const end = Date.now() + r.ttl * 1000;
+      const note = r.reused ? "Same code as before. " : "";
       clearInterval(S.pairTimer);
-      S.pairTimer = setInterval(() => { const el = $("#pair-ttl"); const left = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!el || !left) { clearInterval(S.pairTimer); if (el) el.textContent = "Expired. Make a new one."; return; } el.textContent = `Expires in ${fmtTime(left)}`; }, 1000);
-    } catch (e) { fail(e); }
+      const tick = () => { const el = $("#pair-ttl"); const left = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!el || !left) { clearInterval(S.pairTimer); if (el) el.textContent = "Expired. Make a new one."; return; } el.textContent = `${note}Expires in ${fmtTime(left)}`; };
+      tick();
+      S.pairTimer = setInterval(tick, 1000);
+    } catch (e) { fail(e); } finally { const b = $("#pair-new"); if (b) b.disabled = false; }
   };
+  $("#pair-new").onclick = () => showPairCode(false);
 }

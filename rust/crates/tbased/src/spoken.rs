@@ -37,6 +37,9 @@ use tbase_spoken::engine::{Ended, Engine, PlayFile, PlayRequest, Sleep};
 
 use crate::state::App;
 
+/// How often a playing item's resume point is written (SD card wear).
+const SAVE_EVERY: Duration = Duration::from_secs(60);
+
 mod local;
 
 const DEFAULT_CONFIG: &str = r#"# Spoken libraries (unit-local). See docs/spoken-player.md.
@@ -56,6 +59,8 @@ struct Now {
     speed: f64,
     paused_at: Option<Instant>,
     last_save: Instant,
+    /// Position written by the last periodic save (seconds), so an unchanged one is skipped.
+    saved_pos: u64,
     sleep_label: String,
     sleep_until: Option<Instant>,
     note: String,
@@ -258,8 +263,8 @@ impl Spoken {
                 let t0 = Instant::now();
                 let mut ix = scan::build(&cfg, &mut cache, &|rel| *me.scanning.lock().unwrap() = Some(rel.to_string()));
                 tbase_music::spoken::local::sync_index(&mut ix, &cfg, &me.manifest());
-                let _ = crate::paths::write_atomic(&cpath, &cache.to_json());
-                let _ = crate::paths::write_atomic(&me.dir.join("index.json"), &serde_json::to_vec(&ix).unwrap_or_default());
+                let _ = crate::paths::write_atomic_cache(&cpath, &cache.to_json());
+                let _ = crate::paths::write_atomic_cache(&me.dir.join("index.json"), &serde_json::to_vec(&ix).unwrap_or_default());
                 me.app.event(
                     "info",
                     format!("spoken: {} items, {} collections indexed in {:.1} s ({} files read, {} cached){}", ix.items.len(), ix.collections.len(), t0.elapsed().as_secs_f32(), cache.probed, cache.hits,
@@ -447,8 +452,11 @@ impl Spoken {
             }
             return;
         }
-        if !n.test && n.last_save.elapsed() >= Duration::from_secs(5) {
+        // Periodic resume point: once a minute and only if it moved. Pause, stop and the end
+        // of an item save at once (above), so at most a minute is lost on a power cut.
+        if !n.test && n.last_save.elapsed() >= SAVE_EVERY && n.saved_pos != pos {
             n.last_save = Instant::now();
+            n.saved_pos = pos;
             drop(n);
             self.record(it, pos);
             self.save_state();
@@ -511,6 +519,7 @@ pub fn init(app: Arc<App>) {
             speed: 1.0,
             paused_at: None,
             last_save: Instant::now(),
+            saved_pos: 0,
             sleep_label: String::new(),
             sleep_until: None,
             note: String::new(),

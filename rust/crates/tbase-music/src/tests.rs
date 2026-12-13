@@ -1714,3 +1714,60 @@ fn ordinary_scan_recleans_names_stored_by_an_earlier_build() {
     let noon = ix.search("noon", 5).unwrap().tracks;
     assert!(noon.iter().any(|t| t.title == "Noon"), "file-name fallback");
 }
+
+#[test]
+fn unchanged_rescan_rewrites_nothing() {
+    let tmp = Tmp::new("rescan-quiet");
+    let (srcs, art) = fixture(&tmp.0);
+    let ix = Index::open(&tmp.0.join("library.sqlite")).unwrap();
+    scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    let changes = |ix: &Index| -> i64 {
+        ix.db
+            .query_row("SELECT total_changes()", [], |r| r.get(0))
+            .unwrap()
+    };
+    let fp = |ix: &Index| -> String {
+        ix.db
+            .query_row("SELECT value FROM kv WHERE key = 'rebuild_fingerprint'", [], |r| r.get(0))
+            .unwrap()
+    };
+    let issues: i64 = ix
+        .db
+        .query_row("SELECT COUNT(*) FROM scan_issue", [], |r| r.get(0))
+        .unwrap();
+    let (c0, f0) = (changes(&ix), fp(&ix));
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    let wrote = changes(&ix) - c0;
+    // Only each source's own row (state, last scan time) and this scan's issue list, which
+    // lives in a memory table, are touched: no wipe and re-insert of the library.
+    assert!(
+        wrote <= issues + 2 * srcs.len() as i64,
+        "unchanged rescan changed {wrote} rows ({issues} issues, {} sources)",
+        srcs.len()
+    );
+    assert_eq!(fp(&ix), f0);
+    assert_eq!((rep.albums, rep.tracks, rep.takes, rep.streams), (3, 7, 1, 2));
+    // A reopen (a tbased restart) and another scan still write nothing to the library.
+    drop(ix);
+    let ix = Index::open(&tmp.0.join("library.sqlite")).unwrap();
+    let c1 = changes(&ix);
+    scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert!(changes(&ix) - c1 <= issues + 2 * srcs.len() as i64);
+
+    // A real change is still found: a removed song rebuilds the library.
+    let path: String = ix
+        .db
+        .query_row(
+            "SELECT h.path FROM holding h JOIN track t ON t.id = h.id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let c2 = changes(&ix);
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.tracks, 6, "{rep:?}");
+    assert!(changes(&ix) - c2 > 10);
+    assert_ne!(fp(&ix), f0);
+}
+

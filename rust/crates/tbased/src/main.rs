@@ -16,12 +16,14 @@ mod brand;
 mod console_apps;
 mod devices;
 mod engines;
+mod enroll;
 mod eq;
 mod eqdsp;
 mod eqmeasure;
 mod fabric;
 mod firmware;
 mod firstrun;
+mod flash;
 mod identity;
 mod input_graph;
 mod library;
@@ -37,6 +39,7 @@ mod playback;
 mod pwgraph;
 mod radio;
 mod radio_state;
+mod raop;
 mod record;
 mod router;
 mod samples;
@@ -383,9 +386,12 @@ async fn main() {
         }
         std::process::exit(0);
     };
-    if let Err(e) = axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown)
-        .await
+    if let Err(e) = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown)
+    .await
     {
         eprintln!("[error] server: {e}");
     }
