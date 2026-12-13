@@ -643,3 +643,8 @@ dialog.dlg .row .btn.primary { order: 2; }
   .top > .brand { min-width: 0; }
   .top > .np-chip { justify-self: stretch; max-width: none; }
 }
+/* Per-player speakers and the fabric view (additive). */
+.mu-scope { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 0 0 10px; }
+.mu-scope .np-btn.on { background: rgba(127, 127, 127, 0.25); }
+.mu-scope-link { margin-left: auto; font-size: 12px; }
+a.np-btn { text-decoration: none; }

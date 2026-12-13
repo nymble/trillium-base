@@ -428,21 +428,59 @@ pub fn effective(g: &Graph, want: &[String], dac: &str) -> Vec<String> {
 /// Links to add (out port, in port) and link ids to remove so that every player stream
 /// feeds exactly the `targets` sinks: first output channel to the sink's first input,
 /// second to its second; a one-input sink gets both.
-/// The sources of the console. One plays at a time (modal).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The sources of the console. Each player stream plays on its own speakers: the default list,
+/// or its own list when one is chosen for it. Players on the same speakers hand off, one at a
+/// time (playback.rs); players on different speakers play side by side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
-    /// The player side: Music, Radio, Spoken and Listen recordings (MPD and `tbase.spoken`).
-    Player,
-    /// The synth and sound engines.
-    #[allow(dead_code)] // seam for per-source speaker routing; not constructed yet
+    /// The music player (MPD): Music, Radio and Listen takes.
+    Music,
+    /// The Spoken player (tbase.spoken).
+    Spoken,
+    /// The synth and sound engines (always on the DAC; never routed here).
+    #[allow(dead_code)]
     Synth,
 }
 
-/// Seam for a later split: the speakers one source plays on. Today every source gets the
-/// same chosen list. Sending different sources to different speakers would only ever be an
-/// explicit user choice, decided here; nothing does that now.
-pub fn targets_for_source(_source: Source, common: &[String]) -> Vec<String> {
-    common.to_vec()
+impl Source {
+    pub fn id(self) -> &'static str {
+        match self {
+            Source::Music => "music",
+            Source::Spoken => "spoken",
+            Source::Synth => "synth",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Source> {
+        match s {
+            "music" | "radio" => Some(Source::Music),
+            "spoken" => Some(Source::Spoken),
+            _ => None,
+        }
+    }
+
+    /// The source a player stream (by node name) belongs to.
+    pub fn of_stream(name: &str) -> Option<Source> {
+        if name.starts_with(PLAYER_PREFIX) {
+            Some(Source::Music)
+        } else if name == tbase_spoken::engine::NODE_NAME {
+            Some(Source::Spoken)
+        } else {
+            None
+        }
+    }
+}
+
+/// The speakers one source plays on: its own list when it has one, else the default list.
+pub fn targets_for_source(
+    source: Source,
+    common: &[String],
+    per: &BTreeMap<String, Vec<String>>,
+) -> Vec<String> {
+    match per.get(source.id()) {
+        Some(v) if !v.is_empty() => v.clone(),
+        _ => common.to_vec(),
+    }
 }
 
 /// The input port of `sk` for each output port `outs` (channel match, else by position; a
@@ -494,10 +532,21 @@ pub fn through_chains(g: &Graph, targets: &[String], routes: &[crate::eq::Route]
         .collect()
 }
 
+/// Links to add and link ids to remove so that every player stream feeds exactly the
+/// targets sinks (the same for every player).
+#[cfg(test)]
 pub fn plan(g: &Graph, targets: &[String]) -> (Vec<(u32, u32)>, Vec<u32>) {
+    plan_per(g, &|_| targets.to_vec())
+}
+
+/// Per player: each player stream feeds exactly its own targets (never another player's).
+pub fn plan_per(g: &Graph, targets: &dyn Fn(Source) -> Vec<String>) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut want: BTreeSet<(u32, u32)> = BTreeSet::new();
-    for (_, _, outs) in &g.players {
-        for t in targets {
+    for (_, name, outs) in &g.players {
+        let Some(src) = Source::of_stream(name) else {
+            continue;
+        };
+        for t in &targets(src) {
             let Some(sk) = g
                 .sinks
                 .iter()
@@ -751,6 +800,11 @@ fn run_timeout(cmd: &str, args: &[&str], secs: u64) -> Result<std::process::Outp
         .map_err(|e| format!("{cmd}: {e}"))
 }
 
+/// Remove one PipeWire link by id (fabric reconcile). A link already gone is not a failure.
+pub(crate) fn unlink(id: u32) -> Result<(), String> {
+    pw_link(&["-d", &id.to_string()])
+}
+
 fn pw_link(args: &[&str]) -> Result<(), String> {
     // pw-link can block for a long time if a RAOP sink is asleep or a crossed
     // channel pair is requested; never let that freeze the console.
@@ -903,6 +957,9 @@ struct Saved {
     /// Each speaker's own level as the user left it (by `level_key`).
     #[serde(default)]
     levels: BTreeMap<String, f32>,
+    /// A player's own speakers ("music", "spoken"); a player without an entry uses outputs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    per_source: BTreeMap<String, Vec<String>>,
 }
 
 pub struct Out {
@@ -919,6 +976,8 @@ pub struct Out {
     gone: Mutex<BTreeMap<String, std::time::Instant>>,
     /// The user's level per speaker (`level_key`), saved with the choice.
     levels: Mutex<BTreeMap<String, f32>>,
+    /// A player's own speakers, by source id (see Saved::per_source).
+    per: Mutex<BTreeMap<String, Vec<String>>>,
 }
 
 fn pause_player(on: bool) -> bool {
@@ -945,11 +1004,17 @@ impl Out {
         self.want.lock().unwrap().clone()
     }
 
-    /// The outputs the players use now, as (sink node name, label): the chosen ones that are
-    /// present, else the DAC (from the last graph read; no PipeWire call).
-    pub fn current_targets(&self) -> Vec<(String, String)> {
+    /// Each player's own speakers (by source id); a player without an entry uses the default.
+    pub fn overrides(&self) -> BTreeMap<String, Vec<String>> {
+        self.per.lock().unwrap().clone()
+    }
+
+    /// The speakers one source plays on now, as (sink node name, label): its own or the default
+    /// choice, the ones present, else the DAC (from the last graph read; no PipeWire call).
+    pub fn targets_for(&self, src: Source) -> Vec<(String, String)> {
         let g = self.last.lock().unwrap().clone();
-        effective(&g, &self.wanted(), &self.dac())
+        let want = targets_for_source(src, &self.wanted(), &self.overrides());
+        effective(&g, &want, &self.dac())
             .into_iter()
             .map(|n| {
                 let l = labels_for(&g, std::slice::from_ref(&n));
@@ -958,8 +1023,26 @@ impl Out {
             .collect()
     }
 
-    /// Choose the outputs (sink node names). Empty means the DAC.
-    pub fn set(&self, names: Vec<String>) -> Result<Value, String> {
+    /// Chosen speakers (default or a player's own) that are not in PipeWire now.
+    pub fn missing(&self) -> Vec<String> {
+        let g = self.last.lock().unwrap().clone();
+        let mut all: BTreeSet<String> = self.wanted().into_iter().collect();
+        for v in self.overrides().into_values() {
+            all.extend(v);
+        }
+        all.into_iter()
+            .filter(|w| !g.sinks.iter().any(|s| &s.name == w))
+            .collect()
+    }
+
+    /// Choose the outputs for every player (source None: the default list; empty means the
+    /// DAC), or one player's own list (names None or empty: that player follows the default).
+    pub fn set_for(
+        &self,
+        source: Option<Source>,
+        names: Option<Vec<String>>,
+    ) -> Result<Value, String> {
+        let names = names.unwrap_or_default();
         let mut v: Vec<String> = vec![];
         for n in names {
             if n.is_empty() || n.len() > 200 || n.contains('\n') {
@@ -972,14 +1055,28 @@ impl Out {
         if v.len() > 4 {
             return Err("at most 4 outputs at once".into());
         }
-        *self.want.lock().unwrap() = v.clone();
+        match source {
+            None => *self.want.lock().unwrap() = v.clone(),
+            Some(s) if !v.is_empty() => {
+                self.per
+                    .lock()
+                    .unwrap()
+                    .insert(s.id().to_string(), v.clone());
+            }
+            Some(s) => {
+                self.per.lock().unwrap().remove(s.id());
+            }
+        }
         self.save()?;
         let dac = self.dac();
+        // The music player's stream always exists (MPD keeps it open), so its links tell
+        // whether the routing took; Spoken has a stream only while it plays.
+        let music_want = || targets_for_source(Source::Music, &self.wanted(), &self.overrides());
         let mut err = None;
         let mut g = Graph::default();
         for i in 0..5 {
             g = self.apply();
-            let targets = effective(&g, &self.wanted(), &dac);
+            let targets = effective(&g, &music_want(), &dac);
             err = route_gap(&g, &targets);
             if err.is_none() {
                 break;
@@ -988,7 +1085,11 @@ impl Out {
                 std::thread::sleep(Duration::from_millis(250));
             }
         }
-        let targets = effective(&g, &self.wanted(), &dac);
+        let shown = match source {
+            Some(s) => targets_for_source(s, &self.wanted(), &self.overrides()),
+            None => self.wanted(),
+        };
+        let targets = effective(&g, &shown, &dac);
         let where_ = if targets.is_empty() {
             "no output".to_string()
         } else {
@@ -998,8 +1099,13 @@ impl Out {
             self.app.event("error", format!("music output: {e}"));
             return Err(e);
         }
+        let who = match source {
+            Some(s) if !v.is_empty() => format!("{} output", s.id()),
+            Some(s) => format!("{} output (follows all players)", s.id()),
+            None => "music output".to_string(),
+        };
         self.app
-            .event("info", format!("music output: playing on {where_}"));
+            .event("info", format!("{who}: playing on {where_}"));
         Ok(self.json())
     }
 
@@ -1007,6 +1113,7 @@ impl Out {
         let txt = serde_json::to_string_pretty(&Saved {
             outputs: self.wanted(),
             levels: self.levels.lock().unwrap().clone(),
+            per_source: self.overrides(),
         })
         .unwrap_or_default();
         if let Some(d) = self.path.parent() {
@@ -1075,12 +1182,18 @@ impl Out {
             return self.last.lock().unwrap().clone();
         };
         let g = parse(&v, &dac);
-        // One routing for every source (see `targets_for_source`).
-        let targets = targets_for_source(Source::Player, &effective(&g, &self.wanted(), &dac));
-        // A speaker with a running Output chain is fed through it (eq.rs); with none, nothing changes.
+        // Each player stream on its own speakers (see targets_for_source). A speaker with a
+        // running Output chain is fed through it (eq.rs); with none, nothing changes.
+        let (want, per) = (self.wanted(), self.overrides());
         let routes = crate::eq::routes();
-        let routed = through_chains(&g, &targets, &routes);
-        let (mut add, mut rm) = plan(&g, &routed);
+        let per_src = |s: Source| {
+            through_chains(
+                &g,
+                &effective(&g, &targets_for_source(s, &want, &per), &dac),
+                &routes,
+            )
+        };
+        let (mut add, mut rm) = plan_per(&g, &per_src);
         let (cadd, crm) = plan_chains(&g, &routes);
         add.extend(cadd);
         rm.extend(crm);
@@ -1164,6 +1277,19 @@ impl Out {
         let want = self.wanted();
         let eff = effective(&g, &want, &dac);
         let act = active(&g);
+        let per = self.overrides();
+        let per_json: serde_json::Map<String, Value> = [Source::Music, Source::Spoken]
+            .into_iter()
+            .map(|src| {
+                (
+                    src.id().to_string(),
+                    json!({
+                        "override": per.get(src.id()),
+                        "used": effective(&g, &targets_for_source(src, &want, &per), &dac),
+                    }),
+                )
+            })
+            .collect();
         let caps = |card: Option<u32>| {
             card.and_then(|c| std::fs::read_to_string(format!("/proc/asound/card{c}/stream0")).ok())
                 .map(|t| usb_caps(&t))
@@ -1192,6 +1318,8 @@ impl Out {
             "outputs": outs, "chosen": want, "used": eff, "active": act, "missing": missing,
             "dac": dac, "player_linked": !g.players.is_empty(),
             "unclaimed_cards": self.unclaimed.lock().unwrap().clone(),
+            "default": want,
+            "per_source": per_json,
         })
     }
 }
@@ -1213,6 +1341,7 @@ pub fn init(app: Arc<App>) {
         apply_lock: Mutex::new(()),
         gone: Mutex::new(BTreeMap::new()),
         levels: Mutex::new(saved.levels),
+        per: Mutex::new(saved.per_source),
     });
     let _ = OUT.set(o.clone());
     let _ = START.set(std::time::Instant::now());
@@ -1567,8 +1696,8 @@ mod tests {
     #[test]
     fn one_routing_for_every_source() {
         let common = vec!["raop_sink.Dining.local".to_string(), DAC.to_string()];
-        for src in [Source::Player, Source::Synth] {
-            assert_eq!(targets_for_source(src, &common), common);
+        for src in [Source::Music, Source::Spoken] {
+            assert_eq!(targets_for_source(src, &common, &BTreeMap::new()), common);
         }
     }
 
@@ -1728,5 +1857,79 @@ mod tests {
         let (_, rm) = plan(&g, &[]);
         // With no targets the player's links go; the chain's output link to the speaker stays.
         assert_eq!(rm, vec![900, 901]);
+    }
+
+    fn two_player_fixture() -> Value {
+        json!([
+            {"id": 96, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": DAC, "node.description": "Allo Katana"}}},
+            {"id": 300, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.Office.local", "node.description": "Office", "device.api": "raop"}}},
+            {"id": 165, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "mpd.Trillium Base player"}}},
+            {"id": 166, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio", "node.name": "tbase.spoken"}}},
+            {"id": 50, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FL"}}},
+            {"id": 53, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 165, "audio.channel": "FR"}}},
+            {"id": 60, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 166, "audio.channel": "FL"}}},
+            {"id": 63, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {"node.id": 166, "audio.channel": "FR"}}},
+            {"id": 11, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 96, "audio.channel": "FL"}}},
+            {"id": 10, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 96, "audio.channel": "FR"}}},
+            {"id": 30, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 300, "audio.channel": "FL"}}},
+            {"id": 31, "type": "PipeWire:Interface:Port", "info": {"direction": "input", "props": {"node.id": 300, "audio.channel": "FR"}}},
+            {"id": 900, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 50, "input-port-id": 11}},
+            {"id": 901, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 53, "input-port-id": 10}},
+            {"id": 910, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 60, "input-port-id": 11}},
+            {"id": 911, "type": "PipeWire:Interface:Link", "info": {"output-port-id": 63, "input-port-id": 10}}
+        ])
+    }
+
+    #[test]
+    fn per_player_plan_links_each_player_only_to_its_own_speakers() {
+        let g = parse(&two_player_fixture(), DAC);
+        assert_eq!(g.players.len(), 2);
+        let office = "raop_sink.Office.local".to_string();
+        // Music to Office, Spoken stays on the DAC: Music's DAC links go, Music gains Office,
+        // Spoken is untouched and never linked to Office.
+        let t = |s: Source| match s {
+            Source::Music => vec![office.clone()],
+            _ => vec![DAC.to_string()],
+        };
+        let (add, rm) = plan_per(&g, &t);
+        assert_eq!(add, vec![(50, 30), (53, 31)]);
+        assert_eq!(rm, vec![900, 901]);
+        // The same targets for both: the old all-to-all plan.
+        assert_eq!(plan(&g, &[DAC.to_string()]), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_player_without_its_own_list_follows_the_default() {
+        let mut per = BTreeMap::new();
+        let common = vec![DAC.to_string()];
+        assert_eq!(targets_for_source(Source::Spoken, &common, &per), common);
+        per.insert(
+            "spoken".to_string(),
+            vec!["raop_sink.Office.local".to_string()],
+        );
+        assert_eq!(
+            targets_for_source(Source::Spoken, &common, &per),
+            vec!["raop_sink.Office.local".to_string()]
+        );
+        assert_eq!(targets_for_source(Source::Music, &common, &per), common);
+        per.insert("music".to_string(), vec![]);
+        assert_eq!(
+            targets_for_source(Source::Music, &common, &per),
+            common,
+            "an empty list follows the default"
+        );
+    }
+
+    #[test]
+    fn streams_map_to_their_sources_and_old_saved_files_still_load() {
+        assert_eq!(
+            Source::of_stream("mpd.Trillium Base player"),
+            Some(Source::Music)
+        );
+        assert_eq!(Source::of_stream("tbase.spoken"), Some(Source::Spoken));
+        assert_eq!(Source::of_stream("pw-cat"), None);
+        let old: Saved = serde_json::from_str(r#"{"outputs":["x"],"levels":{}}"#).unwrap();
+        assert!(old.per_source.is_empty());
+        assert_eq!(old.outputs, vec!["x".to_string()]);
     }
 }

@@ -33,3 +33,48 @@ The synth is never arbitrated (it plays on the DAC with its own master and limit
 Each player gets its own destination list (the seam is `music_out::targets_for_source`), so Music can play on Office while Spoken plays on the headphones. The arbiter already handles this: claims on disjoint destinations coexist, claims on a shared destination hand off. The AirPlay receiver then becomes a routed, arbitrated owner.
 
 Volumes are never changed by any of this.
+
+
+## Step 2: per-player speakers and the signal fabric
+
+**Per-player speakers.** Every player has its own speakers: the default list (the Speakers
+sheet with "All players") or its own list (the "Music" or "Spoken" pill). The choice is saved
+in `music/outputs.json` as `per_source` next to `outputs`; files without it load unchanged and
+every player follows the default. `music_out::plan_per` links each player stream only to its
+own speakers, so one player is never linked to another's.
+
+- `GET /api/v1/music/outputs` adds `default` and `per_source: {music|spoken: {override, used}}`.
+- `PUT /api/v1/music/outputs` takes `{outputs}` (the default, as before) or
+  `{source: "music"|"spoken", outputs: [...] | null | "inherit"}` (null or "inherit": follow the default).
+- The arbiter claims each player's own speakers (Hooks::dests(kind)): on shared speakers the
+  players hand off as in Step 1; on different speakers they play side by side. When a player's
+  speakers change while it plays, reconcile moves it and hands off where they now overlap.
+
+**The signal fabric** (fabric.rs). `GET /api/v1/fabric` reads the PipeWire graph and the
+console state and returns:
+
+- origins: player, radio, synth, airplay_rx, aes67_rx, input, or stream (anything else),
+  each with state, tags, targets and its PipeWire node;
+- destinations: dac, airplay_tx, aes67_tx (mode mix), remote_trillium, output_chain or local, each
+  with owner (from the arbiter), health (streaming, idle, stalled, disconnected) and mode;
+- links between them, each tracked (the console's routing made it) or not;
+- orphans: an untracked Spoken stream (stop), a player linked to speakers it should not play on
+  (unlink), the AirPlay receiver mixing into speakers a player owns (unlink), and streams the
+  console does not know (report only).
+
+`POST /api/v1/fabric/reconcile` unlinks orphan links, stops an untracked Spoken stream (only a
+pw-cat child of the daemon), and reapplies routing. It never touches a volume or level. The
+CLI is `trillium-base fabric [show|json|reconcile]`; the console has a Signal fabric view
+(Settings, the ⋯ on the Now Playing chip and the Speakers sheet).
+
+## North star
+
+- **One playback engine, many sessions.** Music, Radio, Listen takes and Spoken become
+  sessions of a common engine; the UI variants come from tags on a session, not from separate
+  players. Several sessions can run at once, each on its own destinations.
+- **AES67 streams as first-class sources and destinations.** Ethernet receivers and senders sit
+  in the fabric beside the DAC and AirPlay, routable from the same Speakers sheet.
+- **Remote Trillium endpoints.** Another Trillium Base or Trillium Zero is a destination (and
+  a source) with owner and health like any local speaker.
+- **Server-side fabric overview.** The daemon owns the whole picture: what plays where, what
+  is linked, and what nobody tracks, with reconcile as the one repair path (no ad-hoc fixes).

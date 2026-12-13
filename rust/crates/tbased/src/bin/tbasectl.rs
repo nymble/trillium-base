@@ -397,6 +397,7 @@ fn main() {
         ["engines", rest @ ..] => engines_cli(rest),
         ["music", rest @ ..] => music_cli::run(rest, &http),
         ["playback", rest @ ..] => playback_cli(rest),
+        ["fabric", rest @ ..] => fabric_cli(rest),
         ["eq", rest @ ..] => eq_cli::run(rest, &|m, p, b| http_timeout(m, p, b, 40)),
         ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
         ["net", "show"] => out(http("GET", "/aoip", None).map(|b| {
@@ -1509,6 +1510,72 @@ fn playback_cli(args: &[&str]) {
         )),
         _ => die(format!(
             "usage: {} playback [show | json | stop [music|spoken]]",
+            prog()
+        )),
+    }
+}
+
+fn fabric_cli(args: &[&str]) {
+    match args {
+        [] | ["show"] => {
+            let v = get_json("/fabric");
+            let txt = |x: &serde_json::Value| x.as_str().unwrap_or("").to_string();
+            println!("Origins:");
+            for o in v["origins"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "  {:<11} {:<28} {:<8} -> {}",
+                    txt(&o["kind"]),
+                    txt(&o["label"]),
+                    txt(&o["state"]),
+                    o["targets"]
+                        .as_array()
+                        .map(|t| t.iter().map(txt).collect::<Vec<_>>().join(", "))
+                        .unwrap_or_default()
+                );
+            }
+            println!("Destinations:");
+            for d in v["destinations"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "  {:<15} {:<28} {:<12} owner {}",
+                    txt(&d["kind"]),
+                    txt(&d["label"]),
+                    txt(&d["health"]),
+                    d["owner"].as_str().unwrap_or("-")
+                );
+            }
+            println!("Links:");
+            for l in v["links"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "  {} -> {}{}",
+                    txt(&l["origin"]),
+                    txt(&l["destination"]),
+                    if l["tracked"].as_bool() == Some(true) {
+                        ""
+                    } else {
+                        "  (untracked)"
+                    }
+                );
+            }
+            let orphans = v["orphans"].as_array().cloned().unwrap_or_default();
+            if orphans.is_empty() {
+                println!("No orphans.");
+            } else {
+                println!("Orphans (fix with: {} fabric reconcile):", prog());
+                for o in orphans {
+                    println!(
+                        "  [{}] {}: {} {}",
+                        txt(&o["action"]),
+                        txt(&o["origin"]),
+                        txt(&o["what"]),
+                        txt(&o["detail"])
+                    );
+                }
+            }
+        }
+        ["json"] => out(http("GET", "/fabric", None)),
+        ["reconcile"] => out(http("POST", "/fabric/reconcile", Some("{}".into()))),
+        _ => die(format!(
+            "usage: {} fabric [show | json | reconcile]",
             prog()
         )),
     }

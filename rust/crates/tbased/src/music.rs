@@ -346,6 +346,17 @@ pub fn now_title() -> Option<String> {
     })
 }
 
+/// (state, the current item is a stream such as radio, title) of the player, for the fabric.
+pub fn now_brief() -> Option<(String, bool, String)> {
+    let m = svc().ok()?;
+    let p = player_json(&m);
+    Some((
+        p["state"].as_str().unwrap_or("").to_string(),
+        p["current"]["stream"].as_bool().unwrap_or(false),
+        p["current"]["title"].as_str().unwrap_or("").to_string(),
+    ))
+}
+
 /// (state, volume, decoder rate) of the player, for the bit-perfect controller.
 pub fn player_brief() -> Option<(String, i64, u32)> {
     let m = svc().ok()?;
@@ -2070,13 +2081,47 @@ async fn outputs_get() -> R {
 
 #[derive(Deserialize)]
 struct OutBody {
+    /// Sink names; for a player's own list, null or "inherit" follows the default again.
     #[serde(default)]
-    outputs: Vec<String>,
+    outputs: Value,
+    /// "music" or "spoken" for that player's own speakers; absent for every player.
+    #[serde(default)]
+    source: Option<String>,
+}
+
+/// The output list of a PUT: None means follow the default (a player's own list only).
+fn out_names(v: &Value) -> Result<Option<Vec<String>>, String> {
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) if s == "inherit" => Ok(None),
+        Value::Array(a) => a
+            .iter()
+            .map(|x| {
+                x.as_str()
+                    .map(str::to_string)
+                    .ok_or("outputs: names".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        _ => Err("outputs: a list of output names, null or inherit".into()),
+    }
 }
 
 async fn outputs_put(Json(b): Json<OutBody>) -> R {
     let o = crate::music_out::get().ok_or_else(|| bad("outputs not started"))?;
-    match tokio::task::spawn_blocking(move || o.set(b.outputs)).await {
+    let source = match b.source.as_deref() {
+        None | Some("") | Some("all") | Some("default") => None,
+        Some(s) => {
+            Some(crate::music_out::Source::parse(s).ok_or_else(|| bad("source: music or spoken"))?)
+        }
+    };
+    let names = out_names(&b.outputs).map_err(bad)?;
+    let names = if source.is_none() {
+        Some(names.unwrap_or_default())
+    } else {
+        names
+    };
+    match tokio::task::spawn_blocking(move || o.set_for(source, names)).await {
         Ok(Ok(v)) => Ok(Json(v)),
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),

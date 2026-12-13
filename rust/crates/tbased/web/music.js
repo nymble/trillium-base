@@ -319,8 +319,47 @@ async function muOutputs() {
     if (x.kind === "dac") return bindMusicCtl(el);
     bindCtl(el, "out:" + x.name, (v) => api("PUT", "/music/outputs/volume", { name: x.name, volume: v / 100 }), (v, e) => { const sv = e.parentElement.querySelector(".sv"); if (sv) sv.textContent = v + "%"; });
   });
+  muScope(d, o, close);
   d.addEventListener("cancel", close);
   d.showModal();
+}
+
+// Per-player speakers (additive): the scope pills choose whether "Play here" sets every
+// player's speakers or one player's own; the Fabric view shows the whole signal graph.
+function muScope(d, o, close) {
+  const ok = $('[data-x="ok"]', d);
+  if (!ok || !o) return;
+  const forAll = ok.onclick;
+  const boxes = () => $$("input[type=checkbox]", d);
+  const initial = boxes().map((c) => c.checked);
+  const per = o.per_source || {};
+  const NAMES = { music: "Music", spoken: "Spoken" };
+  const bar = document.createElement("div");
+  bar.className = "mu-scope";
+  bar.innerHTML = '<button type="button" class="np-btn on" data-s="">All players</button><button type="button" class="np-btn" data-s="music">Music</button><button type="button" class="np-btn" data-s="spoken">Spoken</button>'
+    + '<button type="button" class="np-btn hidden" data-inherit="1">Follow All players</button><a class="mu-scope-link" href="#fabric">Fabric ›</a>';
+  const h = d.querySelector("h1, h2, h3");
+  if (h) h.after(bar); else d.prepend(bar);
+  let scope = "";
+  const put = async (body, msg) => {
+    try { const r = await api("PUT", "/music/outputs", body); close(); MU.st = MU.st || {}; MU.st.outputs = r; muBar(); toast(msg); } catch (e) { fail(e); }
+  };
+  const pick = (s) => {
+    scope = s;
+    $$("[data-s]", bar).forEach((b) => b.classList.toggle("on", b.dataset.s === s));
+    const p = per[s];
+    $("[data-inherit]", bar).classList.toggle("hidden", !(p && p.override && p.override.length));
+    if (!s) boxes().forEach((c, i) => (c.checked = initial[i]));
+    else { const list = (p && ((p.override && p.override.length && p.override) || p.used)) || []; boxes().forEach((c) => (c.checked = list.includes(c.value))); }
+    ok.onclick = s ? () => {
+      const v = boxes().filter((c) => c.checked).map((c) => c.value);
+      if (!v.length) return toast("Pick at least one output", true);
+      put({ source: s, outputs: v }, NAMES[s] + " plays on its own speakers");
+    } : forAll;
+  };
+  $$("[data-s]", bar).forEach((b) => (b.onclick = () => pick(b.dataset.s)));
+  $("[data-inherit]", bar).onclick = () => put({ source: scope, outputs: null }, NAMES[scope] + " follows All players");
+  $(".mu-scope-link", bar).onclick = () => close();
 }
 
 // ------------------------------------------------------------------ page

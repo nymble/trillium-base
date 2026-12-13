@@ -312,6 +312,7 @@ function onPlayback(p) {
   const more = act.length > 1 ? ` + ${act.length - 1}` : "";
   el.innerHTML = `<a class="np-main" href="#${PB_PAGE[a.kind] || "music"}" title="${esc(`${a.label}: ${a.title || ""} on ${where}`)}"><span class="np-k">${esc(a.label)}</span><span class="np-t">${esc(a.title || "Playing")}</span><span class="np-w">${esc(where)}${more}</span></a>`
     + (parked ? `<button type="button" class="np-btn" data-np-switch="${esc(parked.kind)}" title="Switch back to ${esc(parked.label)} (pauses ${esc(a.label)})">⇄ ${esc(parked.label)}</button>` : "")
+    + '<a class="np-btn" href="#fabric" title="Signal fabric: who plays where" aria-label="Signal fabric">⋯</a>'
     + `<button type="button" class="np-btn" data-np-stop="${esc(a.kind)}" title="Stop ${esc(a.label)} (the position is kept)" aria-label="Stop ${esc(a.label)}">■</button>`;
   el.classList.remove("hidden");
   pbNote();
@@ -524,9 +525,9 @@ window.addEventListener("hashchange", () => {
   render();
 });
 
-const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", firmware: "Firmware", eq: "Output chain", settings: "Settings" };
+const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", firmware: "Firmware", eq: "Output chain", settings: "Settings", fabric: "Signal fabric" };
 // Views reached from inside another view: the nav highlights the parent, and the page shows a way back.
-const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds", eq: "settings" };
+const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds", eq: "settings", fabric: "settings" };
 function render() {
   // Console apps own sub-routes under their page ("#spoken/item/…"); the nav highlights the page.
   const navView = PARENT[S.view] || (S.view.includes("/") ? S.view.split("/")[0] : S.view);
@@ -534,7 +535,7 @@ function render() {
   document.body.dataset.view = navView;
   $$("#nav a").forEach((a) => { const on = a.dataset.view === navView; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   document.title = `${VIEW_TITLE[S.view] || VIEW_TITLE[navView] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
-  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, eq: renderEq, settings: renderSettings };
+  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, eq: renderEq, settings: renderSettings, fabric: renderFabric };
   const app = APPS.list.find((a) => a.page === navView && a.enabled);
   if (app && !views[S.view]) {
     if (APPS.pages[navView]) APPS.pages[navView](S.view.slice(navView.length + 1));
@@ -594,6 +595,30 @@ function head(title, sub, right = "") {
   const up = PARENT[S.view];
   const crumb = up ? `<a class="crumb" href="#${up}">‹ ${esc(VIEW_TITLE[up])}</a>` : "";
   return `<div class="page-head"><div>${crumb}<h1>${esc(title)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="spacer"></div>${right}</div>`;
+}
+
+// ------------------------------------------------------------------ fabric (additive view)
+const FB = { timer: null };
+async function renderFabric() {
+  let f;
+  try { f = await get("/fabric"); } catch (e) { fail(e); return; }
+  if (S.view !== "fabric") return;
+  const t = (rows, cols) => '<div class="tbl-scroll"><table><thead><tr>' + cols.map((c) => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>" + (rows.length ? rows.join("") : '<tr><td colspan="' + cols.length + '" class="muted">None</td></tr>') + "</tbody></table></div>";
+  const tr = (cells) => "<tr>" + cells.map((c) => "<td>" + esc(c == null ? "" : String(c)) + "</td>").join("") + "</tr>";
+  const oLabel = {}; (f.origins || []).forEach((o) => (oLabel[o.id] = o.label || o.id));
+  const dLabel = {}; (f.destinations || []).forEach((d) => (dLabel[d.name] = d.label || d.name));
+  const orphans = f.orphans || [];
+  const html = head("Signal fabric", "Every source, every destination and the links between them.", '<button class="btn" id="fb-reconcile"' + (orphans.length ? "" : " disabled") + ">Reconcile</button>")
+    + '<div class="card"><h3>Sources</h3>' + t((f.origins || []).map((o) => tr([o.kind, o.label, o.state, (o.tags || []).join(" "), (o.targets || []).map((x) => dLabel[x] || x).join(", "), o.pipewire_node])), ["Kind", "Source", "State", "Tags", "Plays on", "Node"]) + "</div>"
+    + '<div class="card"><h3>Destinations</h3>' + t((f.destinations || []).map((d) => tr([d.kind, d.label, d.health, d.owner || "", d.mode])), ["Kind", "Destination", "Health", "Owner", "Mode"]) + "</div>"
+    + '<div class="card"><h3>Links</h3>' + t((f.links || []).map((l) => tr([oLabel[l.origin] || l.origin, dLabel[l.destination] || l.destination, l.tracked ? "yes" : "no (orphan)"])), ["From", "To", "Tracked"]) + "</div>"
+    + '<div class="card"><h3>Orphans</h3>' + t(orphans.map((o) => tr([o.what, oLabel[o.origin] || o.origin, o.destination ? (dLabel[o.destination] || o.destination) : "", o.action, o.detail])), ["What", "From", "To", "Fix", "Detail"]) + "</div>";
+  const root = $("#main");
+  if (root) root.innerHTML = html;
+  const b = $("#fb-reconcile");
+  if (b) b.onclick = async () => { b.disabled = true; try { const r = await post("/fabric/reconcile"); toast("Reconciled: " + (r.actions || []).length + " action(s)"); renderFabric(); } catch (e) { fail(e); b.disabled = false; } };
+  clearInterval(FB.timer);
+  FB.timer = setInterval(() => { if (S.view !== "fabric") { clearInterval(FB.timer); FB.timer = null; return; } if (!document.hidden) renderFabric(); }, 3000);
 }
 
 // ------------------------------------------------------------------ overview

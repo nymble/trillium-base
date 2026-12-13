@@ -19,6 +19,7 @@ mod engines;
 mod eq;
 mod eqdsp;
 mod eqmeasure;
+mod fabric;
 mod firmware;
 mod firstrun;
 mod identity;
