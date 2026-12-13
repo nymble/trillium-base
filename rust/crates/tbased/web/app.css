@@ -629,3 +629,17 @@ dialog.dlg .row .btn.primary { order: 2; }
 .np-btn { border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; padding: 2px 6px; border-radius: var(--r-pill); cursor: pointer; flex: none; }
 .np-btn:hover, .np-btn:focus-visible { background: rgba(127, 127, 127, 0.18); }
 .pb-note { font-size: 12px; padding: 6px 10px; margin: 0 0 10px; border-radius: 8px; background: var(--panel); }
+
+/* Header: the Now playing chip has its own grid area, so it never pushes the level or the
+   actions over the brand; on narrow windows it moves to its own compact row. */
+.top { grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content) auto auto; grid-template-areas: "brand chips np master actions"; }
+.top > .brand { min-width: max-content; flex-shrink: 0; }
+.top > .np-chip { grid-area: np; justify-self: end; max-width: 100%; }
+@media (max-width: 1380px) {
+  .top { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "brand . master actions" "chips chips np np"; }
+}
+@media (max-width: 760px) {
+  .top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand actions" "master master" "np np"; }
+  .top > .brand { min-width: 0; }
+  .top > .np-chip { justify-self: stretch; max-width: none; }
+}
