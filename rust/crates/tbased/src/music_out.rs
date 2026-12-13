@@ -927,6 +927,41 @@ pub fn alsa_cards(text: &str) -> Vec<(u32, String, String)> {
     v
 }
 
+/// USB sound cards the kernel lists that PipeWire has not taken up: (card, id, name).
+pub fn unclaimed_usb(
+    cards: Vec<(u32, String, String)>,
+    claimed: &BTreeSet<u32>,
+    is_usb: impl Fn(u32) -> bool,
+) -> Vec<(u32, String, String)> {
+    cards
+        .into_iter()
+        .filter(|(n, _, _)| is_usb(*n) && !claimed.contains(n))
+        .collect()
+}
+
+fn card_is_usb(n: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/asound/card{n}/usbid")).is_ok()
+}
+
+/// Unclaimed USB sound card numbers from a fresh read of the graph (for a restart's report).
+pub fn unclaimed_usb_now() -> Vec<u32> {
+    let dac = get().map(|o| o.dac()).unwrap_or_default();
+    let claimed: BTreeSet<u32> = dump()
+        .map(|v| {
+            parse(&v, &dac)
+                .devices
+                .iter()
+                .filter_map(|d| d.card)
+                .collect()
+        })
+        .unwrap_or_default();
+    let cards = alsa_cards(&std::fs::read_to_string("/proc/asound/cards").unwrap_or_default());
+    unclaimed_usb(cards, &claimed, card_is_usb)
+        .into_iter()
+        .map(|c| c.0)
+        .collect()
+}
+
 /// USB audio stream capabilities (`/proc/asound/cardN/stream0`): "2 out, 2 in; 44.1-192 kHz; 24-bit".
 pub fn usb_caps(text: &str) -> Value {
     let mut out = json!({});
@@ -1447,33 +1482,56 @@ pub fn init(app: Arc<App>) {
                     raop_last.insert(n.clone(), now_i);
                 }
                 sinks = snk;
-                // Every ~10 s: kernel sound cards PipeWire has not taken up.
-                if last_cards.elapsed() >= Duration::from_secs(10) {
+                // Kernel sound cards PipeWire has not taken up: every ~10 s, every LOOP while one
+                // is being watched for the automatic nudge (audio_recover).
+                let watching = crate::audio_recover::with_machine(|m, _| m.tracking() > 0);
+                let every = if watching { LOOP } else { Duration::from_secs(10) };
+                if last_cards.elapsed() >= every {
                     last_cards = std::time::Instant::now();
                     let cards = alsa_cards(&std::fs::read_to_string("/proc/asound/cards").unwrap_or_default());
                     let claimed: BTreeSet<u32> = g.devices.iter().filter_map(|d| d.card).collect();
+                    // HDMI cards without a profile are normal; only USB ones are reported.
+                    let list = unclaimed_usb(cards, &claimed, card_is_usb);
                     let mut un = vec![];
-                    for (n, id, long) in cards {
-                        // HDMI cards without a profile are normal; only report USB ones.
-                        let usb = std::fs::read_to_string(format!("/proc/asound/card{n}/usbid")).is_ok();
-                        if usb && !claimed.contains(&n) {
-                            if !cards_seen.contains(&n) {
-                                o.app.event("warn", format!("sound card {n} ({long}) is attached but PipeWire has not set it up; restart audio devices (Settings) or replug it"));
-                                cards_seen.insert(n);
-                            }
-                            un.push(json!({ "card": n, "id": id, "name": long }));
-                        } else {
-                            cards_seen.remove(&n);
+                    for (n, id, long) in &list {
+                        if !cards_seen.contains(n) {
+                            o.app.event("warn", format!("sound card {n} ({long}) is attached but PipeWire has not set it up; restart audio devices (Settings) or replug it"));
+                            cards_seen.insert(*n);
                         }
+                        un.push(json!({ "card": n, "id": id, "name": long }));
                     }
+                    cards_seen.retain(|n| list.iter().any(|c| c.0 == *n));
                     *o.unclaimed.lock().unwrap() = un;
+                    let keys: Vec<crate::audio_recover::CardKey> = list.iter().map(|c| (c.0, c.1.clone())).collect();
+                    let busy = crate::audio_recover::busy() || o.app.recorder.is_recording();
+                    let step = crate::audio_recover::with_machine(|m, now| m.observe(now, &keys, busy));
+                    let name = |k: &crate::audio_recover::CardKey| {
+                        let l = list.iter().find(|c| c.0 == k.0).map(|c| c.2.clone()).unwrap_or_else(|| k.1.clone());
+                        format!("{} ({l})", k.0)
+                    };
+                    for k in &step.recovered {
+                        o.app.event("info", format!("sound card {} is set up now", k.0));
+                    }
+                    for k in &step.gave_up {
+                        o.app.event("warn", format!("sound card {} is still not set up after the automatic restart of audio devices; replug it (no further automatic restarts for it)", name(k)));
+                    }
+                    if !step.nudge.is_empty() {
+                        let names: Vec<String> = step.nudge.iter().map(name).collect();
+                        o.app.event("warn", format!("sound card {} still not set up by PipeWire after {} s; restarting audio devices once (automatic, rate limited)", names.join(", "), crate::audio_recover::STUCK_MS / 1000));
+                        let app = o.app.clone();
+                        let _ = std::thread::Builder::new().name("audio-nudge".into()).spawn(move || {
+                            if let Err(e) = app.restart_audio_devices("auto") {
+                                app.event("warn", format!("automatic restart of audio devices skipped: {e}"));
+                            }
+                        });
+                    }
                 }
                 first = false;
                 // Wake when the PipeWire graph changes (live monitor), at the latest every
                 // LOOP_IDLE; without the monitor, poll every LOOP as before.
                 if crate::pwgraph::is_live() {
                     // Right after a move the watchdog above needs a look every LOOP.
-                    let wait = if o.moved.lock().unwrap().is_some() || !pending.is_empty() { LOOP } else { LOOP_IDLE };
+                    let wait = if o.moved.lock().unwrap().is_some() || !pending.is_empty() || crate::audio_recover::with_machine(|m, _| m.pending()) { LOOP } else { LOOP_IDLE };
                     let _ = crate::pwgraph::wait_change(gen, wait);
                     // Settle: a device or a stream arrives as a burst of objects.
                     std::thread::sleep(Duration::from_millis(150));
@@ -1612,6 +1670,21 @@ mod tests {
             labels_for(&g, &[DAC.to_string(), "raop_sink.Kitchen.local".into()]),
             "Allo Katana, Kitchen"
         );
+    }
+
+    #[test]
+    fn unclaimed_usb_skips_claimed_and_non_usb_cards() {
+        let cards = vec![
+            (0, "vc4hdmi0".to_string(), "vc4-hdmi-0".to_string()),
+            (3, "Katana".to_string(), "Allo Katana".to_string()),
+            (4, "Nano".to_string(), "Yeti Nano".to_string()),
+            (5, "U192k".to_string(), "UMIK-1".to_string()),
+        ];
+        let claimed: BTreeSet<u32> = [3, 4].into_iter().collect();
+        let un = unclaimed_usb(cards, &claimed, |n| n >= 4);
+        assert_eq!(un.len(), 1);
+        assert_eq!(un[0].0, 5);
+        assert_eq!(un[0].2, "UMIK-1");
     }
 
     #[test]

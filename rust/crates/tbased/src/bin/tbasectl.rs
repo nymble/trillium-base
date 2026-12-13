@@ -14,6 +14,9 @@
 //! tbasectl panic                all sound off
 //! tbasectl scenes | load NAME | save NAME
 //! tbasectl record on|off
+//! tbasectl record on --allow-missing   start even when an armed input is not attached
+//! tbasectl record ready                 armed inputs and whether each is attached
+//! tbasectl audio restart-devices|recovery   restart WirePlumber / show the last result
 //! tbasectl devices show [KEY]   Trillium Zero sensors (present / not fitted / running), note path, settings
 //! tbasectl measure strike [--rehearse]   one strike: Zero note-on, synth onset, acoustic onset (JSON result)
 //! tbasectl apps [list | show ID | validate FILE | enable ID | disable ID]   app manifests
@@ -309,6 +312,16 @@ fn main() {
             &format!("/scenes/{}/save", name.replace(' ', "%20")),
             Some("{}".into()),
         )),
+        ["record", "on", "--allow-missing"] => out(http(
+            "POST",
+            "/record",
+            Some("{\"on\":true,\"allow_missing\":true}".into()),
+        )),
+        ["record", "ready"] => out(http("GET", "/record/ready", None)),
+        ["audio", "restart-devices"] => {
+            out(http("POST", "/audio/restart-devices", Some("{}".into())))
+        }
+        ["audio", "recovery"] => out(http("GET", "/audio/restart-devices", None)),
         ["record", v] => out(http(
             "POST",
             "/record",
@@ -505,7 +518,7 @@ fn main() {
         )),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
             std::process::exit(2);
         }
     }

@@ -293,7 +293,7 @@ async function muOutputs() {
       <span class="grow"><span class="mu-t1">${esc(x.label)}${x.kind === "dac" ? ' <span class="muted small">(default)</span>' : ""}${ses(x)}</span>
       <span class="mu-t2">${esc([(x.channels || []).join(" "), caps(x.caps), x.latency ? `delay ${x.latency}` : "", x.active ? "playing now" : "", x.session && x.session.state === "stalled" ? x.session.reason : ""].filter(Boolean).join(" · "))}</span></span></label>${recon(x)}${slider(x)}</div>`;
   const airplay = groups.airplay ? "" : `<div class="mu-out-hint"><div class="muted small">AirPlay speakers appear here when the AirPlay sender is on (about 2 s delay; for listening, not playing live).</div><button class="btn ghost small" id="mu-ap-on">Find AirPlay speakers</button></div>`;
-  const un = (o.unclaimed_cards || []).map((c) => `<div class="mu-out-warn">Sound card ${c.card} (${esc(c.name)}) is attached but PipeWire has not set it up yet. Replug it, or restart audio devices.</div>`).join("");
+  const un = (o.unclaimed_cards || []).map((c) => `<div class="mu-out-warn">Sound card ${c.card} (${esc(c.name)}) is attached but PipeWire has not set it up yet. Replug it, or <button class="btn ghost small" data-restart-audio>Restart audio devices</button></div>`).join("");
   const miss = (o.missing || []).length ? `<div class="mu-out-warn">Chosen but not connected: ${o.missing.map(esc).join(", ")}. Playing on ${esc(muOutLabel(o))} meanwhile.</div>` : "";
   d.innerHTML = `<h3>Speakers</h3><div class="dlg-body">
     ${order.map((k) => `<div class="mu-out-group"><div class="mu-out-h muted small">${MU_KIND[k]}</div>${groups[k].map(row).join("")}</div>`).join("")}

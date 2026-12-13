@@ -69,6 +69,14 @@ struct Inner {
     input_adopted: bool,
     /// A take is about to start: armed inputs are connected ahead of it.
     input_warm: bool,
+    /// Pre-record meter lease (the Record page is open).
+    rec_preview: crate::record_ready::PreviewLease,
+    /// The lease was active at the last check (meter links were made for it).
+    rec_preview_on: bool,
+    /// Clip hold per input slot.
+    clip: crate::record_ready::ClipHold,
+    /// Armed stems and whether each is attached, refreshed about once a second.
+    armed: Vec<crate::record_ready::ArmedStem>,
     /// Which output port each meter input is linked to (client label, port name).
     meter_map: Vec<(String, String)>,
     meter_poll: Option<Instant>,
@@ -434,6 +442,10 @@ impl App {
                 input_links: vec![],
                 input_adopted: false,
                 input_warm: false,
+                rec_preview: Default::default(),
+                rec_preview_on: false,
+                clip: Default::default(),
+                armed: vec![],
             }),
         });
         app.apply_input_rt(&app.settings().input);
@@ -471,6 +483,12 @@ impl App {
         s.normalize();
         let graph = self.backend.graph();
         let taking = self.recorder.is_recording() || self.inner.lock().unwrap().input_warm;
+        let previewing = self
+            .inner
+            .lock()
+            .unwrap()
+            .rec_preview
+            .active(Instant::now());
         let mut ours_all: Vec<String> = Vec::new();
         let mut want: Vec<(String, String)> = vec![];
         let mut globs: Vec<String> = vec![];
@@ -482,7 +500,7 @@ impl App {
                 };
                 ours_all.extend(ours.iter().cloned());
                 globs.push(src.match_glob.trim().to_string());
-                if !input_in_use(src.monitor, src.record, taking) {
+                if !crate::record_ready::input_in_use(src.monitor, src.record, taking, previewing) {
                     continue;
                 }
                 any_in_use = true;
@@ -593,6 +611,115 @@ impl App {
             .unwrap_or(true)
     }
 
+    /// Armed stems cross-referenced against the live graph (no pactl call).
+    pub fn armed_stems_now(&self) -> Vec<crate::record_ready::ArmedStem> {
+        let mut s = self.settings().input;
+        s.normalize();
+        let live = crate::input_graph::group_sources(&self.backend.graph());
+        crate::record_ready::armed_stems(&s.sources, &live)
+    }
+
+    /// The Record page is open: keep armed inputs linked into their metering slots. They
+    /// reach the DAC only when their monitor flag is on (see audio::render_ext).
+    pub fn record_preview_touch(&self) {
+        let start = {
+            let mut g = self.inner.lock().unwrap();
+            let s = g.rec_preview.touch(Instant::now());
+            g.rec_preview_on = true;
+            s
+        };
+        if start {
+            self.connect_input();
+        }
+    }
+
+    /// About once a second: refresh which armed inputs are attached, and unlink the meter
+    /// links when the Record page stopped asking for them.
+    pub fn record_ready_tick(&self) {
+        let armed = self.armed_stems_now();
+        let ended = {
+            let mut g = self.inner.lock().unwrap();
+            g.armed = armed;
+            let on = g.rec_preview.active(Instant::now());
+            let ended = g.rec_preview_on && !on;
+            g.rec_preview_on = on;
+            ended
+        };
+        if ended {
+            self.connect_input();
+        }
+    }
+
+    /// Armed stems with attachment state, for the Record card.
+    pub fn record_ready_json(&self) -> Value {
+        let stems = self.armed_stems_now();
+        let previewing = self
+            .inner
+            .lock()
+            .unwrap()
+            .rec_preview
+            .active(Instant::now());
+        let missing = crate::record_ready::missing(&stems);
+        let warning = if missing.is_empty() {
+            Value::Null
+        } else {
+            json!(crate::record_ready::missing_message(
+                &missing,
+                &self.hostname
+            ))
+        };
+        json!({
+            "host": self.hostname,
+            "captures": format!("Record captures inputs attached to {} (USB and hardware on the unit), not this browser's microphone", self.hostname),
+            "preview": previewing,
+            "lease_s": crate::record_ready::PREVIEW_LEASE.as_secs(),
+            "gain_db": { "min": crate::record_ready::GAIN_MIN_DB, "max": crate::record_ready::GAIN_MAX_DB },
+            "stems": stems,
+            "missing": missing,
+            "warning": warning,
+        })
+    }
+
+    /// Restart WirePlumber ("Restart audio devices"), wait for it, and report. Volumes are
+    /// never changed. trigger: "manual" (console, tbasectl) or "auto" (the stuck-card nudge).
+    pub fn restart_audio_devices(&self, trigger: &str) -> Result<Value, String> {
+        if crate::audio_recover::busy() {
+            return Err("audio devices are already being restarted".into());
+        }
+        if trigger == "manual" {
+            crate::audio_recover::with_machine(|m, now| m.note_manual(now));
+        }
+        self.event(
+            "info",
+            format!(
+                "restarting audio devices ({trigger}): {}",
+                crate::audio_recover::UNIT
+            ),
+        );
+        let r = crate::audio_recover::restart_devices(
+            &crate::audio_recover::SystemdUser,
+            &crate::music_out::unclaimed_usb_now,
+            &std::thread::sleep,
+            trigger,
+        )?;
+        self.event(
+            if r.ok { "info" } else { "error" },
+            format!("restart audio devices: {}", r.message),
+        );
+        // Our own input links are made again on the new graph; the output loop redoes music's.
+        self.connect_input();
+        Ok(json!(r))
+    }
+
+    pub fn audio_recovery_json(&self) -> Value {
+        json!({
+            "busy": crate::audio_recover::busy(),
+            "last": crate::audio_recover::last(),
+            "auto": crate::audio_recover::with_machine(|m, now| m.json(now)),
+            "unit": crate::audio_recover::UNIT,
+        })
+    }
+
     pub fn input_json(&self) -> Value {
         let mut s = self.settings().input;
         s.normalize();
@@ -668,6 +795,7 @@ impl App {
                 "connected": connected,
                 "slot": slot,
                 "needs_monitor_confirm": live_s.info.needs_monitor_confirm,
+                "present": true,
                 "peak_db": slot.map(|k| [gain_to_db(peaks[k][0]), gain_to_db(peaks[k][1])]).unwrap_or([-120.0, -120.0]),
             }));
         }
@@ -687,7 +815,7 @@ impl App {
                 "match": c.match_glob, "client": "", "ports": [],
                 "enabled": c.enabled, "gain_db": c.gain_db, "record": c.record, "monitor": c.monitor,
                 "connected": [], "slot": Value::Null, "needs_monitor_confirm": true,
-                "peak_db": [-120.0, -120.0], "absent": true,
+                "peak_db": [-120.0, -120.0], "absent": true, "present": false,
             }));
         }
         let candidates: Vec<String> = self
@@ -1921,12 +2049,14 @@ impl App {
     }
 
     pub fn record(&self, on: bool) -> Result<Value, String> {
-        self.record_from(on, "auto")
+        self.record_from(on, "auto", false)
     }
 
     /// Start or stop a take. `from`: "auto" records the player (Music, Radio, Spoken) when it is
     /// playing and the synth otherwise; "player" or "synth" choose.
-    pub fn record_from(&self, on: bool, from: &str) -> Result<Value, String> {
+    /// A synth take with an armed input that is not attached is refused unless
+    /// allow_missing (its stem would be silent).
+    pub fn record_from(&self, on: bool, from: &str, allow_missing: bool) -> Result<Value, String> {
         if on {
             let s = self.settings();
             if !s.recording.enabled {
@@ -1954,6 +2084,23 @@ impl App {
                 .collect();
             let names: Vec<String> = stems.iter().map(|s| s.id.clone()).collect();
             let source = tbase_core::input::record_source_line(true, &names);
+            let player_now = match from {
+                "player" => true,
+                "synth" => false,
+                _ => {
+                    crate::music::player_brief().is_some_and(|b| b.0 == "play")
+                        || crate::spoken::is_playing()
+                }
+            };
+            if !player_now && !allow_missing && !stems.is_empty() {
+                let missing = crate::record_ready::missing(&self.armed_stems_now());
+                if !missing.is_empty() {
+                    return Err(crate::record_ready::missing_message(
+                        &missing,
+                        &self.hostname,
+                    ));
+                }
+            }
             // Armed inputs are connected only for a take: connect them first and give a USB
             // device a moment to start, so the take does not begin with its start-up gap.
             let before = self.inner.lock().unwrap().input_links.len();
@@ -2337,7 +2484,19 @@ impl App {
         let mut g = self.inner.lock().unwrap();
         let midi = std::mem::take(&mut g.midi_pending);
         let input_on = !g.input_links.is_empty();
-        let src_status: Vec<Value> = slots.iter().map(|(slot, s)| {
+        let now_i = Instant::now();
+        let clips: Vec<bool> = slots
+            .iter()
+            .map(|(slot, _)| g.clip.update(*slot, ip[*slot][0].max(ip[*slot][1]), now_i))
+            .collect();
+        let armed = g.armed.clone();
+        let previewing = g.rec_preview.active(now_i);
+        let missing: Vec<String> = armed
+            .iter()
+            .filter(|a| !a.present)
+            .map(|a| a.label.clone())
+            .collect();
+        let src_status: Vec<Value> = slots.iter().enumerate().map(|(i, (slot, s))| {
             json!({
                 "id": s.id,
                 "match": s.match_glob,
@@ -2348,12 +2507,14 @@ impl App {
                 "slot": slot,
                 "peak_db": [gain_to_db(ip[*slot][0]), gain_to_db(ip[*slot][1])],
                 "connected": self.shared.in_gain[*slot].load(Ordering::Relaxed) != 0 || s.enabled,
+                "clip": clips[i],
+                "present": armed.iter().find(|a| a.slot == *slot).map(|a| a.present),
             })
         }).collect();
         let any_mon = inp.sources.iter().any(|s| s.enabled && s.monitor);
         json!({
             "t": "status",
-            "input": { "connected": input_on, "peak_db": peak_db, "monitor": any_mon, "source": inp.source, "gain_db": inp.gain_db, "record": inp.record, "sources": src_status },
+            "input": { "connected": input_on, "peak_db": peak_db, "monitor": any_mon, "source": inp.source, "gain_db": inp.gain_db, "record": inp.record, "sources": src_status, "preview": previewing, "missing": missing },
             "voices": self.stats.voices.load(Ordering::Relaxed),
             "peak_db": [gain_to_db(pl), gain_to_db(pr)],
             "limiter_db": Stats::f32(&self.stats.limiter_db),
@@ -2790,10 +2951,6 @@ impl App {
 const INPUT_WARMUP_MS: u64 = 350;
 
 /// An input source is linked into the graph only while it is heard or recorded.
-pub fn input_in_use(monitor: bool, record: bool, taking: bool) -> bool {
-    monitor || (record && taking)
-}
-
 /// Background loops: realtime ring draining + status at 15 Hz; machine state every 2 s.
 pub fn spawn_loops(app: Arc<App>) {
     let d = app.clone();
@@ -2834,7 +2991,12 @@ pub fn spawn_loops(app: Arc<App>) {
         .name("status".into())
         .spawn(move || {
             let mut frame: u64 = 0;
+            let mut ready_tick: u32 = 0;
             loop {
+                ready_tick = ready_tick.wrapping_add(1);
+                if ready_tick % 15 == 0 {
+                    a.record_ready_tick();
+                }
                 {
                     while let Ok(g) = a.gc_rx.lock().unwrap().pop() {
                         drop(g);
