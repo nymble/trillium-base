@@ -644,8 +644,10 @@ impl Index {
              CREATE INDEX IF NOT EXISTS release_album_group ON release(album_group);",
         )
         .map_err(e)?;
-        db.pragma_update(None, "user_version", crate::schema::VERSION)
-            .map_err(e)?;
+        if from != crate::schema::VERSION {
+            db.pragma_update(None, "user_version", crate::schema::VERSION)
+                .map_err(e)?;
+        }
         Ok(Index {
             db,
             identity: crate::identity::load_default(),

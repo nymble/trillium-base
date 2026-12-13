@@ -288,9 +288,65 @@ function connectWs() {
     else if (d.t === "sys") { S.sys = d; onSys(); }
     else if (d.t === "meters") { SP.meters = d.m || {}; SP.metersAt = performance.now(); if (S.view === "signals") paintMeters(); }
     else if (d.t === "music") { onMusicPlayer(d.player, d.volume_max); if (typeof muOnPush === "function") muOnPush(d); }
+    else if (d.t === "playback") onPlayback(d.playback);
   };
+  ws.onopen = () => { get("/playback").then(onPlayback).catch(() => {}); };
   ws.onclose = () => { S.ws = null; setTimeout(pollBuild, 3000); setTimeout(() => { if (!$("#app").classList.contains("hidden")) connectWs(); }, 1500); };
 }
+
+// ------------------------------------------------------------------ now playing (playback arbiter)
+// One player per destination: the header chip shows what plays where with one-click Stop, and
+// a one-line note on Music, Radio and Spoken says when the other player is playing or was paused by a switch.
+const PB = { snap: null };
+const PB_PAGE = { music: "music", spoken: "spoken" };
+function onPlayback(p) {
+  if (!p) return;
+  PB.snap = p;
+  const el = $("#np-chip");
+  if (!el) return;
+  const act = p.active || [];
+  const a = act[0];
+  const parked = (p.zones || []).map((z) => z.parked).find((x) => x && x.switched && !act.some((y) => y.kind === x.kind));
+  if (!a) { el.classList.add("hidden"); el.innerHTML = ""; pbNote(); return; }
+  const where = (a.dests || []).join(", ");
+  const more = act.length > 1 ? ` + ${act.length - 1}` : "";
+  el.innerHTML = `<a class="np-main" href="#${PB_PAGE[a.kind] || "music"}" title="${esc(`${a.label}: ${a.title || ""} on ${where}`)}"><span class="np-k">${esc(a.label)}</span><span class="np-t">${esc(a.title || "Playing")}</span><span class="np-w">${esc(where)}${more}</span></a>`
+    + (parked ? `<button type="button" class="np-btn" data-np-switch="${esc(parked.kind)}" title="Switch back to ${esc(parked.label)} (pauses ${esc(a.label)})">⇄ ${esc(parked.label)}</button>` : "")
+    + '<a class="np-btn" href="#fabric" title="Signal fabric: who plays where" aria-label="Signal fabric">⋯</a>'
+    + `<button type="button" class="np-btn" data-np-stop="${esc(a.kind)}" title="Stop ${esc(a.label)} (the position is kept)" aria-label="Stop ${esc(a.label)}">■</button>`;
+  el.classList.remove("hidden");
+  pbNote();
+}
+document.addEventListener("click", (e) => {
+  const st = e.target.closest("[data-np-stop]");
+  if (st) { post("/playback/stop", { kind: st.dataset.npStop }).then(onPlayback).catch(fail); return; }
+  const sw = e.target.closest("[data-np-switch]");
+  if (sw) {
+    const k = sw.dataset.npSwitch;
+    (k === "spoken" ? post("/spoken/control", { action: "resume" }) : post("/music/control", { action: "play" })).catch(fail);
+  }
+});
+function pbNote() {
+  const main = $("#main");
+  if (!main) return;
+  const page = (S.view || "").split("/")[0];
+  let n = $("#pb-note", main);
+  const p = PB.snap;
+  let text = "", kind = "";
+  if (p && (page === "music" || page === "spoken" || page === "radio")) {
+    const me = page === "spoken" ? "spoken" : "music";
+    const act = p.active || [];
+    const other = act.find((x) => x.kind !== me);
+    const parked = (p.zones || []).map((z) => z.parked).find((x) => x && x.kind === me && x.switched);
+    const meOn = act.some((x) => x.kind === me);
+    if (other) { text = `${other.label} is playing${other.title ? ` “${other.title}”` : ""} on ${(other.dests || []).join(", ")}. Playing here pauses it.`; kind = other.kind; }
+    else if (parked && !meOn) text = `${parked.label} was paused when ${parked.by === "spoken" ? "Spoken" : "Music"} started.`;
+  }
+  if (!text) { if (n) n.remove(); return; }
+  if (!n) { n = document.createElement("div"); n.id = "pb-note"; n.className = "pb-note"; n.setAttribute("role", "status"); main.prepend(n); }
+  n.innerHTML = esc(text) + (kind ? ` <button type="button" class="np-btn" data-np-stop="${esc(kind)}">Stop ${kind === "spoken" ? "Spoken" : "Music"}</button>` : "");
+}
+setInterval(pbNote, 1500);
 
 // ------------------------------------------------------------------ live header
 function onStatus(d) {
@@ -494,9 +550,9 @@ window.addEventListener("hashchange", () => {
   render();
 });
 
-const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", firmware: "Firmware", eq: "Output chain", settings: "Settings" };
+const VIEW_TITLE = { play: "Play", listen: "Listen", music: "Music", radio: "Radio", record: "Record", setup: "Set up", overview: "System", sounds: "Sounds & apps", midimap: "Scene MIDI map", scenes: "Scenes", signals: "Patch panel", devices: "Devices", firmware: "Firmware", eq: "Output chain", settings: "Settings", fabric: "Signal fabric" };
 // Views reached from inside another view: the nav highlights the parent, and the page shows a way back.
-const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds", eq: "settings" };
+const PARENT = { overview: "settings", signals: "settings", setup: "settings", scenes: "sounds", midimap: "sounds", eq: "settings", fabric: "settings" };
 function render() {
   // Console apps own sub-routes under their page ("#spoken/item/…"); the nav highlights the page.
   const navView = PARENT[S.view] || (S.view.includes("/") ? S.view.split("/")[0] : S.view);
@@ -504,7 +560,7 @@ function render() {
   document.body.dataset.view = navView;
   $$("#nav a").forEach((a) => { const on = a.dataset.view === navView; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   document.title = `${VIEW_TITLE[S.view] || VIEW_TITLE[navView] || "Overview"} · ${PRODUCT} · ${(S.info && S.info.device) || "Trillium Base"}`;
-  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, eq: renderEq, settings: renderSettings };
+  const views = { play: renderPlay, listen: renderListen, music: renderMusic, radio: renderRadio, record: renderRecord, setup: renderSetup, overview: renderOverview, sounds: renderSounds, midimap: renderMidiMap, scenes: renderScenes, signals: renderSignals, devices: renderDevices, firmware: renderFirmware, eq: renderEq, settings: renderSettings, fabric: renderFabric };
   const app = APPS.list.find((a) => a.page === navView && a.enabled);
   if (app && !views[S.view]) {
     if (APPS.pages[navView]) APPS.pages[navView](S.view.slice(navView.length + 1));
@@ -564,6 +620,30 @@ function head(title, sub, right = "") {
   const up = PARENT[S.view];
   const crumb = up ? `<a class="crumb" href="#${up}">‹ ${esc(VIEW_TITLE[up])}</a>` : "";
   return `<div class="page-head"><div>${crumb}<h1>${esc(title)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="spacer"></div>${right}</div>`;
+}
+
+// ------------------------------------------------------------------ fabric (additive view)
+const FB = { timer: null };
+async function renderFabric() {
+  let f;
+  try { f = await get("/fabric"); } catch (e) { fail(e); return; }
+  if (S.view !== "fabric") return;
+  const t = (rows, cols) => '<div class="tbl-scroll"><table><thead><tr>' + cols.map((c) => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>" + (rows.length ? rows.join("") : '<tr><td colspan="' + cols.length + '" class="muted">None</td></tr>') + "</tbody></table></div>";
+  const tr = (cells) => "<tr>" + cells.map((c) => "<td>" + esc(c == null ? "" : String(c)) + "</td>").join("") + "</tr>";
+  const oLabel = {}; (f.origins || []).forEach((o) => (oLabel[o.id] = o.label || o.id));
+  const dLabel = {}; (f.destinations || []).forEach((d) => (dLabel[d.name] = d.label || d.name));
+  const orphans = f.orphans || [];
+  const html = head("Signal fabric", "Every source, every destination and the links between them.", '<button class="btn" id="fb-reconcile"' + (orphans.length ? "" : " disabled") + ">Reconcile</button>")
+    + '<div class="card"><h3>Sources</h3>' + t((f.origins || []).map((o) => tr([o.kind, o.label, o.state, (o.tags || []).join(" "), (o.targets || []).map((x) => dLabel[x] || x).join(", "), o.pipewire_node])), ["Kind", "Source", "State", "Tags", "Plays on", "Node"]) + "</div>"
+    + '<div class="card"><h3>Destinations</h3>' + t((f.destinations || []).map((d) => tr([d.kind, d.label, d.health, d.owner || "", d.mode])), ["Kind", "Destination", "Health", "Owner", "Mode"]) + "</div>"
+    + '<div class="card"><h3>Links</h3>' + t((f.links || []).map((l) => tr([oLabel[l.origin] || l.origin, dLabel[l.destination] || l.destination, l.tracked ? "yes" : "no (orphan)"])), ["From", "To", "Tracked"]) + "</div>"
+    + '<div class="card"><h3>Orphans</h3>' + t(orphans.map((o) => tr([o.what, oLabel[o.origin] || o.origin, o.destination ? (dLabel[o.destination] || o.destination) : "", o.action, o.detail])), ["What", "From", "To", "Fix", "Detail"]) + "</div>";
+  const root = $("#main");
+  if (root) root.innerHTML = html;
+  const b = $("#fb-reconcile");
+  if (b) b.onclick = async () => { b.disabled = true; try { const r = await post("/fabric/reconcile"); toast("Reconciled: " + (r.actions || []).length + " action(s)"); renderFabric(); } catch (e) { fail(e); b.disabled = false; } };
+  clearInterval(FB.timer);
+  FB.timer = setInterval(() => { if (S.view !== "fabric") { clearInterval(FB.timer); FB.timer = null; return; } if (!document.hidden) renderFabric(); }, 3000);
 }
 
 // ------------------------------------------------------------------ overview
@@ -3132,13 +3212,27 @@ async function renderSettings() {
     });
   };
   appsList();
-  $("#pair-new").onclick = async () => {
+  // One request at a time; a repeated click shows the same active code (the server is
+  // idempotent), "New code" replaces it, "Withdraw" cancels it (docs/enrollment.md).
+  const showPairCode = async (fresh) => {
+    const btn = $("#pair-new");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
     try {
-      const r = await post("/pair/code");
-      $("#pair-out").innerHTML = `<div class="pairbox">${r.qr_svg ? `<div class="qr" aria-hidden="true">${r.qr_svg.replace(/<\?xml[^>]*>/, "").replace(/<!DOCTYPE[^>]*>/, "")}</div>` : ""}<div><div class="lbl">Code</div><div class="code mono">${esc(r.code)}</div><div class="lbl" style="margin-top:8px">Or open</div><div class="mono small brk">${esc(r.url)}</div><div class="muted small" id="pair-ttl"></div></div></div>`;
+      const r = await post("/pair/code", fresh ? { new: true } : {});
+      const svg = r.qr_svg ? r.qr_svg.replace(/<\?xml[^>]*>/, "").replace(/<!DOCTYPE[^>]*>/, "") : "";
+      $("#pair-out").innerHTML = `<div class="pairbox">${svg ? `<div class="qr" aria-hidden="true">${svg}</div>` : ""}<div><div class="lbl">Code</div><div class="code mono">${esc(r.code)}</div><div class="lbl" style="margin-top:8px">Or open</div><div class="mono small brk">${esc(r.url)}</div><div class="muted small" id="pair-ttl"></div><div class="row" style="margin-top:8px"><button class="btn ghost small" id="pair-rotate">New code</button><button class="btn ghost small" id="pair-cancel">Withdraw</button></div></div></div>`;
+      $("#pair-rotate").onclick = () => showPairCode(true);
+      $("#pair-cancel").onclick = async () => {
+        try { await api("DELETE", "/pair/code"); clearInterval(S.pairTimer); $("#pair-out").innerHTML = `<div class="muted small" style="margin-top:10px">Code withdrawn.</div>`; } catch (e) { fail(e); }
+      };
       const end = Date.now() + r.ttl * 1000;
+      const note = r.reused ? "Same code as before. " : "";
       clearInterval(S.pairTimer);
-      S.pairTimer = setInterval(() => { const el = $("#pair-ttl"); const left = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!el || !left) { clearInterval(S.pairTimer); if (el) el.textContent = "Expired. Make a new one."; return; } el.textContent = `Expires in ${fmtTime(left)}`; }, 1000);
-    } catch (e) { fail(e); }
+      const tick = () => { const el = $("#pair-ttl"); const left = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!el || !left) { clearInterval(S.pairTimer); if (el) el.textContent = "Expired. Make a new one."; return; } el.textContent = `${note}Expires in ${fmtTime(left)}`; };
+      tick();
+      S.pairTimer = setInterval(tick, 1000);
+    } catch (e) { fail(e); } finally { const b = $("#pair-new"); if (b) b.disabled = false; }
   };
+  $("#pair-new").onclick = () => showPairCode(false);
 }

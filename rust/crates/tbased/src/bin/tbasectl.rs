@@ -6,6 +6,7 @@
 //! ```text
 //! tbasectl pair [--rotate]      show (or replace) the pairing token and console URLs
 //! tbasectl pair --qr            one-time pairing code (5 min, single use) as a QR code + URL
+//! tbasectl pair --status | --cancel   pairing-code state (never the code) | withdraw it
 //! tbasectl status               engine and machine status
 //! tbasectl note NOTE [VEL] [SECONDS]   play a test note through the console port
 //! tbasectl gain DB              set the master level (capped at -6 dBFS)
@@ -37,6 +38,8 @@ use std::time::Duration;
 mod apps_cli;
 #[path = "../drivetest_cli.rs"]
 mod drivetest_cli;
+#[path = "../enroll.rs"]
+mod enroll;
 #[path = "../eq_cli.rs"]
 mod eq_cli;
 #[path = "../firstrun_cli.rs"]
@@ -45,6 +48,8 @@ mod firstrun_cli;
 mod music_cli;
 #[path = "../net.rs"]
 mod net;
+#[path = "../flash.rs"]
+mod flash;
 #[path = "../storage_cli.rs"]
 mod storage_cli;
 #[path = "../update_cli.rs"]
@@ -150,46 +155,19 @@ fn addrs() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Writes a one-time pairing code (8 characters, no look-alikes, valid 5 minutes, single
-/// use) and shows it as a QR code pointing at the console. The console exchanges it for
-/// the token, so the token itself never has to be typed or shown.
+/// Shows a fresh one-time pairing code (always a new one; the old one stops working) as a
+/// QR code pointing at the console. Same store and rules as the console's Settings page
+/// (src/enroll.rs, docs/enrollment.md). The token itself is never shown.
 fn pair_qr() {
-    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    const TTL: u64 = 300;
-    let mut buf = [0u8; 8];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut buf))
-        .expect("urandom");
-    let code: String = buf
-        .iter()
-        .map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char)
-        .collect();
-    let shown = format!("{}-{}", &code[..4], &code[4..]);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let path = config_dir().join("pair-code");
-    let tmp = path.with_extension("tmp");
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        let _ = std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(config_dir());
-    }
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)
-            .expect("write pairing code");
-        writeln!(f, "{code} {}", now + TTL).unwrap();
-    }
-    std::fs::rename(&tmp, &path).expect("rename pairing code");
+    let store = enroll::Store::new(config_dir().join("pair-code"));
+    let issued = match store.issue(enroll::IssueMode::Rotate, enroll::now_secs()) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("could not create a pairing code: {e}");
+            std::process::exit(1);
+        }
+    };
+    let shown = enroll::display(&issued.code);
     let url = format!("http://{}.local:{}/#pair={shown}", hostname(), port());
     let qr = std::process::Command::new("qrencode")
         .args(["-t", "ansiutf8", "-m", "2", &url])
@@ -201,9 +179,39 @@ fn pair_qr() {
     println!("Scan with a phone camera, or open:\n\n    {url}\n");
     println!("Or type the code into the console's pairing box:  {shown}");
     println!(
-        "Valid for {} minutes, works once. A new `pair --qr` replaces it.",
-        TTL / 60
+        "Valid for {} minutes, works once. A new `pair --qr` replaces it; `pair --cancel` withdraws it.",
+        enroll::TTL_SECS / 60
     );
+}
+
+/// `pair --status`: the enrollment state, never the code.
+fn pair_status() {
+    let store = enroll::Store::new(config_dir().join("pair-code"));
+    let now = enroll::now_secs();
+    match store.status(now) {
+        Ok(enroll::Phase::Idle) => println!("No pairing code is active."),
+        Ok(enroll::Phase::Pending { expires, fails }) => println!(
+            "A pairing code is active: {} s left, {fails} wrong attempt(s) so far.",
+            expires.saturating_sub(now)
+        ),
+        Err(e) => {
+            eprintln!("pairing state: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// `pair --cancel`: withdraw the active code.
+fn pair_cancel() {
+    let store = enroll::Store::new(config_dir().join("pair-code"));
+    match store.cancel(enroll::now_secs()) {
+        Ok(true) => println!("Pairing code withdrawn."),
+        Ok(false) => println!("No pairing code was active."),
+        Err(e) => {
+            eprintln!("pairing state: {e}");
+            std::process::exit(1);
+        }
+    }
 }
 
 fn hostname() -> String {
@@ -231,6 +239,8 @@ fn main() {
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     match a.as_slice() {
         ["pair", rest @ ..] if rest.contains(&"--qr") => pair_qr(),
+        ["pair", rest @ ..] if rest.contains(&"--status") => pair_status(),
+        ["pair", rest @ ..] if rest.contains(&"--cancel") => pair_cancel(),
         ["pair", rest @ ..] => {
             let path = config_dir().join("console-token");
             if rest.contains(&"--rotate") {
@@ -238,20 +248,12 @@ fn main() {
                 std::fs::File::open("/dev/urandom")
                     .and_then(|mut f| f.read_exact(&mut buf))
                     .expect("urandom");
-                let t: String = buf.iter().map(|b| format!("{b:02x}")).collect();
-                let tmp = path.with_extension("tmp");
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    let mut f = std::fs::OpenOptions::new()
-                        .write(true)
-                        .create(true)
-                        .truncate(true)
-                        .mode(0o600)
-                        .open(&tmp)
-                        .expect("write token");
-                    writeln!(f, "{t}").unwrap();
-                }
-                std::fs::rename(&tmp, &path).expect("rename token");
+                let mut t: String = buf.iter().map(|b| format!("{b:02x}")).collect();
+                enroll::wipe(&mut buf);
+                t.push('\n');
+                enroll::atomic_write(&path, t.as_bytes(), 0o600).expect("write token");
+                // SAFETY: overwritten with zero bytes, which keeps the string valid UTF-8.
+                enroll::wipe(unsafe { t.as_bytes_mut() });
                 println!("New token written; paired browsers must re-enter it (tbased picks it up within 2 s).");
             }
             let t = token();
@@ -409,6 +411,8 @@ fn main() {
         ["midi", rest @ ..] => midi_cli(rest),
         ["engines", rest @ ..] => engines_cli(rest),
         ["music", rest @ ..] => music_cli::run(rest, &http),
+        ["playback", rest @ ..] => playback_cli(rest),
+        ["fabric", rest @ ..] => fabric_cli(rest),
         ["eq", rest @ ..] => eq_cli::run(rest, &|m, p, b| http_timeout(m, p, b, 40)),
         ["net"] | ["net", "status"] => out(http("GET", "/aoip", None)),
         ["net", "show"] => out(http("GET", "/aoip", None).map(|b| {
@@ -455,6 +459,7 @@ fn main() {
             };
             out(body.and_then(|b| http("PUT", "/aoip", Some(b))))
         }
+        ["flash", rest @ ..] => std::process::exit(flash::cli(rest)),
         ["storage", rest @ ..] => std::process::exit(storage_cli::run(rest, http)),
         ["firstrun", rest @ ..] => std::process::exit(firstrun_cli::run(rest, http)),
         ["drivetest", rest @ ..] => std::process::exit(drivetest_cli::run(rest, http)),
@@ -513,7 +518,7 @@ fn main() {
         )),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {}", prog(), music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
             std::process::exit(2);
         }
     }
@@ -1472,5 +1477,122 @@ fn engines_cli(args: &[&str]) {
         ["program", id, ch, p] => out(http("POST", &format!("/engines/{id}/program"), Some(serde_json::json!({ "channel": ch.parse::<u8>().unwrap_or(0), "program": p.parse::<u8>().unwrap_or(0) }).to_string()))),
         ["scene", id] => out(http("POST", &format!("/engines/{id}/scene"), Some("{}".into()))),
         _ => die(format!("usage: {} engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID]   (ID: fluidsynth, zynaddsubfx)", prog())),
+    }
+}
+
+/// `playback`: who plays where (the playback arbiter); `playback stop [music|spoken]`.
+fn playback_cli(args: &[&str]) {
+    match args {
+        [] | ["show"] => {
+            let v = get_json("/playback");
+            let zones = v["zones"].as_array().cloned().unwrap_or_default();
+            if zones.is_empty() {
+                println!("Nothing playing.");
+                return;
+            }
+            for z in zones {
+                let dest = z["dest_label"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .or(z["dest"].as_str())
+                    .unwrap_or("");
+                match z["owner"].as_object() {
+                    Some(o) => println!(
+                        "{dest}: {} playing {}",
+                        o.get("label").and_then(|x| x.as_str()).unwrap_or(""),
+                        o.get("title")
+                            .and_then(|x| x.as_str())
+                            .filter(|t| !t.is_empty())
+                            .map(|t| format!("\"{t}\""))
+                            .unwrap_or_else(|| "(untitled)".into())
+                    ),
+                    None => println!("{dest}: quiet"),
+                }
+                if let Some(p) = z["parked"].as_object() {
+                    println!(
+                        "    last: {} ({})",
+                        p.get("label").and_then(|x| x.as_str()).unwrap_or(""),
+                        p.get("why").and_then(|x| x.as_str()).unwrap_or("")
+                    );
+                }
+            }
+        }
+        ["json"] => out(http("GET", "/playback", None)),
+        ["stop"] => out(http("POST", "/playback/stop", Some("{}".into()))),
+        ["stop", k @ ("music" | "spoken")] => out(http(
+            "POST",
+            "/playback/stop",
+            Some(format!("{{\"kind\":\"{k}\"}}")),
+        )),
+        _ => die(format!(
+            "usage: {} playback [show | json | stop [music|spoken]]",
+            prog()
+        )),
+    }
+}
+
+fn fabric_cli(args: &[&str]) {
+    match args {
+        [] | ["show"] => {
+            let v = get_json("/fabric");
+            let txt = |x: &serde_json::Value| x.as_str().unwrap_or("").to_string();
+            println!("Origins:");
+            for o in v["origins"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "  {:<11} {:<28} {:<8} -> {}",
+                    txt(&o["kind"]),
+                    txt(&o["label"]),
+                    txt(&o["state"]),
+                    o["targets"]
+                        .as_array()
+                        .map(|t| t.iter().map(txt).collect::<Vec<_>>().join(", "))
+                        .unwrap_or_default()
+                );
+            }
+            println!("Destinations:");
+            for d in v["destinations"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "  {:<15} {:<28} {:<12} owner {}",
+                    txt(&d["kind"]),
+                    txt(&d["label"]),
+                    txt(&d["health"]),
+                    d["owner"].as_str().unwrap_or("-")
+                );
+            }
+            println!("Links:");
+            for l in v["links"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "  {} -> {}{}",
+                    txt(&l["origin"]),
+                    txt(&l["destination"]),
+                    if l["tracked"].as_bool() == Some(true) {
+                        ""
+                    } else {
+                        "  (untracked)"
+                    }
+                );
+            }
+            let orphans = v["orphans"].as_array().cloned().unwrap_or_default();
+            if orphans.is_empty() {
+                println!("No orphans.");
+            } else {
+                println!("Orphans (fix with: {} fabric reconcile):", prog());
+                for o in orphans {
+                    println!(
+                        "  [{}] {}: {} {}",
+                        txt(&o["action"]),
+                        txt(&o["origin"]),
+                        txt(&o["what"]),
+                        txt(&o["detail"])
+                    );
+                }
+            }
+        }
+        ["json"] => out(http("GET", "/fabric", None)),
+        ["reconcile"] => out(http("POST", "/fabric/reconcile", Some("{}".into()))),
+        _ => die(format!(
+            "usage: {} fabric [show | json | reconcile]",
+            prog()
+        )),
     }
 }

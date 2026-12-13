@@ -17,11 +17,14 @@ mod brand;
 mod console_apps;
 mod devices;
 mod engines;
+mod enroll;
 mod eq;
 mod eqdsp;
 mod eqmeasure;
+mod fabric;
 mod firmware;
 mod firstrun;
+mod flash;
 mod identity;
 mod input_graph;
 mod library;
@@ -33,9 +36,11 @@ mod music_out;
 mod music_trash;
 mod net;
 mod paths;
+mod playback;
 mod pwgraph;
 mod radio;
 mod radio_state;
+mod raop;
 mod record;
 mod record_ready;
 mod router;
@@ -332,6 +337,7 @@ async fn main() {
     radio_state::start(app.clone());
     console_apps::init(&app);
     spoken::init(app.clone());
+    playback::init(app.clone());
     storage::init(app.clone());
 
     let addr: std::net::SocketAddr = match format!("[{}]:{}", a.bind, a.port)
@@ -382,9 +388,12 @@ async fn main() {
         }
         std::process::exit(0);
     };
-    if let Err(e) = axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown)
-        .await
+    if let Err(e) = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown)
+    .await
     {
         eprintln!("[error] server: {e}");
     }

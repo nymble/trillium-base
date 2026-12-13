@@ -53,3 +53,6 @@ __pycache__/
 rust/target/
 rust/.cargo/config.toml
 /COMMIT
+
+# Container build output (build/linux-arm64/build.sh)
+rust/dist-arm64/

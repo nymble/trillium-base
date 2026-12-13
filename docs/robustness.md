@@ -41,17 +41,57 @@ need to cover rather than doing it.
 
 ## SD card wear and the read-only option
 
-What writes to the card today: recordings (WAV, the largest), the journal, and scene, profile and
-state saves (tiny). Swap is zram, so it does not touch the card. Recordings are the user's data and should go to a
-bigger, better medium: NVMe on the Pi 5's PCIe connector or a USB SSD, which `docs/roadmap-base.md`
-already prefers for A/B.
+Measured on the lab unit on 2026-12-12: about 13.1 GB written to the card in 4.25 days (3.1 GB/day).
+Most of it was Rust builds on the card; the steady writers were a persistent, uncapped journal (88% of
+its lines were avahi "not fitting in legacy unicast packet" warnings), a full rewrite of
+library.sqlite on every tbased start (120 to 250 MB), and Spoken saving its resume point with an fsync
+every 5 s while playing. Swap is zram. Recordings are the user's data and belong on a bigger medium
+(NVMe or a USB SSD).
+
+### Never build on the unit
+
+All builds and tests run in the pinned linux/arm64 container on a Mac (or CI), never on the Pi:
+
+| Item | Value |
+| --- | --- |
+| Image | build/linux-arm64/Dockerfile: rust:1.100.0-slim-trixie pinned by digest (Debian 13, glibc 2.41, rustc 1.100.0, the same as the unit) |
+| Tests | build/linux-arm64/build.sh test (cargo test --release, warnings are errors; ARGS="-p ..." picks crates) |
+| Release | build/linux-arm64/build.sh release: stripped tbased and tbasectl in rust/dist-arm64/, linked only to libc, libm, libgcc_s |
+| Caches | Docker volumes tbase-cargo-registry, tbase-cargo-git, tbase-target (TBASE_TARGET_VOLUME picks another) |
+
+Deploy copies only the two binaries. Nothing under ~/src or ~/.cache/trillium-base/target is needed on the unit.
+
+### Flash-longevity settings (trillium-base flash)
+
+trillium-base flash status (and GET /api/v1/system/flash) reports bytes written to the root device
+since boot, GB/day, root fill, dirty data, journal size and the settings below; it warns above
+0.5 GB/day or 80% full. trillium-base flash apply is a dry run; flash apply --apply makes the
+changes with sudo -n, only where the file or live value differs (running it twice changes nothing):
+
+| Setting | Value |
+| --- | --- |
+| /etc/sysctl.d/90-tbase-flash.conf | vm.dirty_background_bytes = 33554432, vm.dirty_bytes = 134217728 (a big write can no longer stall a small fsync) |
+| /etc/systemd/journald.conf.d/90-tbase-flash.conf | Storage=persistent, SystemMaxUse=32M, RuntimeMaxUse=64M, SyncIntervalSec=5min, RateLimitIntervalSec=30s, RateLimitBurst=200; vacuumed to 32 MB |
+| /etc/systemd/system/avahi-daemon.service.d/90-tbase-quiet.conf | LogLevelMax=err: drops avahi's per-query warnings; mDNS is unchanged |
+| rpi-zram-writeback.timer | masked (it is generated, so it cannot be disabled); a loop device holding a deleted /var/swap is detached (only when zram has no pages on it) |
+| Root ext4 | noatime,commit=60 in /etc/fstab (edited only when the root line is the expected single ext4 noatime line; backup at /etc/fstab.tbase-flash.bak) and remounted live |
+
+The persistent journal stays, now capped and rate limited (log2ram would lose the minutes before a crash).
+
+### Fewer writes from tbased
+
+| Writer | Now |
+| --- | --- |
+| Music library scan | Unchanged holdings, sources and issues are not rewritten; the derived tables are rebuilt only when their fingerprint (kv rebuild_fingerprint) changes. A restart of an unchanged library writes a few rows, not the whole database |
+| Spoken resume point | Once a minute while playing and only if it moved; pause, stop and end of item save at once |
+| Rebuildable caches | probe-cache.json, index.json and manifest-cache.json use write_atomic_cache (rename, no fsync); settings, tokens and owner data keep write_atomic with fsync |
+| AirPlay "speaker found" | Logged for a new speaker, or one that was gone for 10 min, not on every discovery flap |
 
 | Option | Verdict |
 | --- | --- |
-| `log2ram` | Not needed: the journal is small and now capped; it adds a way to lose the last minutes before a crash, which is when logs matter |
-| Overlay read-only root (`raspi-config nonint enable_overlayfs`) | Works for a locked-down unit but breaks every write the console makes unless config and recordings live on a separate writable partition. Do it with the A/B layout, not before |
-| Separate `/data` partition (config, scenes, recordings) with a read-only root | **Recommended** for v1: the root can be replaced by an update or reset without touching user data, and the root can be mounted read-only |
-| Swap | Already zram (RAM): keep it; delete the unused `/var/swap` file |
+| Overlay read-only root (raspi-config nonint enable_overlayfs) | Works for a locked-down unit but breaks every write the console makes unless config and recordings live on a separate writable partition. Do it with the A/B layout, not before |
+| Separate /data partition (config, scenes, recordings) with a read-only root | **Recommended** for v1: the root can be replaced by an update or reset without touching user data, and the root can be mounted read-only |
+| Swap | zram (RAM); no writeback to the card |
 
 ## Update and rollback
 
