@@ -35,3 +35,6 @@ jack = "0.13"
 axum = { version = "0.8", features = ["ws"] }
 flate2 = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync", "net"] }
+
+[lints]
+workspace = true

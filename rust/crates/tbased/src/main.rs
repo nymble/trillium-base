@@ -11,41 +11,50 @@ mod aoip;
 mod api;
 mod assets;
 mod audio;
+mod audio_recover;
 mod bitperfect;
 mod brand;
 mod console_apps;
 mod devices;
-mod firmware;
 mod engines;
+mod enroll;
 mod eq;
 mod eqdsp;
 mod eqmeasure;
-mod router;
-mod zeromic;
+mod fabric;
+mod firmware;
+mod firstrun;
+mod flash;
 mod identity;
 mod input_graph;
 mod library;
+mod measure;
 mod mixer;
 mod mpd_io;
-mod net;
 mod music;
 mod music_out;
 mod music_trash;
+mod net;
+mod paths;
+mod playback;
+mod pwgraph;
 mod radio;
 mod radio_state;
-mod paths;
-mod pwgraph;
-mod samples;
+mod raop;
 mod record;
-mod measure;
+mod record_ready;
+mod recovery;
+mod router;
+mod samples;
+mod sdnotify;
 mod security;
 mod spoken;
 mod state;
-mod firstrun;
 mod storage;
 mod sys;
 mod timefmt;
 mod updates;
+mod zeromic;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,7 +74,16 @@ struct Args {
 }
 
 fn parse() -> Args {
-    let mut a = Args { cmd: "serve".into(), port: brand::DEFAULT_PORT, null_audio: false, config: None, audio_cpu: 3, voices: 32, seconds: 10.0, bind: "::".into() };
+    let mut a = Args {
+        cmd: "serve".into(),
+        port: brand::DEFAULT_PORT,
+        null_audio: false,
+        config: None,
+        audio_cpu: 3,
+        voices: 32,
+        seconds: 10.0,
+        bind: "::".into(),
+    };
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.as_str() {
@@ -105,7 +123,14 @@ fn mdns_service(port: u16) -> String {
         d = brand::DEVICE_NAME,
         p = brand::PRODUCT_NAME
     );
-    let typed: String = brand::MDNS_TYPES.iter().map(|t| format!("  <service>\n    <type>{t}</type>\n    <port>{port}</port>\n{txt}  </service>\n")).collect();
+    let typed: String = brand::MDNS_TYPES
+        .iter()
+        .map(|t| {
+            format!(
+                "  <service>\n    <type>{t}</type>\n    <port>{port}</port>\n{txt}  </service>\n"
+            )
+        })
+        .collect();
     format!(
         r#"<?xml version="1.0" standalone="no"?>
 <!DOCTYPE service-group SYSTEM "avahi-service.dtd">
@@ -141,7 +166,11 @@ fn bench(a: &Args) {
         let p = SlotParams::default();
         e.apply(Cmd::SetSlot(0, p));
         let mut rt = RouteTable::new();
-        rt.push(CompiledRoute { port_mask: u32::MAX, slot: 0, ..Default::default() });
+        rt.push(CompiledRoute {
+            port_mask: u32::MAX,
+            slot: 0,
+            ..Default::default()
+        });
         e.apply(Cmd::SetRoutes(Box::new(rt)));
         e.apply(Cmd::Run(true));
         for n in 0..a.voices.min(MAX_VOICES) {
@@ -174,7 +203,10 @@ fn bench(a: &Args) {
 /// changes nothing.
 fn midi_sources(a: &Args) {
     let paths = Paths::new(a.config.clone());
-    let settings = std::fs::read_to_string(paths.settings()).ok().and_then(|t| tbase_core::Settings::from_toml(&t).ok()).unwrap_or_default();
+    let settings = std::fs::read_to_string(paths.settings())
+        .ok()
+        .and_then(|t| tbase_core::Settings::from_toml(&t).ok())
+        .unwrap_or_default();
     let client = match jack::Client::new("Trillium Probe", jack::ClientOptions::NO_START_SERVER) {
         Ok((c, _)) => c,
         Err(e) => {
@@ -191,7 +223,11 @@ fn midi_sources(a: &Args) {
     let alsa = identity::read_alsa();
     let classes = &settings.midi.devices;
     for id in identity::resolve(&raw, &alsa, &identity::ble_connected_aliases()) {
-        let ignored = settings.midi.ignore.iter().any(|g| tbase_core::glob::matches(g, &id.port));
+        let ignored = settings
+            .midi
+            .ignore
+            .iter()
+            .any(|g| tbase_core::glob::matches(g, &id.port));
         let verdict = if ignored {
             "ignored (settings)".to_string()
         } else {
@@ -255,7 +291,16 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    app.event("info", format!("{} {} starting; audio: {} at {} Hz", brand::PRODUCT_NAME, brand::VERSION, app.backend.name(), app.backend.sample_rate()));
+    app.event(
+        "info",
+        format!(
+            "{} {} starting; audio: {} at {} Hz",
+            brand::PRODUCT_NAME,
+            brand::VERSION,
+            app.backend.name(),
+            app.backend.sample_rate()
+        ),
+    );
     let sc = app.scene().0;
     if let Err(e) = app.apply_scene(&sc, true) {
         app.event("error", format!("scene \"{}\": {e}", sc.name));
@@ -269,7 +314,10 @@ async fn main() {
             for i in 1..=60 {
                 std::thread::sleep(Duration::from_secs(1));
                 if a2.try_connect_outputs(false) {
-                    a2.event("info", format!("outputs connected (sink appeared after {i} s)"));
+                    a2.event(
+                        "info",
+                        format!("outputs connected (sink appeared after {i} s)"),
+                    );
                     return;
                 }
             }
@@ -278,7 +326,7 @@ async fn main() {
     }
     app.refresh_midi_inputs(true);
     // Do not block listen: systemctl can still take a second or two even with a timeout.
-    std::thread::spawn(|| crate::engines::silence_stock_fluidsynth());
+    std::thread::spawn(crate::engines::silence_stock_fluidsynth);
     app.router_refresh(true);
     if app.settings().audio.start_engine {
         let _ = app.engine_run(true);
@@ -291,9 +339,13 @@ async fn main() {
     radio_state::start(app.clone());
     console_apps::init(&app);
     spoken::init(app.clone());
+    playback::init(app.clone());
     storage::init(app.clone());
 
-    let addr: std::net::SocketAddr = match format!("[{}]:{}", a.bind, a.port).parse().or_else(|_| format!("{}:{}", a.bind, a.port).parse()) {
+    let addr: std::net::SocketAddr = match format!("[{}]:{}", a.bind, a.port)
+        .parse()
+        .or_else(|_| format!("{}:{}", a.bind, a.port).parse())
+    {
         Ok(x) => x,
         Err(e) => {
             eprintln!("[error] bad bind address: {e}");
@@ -304,19 +356,37 @@ async fn main() {
         Ok(l) => l,
         Err(e) => {
             eprintln!("[warn] bind {addr}: {e}; trying 0.0.0.0");
-            tokio::net::TcpListener::bind(("0.0.0.0", a.port)).await.expect("bind console port")
+            tokio::net::TcpListener::bind(("0.0.0.0", a.port))
+                .await
+                .expect("bind console port")
         }
     };
-    app.event("info", format!("console listening on port {} (pairing token required)", a.port));
+    app.event(
+        "info",
+        format!(
+            "console listening on port {} (pairing token required)",
+            a.port
+        ),
+    );
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(a.port);
+    sdnotify::notify(&sdnotify::message(&[
+        ("READY", "1"),
+        ("STATUS", &format!("console listening on port {port}")),
+    ]));
+    sdnotify::spawn_watchdog(app.clone(), port);
     let router = api::router(app.clone());
     let app2 = app.clone();
     let jack2 = jack.clone();
     let shutdown = async move {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("signal");
-        tokio::select! {
-            _ = term.recv() => {},
-            _ = tokio::signal::ctrl_c() => {},
-        }
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("signal");
+        // A recovery restart exits with RESTART_EXIT_CODE so systemd starts tbased again.
+        let code = tokio::select! {
+            _ = term.recv() => 0,
+            _ = tokio::signal::ctrl_c() => 0,
+            _ = recovery::restart_requested() => recovery::RESTART_EXIT_CODE,
+        };
+        sdnotify::notify(&sdnotify::message(&[("STOPPING", "1")]));
         app2.event("info", "stopping: fading out");
         bitperfect::shutdown();
         let _ = app2.send(tbase_synth::Cmd::Run(false));
@@ -327,9 +397,15 @@ async fn main() {
         if let Some(j) = jack2 {
             j.close();
         }
-        std::process::exit(0);
+        std::process::exit(code);
     };
-    if let Err(e) = axum::serve(listener, router).with_graceful_shutdown(shutdown).await {
+    if let Err(e) = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown)
+    .await
+    {
         eprintln!("[error] server: {e}");
     }
     if let Some(j) = jack {

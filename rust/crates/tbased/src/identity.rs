@@ -50,18 +50,32 @@ pub fn parse_pw_bridge(json: &str) -> Vec<BridgePort> {
     };
     let mut v = vec![];
     for o in objs {
-        if !o.get("type").and_then(|t| t.as_str()).is_some_and(|t| t.ends_with(":Port")) {
+        if !o
+            .get("type")
+            .and_then(|t| t.as_str())
+            .is_some_and(|t| t.ends_with(":Port"))
+        {
             continue;
         }
-        let Some(p) = o.pointer("/info/props") else { continue };
-        let Some(path) = p.get("object.path").and_then(|x| x.as_str()) else { continue };
-        let Some(rest) = path.strip_prefix("alsa:seq:") else { continue };
+        let Some(p) = o.pointer("/info/props") else {
+            continue;
+        };
+        let Some(path) = p.get("object.path").and_then(|x| x.as_str()) else {
+            continue;
+        };
+        let Some(rest) = path.strip_prefix("alsa:seq:") else {
+            continue;
+        };
         // "default:client_36:capture_1"
         let mut it = rest.rsplit(':');
-        let (Some(cap), Some(cl)) = (it.next(), it.next()) else { continue };
+        let (Some(cap), Some(cl)) = (it.next(), it.next()) else {
+            continue;
+        };
         let (Some(port), Some(client)) = (
-            cap.strip_prefix("capture_").and_then(|n| n.parse::<u32>().ok()),
-            cl.strip_prefix("client_").and_then(|n| n.parse::<u32>().ok()),
+            cap.strip_prefix("capture_")
+                .and_then(|n| n.parse::<u32>().ok()),
+            cl.strip_prefix("client_")
+                .and_then(|n| n.parse::<u32>().ok()),
         ) else {
             continue;
         };
@@ -70,8 +84,16 @@ pub fn parse_pw_bridge(json: &str) -> Vec<BridgePort> {
             Some(serde_json::Value::String(s)) => s.parse().ok(),
             _ => None,
         };
-        let (Some(serial), Some(name)) = (serial, p.get("port.name").and_then(|x| x.as_str())) else { continue };
-        v.push(BridgePort { serial, name: name.to_string(), client, port });
+        let (Some(serial), Some(name)) = (serial, p.get("port.name").and_then(|x| x.as_str()))
+        else {
+            continue;
+        };
+        v.push(BridgePort {
+            serial,
+            name: name.to_string(),
+            client,
+            port,
+        });
     }
     v
 }
@@ -87,7 +109,11 @@ fn serial_suffix(rest: &str) -> Option<(&str, u64)> {
 
 /// The bridge port behind a JACK-API source name. A plain name is used only when exactly
 /// one bridge port with that name is not already claimed by a "-<serial>" sibling.
-fn bridge_for<'a>(port: &str, sources: &[String], bridge: &'a [BridgePort]) -> Option<&'a BridgePort> {
+fn bridge_for<'a>(
+    port: &str,
+    sources: &[String],
+    bridge: &'a [BridgePort],
+) -> Option<&'a BridgePort> {
     let rest = port.strip_prefix("Midi-Bridge:")?;
     if let Some((head, serial)) = serial_suffix(rest) {
         if let Some(b) = bridge.iter().find(|b| b.serial == serial && b.name == head) {
@@ -100,7 +126,9 @@ fn bridge_for<'a>(port: &str, sources: &[String], bridge: &'a [BridgePort]) -> O
         .filter_map(serial_suffix)
         .map(|(_, n)| n)
         .collect();
-    let mut c = bridge.iter().filter(|b| b.name == rest && !claimed.contains(&b.serial));
+    let mut c = bridge
+        .iter()
+        .filter(|b| b.name == rest && !claimed.contains(&b.serial));
     let first = c.next()?;
     c.next().is_none().then_some(first)
 }
@@ -128,7 +156,9 @@ pub fn parse_seq_clients(text: &str) -> Vec<(u32, String, Vec<(u32, String)>)> {
             }
         } else if let Some(rest) = t.strip_prefix("Port") {
             let num = rest.split(':').next().unwrap_or("").trim();
-            if let (Ok(n), Some(name), Some(last)) = (num.parse::<u32>(), quoted(rest), v.last_mut()) {
+            if let (Ok(n), Some(name), Some(last)) =
+                (num.parse::<u32>(), quoted(rest), v.last_mut())
+            {
                 last.2.push((n, name));
             }
         }
@@ -141,7 +171,9 @@ pub fn parse_cards(text: &str) -> HashMap<String, u32> {
     let mut m = HashMap::new();
     for line in text.lines() {
         let t = line.trim_start();
-        let Some((num, rest)) = t.split_once(' ') else { continue };
+        let Some((num, rest)) = t.split_once(' ') else {
+            continue;
+        };
         let Ok(n) = num.parse::<u32>() else { continue };
         if let Some((_, short)) = rest.split_once(" - ") {
             m.insert(short.trim().to_string(), n);
@@ -151,7 +183,8 @@ pub fn parse_cards(text: &str) -> HashMap<String, u32> {
 }
 
 pub fn read_alsa() -> Alsa {
-    let clients = parse_seq_clients(&fs::read_to_string("/proc/asound/seq/clients").unwrap_or_default());
+    let clients =
+        parse_seq_clients(&fs::read_to_string("/proc/asound/seq/clients").unwrap_or_default());
     let cards = parse_cards(&fs::read_to_string("/proc/asound/cards").unwrap_or_default());
     let mut usbids = HashMap::new();
     for &n in cards.values() {
@@ -159,13 +192,22 @@ pub fn read_alsa() -> Alsa {
             usbids.insert(n, id.trim().to_lowercase());
         }
     }
-    let bridge = crate::pwgraph::dump().map(|v| parse_pw_bridge(&v.to_string())).unwrap_or_default();
-    Alsa { clients, cards, usbids, bridge }
+    let bridge = crate::pwgraph::dump()
+        .map(|v| parse_pw_bridge(&v.to_string()))
+        .unwrap_or_default();
+    Alsa {
+        clients,
+        cards,
+        usbids,
+        bridge,
+    }
 }
 
 /// True for PipeWire's BLE MIDI nodes ("BLE MIDI 1:out").
 pub fn is_ble(port: &str) -> bool {
-    port.split_once(':').map(|(c, _)| c.starts_with("BLE MIDI")).unwrap_or(false)
+    port.split_once(':')
+        .map(|(c, _)| c.starts_with("BLE MIDI"))
+        .unwrap_or(false)
 }
 
 /// ALSA port name from a graph port name, for the PipeWire MIDI bridge formats
@@ -192,11 +234,20 @@ pub fn resolve(sources: &[String], alsa: &Alsa, ble_aliases: &[String]) -> Vec<S
             }
             // Exact ALSA address from the bridge port, when PipeWire reports it.
             if let Some(b) = bridge_for(s, sources, &alsa.bridge) {
-                if let Some((cnum, cname, ports)) = alsa.clients.iter().find(|(n, _, _)| *n == b.client) {
+                if let Some((cnum, cname, ports)) =
+                    alsa.clients.iter().find(|(n, _, _)| *n == b.client)
+                {
                     id.product = Some(cname.clone());
-                    id.alsa_port = ports.iter().find(|(n, _)| *n == b.port).map(|(_, n)| n.clone());
+                    id.alsa_port = ports
+                        .iter()
+                        .find(|(n, _)| *n == b.port)
+                        .map(|(_, n)| n.clone());
                     id.cable = u8::try_from(b.port).ok();
-                    let card = alsa.cards.get(cname).copied().or_else(|| (*cnum >= 16).then(|| (*cnum - 16) / 4));
+                    let card = alsa
+                        .cards
+                        .get(cname)
+                        .copied()
+                        .or_else(|| (*cnum >= 16).then(|| (*cnum - 16) / 4));
                     if let Some(u) = card.and_then(|c| alsa.usbids.get(&c)) {
                         id.usb_id = Some(u.clone());
                         id.transport = Transport::Usb;
@@ -207,12 +258,20 @@ pub fn resolve(sources: &[String], alsa: &Alsa, ble_aliases: &[String]) -> Vec<S
             if let Some(pname) = alsa_port_name(s) {
                 id.alsa_port = Some(pname.clone());
                 id.cable = cable_from_name(s);
-                if let Some((cnum, cname, ports)) = alsa.clients.iter().find(|(_, _, ps)| ps.iter().any(|(_, n)| same_name(n, &pname))) {
+                if let Some((cnum, cname, ports)) = alsa
+                    .clients
+                    .iter()
+                    .find(|(_, _, ps)| ps.iter().any(|(_, n)| same_name(n, &pname)))
+                {
                     id.product = Some(cname.clone());
                     if let Some((pn, _)) = ports.iter().find(|(_, n)| same_name(n, &pname)) {
                         id.cable = Some(*pn as u8);
                     }
-                    let card = alsa.cards.get(cname).copied().or_else(|| (*cnum >= 16).then(|| (*cnum - 16) / 4));
+                    let card = alsa
+                        .cards
+                        .get(cname)
+                        .copied()
+                        .or_else(|| (*cnum >= 16).then(|| (*cnum - 16) / 4));
                     if let Some(u) = card.and_then(|c| alsa.usbids.get(&c)) {
                         id.usb_id = Some(u.clone());
                         id.transport = Transport::Usb;
@@ -277,7 +336,12 @@ Client  28 : "USB Composite Device" [Kernel Legacy]
     const CARDS: &str = " 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n                      vc4-hdmi-0\n 2 [Device         ]: USB-Audio - USB Composite Device\n                      USB Composite Device at usb-xhci-hcd.1-2, full speed\n 3 [MIDI           ]: USB-Audio - Trill XIAO MIDI\n                      Seeed Trill XIAO MIDI at usb-xhci-hcd.1-1, full speed\n";
 
     fn alsa() -> Alsa {
-        let mut a = Alsa { clients: parse_seq_clients(CLIENTS), cards: parse_cards(CARDS), usbids: HashMap::new(), bridge: vec![] };
+        let mut a = Alsa {
+            clients: parse_seq_clients(CLIENTS),
+            cards: parse_cards(CARDS),
+            usbids: HashMap::new(),
+            bridge: vec![],
+        };
         a.usbids.insert(3, "1209:0003".into());
         a.usbids.insert(2, "1915:1025".into());
         a
@@ -301,13 +365,23 @@ Client  28 : "USB Composite Device" [Kernel Legacy]
         assert_eq!(ids[3].transport, Transport::Other);
         assert_eq!(ids[4].transport, Transport::Ble);
         assert_eq!(ids[4].ble_aliases, vec!["Trillium 7F2A".to_string()]);
-        assert_eq!(ids[0].describe(), "USB · 1209:0003 · Trill XIAO MIDI · cable 0");
+        assert_eq!(
+            ids[0].describe(),
+            "USB · 1209:0003 · Trill XIAO MIDI · cable 0"
+        );
     }
 
     #[test]
     fn alternate_bridge_format() {
-        assert_eq!(alsa_port_name("Midi-Bridge:Trill XIAO MIDI:(capture_1) Trill XIAO MIDI MIDI 2").as_deref(), Some("Trill XIAO MIDI MIDI 2"));
-        assert_eq!(cable_from_name("Midi-Bridge:Trill XIAO MIDI:(capture_1) Trill XIAO MIDI MIDI 2"), Some(1));
+        assert_eq!(
+            alsa_port_name("Midi-Bridge:Trill XIAO MIDI:(capture_1) Trill XIAO MIDI MIDI 2")
+                .as_deref(),
+            Some("Trill XIAO MIDI MIDI 2")
+        );
+        assert_eq!(
+            cable_from_name("Midi-Bridge:Trill XIAO MIDI:(capture_1) Trill XIAO MIDI MIDI 2"),
+            Some(1)
+        );
     }
 
     // Recorded on a Pi 5 (PipeWire 1.4.2) with a Trillium Zero on firmware 0.8.0.
@@ -328,7 +402,12 @@ Client  36 : "Trill XIAO MIDI+PCM (dev)" [Kernel Legacy]
 
     #[test]
     fn duplicate_bridge_names_resolve_to_cables() {
-        let mut a = Alsa { clients: parse_seq_clients(T0_CLIENTS), cards: parse_cards(T0_CARDS), usbids: HashMap::new(), bridge: parse_pw_bridge(T0_PWDUMP) };
+        let mut a = Alsa {
+            clients: parse_seq_clients(T0_CLIENTS),
+            cards: parse_cards(T0_CARDS),
+            usbids: HashMap::new(),
+            bridge: parse_pw_bridge(T0_PWDUMP),
+        };
         a.usbids.insert(5, "1209:0003".into());
         assert_eq!(a.bridge.len(), 2);
         let src = vec![
@@ -345,16 +424,33 @@ Client  36 : "Trill XIAO MIDI+PCM (dev)" [Kernel Legacy]
         }
         // With the default classes, cable 0 is routed and cable 1 (configuration) is not.
         let classes = tbase_core::devices::default_classes();
-        assert!(tbase_core::devices::classify(&classes, &ids[0]).unwrap().routable);
-        assert!(!tbase_core::devices::classify(&classes, &ids[1]).unwrap().routable);
+        assert!(
+            tbase_core::devices::classify(&classes, &ids[0])
+                .unwrap()
+                .routable
+        );
+        assert!(
+            !tbase_core::devices::classify(&classes, &ids[1])
+                .unwrap()
+                .routable
+        );
     }
 
     #[test]
     fn plus_written_as_minus_still_matches_alsa_names() {
         // No pw-dump data: fall back to names, where PipeWire wrote "+" as "-".
-        let mut a = Alsa { clients: parse_seq_clients(T0_CLIENTS), cards: parse_cards(T0_CARDS), usbids: HashMap::new(), bridge: vec![] };
+        let mut a = Alsa {
+            clients: parse_seq_clients(T0_CLIENTS),
+            cards: parse_cards(T0_CARDS),
+            usbids: HashMap::new(),
+            bridge: vec![],
+        };
         a.usbids.insert(5, "1209:0003".into());
-        let ids = resolve(&["Midi-Bridge:Trill XIAO MIDI-PCM (dev) MIDI  (capture)".to_string()], &a, &[]);
+        let ids = resolve(
+            &["Midi-Bridge:Trill XIAO MIDI-PCM (dev) MIDI  (capture)".to_string()],
+            &a,
+            &[],
+        );
         assert_eq!(ids[0].usb_id.as_deref(), Some("1209:0003"));
         assert_eq!(ids[0].product.as_deref(), Some("Trill XIAO MIDI+PCM (dev)"));
     }
@@ -366,6 +462,9 @@ Client  36 : "Trill XIAO MIDI+PCM (dev)" [Kernel Legacy]
         let only = ["Midi-Bridge:Trill XIAO MIDI-PCM (dev) MIDI  (capture)".to_string()];
         assert!(bridge_for(&only[0], &only, &bridge).is_none());
         assert_eq!(serial_suffix("Midi Through Port-0 (capture)"), None);
-        assert_eq!(serial_suffix("X (capture)-129985"), Some(("X (capture)", 129985)));
+        assert_eq!(
+            serial_suffix("X (capture)-129985"),
+            Some(("X (capture)", 129985))
+        );
     }
 }

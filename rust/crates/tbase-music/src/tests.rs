@@ -715,7 +715,7 @@ fn librarian_library_root_scan_and_cache() {
     let art = ArtCache::new(tmp.0.join("art"));
     let ix = Index::open_memory().unwrap();
     let ctl = ScanCtl::default();
-    let r = scan(&ix, &[src.clone()], &art, &ctl).unwrap();
+    let r = scan(&ix, std::slice::from_ref(&src), &art, &ctl).unwrap();
     assert_eq!(r.albums, 2, "{r:?}");
     assert_eq!(r.sources[0].files, 4, "should skip _meta and _inbox: {r:?}");
     assert_eq!(r.tracks, 4, "{r:?}");
@@ -744,7 +744,7 @@ fn librarian_library_root_scan_and_cache() {
     );
 
     // Incremental: unchanged sha256 is a no-op (0 added/changed).
-    let r2 = scan(&ix, &[src.clone()], &art, &ScanCtl::default()).unwrap();
+    let r2 = scan(&ix, std::slice::from_ref(&src), &art, &ScanCtl::default()).unwrap();
     let sr = r2.sources.iter().find(|s| s.id == "fixture").unwrap();
     assert_eq!(sr.added, 0, "{sr:?}");
     assert_eq!(sr.changed, 0, "{sr:?}");
@@ -757,7 +757,7 @@ fn librarian_library_root_scan_and_cache() {
     assert_eq!(r3.tracks, 0);
 
     // Restore, then a second source with the same album_id should merge (one album, preferred local).
-    scan(&ix, &[src.clone()], &art, &ScanCtl::default()).unwrap();
+    scan(&ix, std::slice::from_ref(&src), &art, &ScanCtl::default()).unwrap();
     let other = tmp.0.join("other");
     let oa = other.join("copy");
     std::fs::create_dir_all(&oa).unwrap();
@@ -1220,7 +1220,11 @@ fn albums_list_is_batched_and_pageable() {
         assert!(v.get("catalog_id").is_none(), "{v}");
         assert!(v.get("group_id").is_none(), "{v}");
     }
-    assert!(locs.iter().all(|l| l.get("kind").is_none() && l.get("state").is_none()), "{locs:?}");
+    assert!(
+        locs.iter()
+            .all(|l| l.get("kind").is_none() && l.get("state").is_none()),
+        "{locs:?}"
+    );
 
     let local_only = ix.albums_list("title", Some("local"), None, 0).unwrap();
     let local_titles: Vec<_> = local_only
@@ -1434,7 +1438,7 @@ fn local_holding_map_and_retired_alias_join_the_catalog_edition() {
     let locs = ix
         .locations_for_releases(&[albums[0]
             .editions
-            .get(0)
+            .first()
             .map(|e| e.id)
             .unwrap_or(albums[0].id)])
         .unwrap();
@@ -1641,7 +1645,7 @@ fn same_edition_holdings_collapse_to_one_tracklist() {
         .album_locations(
             albums[0]
                 .editions
-                .get(0)
+                .first()
                 .map(|e| e.id)
                 .unwrap_or(albums[0].id),
         )
@@ -1662,7 +1666,11 @@ fn ordinary_scan_recleans_names_stored_by_an_earlier_build() {
     let essay = "Executive Summary\n\nFor a Raspberry Pi 5 audio system, splitting your DSP architecture...\n\nWould you like the complete Rust code? Let me know which module to build out first.";
     {
         let mut st = ix.db.prepare("SELECT id, meta FROM holding").unwrap();
-        let rows: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
+        let rows: Vec<(i64, String)> = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
         let mut n = 0;
         for (id, js) in rows {
             let mut m: tags::Meta = serde_json::from_str(&js).unwrap();
@@ -1671,17 +1679,95 @@ fn ordinary_scan_recleans_names_stored_by_an_earlier_build() {
                 if m.title == "Noon" {
                     m.title = essay.into();
                 }
-                ix.db.execute("UPDATE holding SET meta = ?2 WHERE id = ?1", rusqlite::params![id, serde_json::to_string(&m).unwrap()]).unwrap();
+                ix.db
+                    .execute(
+                        "UPDATE holding SET meta = ?2 WHERE id = ?1",
+                        rusqlite::params![id, serde_json::to_string(&m).unwrap()],
+                    )
+                    .unwrap();
                 n += 1;
             }
         }
         assert!(n >= 3);
     }
     let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
-    assert_eq!(rep.sources[0].changed, 0, "files are unchanged, so tags are not re-read");
-    let albums: Vec<String> = ix.albums("title").unwrap().into_iter().map(|a| a.title).collect();
-    assert!(!albums.iter().any(|t| t.contains("Executive Summary") || t.contains("Would you like")), "{albums:?}");
-    assert!(albums.iter().any(|t| t == "First Light"), "folder fallback: {albums:?}");
+    assert_eq!(
+        rep.sources[0].changed, 0,
+        "files are unchanged, so tags are not re-read"
+    );
+    let albums: Vec<String> = ix
+        .albums("title")
+        .unwrap()
+        .into_iter()
+        .map(|a| a.title)
+        .collect();
+    assert!(
+        !albums
+            .iter()
+            .any(|t| t.contains("Executive Summary") || t.contains("Would you like")),
+        "{albums:?}"
+    );
+    assert!(
+        albums.iter().any(|t| t == "First Light"),
+        "folder fallback: {albums:?}"
+    );
     let noon = ix.search("noon", 5).unwrap().tracks;
     assert!(noon.iter().any(|t| t.title == "Noon"), "file-name fallback");
 }
+
+#[test]
+fn unchanged_rescan_rewrites_nothing() {
+    let tmp = Tmp::new("rescan-quiet");
+    let (srcs, art) = fixture(&tmp.0);
+    let ix = Index::open(&tmp.0.join("library.sqlite")).unwrap();
+    scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    let changes = |ix: &Index| -> i64 {
+        ix.db
+            .query_row("SELECT total_changes()", [], |r| r.get(0))
+            .unwrap()
+    };
+    let fp = |ix: &Index| -> String {
+        ix.db
+            .query_row("SELECT value FROM kv WHERE key = 'rebuild_fingerprint'", [], |r| r.get(0))
+            .unwrap()
+    };
+    let issues: i64 = ix
+        .db
+        .query_row("SELECT COUNT(*) FROM scan_issue", [], |r| r.get(0))
+        .unwrap();
+    let (c0, f0) = (changes(&ix), fp(&ix));
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    let wrote = changes(&ix) - c0;
+    // Only each source's own row (state, last scan time) and this scan's issue list, which
+    // lives in a memory table, are touched: no wipe and re-insert of the library.
+    assert!(
+        wrote <= issues + 2 * srcs.len() as i64,
+        "unchanged rescan changed {wrote} rows ({issues} issues, {} sources)",
+        srcs.len()
+    );
+    assert_eq!(fp(&ix), f0);
+    assert_eq!((rep.albums, rep.tracks, rep.takes, rep.streams), (3, 7, 1, 2));
+    // A reopen (a tbased restart) and another scan still write nothing to the library.
+    drop(ix);
+    let ix = Index::open(&tmp.0.join("library.sqlite")).unwrap();
+    let c1 = changes(&ix);
+    scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert!(changes(&ix) - c1 <= issues + 2 * srcs.len() as i64);
+
+    // A real change is still found: a removed song rebuilds the library.
+    let path: String = ix
+        .db
+        .query_row(
+            "SELECT h.path FROM holding h JOIN track t ON t.id = h.id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let c2 = changes(&ix);
+    let rep = scan(&ix, &srcs, &art, &ScanCtl::default()).unwrap();
+    assert_eq!(rep.tracks, 6, "{rep:?}");
+    assert!(changes(&ix) - c2 > 10);
+    assert_ne!(fp(&ix), f0);
+}
+

@@ -413,7 +413,11 @@ pub fn verify_plan(ix: &Index, release_id: i64) -> Result<Vec<VerifyItem>, Strin
     let mut out = vec![];
     for t in tracks {
         let Some((hid, path)) = ix.preferred_path_of_holding(t.id)? else {
-            out.push(VerifyItem { track_id: t.id, path: None, expected: String::new() });
+            out.push(VerifyItem {
+                track_id: t.id,
+                path: None,
+                expected: String::new(),
+            });
             continue;
         };
         let expected: String = ix
@@ -424,7 +428,11 @@ pub fn verify_plan(ix: &Index, release_id: i64) -> Result<Vec<VerifyItem>, Strin
                 |r| r.get(0),
             )
             .unwrap_or_default();
-        out.push(VerifyItem { track_id: t.id, path: Some(path), expected });
+        out.push(VerifyItem {
+            track_id: t.id,
+            path: Some(path),
+            expected,
+        });
     }
     Ok(out)
 }

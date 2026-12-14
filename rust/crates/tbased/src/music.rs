@@ -69,6 +69,8 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/music/outputs", "Where music plays: every audio output (DAC, USB, AirPlay, ...) with channels, chosen/used/active, and sound cards PipeWire has not set up"),
     ("PUT", "/api/v1/music/outputs", "{outputs:[sink node.name, ...]} route music to these outputs (empty = the DAC); never moves the synth"),
     ("PUT", "/api/v1/music/outputs/volume", "{name, volume 0..1} one output's own level (an AirPlay speaker's volume; not the DAC, whose control is the player volume)"),
+    ("POST", "/api/v1/music/outputs/reconnect", "{name} reopen one AirPlay speaker's session (suspend and resume its sink; volumes unchanged; rate limited)"),
+    ("GET", "/api/v1/audio/pipewire", "PipeWire nodes (state, rate, quantum, errors), AirPlay sessions (streaming, connecting, idle, stalled, error; stereo pair role), audio service states"),
     ("DELETE", "/api/v1/music/takes/{id}", "Move a recording to the trash of its recordings folder (restorable; never published music)"),
     ("GET", "/api/v1/music/trash", "Recordings in the trash"),
     ("POST", "/api/v1/music/trash/{id}/restore", "Put a trashed recording back"),
@@ -198,6 +200,7 @@ pub fn init(app: Arc<App>) {
     });
     let _ = MUSIC.set(m.clone());
     crate::music_out::init(app.clone());
+    crate::raop::init(app.clone());
     spawn_watchdog(m.clone());
     crate::bitperfect::start(app.clone());
     spawn_push(m.clone());
@@ -337,7 +340,24 @@ pub fn now_title() -> Option<String> {
     let p = player_json(&m);
     let t = p["current"]["title"].as_str().unwrap_or("").to_string();
     let sub = p["current"]["subtitle"].as_str().unwrap_or("");
-    (!t.is_empty()).then(|| if sub.is_empty() || sub == "Internet radio" { t.clone() } else { format!("{t} — {sub}") })
+    (!t.is_empty()).then(|| {
+        if sub.is_empty() || sub == "Internet radio" {
+            t.clone()
+        } else {
+            format!("{t} — {sub}")
+        }
+    })
+}
+
+/// (state, the current item is a stream such as radio, title) of the player, for the fabric.
+pub fn now_brief() -> Option<(String, bool, String)> {
+    let m = svc().ok()?;
+    let p = player_json(&m);
+    Some((
+        p["state"].as_str().unwrap_or("").to_string(),
+        p["current"]["stream"].as_bool().unwrap_or(false),
+        p["current"]["title"].as_str().unwrap_or("").to_string(),
+    ))
 }
 
 /// (state, volume, decoder rate) of the player, for the bit-perfect controller.
@@ -345,7 +365,9 @@ pub fn player_brief() -> Option<(String, i64, u32)> {
     let m = svc().ok()?;
     let st = m.with_mpd(|c| c.cmd("status")).ok()?;
     let state = field(&st, "state").unwrap_or("").to_string();
-    let vol = field(&st, "volume").and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
+    let vol = field(&st, "volume")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(-1);
     note_player_volume(vol);
     let rate = field(&st, "audio")
         .and_then(|a| a.split(':').next())
@@ -367,7 +389,13 @@ pub fn restart_player_quiet(why: &str) {
     *g = None;
     drop(g);
     std::thread::sleep(std::time::Duration::from_secs(2));
-    m.app.event("info", format!("player restarted {why}{}", if ok { "" } else { " (restart failed)" }));
+    m.app.event(
+        "info",
+        format!(
+            "player restarted {why}{}",
+            if ok { "" } else { " (restart failed)" }
+        ),
+    );
 }
 
 pub fn pause_player(on: bool) -> bool {
@@ -603,6 +631,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/music/control", post(control))
         .route("/music/outputs", get(outputs_get).put(outputs_put))
         .route("/music/outputs/volume", put(outputs_volume))
+        .route("/music/outputs/reconnect", post(outputs_reconnect))
+        .route("/audio/pipewire", get(audio_pipewire))
         .route("/music/takes/{id}", delete(take_del))
         .route("/music/trash", get(trash_list))
         .route("/music/trash/empty", post(trash_empty))
@@ -689,7 +719,11 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
     };
     // The cover a stream announces for what is playing (an address only, fetched and kept by
     // /radio/art when radio cover art is on); never its text.
-    let art_url = if is_stream { crate::radio::announced_art(field(r, "Title").unwrap_or("")).unwrap_or_default() } else { String::new() };
+    let art_url = if is_stream {
+        crate::radio::announced_art(field(r, "Title").unwrap_or("")).unwrap_or_default()
+    } else {
+        String::new()
+    };
     // Year from the catalog, else the file's own date tag; 0 when neither has one.
     let tag_year = field(r, "OriginalDate")
         .or(field(r, "Date"))
@@ -706,12 +740,22 @@ fn entry_json(m: &Music, r: &[(String, String)]) -> Value {
             "year": if k.year > 0 { k.year } else { tag_year }
         }),
         None => {
-            let name = if is_stream { display::station_name(field(r, "Name").unwrap_or("")) } else { String::new() };
-            let tagged = if is_stream { live.clone() } else { display::tag(field(r, "Title").unwrap_or("")) };
+            let name = if is_stream {
+                display::station_name(field(r, "Name").unwrap_or(""))
+            } else {
+                String::new()
+            };
+            let tagged = if is_stream {
+                live.clone()
+            } else {
+                display::tag(field(r, "Title").unwrap_or(""))
+            };
             let title = [name, tagged]
                 .into_iter()
                 .find(|t| !t.is_empty())
-                .unwrap_or_else(|| display::line(file.rsplit('/').next().unwrap_or(file), display::TITLE_MAX));
+                .unwrap_or_else(|| {
+                    display::line(file.rsplit('/').next().unwrap_or(file), display::TITLE_MAX)
+                });
             json!({
                 "pos": pos, "songid": id, "kind": if is_stream { "stream" } else { "file" }, "ref": "", "title": title,
                 "subtitle": if is_stream { "Internet radio".to_string() } else { display::tag(field(r, "Artist").unwrap_or("")) },
@@ -735,7 +779,10 @@ fn codec_label(codec: &str, bitrate: i64, file: &str) -> String {
     if !c.is_empty() {
         return c.to_string();
     }
-    let ext = file.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = file
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
         "flac" => "FLAC",
         "mp3" => "MP3",
@@ -763,8 +810,20 @@ fn push_key(p: &Value) -> String {
     let c = &p["current"];
     format!(
         "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        p["connected"], p["state"], p["volume"], p["pos"], p["length"], p["repeat"], p["random"], p["single"], p["audio"], p["error"],
-        c["ref"], c["songid"], c["live"], p["bit_perfect"]["active"]
+        p["connected"],
+        p["state"],
+        p["volume"],
+        p["pos"],
+        p["length"],
+        p["repeat"],
+        p["random"],
+        p["single"],
+        p["audio"],
+        p["error"],
+        c["ref"],
+        c["songid"],
+        c["live"],
+        p["bit_perfect"]["active"]
     )
 }
 
@@ -823,7 +882,11 @@ fn player_json(m: &Music) -> Value {
             let path = if rate == 0 {
                 String::new()
             } else if bp["active"].as_bool() == Some(true) {
-                format!("{} → DAC at {} kHz unchanged (bit-perfect mode)", audio, rate as f64 / 1000.0)
+                format!(
+                    "{} → DAC at {} kHz unchanged (bit-perfect mode)",
+                    audio,
+                    rate as f64 / 1000.0
+                )
             } else if bp_native && rate != GRAPH_RATE {
                 format!(
                     "{} → resampled to {} kHz by PipeWire (bit-perfect mode waits: {})",
@@ -979,6 +1042,17 @@ async fn sources_put(Json(body): Json<Sources>) -> R {
 
 async fn scan() -> R {
     blk(|m| Ok(json!({ "ok": true, "started": start_scan(m), "queued": m.pending_rescan.load(Ordering::Relaxed) }))).await
+}
+
+/// Recovery soft reset: ask a running library scan to stop. `None` before Music has started;
+/// otherwise whether a scan was running when asked.
+pub fn cancel_scan() -> Option<bool> {
+    let m = MUSIC.get()?;
+    let s = m.scan.lock().unwrap();
+    if let Some(ctl) = &s.ctl {
+        ctl.cancel.store(true, Ordering::SeqCst);
+    }
+    Some(s.running)
 }
 
 async fn scan_cancel() -> R {
@@ -1333,7 +1407,10 @@ async fn stream_add(Json(b): Json<StreamBody>) -> R {
         if v.iter().any(|e| e.url == url) {
             return Err("that stream is already in the list".into());
         }
-        v.push(tbase_music::m3u::Entry { name, url: url.clone() });
+        v.push(tbase_music::m3u::Entry {
+            name,
+            url: url.clone(),
+        });
         crate::paths::write_atomic(&m.streams_path, tbase_music::m3u::render(&v).as_bytes())
             .map_err(|e| e.to_string())?;
         // A stream is checked when it is first added (in the background, recorded in health).
@@ -1621,7 +1698,8 @@ pub fn player_volume() -> Option<u32> {
 pub fn set_player_volume(v: u32) -> Result<(), String> {
     let v = v.min(MAX_VOLUME as u32);
     let m = svc().map_err(|e| format!("{e:?}"))?;
-    m.with_mpd(|c| c.simple(&format!("setvol {v}"))).map_err(|e| e.to_string())?;
+    m.with_mpd(|c| c.simple(&format!("setvol {v}")))
+        .map_err(|e| e.to_string())?;
     note_player_volume(v as i64);
     crate::spoken::follow_master();
     Ok(())
@@ -1637,7 +1715,14 @@ fn bump_ctl() -> u64 {
 
 /// The verdict on a stream a few seconds after Play. None: no verdict (the user moved on,
 /// paused, or it is still starting). `state`, the current file, elapsed seconds, MPD's error.
-pub fn play_verdict(uri: &str, state: &str, cur: Option<&str>, elapsed: f64, error: &str, waited_s: u64) -> Option<Result<(), String>> {
+pub fn play_verdict(
+    uri: &str,
+    state: &str,
+    cur: Option<&str>,
+    elapsed: f64,
+    error: &str,
+    waited_s: u64,
+) -> Option<Result<(), String>> {
     if cur.is_some_and(|c| c != uri) {
         return None;
     }
@@ -1660,13 +1745,21 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
         .name("play-check".into())
         .spawn(move || {
             for waited in [4u64, 8, 15] {
-                std::thread::sleep(std::time::Duration::from_secs(if waited == 4 { 4 } else if waited == 8 { 4 } else { 7 }));
+                std::thread::sleep(
+                    // Checks at 4, 8 and 15 s after start: sleep the gap to the next one.
+                    std::time::Duration::from_secs(if waited == 15 { 7 } else { 4 }),
+                );
                 if CTL_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen {
                     return;
                 }
-                let Ok((st, cur)) = m.with_mpd(|c| Ok((c.cmd("status")?, c.cmd("currentsong")?))) else { continue };
+                let Ok((st, cur)) = m.with_mpd(|c| Ok((c.cmd("status")?, c.cmd("currentsong")?)))
+                else {
+                    continue;
+                };
                 let state = field(&st, "state").unwrap_or("").to_string();
-                let elapsed = field(&st, "elapsed").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+                let elapsed = field(&st, "elapsed")
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0);
                 let error = field(&st, "error").unwrap_or("").to_string();
                 let file = field(&cur, "file").map(str::to_string);
                 match play_verdict(&uri, &state, file.as_deref(), elapsed, &error, waited) {
@@ -1679,7 +1772,8 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
                     Some(Err(why)) => {
                         let url = crate::radio_state::strip_hint(&uri).to_string();
                         crate::radio_state::note_play(&url, false, &why);
-                        m.app.event("warn", format!("radio: {url} would not play: {why}"));
+                        m.app
+                            .event("warn", format!("radio: {url} would not play: {why}"));
                         return;
                     }
                 }
@@ -1688,9 +1782,17 @@ fn verify_stream(m: Arc<Music>, uri: String, gen: u64) {
         .ok();
 }
 
+/// Whether a `/music/play` mode starts audible playback (a replace) rather than only
+/// queueing (append, next), which never takes the speakers.
+pub fn queue_mode_starts_playback(mode: &str) -> bool {
+    !matches!(mode, "append" | "next")
+}
+
 async fn play(Json(b): Json<PlayBody>) -> R {
     blk(move |m| {
-        crate::spoken::yield_to_music();
+        if queue_mode_starts_playback(&b.mode) {
+            crate::playback::claim(crate::playback::Kind::Music, "");
+        }
         let gen = bump_ctl();
         let mut items = playables(m, &b)?;
         // A stream whose address suffix names another format gets a decoder hint.
@@ -1770,7 +1872,7 @@ async fn queue_rm(Path(pos): Path<usize>) -> R {
 
 async fn queue_play(Path(pos): Path<usize>) -> R {
     blk(move |m| {
-        crate::spoken::yield_to_music();
+        crate::playback::claim(crate::playback::Kind::Music, "");
         m.with_mpd(|c| {
             guard_volume(c)?;
             c.simple(&format!("play {pos}"))
@@ -1807,8 +1909,14 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
         if !matches!(a, "volume" | "repeat" | "random") {
             bump_ctl();
         }
-        if matches!(a, "play" | "toggle" | "next" | "prev") {
-            crate::spoken::yield_to_music();
+        // Starting or resuming the player takes the speakers (Spoken pauses); pausing does not.
+        let resuming = match a {
+            "play" => true,
+            "toggle" => player_brief().is_none_or(|b| b.0 != "play"),
+            _ => false,
+        };
+        if resuming {
+            crate::playback::claim(crate::playback::Kind::Music, "");
         }
         let mut capped = false;
         m.with_mpd(|c| match a {
@@ -1844,6 +1952,12 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
             "random" => c.simple(&format!("random {}", (b.value.unwrap_or(0.0) != 0.0) as u8)),
             _ => Err(zpod_mpd::Error::Ack(format!("ACK [2@0] {{{a}}} unknown action"))),
         })?;
+        if matches!(a, "pause" | "stop") || (a == "toggle" && !resuming) {
+            crate::playback::release(
+                crate::playback::Kind::Music,
+                if a == "stop" { "stopped" } else { "paused" },
+            );
+        }
         crate::bitperfect::kick();
         Ok(json!({ "ok": true, "capped": capped, "volume_max": MAX_VOLUME, "player": player_json(m) }))
     })
@@ -1881,7 +1995,7 @@ mod tests {
             ack_text("ACK [50@0] {add} No such directory"),
             "player add: No such directory"
         );
-        assert!(DEFAULT_VOLUME < MAX_VOLUME && MAX_VOLUME == 100);
+        const { assert!(DEFAULT_VOLUME < MAX_VOLUME && MAX_VOLUME == 100) };
     }
 }
 
@@ -1983,13 +2097,47 @@ async fn outputs_get() -> R {
 
 #[derive(Deserialize)]
 struct OutBody {
+    /// Sink names; for a player's own list, null or "inherit" follows the default again.
     #[serde(default)]
-    outputs: Vec<String>,
+    outputs: Value,
+    /// "music" or "spoken" for that player's own speakers; absent for every player.
+    #[serde(default)]
+    source: Option<String>,
+}
+
+/// The output list of a PUT: None means follow the default (a player's own list only).
+fn out_names(v: &Value) -> Result<Option<Vec<String>>, String> {
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) if s == "inherit" => Ok(None),
+        Value::Array(a) => a
+            .iter()
+            .map(|x| {
+                x.as_str()
+                    .map(str::to_string)
+                    .ok_or("outputs: names".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        _ => Err("outputs: a list of output names, null or inherit".into()),
+    }
 }
 
 async fn outputs_put(Json(b): Json<OutBody>) -> R {
     let o = crate::music_out::get().ok_or_else(|| bad("outputs not started"))?;
-    match tokio::task::spawn_blocking(move || o.set(b.outputs)).await {
+    let source = match b.source.as_deref() {
+        None | Some("") | Some("all") | Some("default") => None,
+        Some(s) => {
+            Some(crate::music_out::Source::parse(s).ok_or_else(|| bad("source: music or spoken"))?)
+        }
+    };
+    let names = out_names(&b.outputs).map_err(bad)?;
+    let names = if source.is_none() {
+        Some(names.unwrap_or_default())
+    } else {
+        names
+    };
+    match tokio::task::spawn_blocking(move || o.set_for(source, names)).await {
         Ok(Ok(v)) => Ok(Json(v)),
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),
@@ -2010,6 +2158,29 @@ async fn outputs_volume(Json(b): Json<OutVol>) -> R {
         Ok(Err(e)) => Err(bad(e)),
         Err(e) => Err(bad(e)),
     }
+}
+
+#[derive(Deserialize)]
+struct OutName {
+    name: String,
+}
+
+/// Reopen one AirPlay speaker's session (see raop.rs). Never changes a volume.
+async fn outputs_reconnect(Json(b): Json<OutName>) -> R {
+    let s = crate::raop::get().ok_or_else(|| bad("AirPlay sessions not started"))?;
+    match tokio::task::spawn_blocking(move || s.reconnect(&b.name)).await {
+        Ok(Ok(v)) => Ok(Json(v)),
+        Ok(Err(e)) => Err(bad(e)),
+        Err(e) => Err(bad(e)),
+    }
+}
+
+/// PipeWire nodes, AirPlay sessions and audio services (see raop.rs).
+async fn audio_pipewire() -> R {
+    tokio::task::spawn_blocking(crate::raop::snapshot)
+        .await
+        .map_err(bad)
+        .map(|v| Ok(Json(v)))?
 }
 
 // ---- recordings trash -------------------------------------------------------------------------
@@ -2343,7 +2514,9 @@ pub fn release_path(mount: &str) -> bool {
     let Ok(m) = svc() else { return false };
     m.with_mpd(|c| {
         let cur = c.cmd("currentsong")?;
-        let on = field(&cur, "file").and_then(tbase_music::index::path_from_uri).is_some_and(|p| tbase_core::storage::under(&p, mount));
+        let on = field(&cur, "file")
+            .and_then(tbase_music::index::path_from_uri)
+            .is_some_and(|p| tbase_core::storage::under(&p, mount));
         if on {
             c.simple("stop")?;
         }
@@ -2361,7 +2534,11 @@ pub fn storage_changed(mount: &str, online: bool, drive: &str) {
     let ids: Vec<String> = src
         .source
         .iter()
-        .filter(|s| s.kind != "smb" && s.kind != "urls" && tbase_core::storage::under(&s.abs_path().display().to_string(), mount))
+        .filter(|s| {
+            s.kind != "smb"
+                && s.kind != "urls"
+                && tbase_core::storage::under(&s.abs_path().display().to_string(), mount)
+        })
         .map(|s| s.id.clone())
         .collect();
     if ids.is_empty() {
@@ -2385,13 +2562,22 @@ mod play_check_tests {
     fn stream_play_verdicts() {
         let u = "https://x.org/voi.mp3#tbase.aac";
         assert_eq!(play_verdict(u, "play", Some(u), 3.0, "", 4), Some(Ok(())));
-        assert!(play_verdict(u, "stop", Some(u), 0.0, "", 4).unwrap().is_err());
+        assert!(play_verdict(u, "stop", Some(u), 0.0, "", 4)
+            .unwrap()
+            .is_err());
         assert!(play_verdict(u, "stop", None, 0.0, "", 4).unwrap().is_err());
-        assert!(play_verdict(u, "play", Some(u), 0.0, "Failed to decode", 4).unwrap().is_err());
+        assert!(play_verdict(u, "play", Some(u), 0.0, "Failed to decode", 4)
+            .unwrap()
+            .is_err());
         assert_eq!(play_verdict(u, "play", Some(u), 0.2, "", 8), None);
-        assert!(play_verdict(u, "play", Some(u), 0.2, "", 15).unwrap().is_err());
+        assert!(play_verdict(u, "play", Some(u), 0.2, "", 15)
+            .unwrap()
+            .is_err());
         // The user started something else, or paused: no verdict.
-        assert_eq!(play_verdict(u, "stop", Some("https://other/x"), 0.0, "", 4), None);
+        assert_eq!(
+            play_verdict(u, "stop", Some("https://other/x"), 0.0, "", 4),
+            None
+        );
         assert_eq!(play_verdict(u, "pause", Some(u), 0.5, "", 4), None);
     }
 }

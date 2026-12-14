@@ -187,7 +187,7 @@ impl SourceCfg {
             "disabled" => "Disconnected".into(),
             "error" => "Error".into(),
             "new" => "Not scanned".into(),
-            s if s.is_empty() => "Unknown".into(),
+            "" => "Unknown".into(),
             s => s.to_string(),
         }
     }

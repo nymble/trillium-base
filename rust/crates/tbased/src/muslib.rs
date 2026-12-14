@@ -996,15 +996,13 @@ fn run_job(
                         |r| r.get(0),
                     )
                     .unwrap_or_default();
-                match cache::copy_verified(p, &cache_dir(), &sha) {
-                    Ok(dest) => {
-                        let size = std::fs::metadata(&dest)
-                            .map(|md| md.len() as i64)
-                            .unwrap_or(0);
-                        cache::record_cached_holding(&ix, &dest, size, &sha, &album_key, hid)?;
-                        copied += 1;
-                    }
-                    Err(e) => return Err(e),
+                {
+                    let dest = cache::copy_verified(p, &cache_dir(), &sha)?;
+                    let size = std::fs::metadata(&dest)
+                        .map(|md| md.len() as i64)
+                        .unwrap_or(0);
+                    cache::record_cached_holding(&ix, &dest, size, &sha, &album_key, hid)?;
+                    copied += 1;
                 }
             }
             Ok(format!("copied {copied}, skipped {skipped}"))
@@ -1019,7 +1017,10 @@ fn run_job(
                     r.mismatch, r.checked
                 ))
             } else {
-                Ok(format!("verified {} files; {} without a checksum; {} missing", r.ok, r.no_checksum, r.missing))
+                Ok(format!(
+                    "verified {} files; {} without a checksum; {} missing",
+                    r.ok, r.no_checksum, r.missing
+                ))
             }
         }
         "uncache" => {

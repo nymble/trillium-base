@@ -38,7 +38,10 @@ struct Reg {
 static REG: OnceLock<Arc<Reg>> = OnceLock::new();
 
 fn dirs() -> Vec<std::path::PathBuf> {
-    let mut v = vec![std::path::PathBuf::from("/etc/trillium/apps.d"), std::path::PathBuf::from("/usr/share/trillium/apps.d")];
+    let mut v = vec![
+        std::path::PathBuf::from("/etc/trillium/apps.d"),
+        std::path::PathBuf::from("/usr/share/trillium/apps.d"),
+    ];
     if let Some(h) = std::env::var_os("HOME") {
         v.push(std::path::PathBuf::from(h).join(".config/trillium-base/apps.d"));
     }
@@ -46,9 +49,18 @@ fn dirs() -> Vec<std::path::PathBuf> {
 }
 
 pub fn init(app: &App) {
-    let mut manifests: Vec<(Manifest, bool)> = BUILTIN.iter().filter_map(|t| Manifest::parse(t).ok()).filter(|m| m.console.is_some()).map(|m| (m, true)).collect();
+    let mut manifests: Vec<(Manifest, bool)> = BUILTIN
+        .iter()
+        .filter_map(|t| Manifest::parse(t).ok())
+        .filter(|m| m.console.is_some())
+        .map(|m| (m, true))
+        .collect();
     for d in dirs() {
-        for m in tbase_core::apps::load_dir(&d).into_iter().flatten().map(|(_, m)| m) {
+        for m in tbase_core::apps::load_dir(&d)
+            .into_iter()
+            .flatten()
+            .map(|(_, m)| m)
+        {
             if m.console.is_none() {
                 continue;
             }
@@ -56,16 +68,30 @@ pub fn init(app: &App) {
             manifests.push((m, false));
         }
     }
-    manifests.sort_by_key(|(m, _)| (m.console.as_ref().map(|c| c.order).unwrap_or(0), m.app.id.clone()));
+    manifests.sort_by_key(|(m, _)| {
+        (
+            m.console.as_ref().map(|c| c.order).unwrap_or(0),
+            m.app.id.clone(),
+        )
+    });
     let path = app.paths.config.join("console-apps.toml");
-    let saved = std::fs::read_to_string(&path).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
-    let _ = REG.set(Arc::new(Reg { manifests, saved: RwLock::new(saved), path }));
+    let saved = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| toml::from_str(&t).ok())
+        .unwrap_or_default();
+    let _ = REG.set(Arc::new(Reg {
+        manifests,
+        saved: RwLock::new(saved),
+        path,
+    }));
 }
 
 /// Is a console app (by id) present and switched on?
 pub fn enabled(id: &str) -> bool {
     let Some(r) = REG.get() else { return false };
-    let Some((m, _)) = r.manifests.iter().find(|(m, _)| m.app.id == id) else { return false };
+    let Some((m, _)) = r.manifests.iter().find(|(m, _)| m.app.id == id) else {
+        return false;
+    };
     let s = r.saved.read().unwrap();
     if s.disabled.contains(id) {
         return false;
@@ -74,7 +100,9 @@ pub fn enabled(id: &str) -> bool {
 }
 
 fn list() -> Value {
-    let Some(r) = REG.get() else { return json!({ "apps": [] }) };
+    let Some(r) = REG.get() else {
+        return json!({ "apps": [] });
+    };
     let apps: Vec<Value> = r
         .manifests
         .iter()
@@ -100,10 +128,22 @@ async fn get_list() -> Json<Value> {
     Json(list())
 }
 
-async fn set(State(app): State<Arc<App>>, Path(id): Path<String>, Json(b): Json<Toggle>) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    let Some(r) = REG.get() else { return Err((StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "not ready" })))) };
+async fn set(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(b): Json<Toggle>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let Some(r) = REG.get() else {
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "not ready" })),
+        ));
+    };
     if !r.manifests.iter().any(|(m, _)| m.app.id == id) {
-        return Err((StatusCode::NOT_FOUND, Json(json!({ "error": "no such console app" }))));
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "no such console app" })),
+        ));
     }
     {
         let mut s = r.saved.write().unwrap();
@@ -115,15 +155,28 @@ async fn set(State(app): State<Arc<App>>, Path(id): Path<String>, Json(b): Json<
             s.disabled.insert(id.clone());
         }
         let text = toml::to_string(&*s).unwrap_or_default();
-        crate::paths::write_atomic(&r.path, text.as_bytes()).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))))?;
+        crate::paths::write_atomic(&r.path, text.as_bytes()).map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": e.to_string() })),
+            )
+        })?;
     }
     if !b.enabled && id == "spoken" {
         crate::spoken::on_disabled();
     }
-    app.event("info", format!("console app {id} {}", if b.enabled { "enabled" } else { "disabled" }));
+    app.event(
+        "info",
+        format!(
+            "console app {id} {}",
+            if b.enabled { "enabled" } else { "disabled" }
+        ),
+    );
     Ok(Json(list()))
 }
 
 pub fn routes() -> Router<Arc<App>> {
-    Router::new().route("/apps/console", get(get_list)).route("/apps/console/{id}", put(set))
+    Router::new()
+        .route("/apps/console", get(get_list))
+        .route("/apps/console/{id}", put(set))
 }

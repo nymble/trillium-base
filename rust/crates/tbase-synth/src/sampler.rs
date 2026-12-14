@@ -107,7 +107,9 @@ impl Instrument {
     /// A short decimated view of the sample a note would play, for the console.
     pub fn preview(&self, key: u8, points: usize) -> Vec<f32> {
         let mut idx = [0u16; 1];
-        if self.select(key, 100, 0, 0.0, &mut idx) == 0 && self.select(key, 127, 0, 0.0, &mut idx) == 0 {
+        if self.select(key, 100, 0, 0.0, &mut idx) == 0
+            && self.select(key, 127, 0, 0.0, &mut idx) == 0
+        {
             return vec![0.0; points];
         }
         let z = &self.zones[idx[0] as usize];
@@ -204,7 +206,12 @@ pub fn read_wav(b: &[u8]) -> Result<Sample, String> {
             out.push(v);
         }
     }
-    Ok(Sample { data: out, channels: keep, frames, rate: rate as f32 })
+    Ok(Sample {
+        data: out,
+        channels: keep,
+        frames,
+        rate: rate as f32,
+    })
 }
 
 pub fn read_flac(path: &Path) -> Result<Sample, String> {
@@ -226,11 +233,20 @@ pub fn read_flac(path: &Path) -> Result<Sample, String> {
         }
     }
     let frames = out.len() / keep.max(1);
-    Ok(Sample { data: out, channels: keep, frames, rate: info.sample_rate as f32 })
+    Ok(Sample {
+        data: out,
+        channels: keep,
+        frames,
+        rate: info.sample_rate as f32,
+    })
 }
 
 pub fn read_audio(path: &Path) -> Result<Sample, String> {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     match ext.as_str() {
         "flac" => read_flac(path),
         "wav" => read_wav(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?),
@@ -318,7 +334,10 @@ pub fn parse_sfz(text: &str) -> (Vec<Opcodes>, Opcodes) {
     while i < bytes.len() {
         let c = bytes[i];
         if c == b'<' {
-            let end = clean[i..].find('>').map(|e| i + e).unwrap_or(bytes.len() - 1);
+            let end = clean[i..]
+                .find('>')
+                .map(|e| i + e)
+                .unwrap_or(bytes.len() - 1);
             let h = clean[i + 1..end].trim().to_ascii_lowercase();
             flush(&mut cur, &mut regions);
             match h.as_str() {
@@ -355,7 +374,9 @@ pub fn parse_sfz(text: &str) -> (Vec<Opcodes>, Opcodes) {
             continue;
         }
         // key=value
-        let Some(eq) = clean[i..].find('=').map(|e| i + e) else { break };
+        let Some(eq) = clean[i..].find('=').map(|e| i + e) else {
+            break;
+        };
         let key = clean[i..eq].trim().to_string();
         let mut j = eq + 1;
         // Value ends at newline, '<', or whitespace followed by "word=".
@@ -368,7 +389,10 @@ pub fn parse_sfz(text: &str) -> (Vec<Opcodes>, Opcodes) {
             if ch.is_ascii_whitespace() {
                 let rest = &clean[j..];
                 let t = rest.trim_start();
-                let word: String = t.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                let word: String = t
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
                 if !word.is_empty() && t[word.len()..].starts_with('=') {
                     break;
                 }
@@ -401,10 +425,38 @@ fn f(o: &Opcodes, k: &str) -> Option<f32> {
 }
 
 const SUPPORTED: &[&str] = &[
-    "sample", "default_path", "lokey", "hikey", "key", "pitch_keycenter", "pitch_keytrack", "lovel", "hivel", "tune",
-    "transpose", "volume", "pan", "offset", "end", "loop_mode", "loopmode", "loop_start", "loopstart", "loop_end",
-    "loopend", "seq_length", "seq_position", "lorand", "hirand", "group", "off_by", "trigger", "ampeg_attack",
-    "ampeg_decay", "ampeg_sustain", "ampeg_release",
+    "sample",
+    "default_path",
+    "lokey",
+    "hikey",
+    "key",
+    "pitch_keycenter",
+    "pitch_keytrack",
+    "lovel",
+    "hivel",
+    "tune",
+    "transpose",
+    "volume",
+    "pan",
+    "offset",
+    "end",
+    "loop_mode",
+    "loopmode",
+    "loop_start",
+    "loopstart",
+    "loop_end",
+    "loopend",
+    "seq_length",
+    "seq_position",
+    "lorand",
+    "hirand",
+    "group",
+    "off_by",
+    "trigger",
+    "ampeg_attack",
+    "ampeg_decay",
+    "ampeg_sustain",
+    "ampeg_release",
 ];
 
 /// Loads an SFZ file and every sample it names (deduplicated).
@@ -427,7 +479,9 @@ pub fn load_sfz(path: &Path) -> Result<Instrument, String> {
         if o.get("trigger").is_some_and(|t| t != "attack") {
             continue; // release triggers and the like are not played
         }
-        let Some(name) = o.get("sample") else { continue };
+        let Some(name) = o.get("sample") else {
+            continue;
+        };
         if name.starts_with('*') {
             continue; // generated waveforms (*sine, *noise) are not supported
         }
@@ -445,11 +499,27 @@ pub fn load_sfz(path: &Path) -> Result<Instrument, String> {
         };
         let s = &samples[si as usize];
         let key = o.get("key").and_then(|v| sfz_note(v));
-        let lokey = o.get("lokey").and_then(|v| sfz_note(v)).or(key).unwrap_or(0);
-        let hikey = o.get("hikey").and_then(|v| sfz_note(v)).or(key).unwrap_or(127);
-        let center = o.get("pitch_keycenter").and_then(|v| sfz_note(v)).or(key).unwrap_or(60) as f32;
+        let lokey = o
+            .get("lokey")
+            .and_then(|v| sfz_note(v))
+            .or(key)
+            .unwrap_or(0);
+        let hikey = o
+            .get("hikey")
+            .and_then(|v| sfz_note(v))
+            .or(key)
+            .unwrap_or(127);
+        let center = o
+            .get("pitch_keycenter")
+            .and_then(|v| sfz_note(v))
+            .or(key)
+            .unwrap_or(60) as f32;
         let tune = f(o, "tune").unwrap_or(0.0) / 100.0 + f(o, "transpose").unwrap_or(0.0);
-        let lm = o.get("loop_mode").or(o.get("loopmode")).map(|s| s.as_str()).unwrap_or("");
+        let lm = o
+            .get("loop_mode")
+            .or(o.get("loopmode"))
+            .map(|s| s.as_str())
+            .unwrap_or("");
         let ls = f(o, "loop_start").or(f(o, "loopstart")).unwrap_or(0.0) as u32;
         let le = f(o, "loop_end").or(f(o, "loopend")).unwrap_or(0.0) as u32;
         let loop_mode = match lm {
@@ -459,7 +529,9 @@ pub fn load_sfz(path: &Path) -> Result<Instrument, String> {
             _ => LoopMode::NoLoop,
         };
         let frames = s.frames as u32;
-        let end = f(o, "end").map(|e| (e as u32 + 1).min(frames)).unwrap_or(frames);
+        let end = f(o, "end")
+            .map(|e| (e as u32 + 1).min(frames))
+            .unwrap_or(frames);
         zones.push(Zone {
             sample: si,
             lokey,
@@ -498,14 +570,31 @@ pub fn load_sfz(path: &Path) -> Result<Instrument, String> {
         return Err("too many regions".into());
     }
     let bytes = samples.iter().map(|s| s.data.len() * 4).sum();
-    let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    Ok(Instrument { name, samples, zones, env, unsupported, bytes })
+    let name = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    Ok(Instrument {
+        name,
+        samples,
+        zones,
+        env,
+        unsupported,
+        bytes,
+    })
 }
 
 /// An instrument from in-memory samples and zones (tests, generated sounds).
 pub fn instrument(name: &str, samples: Vec<Sample>, zones: Vec<Zone>) -> Instrument {
     let bytes = samples.iter().map(|s| s.data.len() * 4).sum();
-    Instrument { name: name.into(), samples, zones, env: EnvHint::default(), unsupported: BTreeMap::new(), bytes }
+    Instrument {
+        name: name.into(),
+        samples,
+        zones,
+        env: EnvHint::default(),
+        unsupported: BTreeMap::new(),
+        bytes,
+    }
 }
 
 impl Zone {

@@ -122,7 +122,11 @@ impl Item {
     /// `local` (on the drive, outside the manifest).
     pub fn availability(&self) -> &'static str {
         // Where it plays from now: a copy on a drive that is not attached does not count.
-        let local: Vec<&Copy> = self.copies.iter().filter(|c| c.kind == "local" && !c.offline).collect();
+        let local: Vec<&Copy> = self
+            .copies
+            .iter()
+            .filter(|c| c.kind == "local" && !c.offline)
+            .collect();
         if local.is_empty() {
             if !self.copies.is_empty() && self.copies.iter().all(|c| c.offline) {
                 "offline"

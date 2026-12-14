@@ -281,7 +281,11 @@ pub fn parse(b: &[u8]) -> Option<Message> {
                 safe_mode: fl & 16 != 0,
                 imu_state: p[7],
                 trill_state: p[8],
-                accel: [i16_3(p[9], p[10], p[11]), i16_3(p[12], p[13], p[14]), i16_3(p[15], p[16], p[17])],
+                accel: [
+                    i16_3(p[9], p[10], p[11]),
+                    i16_3(p[12], p[13], p[14]),
+                    i16_3(p[15], p[16], p[17]),
+                ],
                 gyro: [
                     i16_3(p[18], p[19], p[20]) as f32 / 10.0,
                     i16_3(p[21], p[22], p[23]) as f32 / 10.0,
@@ -295,7 +299,10 @@ pub fn parse(b: &[u8]) -> Option<Message> {
                 skipped: u14(p[42], p[43]),
             }))
         }
-        0x7F if p.len() >= 2 => Reply::Error { code: p[0], detail: p[1] },
+        0x7F if p.len() >= 2 => Reply::Error {
+            code: p[0],
+            detail: p[1],
+        },
         _ => Reply::Other { ty },
     };
     Some(Message { req, reply })
@@ -388,11 +395,31 @@ pub struct Profile {
 }
 
 impl Profile {
-    pub fn from_params(key: &str, label: &str, usb_id: &str, firmware: &str, captured: u64, params: &[(u8, u16)]) -> Profile {
-        let mut p: Vec<Param> = params.iter().map(|&(id, value)| Param { id, value }).collect();
+    pub fn from_params(
+        key: &str,
+        label: &str,
+        usb_id: &str,
+        firmware: &str,
+        captured: u64,
+        params: &[(u8, u16)],
+    ) -> Profile {
+        let mut p: Vec<Param> = params
+            .iter()
+            .map(|&(id, value)| Param { id, value })
+            .collect();
         p.sort_by_key(|x| x.id);
         p.dedup_by_key(|x| x.id);
-        Profile { key: key.into(), label: label.into(), usb_id: usb_id.into(), firmware: firmware.into(), captured, params: p, mic: false, manual: false, preset: String::new() }
+        Profile {
+            key: key.into(),
+            label: label.into(),
+            usb_id: usb_id.into(),
+            firmware: firmware.into(),
+            captured,
+            params: p,
+            mic: false,
+            manual: false,
+            preset: String::new(),
+        }
     }
     pub fn to_toml(&self) -> Result<String, String> {
         toml::to_string_pretty(self).map_err(|e| e.to_string())
@@ -408,7 +435,12 @@ pub fn diff(profile: &Profile, device: &[(u8, u16)]) -> Vec<(u8, u16)> {
     profile
         .params
         .iter()
-        .filter_map(|p| device.iter().find(|(id, _)| *id == p.id).and_then(|&(_, v)| (v != p.value).then_some((p.id, p.value))))
+        .filter_map(|p| {
+            device
+                .iter()
+                .find(|(id, _)| *id == p.id)
+                .and_then(|&(_, v)| (v != p.value).then_some((p.id, p.value)))
+        })
         .collect()
 }
 
@@ -418,7 +450,11 @@ pub fn set_config_frames(req: u8, changes: &[(u8, u16)]) -> Vec<Vec<u8>> {
     let mut out = vec![];
     let mut r = req;
     for page in 0..=2u8 {
-        let on_page: Vec<(u8, u16)> = changes.iter().copied().filter(|(id, _)| page_of(*id) == page).collect();
+        let on_page: Vec<(u8, u16)> = changes
+            .iter()
+            .copied()
+            .filter(|(id, _)| page_of(*id) == page)
+            .collect();
         for chunk in on_page.chunks(16) {
             out.push(set_config(r, chunk));
             r = (r + 1) & 0x7F;
@@ -429,11 +465,16 @@ pub fn set_config_frames(req: u8, changes: &[(u8, u16)]) -> Vec<Vec<u8>> {
 
 /// Parses hex bytes ("F0 7D ... F7") as printed by ALSA tools.
 pub fn parse_hex(s: &str) -> Option<Vec<u8>> {
-    s.split_whitespace().map(|h| u8::from_str_radix(h, 16).ok()).collect()
+    s.split_whitespace()
+        .map(|h| u8::from_str_radix(h, 16).ok())
+        .collect()
 }
 
 pub fn to_hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")
+    b.iter()
+        .map(|x| format!("{x:02X}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// One row of a Zero's sensor inventory.
@@ -453,7 +494,13 @@ pub const TRILL_NOT_FITTED_AFTER: usize = 20;
 /// Sensor inventory derived from HELLO, status and the live telemetry ring. A touch strip
 /// that stays in the firmware's retry state is "not fitted": many Zeros are MCU-only and
 /// that is normal, not a fault. It is a fault ("lost") only if it ran earlier this session.
-pub fn sensors(hello: Option<&Hello>, status: Option<&Status>, frames: &[Telemetry], mic: bool, trill_seen_running: bool) -> Vec<Sensor> {
+pub fn sensors(
+    hello: Option<&Hello>,
+    status: Option<&Status>,
+    frames: &[Telemetry],
+    mic: bool,
+    trill_seen_running: bool,
+) -> Vec<Sensor> {
     let last = frames.last();
     let imu = {
         let (state, detail) = match (hello, last) {
@@ -468,7 +515,12 @@ pub fn sensors(hello: Option<&Hello>, status: Option<&Status>, frames: &[Telemet
                 _ => ("lost", "Not responding; the firmware is retrying.".to_string()),
             },
         };
-        Sensor { id: "imu", label: "Motion (IMU)", state, detail }
+        Sensor {
+            id: "imu",
+            label: "Motion (IMU)",
+            state,
+            detail,
+        }
     };
     let trill = {
         let (state, detail) = match last {
@@ -483,16 +535,60 @@ pub fn sensors(hello: Option<&Hello>, status: Option<&Status>, frames: &[Telemet
                 _ => ("checking", "Looking for a touch strip.".to_string()),
             },
         };
-        Sensor { id: "trill", label: "Touch strip (Trill)", state, detail }
+        Sensor {
+            id: "trill",
+            label: "Touch strip (Trill)",
+            state,
+            detail,
+        }
     };
     let micr = match hello {
-        Some(h) if h.mic() => Sensor { id: "mic", label: "Microphone", state: if mic { "on" } else { "off" }, detail: if mic { "16 kHz test stream running.".into() } else { "Test stream off (it starts from the stored profile).".into() } },
-        _ => Sensor { id: "mic", label: "Microphone", state: "unavailable", detail: "This firmware has no microphone stream.".into() },
+        Some(h) if h.mic() => Sensor {
+            id: "mic",
+            label: "Microphone",
+            state: if mic { "on" } else { "off" },
+            detail: if mic {
+                "16 kHz test stream running.".into()
+            } else {
+                "Test stream off (it starts from the stored profile).".into()
+            },
+        },
+        _ => Sensor {
+            id: "mic",
+            label: "Microphone",
+            state: "unavailable",
+            detail: "This firmware has no microphone stream.".into(),
+        },
     };
     let batt = match status {
-        Some(s) if s.battery == "present" => Sensor { id: "battery", label: "Battery", state: "present", detail: format!("{}% · {} mV{}", s.charge_pct.map(|p| p.to_string()).unwrap_or_else(|| "?".into()), s.battery_mv, if s.charging { " · charging" } else { "" }) },
-        Some(s) if s.battery == "absent" => Sensor { id: "battery", label: "Battery", state: "absent", detail: format!("No pack reading (switch off or unplugged); running from USB, {} mV.", s.battery_mv) },
-        _ => Sensor { id: "battery", label: "Battery", state: "checking", detail: "No status yet.".into() },
+        Some(s) if s.battery == "present" => Sensor {
+            id: "battery",
+            label: "Battery",
+            state: "present",
+            detail: format!(
+                "{}% · {} mV{}",
+                s.charge_pct
+                    .map(|p| p.to_string())
+                    .unwrap_or_else(|| "?".into()),
+                s.battery_mv,
+                if s.charging { " · charging" } else { "" }
+            ),
+        },
+        Some(s) if s.battery == "absent" => Sensor {
+            id: "battery",
+            label: "Battery",
+            state: "absent",
+            detail: format!(
+                "No pack reading (switch off or unplugged); running from USB, {} mV.",
+                s.battery_mv
+            ),
+        },
+        _ => Sensor {
+            id: "battery",
+            label: "Battery",
+            state: "checking",
+            detail: "No status yet.".into(),
+        },
     };
     vec![imu, trill, micr, batt]
 }
@@ -509,7 +605,11 @@ pub struct NotePath {
 }
 
 fn param(params: &[(u8, u16)], id: u8) -> u16 {
-    params.iter().find(|(i, _)| *i == id).map(|x| x.1).unwrap_or(0)
+    params
+        .iter()
+        .find(|(i, _)| *i == id)
+        .map(|x| x.1)
+        .unwrap_or(0)
 }
 
 /// Note sources for the live settings, given which sensors are running.
@@ -523,14 +623,22 @@ pub fn note_path(params: &[(u8, u16)], trill_running: bool, imu_running: bool) -
     match mode {
         0 => {
             if trill_running {
-                parts.push(format!("touch strip → notes on channel {}", param(params, 1) + 1));
+                parts.push(format!(
+                    "touch strip → notes on channel {}",
+                    param(params, 1) + 1
+                ));
                 strike = true;
             }
             if perc && imu_running {
                 if dirs == 0 {
-                    parts.push(format!("IMU tap → note {} on channel {ch}", param(params, 13)));
+                    parts.push(format!(
+                        "IMU tap → note {} on channel {ch}",
+                        param(params, 13)
+                    ));
                 } else {
-                    parts.push(format!("IMU strike ({dirs} directions) → notes on channel {ch}"));
+                    parts.push(format!(
+                        "IMU strike ({dirs} directions) → notes on channel {ch}"
+                    ));
                 }
                 strike = true;
             }
@@ -550,16 +658,36 @@ pub fn note_path(params: &[(u8, u16)], trill_running: bool, imu_running: bool) -
         } else {
             "Nothing is mapped to notes.".to_string()
         };
-        NotePath { strike_ready: false, summary: "no note source enabled".into(), hint, probe: [0, 60] }
+        NotePath {
+            strike_ready: false,
+            summary: "no note source enabled".into(),
+            hint,
+            probe: [0, 60],
+        }
     } else {
         let probe = if perc && imu_running && mode == 0 {
-            [(param(params, 12) & 15) as u8, (if dirs == 0 { param(params, 13) } else { param(params, 32) } & 127) as u8]
+            [
+                (param(params, 12) & 15) as u8,
+                (if dirs == 0 {
+                    param(params, 13)
+                } else {
+                    param(params, 32)
+                } & 127) as u8,
+            ]
         } else if trill_running && mode == 0 {
-            [(param(params, 1) & 15) as u8, (param(params, 3) & 127) as u8]
+            [
+                (param(params, 1) & 15) as u8,
+                (param(params, 3) & 127) as u8,
+            ]
         } else {
             [0, 60]
         };
-        NotePath { strike_ready: strike, summary: parts.join("; "), hint: String::new(), probe }
+        NotePath {
+            strike_ready: strike,
+            summary: parts.join("; "),
+            hint: String::new(),
+            probe,
+        }
     }
 }
 
@@ -568,7 +696,24 @@ mod sensor_tests {
     use super::*;
 
     fn frame(imu: u8, trill: u8) -> Telemetry {
-        Telemetry { seq: 0, time_ms: 0, imu_valid: true, gyro_calibrated: true, touching: false, safe_mode: false, imu_state: imu, trill_state: trill, accel: [0; 3], gyro: [0.0; 3], pitch: 0.0, roll: 0.0, touch_pos: 0.0, touch_size: 0.0, taps: 0, skipped: 0 }
+        Telemetry {
+            seq: 0,
+            time_ms: 0,
+            imu_valid: true,
+            gyro_calibrated: true,
+            touching: false,
+            safe_mode: false,
+            imu_state: imu,
+            trill_state: trill,
+            accel: [0; 3],
+            gyro: [0.0; 3],
+            pitch: 0.0,
+            roll: 0.0,
+            touch_pos: 0.0,
+            touch_size: 0.0,
+            taps: 0,
+            skipped: 0,
+        }
     }
     fn st(v: &[Sensor], id: &str) -> &'static str {
         v.iter().find(|s| s.id == id).unwrap().state
@@ -577,7 +722,10 @@ mod sensor_tests {
     #[test]
     fn trill_in_retry_is_not_fitted_after_enough_frames() {
         let few: Vec<Telemetry> = (0..5).map(|_| frame(2, 3)).collect();
-        assert_eq!(st(&sensors(None, None, &few, false, false), "trill"), "checking");
+        assert_eq!(
+            st(&sensors(None, None, &few, false, false), "trill"),
+            "checking"
+        );
         let many: Vec<Telemetry> = (0..30).map(|_| frame(2, 3)).collect();
         let s = sensors(None, None, &many, false, false);
         assert_eq!(st(&s, "trill"), "not_fitted");
@@ -587,8 +735,14 @@ mod sensor_tests {
     #[test]
     fn trill_that_ran_and_stopped_is_lost() {
         let many: Vec<Telemetry> = (0..30).map(|_| frame(2, 3)).collect();
-        assert_eq!(st(&sensors(None, None, &many, false, true), "trill"), "lost");
-        assert_eq!(st(&sensors(None, None, &[frame(2, 2)], false, true), "trill"), "running");
+        assert_eq!(
+            st(&sensors(None, None, &many, false, true), "trill"),
+            "lost"
+        );
+        assert_eq!(
+            st(&sensors(None, None, &[frame(2, 2)], false, true), "trill"),
+            "running"
+        );
     }
 
     #[test]

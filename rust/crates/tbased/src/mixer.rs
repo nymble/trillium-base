@@ -56,7 +56,10 @@ impl Mixer {
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .map(|v| Mutex::new(parse_dump(&v)));
-        Mixer { cache: Mutex::new(None), demo }
+        Mixer {
+            cache: Mutex::new(None),
+            demo,
+        }
     }
 
     /// Audio nodes: re-parsed only when the live graph changed (or every 2 s when the live
@@ -72,17 +75,28 @@ impl Mixer {
                 return v.clone();
             }
         }
-        let v = crate::pwgraph::dump().map(|v| parse_dump(&v)).unwrap_or_default();
+        let v = crate::pwgraph::dump()
+            .map(|v| parse_dump(&v))
+            .unwrap_or_default();
         *self.cache.lock().unwrap() = Some((gen, Instant::now(), v.clone()));
         v
     }
 
     /// Sets volume (cubic, ramped, capped) and/or mute on node `id`, which must still be
     /// the node called `name` (ids are reused by PipeWire).
-    pub fn set(&self, id: u32, name: &str, volume: Option<f32>, mute: Option<bool>) -> Result<MixNode, String> {
+    pub fn set(
+        &self,
+        id: u32,
+        name: &str,
+        volume: Option<f32>,
+        mute: Option<bool>,
+    ) -> Result<MixNode, String> {
         if let Some(d) = &self.demo {
             let mut g = d.lock().unwrap();
-            let n = g.iter_mut().find(|n| n.id == id && n.name == name).ok_or("no such node (it may have gone)")?;
+            let n = g
+                .iter_mut()
+                .find(|n| n.id == id && n.name == name)
+                .ok_or("no such node (it may have gone)")?;
             if let Some(v) = volume {
                 n.volume.ok_or("this node has no PipeWire volume")?;
                 n.volume = Some(v.clamp(0.0, VOLUME_CAP));
@@ -92,9 +106,14 @@ impl Mixer {
             }
             return Ok(n.clone());
         }
-        let mut cur = self.nodes().into_iter().find(|n| n.id == id && n.name == name).ok_or("no such node (it may have gone)")?;
+        let mut cur = self
+            .nodes()
+            .into_iter()
+            .find(|n| n.id == id && n.name == name)
+            .ok_or("no such node (it may have gone)")?;
         if let Some(target) = volume {
-            cur.volume.ok_or("this node has no PipeWire volume (a JACK app: set its level in the app)")?;
+            cur.volume
+                .ok_or("this node has no PipeWire volume (a JACK app: set its level in the app)")?;
             let target = target.clamp(0.0, VOLUME_CAP);
             wpctl(&["set-volume", &id.to_string(), &format!("{target:.4}")])?;
             cur.volume = Some(target);
@@ -109,11 +128,18 @@ impl Mixer {
 }
 
 fn wpctl(args: &[&str]) -> Result<(), String> {
-    let o = Command::new("wpctl").args(args).output().map_err(|e| format!("wpctl: {e}"))?;
+    let o = Command::new("wpctl")
+        .args(args)
+        .output()
+        .map_err(|e| format!("wpctl: {e}"))?;
     if o.status.success() {
         Ok(())
     } else {
-        Err(format!("wpctl {}: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim()))
+        Err(format!(
+            "wpctl {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&o.stderr).trim()
+        ))
     }
 }
 
@@ -136,16 +162,35 @@ pub fn parse_dump(v: &Value) -> Vec<MixNode> {
             _ => continue,
         };
         let mut name = s("node.name");
-        let mut label = [s("node.description"), s("node.nick"), name.clone()].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
+        let mut label = [s("node.description"), s("node.nick"), name.clone()]
+            .into_iter()
+            .find(|x| !x.is_empty())
+            .unwrap_or_default();
         if jack && name == LEGACY_SYNTH_CLIENT {
             name = SYNTH_NAME.into();
             label = SYNTH_NAME.into();
         }
-        let props = o["info"]["params"]["Props"].as_array().and_then(|a| a.iter().find(|x| x.get("channelVolumes").is_some() || x.get("mute").is_some()).cloned());
+        let props = o["info"]["params"]["Props"].as_array().and_then(|a| {
+            a.iter()
+                .find(|x| x.get("channelVolumes").is_some() || x.get("mute").is_some())
+                .cloned()
+        });
         let (volume, mute) = match &props {
             Some(pr) if !jack => {
-                let cv: Vec<f32> = pr["channelVolumes"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default();
-                let lin = if cv.is_empty() { pr["volume"].as_f64().unwrap_or(1.0) as f32 } else { cv.iter().cloned().fold(0.0, f32::max) };
+                let cv: Vec<f32> = pr["channelVolumes"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_f64())
+                            .map(|x| x as f32)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let lin = if cv.is_empty() {
+                    pr["volume"].as_f64().unwrap_or(1.0) as f32
+                } else {
+                    cv.iter().cloned().fold(0.0, f32::max)
+                };
                 (Some(lin.max(0.0).cbrt()), pr["mute"].as_bool())
             }
             _ => (None, None),
@@ -193,7 +238,10 @@ mod tests {
         assert_eq!(n[0].label, "Built-in Audio Stereo");
         assert!((n[0].volume.unwrap() - 0.7).abs() < 0.01, "cubic volume");
         assert!(n[1].airplay && n[1].volume == Some(1.0));
-        assert_eq!(n[2].label, SYNTH_NAME, "old synth node name maps to the new one");
+        assert_eq!(
+            n[2].label, SYNTH_NAME,
+            "old synth node name maps to the new one"
+        );
         assert_eq!(n[2].volume, None, "JACK nodes have no PipeWire volume");
         assert!((cubic_db(0.7) + 9.29).abs() < 0.05);
     }

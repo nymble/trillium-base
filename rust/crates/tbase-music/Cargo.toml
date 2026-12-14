@@ -20,3 +20,6 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 serde_yaml = "0.9"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v5"] }
+
+[lints]
+workspace = true

@@ -10,6 +10,6 @@
 pub use tbase_spoken_model as model;
 
 pub mod decode;
-pub mod opus;
 pub mod engine;
+pub mod opus;
 pub mod stretch;

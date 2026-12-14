@@ -7,7 +7,12 @@
 /// ignores a leading "The " (same rule as the ZPOD player), and folds accented Latin letters
 /// with the same table the title matcher uses ([`strip_diacritic`]), so "Ånne" sorts with "A".
 pub fn sort_key(s: &str) -> String {
-    let l: String = s.trim().to_lowercase().chars().map(strip_diacritic).collect();
+    let l: String = s
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(strip_diacritic)
+        .collect();
     l.strip_prefix("the ").map(str::to_string).unwrap_or(l)
 }
 
@@ -136,6 +141,13 @@ mod tests {
         assert_eq!(sort_key("  Ånne "), "anne");
         assert_eq!(sort_key("Æsop"), "aesop");
         assert!(natural_key("Part 2") < natural_key("Part 10"));
-        assert_eq!(natural_key("a1b"), vec![(u64::MAX, "a".to_string()), (1, String::new()), (u64::MAX, "b".to_string())]);
+        assert_eq!(
+            natural_key("a1b"),
+            vec![
+                (u64::MAX, "a".to_string()),
+                (1, String::new()),
+                (u64::MAX, "b".to_string())
+            ]
+        );
     }
 }

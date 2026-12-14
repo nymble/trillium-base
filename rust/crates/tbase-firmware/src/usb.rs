@@ -26,27 +26,53 @@ pub struct UsbDevice {
 }
 
 fn read(p: &Path) -> String {
-    std::fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default()
+    std::fs::read_to_string(p)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
 }
 
 /// Walk interface directories (at most a few levels) for sound/cardN, tty/X and block/X.
 fn children(dir: &Path, depth: u32, d: &mut UsbDevice) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let path = e.path();
-        let is_dir = e.file_type().map(|t| t.is_dir() && !t.is_symlink()).unwrap_or(false);
+        let is_dir = e
+            .file_type()
+            .map(|t| t.is_dir() && !t.is_symlink())
+            .unwrap_or(false);
         match name.as_str() {
             "sound" => {
                 for c in std::fs::read_dir(&path).into_iter().flatten().flatten() {
-                    if let Some(n) = c.file_name().to_string_lossy().strip_prefix("card").and_then(|n| n.parse().ok()) {
+                    if let Some(n) = c
+                        .file_name()
+                        .to_string_lossy()
+                        .strip_prefix("card")
+                        .and_then(|n| n.parse().ok())
+                    {
                         d.cards.push(n);
                     }
                 }
             }
-            "tty" => d.ttys.extend(std::fs::read_dir(&path).into_iter().flatten().flatten().map(|c| c.file_name().to_string_lossy().to_string())),
-            "block" => d.disks.extend(std::fs::read_dir(&path).into_iter().flatten().flatten().map(|c| c.file_name().to_string_lossy().to_string())),
-            _ if is_dir && depth > 0 && !name.starts_with("power") && !name.starts_with("ep_") => children(&path, depth - 1, d),
+            "tty" => d.ttys.extend(
+                std::fs::read_dir(&path)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|c| c.file_name().to_string_lossy().to_string()),
+            ),
+            "block" => d.disks.extend(
+                std::fs::read_dir(&path)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|c| c.file_name().to_string_lossy().to_string()),
+            ),
+            _ if is_dir && depth > 0 && !name.starts_with("power") && !name.starts_with("ep_") => {
+                children(&path, depth - 1, d)
+            }
             _ => {}
         }
     }
@@ -56,7 +82,9 @@ fn children(dir: &Path, depth: u32, d: &mut UsbDevice) {
 /// `/sys/bus/usb/devices`).
 pub fn list_in(root: &Path) -> Vec<UsbDevice> {
     let mut v = vec![];
-    let Ok(rd) = std::fs::read_dir(root) else { return v };
+    let Ok(rd) = std::fs::read_dir(root) else {
+        return v;
+    };
     for e in rd.flatten() {
         let port = e.file_name().to_string_lossy().to_string();
         if port.contains(':') || port.starts_with("usb") {
@@ -134,8 +162,14 @@ mod tests {
         w(&root.join("usb3"), "idVendor", "1d6b");
         let v = list_in(&root);
         assert_eq!(v.len(), 2);
-        assert_eq!((v[0].port.as_str(), v[0].usb_id.as_str(), v[0].disks.clone()), ("2-1", "2886:0045", vec!["sdb".to_string()]));
-        assert_eq!((v[1].cards.clone(), v[1].ttys.clone(), v[1].product.as_str()), (vec![4], vec!["ttyACM0".to_string()], "Trillium"));
+        assert_eq!(
+            (v[0].port.as_str(), v[0].usb_id.as_str(), v[0].disks.clone()),
+            ("2-1", "2886:0045", vec!["sdb".to_string()])
+        );
+        assert_eq!(
+            (v[1].cards.clone(), v[1].ttys.clone(), v[1].product.as_str()),
+            (vec![4], vec!["ttyACM0".to_string()], "Trillium")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

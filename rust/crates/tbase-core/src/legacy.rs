@@ -27,7 +27,8 @@ pub fn env_os(name: &str) -> Option<std::ffi::OsString> {
     if let Some(v) = std::env::var_os(name) {
         return Some(v);
     }
-    name.strip_prefix("TBASE_").and_then(|rest| std::env::var_os(format!("PILAB_{rest}")))
+    name.strip_prefix("TBASE_")
+        .and_then(|rest| std::env::var_os(format!("PILAB_{rest}")))
 }
 
 /// True for a take id made by this or the previous release.
@@ -37,7 +38,8 @@ pub fn is_rec_id(id: &str) -> bool {
 
 /// The part after the prefix of a take id (`tbase-rec-2026…` or `pilab-rec-2026…`).
 pub fn rec_stamp(id: &str) -> Option<&str> {
-    id.strip_prefix(REC_PREFIX).or_else(|| id.strip_prefix(OLD_REC_PREFIX))
+    id.strip_prefix(REC_PREFIX)
+        .or_else(|| id.strip_prefix(OLD_REC_PREFIX))
 }
 
 /// Move `base/pilab` to `base/trillium-base` and leave `base/pilab` as a symlink to it.
@@ -46,7 +48,9 @@ pub fn rec_stamp(id: &str) -> Option<&str> {
 pub fn migrate_dir(base: &Path) -> bool {
     let old = base.join(OLD_DIR);
     let new = base.join(DIR);
-    let Ok(meta) = std::fs::symlink_metadata(&old) else { return false };
+    let Ok(meta) = std::fs::symlink_metadata(&old) else {
+        return false;
+    };
     if meta.file_type().is_symlink() || !meta.is_dir() || std::fs::symlink_metadata(&new).is_ok() {
         return false;
     }
@@ -59,7 +63,11 @@ pub fn migrate_dir(base: &Path) -> bool {
 
 /// [`migrate_dir`] for the four XDG base directories of a user.
 pub fn migrate_dirs(home: &Path) -> Vec<PathBuf> {
-    let pick = |var: &str, rel: &str| std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| home.join(rel));
+    let pick = |var: &str, rel: &str| {
+        std::env::var_os(var)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(rel))
+    };
     let bases = [
         pick("XDG_CONFIG_HOME", ".config"),
         pick("XDG_DATA_HOME", ".local/share"),
@@ -80,9 +88,15 @@ mod tests {
         std::fs::create_dir_all(t.join("pilab/music")).unwrap();
         std::fs::write(t.join("pilab/music/library.sqlite"), b"db").unwrap();
         assert!(migrate_dir(&t));
-        assert_eq!(std::fs::read(t.join("trillium-base/music/library.sqlite")).unwrap(), b"db");
+        assert_eq!(
+            std::fs::read(t.join("trillium-base/music/library.sqlite")).unwrap(),
+            b"db"
+        );
         // The old path still works through the symlink.
-        assert_eq!(std::fs::read(t.join("pilab/music/library.sqlite")).unwrap(), b"db");
+        assert_eq!(
+            std::fs::read(t.join("pilab/music/library.sqlite")).unwrap(),
+            b"db"
+        );
         assert!(!migrate_dir(&t), "second run does nothing");
         let _ = std::fs::remove_dir_all(&t);
     }

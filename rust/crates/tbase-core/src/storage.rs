@@ -69,7 +69,9 @@ impl Registry {
         format!("# Registered drives. Managed by the console (Settings > Drives); see docs/storage.md.\n{}", toml::to_string(self).unwrap_or_default())
     }
     pub fn get(&self, uuid: &str) -> Option<&DriveCfg> {
-        self.drive.iter().find(|d| d.uuid.eq_ignore_ascii_case(uuid))
+        self.drive
+            .iter()
+            .find(|d| d.uuid.eq_ignore_ascii_case(uuid))
     }
     pub fn by_name(&self, name: &str) -> Option<&DriveCfg> {
         self.drive.iter().find(|d| d.name == name)
@@ -77,16 +79,27 @@ impl Registry {
     /// Add or replace one drive; names and mount points must stay unique.
     pub fn upsert(&mut self, d: DriveCfg) -> Result<(), String> {
         d.validate()?;
-        for o in self.drive.iter().filter(|o| !o.uuid.eq_ignore_ascii_case(&d.uuid)) {
+        for o in self
+            .drive
+            .iter()
+            .filter(|o| !o.uuid.eq_ignore_ascii_case(&d.uuid))
+        {
             if o.name == d.name {
                 return Err(format!("another drive is already called {:?}", d.name));
             }
             if o.mount_path() == d.mount_path() {
-                return Err(format!("another drive already mounts at {}", d.mount_path()));
+                return Err(format!(
+                    "another drive already mounts at {}",
+                    d.mount_path()
+                ));
             }
         }
         self.ignored.retain(|u| !u.eq_ignore_ascii_case(&d.uuid));
-        match self.drive.iter_mut().find(|o| o.uuid.eq_ignore_ascii_case(&d.uuid)) {
+        match self
+            .drive
+            .iter_mut()
+            .find(|o| o.uuid.eq_ignore_ascii_case(&d.uuid))
+        {
             Some(o) => *o = d,
             None => self.drive.push(d),
         }
@@ -100,7 +113,11 @@ pub fn valid_uuid(u: &str) -> bool {
 
 pub fn valid_name(n: &str) -> bool {
     let b = n.as_bytes();
-    !b.is_empty() && b.len() <= 64 && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c))
+    !b.is_empty()
+        && b.len() <= 64
+        && b[0].is_ascii_alphanumeric()
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c))
 }
 
 impl DriveCfg {
@@ -128,9 +145,13 @@ impl DriveCfg {
             return Err("access must be ro or rw".into());
         }
         let m = self.mount_path();
-        let ok = m == LEGACY_MOUNT || m.strip_prefix(&format!("{MOUNT_ROOT}/")).is_some_and(valid_name);
+        let ok = m == LEGACY_MOUNT
+            || m.strip_prefix(&format!("{MOUNT_ROOT}/"))
+                .is_some_and(valid_name);
         if !ok {
-            return Err(format!("mount point must be {MOUNT_ROOT}/<name> or {LEGACY_MOUNT}"));
+            return Err(format!(
+                "mount point must be {MOUNT_ROOT}/<name> or {LEGACY_MOUNT}"
+            ));
         }
         Ok(())
     }
@@ -159,7 +180,8 @@ fn s(v: &serde_json::Value, k: &str) -> String {
 }
 fn n(v: &serde_json::Value, k: &str) -> Option<u64> {
     let x = v.get(k)?;
-    x.as_u64().or_else(|| x.as_str().and_then(|s| s.parse().ok()))
+    x.as_u64()
+        .or_else(|| x.as_str().and_then(|s| s.parse().ok()))
 }
 
 /// Parse `lsblk -J -b -o NAME,PATH,UUID,LABEL,FSTYPE,SIZE,FSAVAIL,FSSIZE,MOUNTPOINT,TRAN,MODEL,PKNAME`.
@@ -172,10 +194,18 @@ pub fn parse_lsblk(json: &str) -> Vec<Seen> {
         let fstype = s(d, "fstype");
         let uuid = s(d, "uuid");
         let name = s(disk, "name");
-        let system = name.starts_with("mmcblk") || name.starts_with("zram") || name.starts_with("loop");
+        let system =
+            name.starts_with("mmcblk") || name.starts_with("zram") || name.starts_with("loop");
         // The EFI system partition that some drives carry is never a library.
-        let esp = fstype == "vfat" && matches!(s(d, "label").to_ascii_uppercase().as_str(), "EFI" | "ESP");
-        if !system && !esp && !uuid.is_empty() && !fstype.is_empty() && fstype != "swap" && !s(d, "path").is_empty() {
+        let esp = fstype == "vfat"
+            && matches!(s(d, "label").to_ascii_uppercase().as_str(), "EFI" | "ESP");
+        if !system
+            && !esp
+            && !uuid.is_empty()
+            && !fstype.is_empty()
+            && fstype != "swap"
+            && !s(d, "path").is_empty()
+        {
             out.push(Seen {
                 uuid,
                 label: s(d, "label"),
@@ -190,11 +220,21 @@ pub fn parse_lsblk(json: &str) -> Vec<Seen> {
                 fssize: n(d, "fssize"),
             });
         }
-        for c in d.get("children").and_then(|c| c.as_array()).into_iter().flatten() {
+        for c in d
+            .get("children")
+            .and_then(|c| c.as_array())
+            .into_iter()
+            .flatten()
+        {
             walk(c, disk, out);
         }
     }
-    for d in v.get("blockdevices").and_then(|b| b.as_array()).into_iter().flatten() {
+    for d in v
+        .get("blockdevices")
+        .and_then(|b| b.as_array())
+        .into_iter()
+        .flatten()
+    {
         walk(d, d, &mut out);
     }
     out
@@ -268,7 +308,11 @@ pub fn step(prev: &State, o: &Obs, cfg: &DriveCfg) -> (State, Action) {
     match prev {
         Checking | Ejecting => (prev.clone(), Action::None),
         _ if ours => {
-            let st = if cfg.writable() && o.mounted_ro { ReadOnlyFallback } else { Online };
+            let st = if cfg.writable() && o.mounted_ro {
+                ReadOnlyFallback
+            } else {
+                Online
+            };
             (st, Action::None)
         }
         _ if !o.mounted_at.is_empty() => (Foreign, Action::None),
@@ -317,15 +361,29 @@ mod tests {
     use State::*;
 
     fn cfg(rw: bool) -> DriveCfg {
-        DriveCfg { uuid: "6B0F-5BBD".into(), name: "4_1TB".into(), role: "library".into(), access: if rw { "rw" } else { "ro" }.into(), mount: LEGACY_MOUNT.into(), auto: true }
+        DriveCfg {
+            uuid: "6B0F-5BBD".into(),
+            name: "4_1TB".into(),
+            role: "library".into(),
+            access: if rw { "rw" } else { "ro" }.into(),
+            mount: LEGACY_MOUNT.into(),
+            auto: true,
+        }
     }
     fn obs(present: bool, at: &str, ro: bool) -> Obs {
-        Obs { present, mounted_at: at.into(), mounted_ro: ro }
+        Obs {
+            present,
+            mounted_at: at.into(),
+            mounted_ro: ro,
+        }
     }
 
     #[test]
     fn plug_in_attaches() {
-        assert_eq!(step(&Offline, &obs(true, "", false), &cfg(true)), (Checking, Action::Attach));
+        assert_eq!(
+            step(&Offline, &obs(true, "", false), &cfg(true)),
+            (Checking, Action::Attach)
+        );
     }
     #[test]
     fn no_auto_waits() {
@@ -335,40 +393,82 @@ mod tests {
     }
     #[test]
     fn mounted_at_start_is_online() {
-        assert_eq!(step(&Offline, &obs(true, "/data/tbase", false), &cfg(true)).0, Online);
+        assert_eq!(
+            step(&Offline, &obs(true, "/data/tbase", false), &cfg(true)).0,
+            Online
+        );
     }
     #[test]
     fn rw_drive_mounted_ro_is_fallback() {
-        assert_eq!(step(&Online, &obs(true, "/data/tbase", true), &cfg(true)).0, ReadOnlyFallback);
-        assert_eq!(step(&Online, &obs(true, "/data/tbase", true), &cfg(false)).0, Online);
+        assert_eq!(
+            step(&Online, &obs(true, "/data/tbase", true), &cfg(true)).0,
+            ReadOnlyFallback
+        );
+        assert_eq!(
+            step(&Online, &obs(true, "/data/tbase", true), &cfg(false)).0,
+            Online
+        );
     }
     #[test]
     fn surprise_removal() {
-        assert_eq!(step(&Online, &obs(false, "", false), &cfg(true)), (Removed, Action::CleanupStale));
-        assert_eq!(step(&Removed, &obs(false, "", false), &cfg(true)), (Removed, Action::None));
+        assert_eq!(
+            step(&Online, &obs(false, "", false), &cfg(true)),
+            (Removed, Action::CleanupStale)
+        );
+        assert_eq!(
+            step(&Removed, &obs(false, "", false), &cfg(true)),
+            (Removed, Action::None)
+        );
         // and it comes back
-        assert_eq!(step(&Removed, &obs(true, "", false), &cfg(true)), (Checking, Action::Attach));
+        assert_eq!(
+            step(&Removed, &obs(true, "", false), &cfg(true)),
+            (Checking, Action::Attach)
+        );
     }
     #[test]
     fn ejected_stays_until_unplugged() {
         assert_eq!(step(&Ejected, &obs(true, "", false), &cfg(true)).0, Ejected);
-        assert_eq!(step(&Ejected, &obs(false, "", false), &cfg(true)).0, Offline);
-        assert_eq!(step(&Offline, &obs(true, "", false), &cfg(true)).1, Action::Attach);
+        assert_eq!(
+            step(&Ejected, &obs(false, "", false), &cfg(true)).0,
+            Offline
+        );
+        assert_eq!(
+            step(&Offline, &obs(true, "", false), &cfg(true)).1,
+            Action::Attach
+        );
     }
     #[test]
     fn busy_states_left_alone() {
-        assert_eq!(step(&Checking, &obs(true, "", false), &cfg(true)), (Checking, Action::None));
-        assert_eq!(step(&Ejecting, &obs(true, "/data/tbase", false), &cfg(true)), (Ejecting, Action::None));
-        assert_eq!(step(&Ejecting, &obs(false, "", false), &cfg(true)).0, Removed);
+        assert_eq!(
+            step(&Checking, &obs(true, "", false), &cfg(true)),
+            (Checking, Action::None)
+        );
+        assert_eq!(
+            step(&Ejecting, &obs(true, "/data/tbase", false), &cfg(true)),
+            (Ejecting, Action::None)
+        );
+        assert_eq!(
+            step(&Ejecting, &obs(false, "", false), &cfg(true)).0,
+            Removed
+        );
     }
     #[test]
     fn foreign_mount() {
-        assert_eq!(step(&Offline, &obs(true, "/media/lab/4_1TB", false), &cfg(true)).0, Foreign);
-        assert_eq!(step(&Foreign, &obs(false, "", false), &cfg(true)).0, Removed);
+        assert_eq!(
+            step(&Offline, &obs(true, "/media/lab/4_1TB", false), &cfg(true)).0,
+            Foreign
+        );
+        assert_eq!(
+            step(&Foreign, &obs(false, "", false), &cfg(true)).0,
+            Removed
+        );
     }
     #[test]
     fn unmounted_behind_our_back() {
-        assert_eq!(step(&Online, &obs(true, "", false), &cfg(true)), (Offline, Action::NotifyOffline));
+        assert_eq!(
+            step(&Online, &obs(true, "", false), &cfg(true)),
+            (Offline, Action::NotifyOffline)
+        );
     }
     #[test]
     fn errors_wait_for_attach() {
@@ -393,7 +493,10 @@ mod tests {
         assert!(r.upsert(b.clone()).unwrap_err().contains("mounts at"));
         b.mount = String::new();
         r.upsert(b).unwrap();
-        assert_eq!(r.get("aaaa-bbbb").unwrap().mount_path(), "/media/tbase/other");
+        assert_eq!(
+            r.get("aaaa-bbbb").unwrap().mount_path(),
+            "/media/tbase/other"
+        );
         let t = r.to_toml();
         assert_eq!(Registry::parse(&t).unwrap(), r);
         let mut bad = cfg(true);

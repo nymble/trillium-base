@@ -59,6 +59,7 @@
       <div class="hchip" title="Audio dropouts since the synth started"><span class="k">Xruns</span><span class="v mono" id="st-xruns">0</span></div>
       <div class="hchip" title="DAC output state"><span class="dot" id="st-dac"></span><span class="k">DAC</span><span class="v mono" id="st-dac-v">—</span></div>
       <div class="hchip" title="SoC temperature"><span class="k">Temp</span><span class="v mono" id="st-temp">—</span></div>
+      <div class="hchip" title="Live connection to the device"><span class="dot" id="st-link"></span><span class="k">Link</span><span class="v mono" id="st-link-v">—</span></div>
       <div class="hchip" title="Active scene"><span class="k">Scene</span><span class="v" id="st-scene">—</span><span class="dirty hidden" id="st-dirty" title="Unsaved changes" aria-label="Unsaved changes">●</span></div>
     </div>
     <div class="master">
@@ -77,6 +78,7 @@
         <output class="mono v" id="master-v" for="master">-18.0 dB</output>
       </div>
     </div>
+    <div class="np-chip hidden" id="np-chip" role="status" aria-live="polite"></div>
     <div class="actions">
       <button class="btn ghost rec" id="btn-rec" type="button" title="Record what is playing (the player while Music, Radio or Spoken plays, else the synth) on this unit" aria-pressed="false"><span class="rec-dot"></span><span id="rec-label">Rec</span></button>
       <button class="btn ghost panic" id="btn-panic" type="button" title="All sound off">Panic</button>
@@ -122,6 +124,11 @@
     <span>New version available<span id="newver-detail" class="mono muted"></span></span>
     <button class="btn" id="newver-reload" type="button">Reload</button>
     <button class="btn ghost" id="newver-close" type="button" aria-label="Dismiss">×</button>
+  </div>
+  <div id="connlost" class="newver connlost hidden" role="status" aria-live="polite">
+    <span>Lost contact with the device. Reconnecting…</span>
+    <button class="btn" id="connlost-retry" type="button">Retry now</button>
+    <a class="btn ghost" href="/recovery">Recovery</a>
   </div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 </div>

@@ -33,8 +33,22 @@ impl Wsola {
         n = n.max(64) & !1;
         let ha = n / 2;
         let delta = (((rate as f64) * 0.010).round() as usize).max(16);
-        let win = (0..n).map(|j| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * j as f64 / n as f64).cos()) as f32).collect();
-        Wsola { n, ha, delta, win, speed: speed.clamp(0.25, 4.0), inbuf: Vec::new(), in_base: 0, in_end: 0, ana: 0.0, prev: None, ola: vec![0.0; n * 2] }
+        let win = (0..n)
+            .map(|j| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * j as f64 / n as f64).cos()) as f32)
+            .collect();
+        Wsola {
+            n,
+            ha,
+            delta,
+            win,
+            speed: speed.clamp(0.25, 4.0),
+            inbuf: Vec::new(),
+            in_base: 0,
+            in_end: 0,
+            ana: 0.0,
+            prev: None,
+            ola: vec![0.0; n * 2],
+        }
     }
 
     pub fn speed(&self) -> f64 {
@@ -98,7 +112,11 @@ impl Wsola {
     pub fn pull_into(&mut self, out: &mut Vec<f32>) {
         loop {
             let p = self.ana.round() as i64;
-            let need = (p + self.delta as i64 + self.n as i64).max(self.prev.map(|q| q + self.ha as i64 + self.n as i64).unwrap_or(0));
+            let need = (p + self.delta as i64 + self.n as i64).max(
+                self.prev
+                    .map(|q| q + self.ha as i64 + self.n as i64)
+                    .unwrap_or(0),
+            );
             if need > self.in_end {
                 break;
             }
@@ -111,11 +129,14 @@ impl Wsola {
             out.extend_from_slice(&self.ola[..self.ha * 2]);
             self.ola.copy_within(self.ha * 2.., 0);
             let len = self.ola.len();
-            self.ola[len - self.ha * 2..].iter_mut().for_each(|x| *x = 0.0);
+            self.ola[len - self.ha * 2..]
+                .iter_mut()
+                .for_each(|x| *x = 0.0);
             self.prev = Some(s);
             self.ana += self.ha as f64 * self.speed;
             // Release input no later frame can reach.
-            let keep_from = ((self.ana.floor() as i64) - self.delta as i64).min(s + self.ha as i64) - self.in_base;
+            let keep_from = ((self.ana.floor() as i64) - self.delta as i64).min(s + self.ha as i64)
+                - self.in_base;
             if keep_from > 4096 {
                 self.inbuf.drain(..keep_from as usize * 2);
                 self.in_base += keep_from;
@@ -154,7 +175,11 @@ mod tests {
     }
 
     fn zero_crossings(v: &[f32]) -> usize {
-        v.chunks(2).collect::<Vec<_>>().windows(2).filter(|w| (w[0][0] >= 0.0) != (w[1][0] >= 0.0)).count()
+        v.chunks(2)
+            .collect::<Vec<_>>()
+            .windows(2)
+            .filter(|w| (w[0][0] >= 0.0) != (w[1][0] >= 0.0))
+            .count()
     }
 
     #[test]
@@ -171,7 +196,10 @@ mod tests {
             w.flush(&mut out);
             let want = input.len() as f64 / speed;
             let got = out.len() as f64;
-            assert!((got - want).abs() / want < 0.05, "speed {speed}: {got} vs {want}");
+            assert!(
+                (got - want).abs() / want < 0.05,
+                "speed {speed}: {got} vs {want}"
+            );
             // Pitch: zero crossings per second stay at about 2 x 220.
             let mid = &out[out.len() / 4..out.len() * 3 / 4];
             let zc = zero_crossings(mid) as f64 / (mid.len() as f64 / 2.0 / rate as f64);

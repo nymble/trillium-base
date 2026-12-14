@@ -6,11 +6,11 @@
 
 use crate::audio::{AudioBackend, ENGINE_PORTS, ROUTER_OUT_PREFIX};
 use crate::engines;
-use tbase_core::midi_router::{compile, Compiled, Ports, RouterConfig, Table, MAX_OUTS};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use tbase_core::midi_router::{compile, Compiled, Ports, RouterConfig, Table, MAX_OUTS};
 
 pub const HISTORY: usize = 5000;
 
@@ -41,13 +41,28 @@ pub struct Router {
 }
 
 impl Router {
-    pub fn new(path: PathBuf, tx: rtrb::Producer<Box<Table>>, gc: rtrb::Consumer<Box<Table>>, direct: rtrb::Producer<[u8; 5]>) -> Router {
+    pub fn new(
+        path: PathBuf,
+        tx: rtrb::Producer<Box<Table>>,
+        gc: rtrb::Consumer<Box<Table>>,
+        direct: rtrb::Producer<[u8; 5]>,
+    ) -> Router {
         let cfg = std::fs::read_to_string(&path)
             .ok()
             .and_then(|t| serde_json::from_str::<RouterConfig>(&t).ok())
             .filter(|c| c.validate().is_ok())
             .unwrap_or_default();
-        Router { path, cfg: Mutex::new(cfg), compiled: Mutex::new(Compiled::default()), tx: Mutex::new(tx), gc: Mutex::new(gc), direct: Mutex::new(direct), sig: Mutex::new(String::new()), history: Mutex::new(VecDeque::new()), seq: Mutex::new(0) }
+        Router {
+            path,
+            cfg: Mutex::new(cfg),
+            compiled: Mutex::new(Compiled::default()),
+            tx: Mutex::new(tx),
+            gc: Mutex::new(gc),
+            direct: Mutex::new(direct),
+            sig: Mutex::new(String::new()),
+            history: Mutex::new(VecDeque::new()),
+            seq: Mutex::new(0),
+        }
     }
 
     pub fn config(&self) -> RouterConfig {
@@ -68,20 +83,39 @@ impl Router {
     pub fn engine_ports(sinks: &[String]) -> Vec<(String, String)> {
         engines::DEFS
             .iter()
-            .filter_map(|d| sinks.iter().find(|s| s.starts_with(d.client) && s.ends_with(&format!(":{}", d.midi_in))).map(|p| (d.id.to_string(), p.clone())))
+            .filter_map(|d| {
+                sinks
+                    .iter()
+                    .find(|s| s.starts_with(d.client) && s.ends_with(&format!(":{}", d.midi_in)))
+                    .map(|p| (d.id.to_string(), p.clone()))
+            })
             .collect()
     }
 
     /// Recompiles when ports, engines, scene engine or the config changed; then wires outputs.
-    pub fn refresh(&self, backend: &dyn AudioBackend, sources: &[Option<String>], zero_sources: &[u8], scene_engine: &str, force: bool) -> bool {
+    pub fn refresh(
+        &self,
+        backend: &dyn AudioBackend,
+        sources: &[Option<String>],
+        zero_sources: &[u8],
+        scene_engine: &str,
+        force: bool,
+    ) -> bool {
         while let Ok(t) = self.gc.lock().unwrap().pop() {
             drop(t);
         }
         let sinks: Vec<String> = backend.midi_sinks();
         let eng = Self::engine_ports(&sinks);
-        let ext_sinks: Vec<String> = sinks.iter().filter(|s| !engines::is_engine_port(s) && !s.contains("Midi Through")).cloned().collect();
+        let ext_sinks: Vec<String> = sinks
+            .iter()
+            .filter(|s| !engines::is_engine_port(s) && !s.contains("Midi Through"))
+            .cloned()
+            .collect();
         let cfg = self.config();
-        let sig = format!("{sources:?}|{zero_sources:?}|{ext_sinks:?}|{eng:?}|{scene_engine}|{}", serde_json::to_string(&cfg).unwrap_or_default());
+        let sig = format!(
+            "{sources:?}|{zero_sources:?}|{ext_sinks:?}|{eng:?}|{scene_engine}|{}",
+            serde_json::to_string(&cfg).unwrap_or_default()
+        );
         {
             let mut s = self.sig.lock().unwrap();
             if !force && *s == sig {
@@ -90,7 +124,16 @@ impl Router {
             }
             *s = sig;
         }
-        let c = compile(&cfg, &Ports { sources, zero_sources, sinks: &ext_sinks, engines: &eng, scene_engine });
+        let c = compile(
+            &cfg,
+            &Ports {
+                sources,
+                zero_sources,
+                sinks: &ext_sinks,
+                engines: &eng,
+                scene_engine,
+            },
+        );
         let _ = self.tx.lock().unwrap().push(Box::new(c.table));
         // Wire router outputs: out k -> c.outs[k]; drop anything else.
         let graph = backend.graph();
@@ -98,7 +141,11 @@ impl Router {
         for k in 0..MAX_OUTS {
             let me = ours(k);
             let want = c.outs.get(k);
-            let have: Vec<String> = graph.iter().find(|p| p.name == me).map(|p| p.connections.clone()).unwrap_or_default();
+            let have: Vec<String> = graph
+                .iter()
+                .find(|p| p.name == me)
+                .map(|p| p.connections.clone())
+                .unwrap_or_default();
             for h in &have {
                 if Some(h) != want {
                     let _ = backend.disconnect(&me, h);
@@ -121,7 +168,14 @@ impl Router {
         let dst = ENGINE_PORTS.map(|n| format!("{}:{n}", crate::audio::CLIENT_NAME));
         for d in engines::DEFS.iter() {
             for (i, short) in d.audio.iter().enumerate() {
-                let Some(p) = graph.iter().find(|p| p.dir == "out" && p.kind == "audio" && p.client.starts_with(d.client) && p.short == *short) else { continue };
+                let Some(p) = graph.iter().find(|p| {
+                    p.dir == "out"
+                        && p.kind == "audio"
+                        && p.client.starts_with(d.client)
+                        && p.short == *short
+                }) else {
+                    continue;
+                };
                 for c in &p.connections {
                     if *c != dst[i] {
                         let _ = backend.disconnect(&p.name, c);
@@ -146,7 +200,12 @@ impl Router {
                     "synth".to_string()
                 } else {
                     let p = c.outs.get(d as usize - 1).cloned().unwrap_or_default();
-                    Self::engine_ports(std::slice::from_ref(&p)).first().map(|e| e.0.clone()).unwrap_or_else(|| crate::state::short_source(&p).replace(" (playback)", ""))
+                    Self::engine_ports(std::slice::from_ref(&p))
+                        .first()
+                        .map(|e| e.0.clone())
+                        .unwrap_or_else(|| {
+                            crate::state::short_source(&p).replace(" (playback)", "")
+                        })
                 });
             }
         }
@@ -159,14 +218,23 @@ impl Router {
         let k = c
             .outs
             .iter()
-            .position(|o| Self::engine_ports(std::slice::from_ref(o)).first().map(|e| e.0 == engine).unwrap_or(false))
+            .position(|o| {
+                Self::engine_ports(std::slice::from_ref(o))
+                    .first()
+                    .map(|e| e.0 == engine)
+                    .unwrap_or(false)
+            })
             .ok_or_else(|| format!("{engine} is not running"))?;
         if bytes.is_empty() || bytes.len() > 3 || bytes[0] < 0x80 || bytes[0] >= 0xF0 {
             return Err("one channel message expected".into());
         }
         let mut m = [(k + 1) as u8, bytes.len() as u8, 0, 0, 0];
         m[2..2 + bytes.len()].copy_from_slice(bytes);
-        self.direct.lock().unwrap().push(m).map_err(|_| "router queue full".to_string())
+        self.direct
+            .lock()
+            .unwrap()
+            .push(m)
+            .map_err(|_| "router queue full".to_string())
     }
 
     pub fn record(&self, mut e: MonEv) {
@@ -194,7 +262,17 @@ impl Router {
         let q = |x: &str| format!("\"{}\"", x.replace('"', "\"\""));
         for e in h.iter() {
             let hex: Vec<String> = e.bytes.iter().map(|b| format!("{b:02X}")).collect();
-            s.push_str(&format!("{},{:.4},{},{},{},{},{},{}\n", e.seq, e.t, q(&e.source), e.kind, e.ch, q(&e.text), hex.join(" "), q(&e.to.join("; "))));
+            s.push_str(&format!(
+                "{},{:.4},{},{},{},{},{},{}\n",
+                e.seq,
+                e.t,
+                q(&e.source),
+                e.kind,
+                e.ch,
+                q(&e.text),
+                hex.join(" "),
+                q(&e.to.join("; "))
+            ));
         }
         s
     }

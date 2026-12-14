@@ -28,7 +28,13 @@ pub const T_CC: u8 = 2;
 pub const T_BEND: u8 = 4;
 pub const T_PRESSURE: u8 = 8;
 pub const T_PROGRAM: u8 = 16;
-pub const TYPE_NAMES: [(&str, u8); 5] = [("note", T_NOTE), ("cc", T_CC), ("bend", T_BEND), ("pressure", T_PRESSURE), ("program", T_PROGRAM)];
+pub const TYPE_NAMES: [(&str, u8); 5] = [
+    ("note", T_NOTE),
+    ("cc", T_CC),
+    ("bend", T_BEND),
+    ("pressure", T_PRESSURE),
+    ("program", T_PROGRAM),
+];
 
 pub const ENGINES: [&str; 2] = ["fluidsynth", "zynaddsubfx"];
 
@@ -55,7 +61,19 @@ pub struct RouteCfg {
 
 impl Default for RouteCfg {
     fn default() -> Self {
-        RouteCfg { id: String::new(), name: String::new(), enabled: true, from: "any".into(), to: "scene".into(), channels: vec![], to_channel: 0, note_lo: 0, note_hi: 127, types: vec![], transpose: 0 }
+        RouteCfg {
+            id: String::new(),
+            name: String::new(),
+            enabled: true,
+            from: "any".into(),
+            to: "scene".into(),
+            channels: vec![],
+            to_channel: 0,
+            note_lo: 0,
+            note_hi: 127,
+            types: vec![],
+            transpose: 0,
+        }
     }
 }
 
@@ -79,7 +97,16 @@ pub struct Profile {
 
 impl Default for Profile {
     fn default() -> Self {
-        Profile { matches: String::new(), name: String::new(), enabled: true, channel: 0, transpose: 0, velocity_scale: 1.0, velocity_fixed: 0, block: vec![] }
+        Profile {
+            matches: String::new(),
+            name: String::new(),
+            enabled: true,
+            channel: 0,
+            transpose: 0,
+            velocity_scale: 1.0,
+            velocity_fixed: 0,
+            block: vec![],
+        }
     }
 }
 
@@ -97,7 +124,11 @@ impl Default for RouterConfig {
         RouterConfig {
             format: "tbase-midi-router".into(),
             version: 1,
-            routes: vec![RouteCfg { id: "default".into(), name: "Every input to the scene".into(), ..RouteCfg::default() }],
+            routes: vec![RouteCfg {
+                id: "default".into(),
+                name: "Every input to the scene".into(),
+                ..RouteCfg::default()
+            }],
             profiles: vec![],
         }
     }
@@ -109,7 +140,13 @@ pub fn types_mask(v: &[String]) -> Result<u8, String> {
     }
     let mut m = 0;
     for t in v {
-        m |= TYPE_NAMES.iter().find(|x| x.0 == t.trim().to_ascii_lowercase()).map(|x| x.1).ok_or_else(|| format!("unknown message type {t:?} (note, cc, bend, pressure, program)"))?;
+        m |= TYPE_NAMES
+            .iter()
+            .find(|x| x.0 == t.trim().to_ascii_lowercase())
+            .map(|x| x.1)
+            .ok_or_else(|| {
+                format!("unknown message type {t:?} (note, cc, bend, pressure, program)")
+            })?;
     }
     Ok(m)
 }
@@ -121,14 +158,30 @@ impl RouterConfig {
         }
         let mut ids = std::collections::HashSet::new();
         for r in &self.routes {
-            let at = if r.name.is_empty() { r.id.clone() } else { r.name.clone() };
-            if r.id.is_empty() || r.id.len() > 40 || !r.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-                return Err(format!("route {at:?}: id must be 1-40 letters, digits, - or _"));
+            let at = if r.name.is_empty() {
+                r.id.clone()
+            } else {
+                r.name.clone()
+            };
+            if r.id.is_empty()
+                || r.id.len() > 40
+                || !r
+                    .id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                return Err(format!(
+                    "route {at:?}: id must be 1-40 letters, digits, - or _"
+                ));
             }
             if !ids.insert(r.id.clone()) {
                 return Err(format!("route id {:?} used twice", r.id));
             }
-            if r.from.trim().is_empty() || r.to.trim().is_empty() || r.from.len() > 120 || r.to.len() > 120 {
+            if r.from.trim().is_empty()
+                || r.to.trim().is_empty()
+                || r.from.len() > 120
+                || r.to.len() > 120
+            {
                 return Err(format!("route {at:?}: from and to are required"));
             }
             if r.from == "zero-motion" && (r.to == "scene" || r.to == "synth") {
@@ -138,7 +191,9 @@ impl RouterConfig {
                 return Err(format!("route {at:?}: channels are 1-16"));
             }
             if r.note_lo > 127 || r.note_hi > 127 || r.note_lo > r.note_hi {
-                return Err(format!("route {at:?}: note range must be low <= high within 0-127"));
+                return Err(format!(
+                    "route {at:?}: note range must be low <= high within 0-127"
+                ));
             }
             types_mask(&r.types).map_err(|e| format!("route {at:?}: {e}"))?;
         }
@@ -146,8 +201,12 @@ impl RouterConfig {
             if p.matches.trim().is_empty() {
                 return Err("profile needs a device match".into());
             }
-            if p.channel > 16 || p.velocity_fixed > 127 || !(0.0..=4.0).contains(&p.velocity_scale) {
-                return Err(format!("profile {:?}: channel 0-16, fixed velocity 0-127, scale 0-4", p.matches));
+            if p.channel > 16 || p.velocity_fixed > 127 || !(0.0..=4.0).contains(&p.velocity_scale)
+            {
+                return Err(format!(
+                    "profile {:?}: channel 0-16, fixed velocity 0-127, scale 0-4",
+                    p.matches
+                ));
             }
             types_mask(&p.block).map_err(|e| format!("profile {:?}: {e}", p.matches))?;
         }
@@ -155,12 +214,24 @@ impl RouterConfig {
     }
 
     pub fn new_id(&self, base: &str) -> String {
-        let base: String = base.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(24).collect::<String>().to_ascii_lowercase();
-        let base = if base.is_empty() { "route".to_string() } else { base };
+        let base: String = base
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .take(24)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        let base = if base.is_empty() {
+            "route".to_string()
+        } else {
+            base
+        };
         if !self.routes.iter().any(|r| r.id == base) {
             return base;
         }
-        (2..).map(|n| format!("{base}-{n}")).find(|c| !self.routes.iter().any(|r| r.id == *c)).unwrap()
+        (2..)
+            .map(|n| format!("{base}-{n}"))
+            .find(|c| !self.routes.iter().any(|r| r.id == *c))
+            .unwrap()
     }
 }
 
@@ -191,7 +262,15 @@ pub struct CProfile {
 
 impl Default for CProfile {
     fn default() -> Self {
-        CProfile { active: false, enabled: true, remap: 0, transpose: 0, vel_scale: 1.0, vel_fixed: 0, block: 0 }
+        CProfile {
+            active: false,
+            enabled: true,
+            remap: 0,
+            transpose: 0,
+            vel_scale: 1.0,
+            vel_fixed: 0,
+            block: 0,
+        }
     }
 }
 
@@ -206,8 +285,21 @@ pub struct Table {
 impl Default for Table {
     fn default() -> Self {
         // Everything except Zero motion to the synth: the behaviour before the router existed.
-        let mut t = Table { routes: [CRoute::default(); MAX_ROUTES], n: 1, profiles: [CProfile::default(); MAX_SRC] };
-        t.routes[0] = CRoute { src_mask: all_inputs_mask(), dst: DST_SYNTH, ch_mask: 0xFFFF, remap: 0, lo: 0, hi: 127, types: 0xFF, transpose: 0 };
+        let mut t = Table {
+            routes: [CRoute::default(); MAX_ROUTES],
+            n: 1,
+            profiles: [CProfile::default(); MAX_SRC],
+        };
+        t.routes[0] = CRoute {
+            src_mask: all_inputs_mask(),
+            dst: DST_SYNTH,
+            ch_mask: 0xFFFF,
+            remap: 0,
+            lo: 0,
+            hi: 127,
+            types: 0xFF,
+            transpose: 0,
+        };
         t
     }
 }
@@ -256,7 +348,11 @@ impl Table {
                     b[1] = k as u8;
                 }
                 if b[0] & 0xF0 == 0x90 && b[2] > 0 {
-                    b[2] = if p.vel_fixed > 0 { p.vel_fixed } else { ((b[2] as f32 * p.vel_scale).round() as i32).clamp(1, 127) as u8 };
+                    b[2] = if p.vel_fixed > 0 {
+                        p.vel_fixed
+                    } else {
+                        ((b[2] as f32 * p.vel_scale).round() as i32).clamp(1, 127) as u8
+                    };
                 }
             }
         }
@@ -333,7 +429,14 @@ fn src_matches(pat: &str, idx: u8, name: &str, p: &Ports) -> bool {
 }
 
 pub fn compile(cfg: &RouterConfig, p: &Ports) -> Compiled {
-    let mut out = Compiled { table: Table { routes: [CRoute::default(); MAX_ROUTES], n: 0, profiles: [CProfile::default(); MAX_SRC] }, ..Default::default() };
+    let mut out = Compiled {
+        table: Table {
+            routes: [CRoute::default(); MAX_ROUTES],
+            n: 0,
+            profiles: [CProfile::default(); MAX_SRC],
+        },
+        ..Default::default()
+    };
     // Running engines always get an output, so the console can send them program changes.
     for e in p.engines.iter().take(MAX_OUTS) {
         if !out.outs.contains(&e.1) {
@@ -345,7 +448,11 @@ pub fn compile(cfg: &RouterConfig, p: &Ports) -> Compiled {
         if i >= 8 {
             continue;
         }
-        if let Some(pr) = cfg.profiles.iter().find(|pr| crate::glob::matches(&pr.matches, name)) {
+        if let Some(pr) = cfg
+            .profiles
+            .iter()
+            .find(|pr| crate::glob::matches(&pr.matches, name))
+        {
             out.table.profiles[i] = CProfile {
                 active: true,
                 enabled: pr.enabled,
@@ -353,16 +460,25 @@ pub fn compile(cfg: &RouterConfig, p: &Ports) -> Compiled {
                 transpose: pr.transpose,
                 vel_scale: pr.velocity_scale,
                 vel_fixed: pr.velocity_fixed,
-                block: if pr.block.is_empty() { 0 } else { types_mask(&pr.block).unwrap_or(0) },
+                block: if pr.block.is_empty() {
+                    0
+                } else {
+                    types_mask(&pr.block).unwrap_or(0)
+                },
             };
         }
     }
     for r in &cfg.routes {
-        let mut st = RouteStatus { id: r.id.clone(), ..Default::default() };
+        let mut st = RouteStatus {
+            id: r.id.clone(),
+            ..Default::default()
+        };
         let mut mask = 0u32;
         for (i, s) in p.sources.iter().enumerate().take(MAX_SRC) {
             let name = s.clone().unwrap_or_default();
-            if (s.is_some() || i as u8 == SRC_CONSOLE || i as u8 == SRC_ZERO_MOTION) && src_matches(r.from.trim(), i as u8, &name, p) {
+            if (s.is_some() || i as u8 == SRC_CONSOLE || i as u8 == SRC_ZERO_MOTION)
+                && src_matches(r.from.trim(), i as u8, &name, p)
+            {
                 mask |= 1 << i;
                 st.sources.push(match i as u8 {
                     SRC_CONSOLE => "console".into(),
@@ -372,7 +488,15 @@ pub fn compile(cfg: &RouterConfig, p: &Ports) -> Compiled {
             }
         }
         let to = r.to.trim();
-        let to = if to == "scene" { if p.scene_engine.is_empty() { "synth" } else { p.scene_engine } } else { to };
+        let to = if to == "scene" {
+            if p.scene_engine.is_empty() {
+                "synth"
+            } else {
+                p.scene_engine
+            }
+        } else {
+            to
+        };
         let dst = if to == "synth" {
             st.dest = "synth".into();
             Some(DST_SYNTH)
@@ -380,11 +504,18 @@ pub fn compile(cfg: &RouterConfig, p: &Ports) -> Compiled {
             let port = if ENGINES.contains(&to) {
                 p.engines.iter().find(|e| e.0 == to).map(|e| e.1.clone())
             } else {
-                p.sinks.iter().find(|s| crate::glob::matches(to, s)).cloned()
+                p.sinks
+                    .iter()
+                    .find(|s| crate::glob::matches(to, s))
+                    .cloned()
             };
             match port {
                 None => {
-                    st.note = if ENGINES.contains(&to) { format!("{to} is not running") } else { format!("no MIDI input matches {to:?}") };
+                    st.note = if ENGINES.contains(&to) {
+                        format!("{to} is not running")
+                    } else {
+                        format!("no MIDI input matches {to:?}")
+                    };
                     None
                 }
                 Some(port) => {
@@ -417,7 +548,11 @@ pub fn compile(cfg: &RouterConfig, p: &Ports) -> Compiled {
             out.table.routes[out.table.n] = CRoute {
                 src_mask: mask,
                 dst,
-                ch_mask: if r.channels.is_empty() { 0xFFFF } else { ch_mask },
+                ch_mask: if r.channels.is_empty() {
+                    0xFFFF
+                } else {
+                    ch_mask
+                },
                 remap: r.to_channel,
                 lo: r.note_lo,
                 hi: r.note_hi,
@@ -436,8 +571,19 @@ pub fn compile(cfg: &RouterConfig, p: &Ports) -> Compiled {
 mod tests {
     use super::*;
 
-    fn ports<'a>(src: &'a [Option<String>], sinks: &'a [String], eng: &'a [(String, String)], scene: &'a str) -> Ports<'a> {
-        Ports { sources: src, zero_sources: &[1], sinks, engines: eng, scene_engine: scene }
+    fn ports<'a>(
+        src: &'a [Option<String>],
+        sinks: &'a [String],
+        eng: &'a [(String, String)],
+        scene: &'a str,
+    ) -> Ports<'a> {
+        Ports {
+            sources: src,
+            zero_sources: &[1],
+            sinks,
+            engines: eng,
+            scene_engine: scene,
+        }
     }
 
     fn srcs() -> Vec<Option<String>> {
@@ -453,59 +599,148 @@ mod tests {
         let s = srcs();
         let c = compile(&RouterConfig::default(), &ports(&s, &[], &[], ""));
         let mut got = vec![];
-        let hit = c.table.route(2, &[0x90, 60, 100], |d, b, n| got.push((d, b[..n].to_vec())));
+        let hit = c.table.route(2, &[0x90, 60, 100], |d, b, n| {
+            got.push((d, b[..n].to_vec()))
+        });
         assert_eq!(hit, 1);
         assert_eq!(got, vec![(0, vec![0x90, 60, 100])]);
-        assert_eq!(c.table.route(SRC_ZERO_MOTION, &[0xB0, 16, 5], |_, _, _| {}), 0, "motion stays out of the synth by default");
+        assert_eq!(
+            c.table.route(SRC_ZERO_MOTION, &[0xB0, 16, 5], |_, _, _| {}),
+            0,
+            "motion stays out of the synth by default"
+        );
     }
 
     #[test]
     fn scene_engine_split_remap_and_filters() {
         let s = srcs();
         let sinks = vec!["Midi-Bridge:Volca Keys MIDI 1 (playback)".to_string()];
-        let eng = vec![("fluidsynth".to_string(), "fluidsynth-midi:midi_00".to_string())];
+        let eng = vec![(
+            "fluidsynth".to_string(),
+            "fluidsynth-midi:midi_00".to_string(),
+        )];
         let cfg = RouterConfig {
             routes: vec![
-                RouteCfg { id: "a".into(), from: "zero".into(), to: "scene".into(), ..Default::default() },
-                RouteCfg { id: "lo".into(), from: "*Launchkey*".into(), to: "*Volca*".into(), note_hi: 59, to_channel: 3, types: vec!["note".into()], ..Default::default() },
-                RouteCfg { id: "hi".into(), from: "*Launchkey*".into(), to: "synth".into(), note_lo: 60, transpose: 12, ..Default::default() },
-                RouteCfg { id: "m".into(), from: "zero-motion".into(), to: "*Volca*".into(), channels: vec![1], ..Default::default() },
+                RouteCfg {
+                    id: "a".into(),
+                    from: "zero".into(),
+                    to: "scene".into(),
+                    ..Default::default()
+                },
+                RouteCfg {
+                    id: "lo".into(),
+                    from: "*Launchkey*".into(),
+                    to: "*Volca*".into(),
+                    note_hi: 59,
+                    to_channel: 3,
+                    types: vec!["note".into()],
+                    ..Default::default()
+                },
+                RouteCfg {
+                    id: "hi".into(),
+                    from: "*Launchkey*".into(),
+                    to: "synth".into(),
+                    note_lo: 60,
+                    transpose: 12,
+                    ..Default::default()
+                },
+                RouteCfg {
+                    id: "m".into(),
+                    from: "zero-motion".into(),
+                    to: "*Volca*".into(),
+                    channels: vec![1],
+                    ..Default::default()
+                },
             ],
             ..Default::default()
         };
         cfg.validate().unwrap();
         let c = compile(&cfg, &ports(&s, &sinks, &eng, "fluidsynth"));
-        assert_eq!(c.outs, vec!["fluidsynth-midi:midi_00".to_string(), "Midi-Bridge:Volca Keys MIDI 1 (playback)".to_string()]);
+        assert_eq!(
+            c.outs,
+            vec![
+                "fluidsynth-midi:midi_00".to_string(),
+                "Midi-Bridge:Volca Keys MIDI 1 (playback)".to_string()
+            ]
+        );
         let mut got = vec![];
-        c.table.route(1, &[0x99, 38, 90], |d, b, n| got.push((d, b[..n].to_vec())));
-        assert_eq!(got, vec![(1, vec![0x99, 38, 90])], "zero to the scene's engine (FluidSynth)");
+        c.table
+            .route(1, &[0x99, 38, 90], |d, b, n| got.push((d, b[..n].to_vec())));
+        assert_eq!(
+            got,
+            vec![(1, vec![0x99, 38, 90])],
+            "zero to the scene's engine (FluidSynth)"
+        );
         got.clear();
-        c.table.route(2, &[0x90, 48, 80], |d, b, n| got.push((d, b[..n].to_vec())));
-        assert_eq!(got, vec![(2, vec![0x92, 48, 80])], "low split to the Volca on channel 3");
+        c.table
+            .route(2, &[0x90, 48, 80], |d, b, n| got.push((d, b[..n].to_vec())));
+        assert_eq!(
+            got,
+            vec![(2, vec![0x92, 48, 80])],
+            "low split to the Volca on channel 3"
+        );
         got.clear();
-        c.table.route(2, &[0x90, 64, 80], |d, b, n| got.push((d, b[..n].to_vec())));
-        assert_eq!(got, vec![(0, vec![0x90, 76, 80])], "high split to the synth an octave up");
+        c.table
+            .route(2, &[0x90, 64, 80], |d, b, n| got.push((d, b[..n].to_vec())));
+        assert_eq!(
+            got,
+            vec![(0, vec![0x90, 76, 80])],
+            "high split to the synth an octave up"
+        );
         got.clear();
-        c.table.route(2, &[0xB0, 1, 64], |d, b, n| got.push((d, b[..n].to_vec())));
-        assert_eq!(got, vec![(0, vec![0xB0, 1, 64])], "CC skips the note-only route");
-        assert_eq!(c.table.route(SRC_ZERO_MOTION, &[0xB0, 16, 5], |_, _, _| {}), 1 << 2);
+        c.table
+            .route(2, &[0xB0, 1, 64], |d, b, n| got.push((d, b[..n].to_vec())));
+        assert_eq!(
+            got,
+            vec![(0, vec![0xB0, 1, 64])],
+            "CC skips the note-only route"
+        );
+        assert_eq!(
+            c.table.route(SRC_ZERO_MOTION, &[0xB0, 16, 5], |_, _, _| {}),
+            1 << 2
+        );
     }
 
     #[test]
     fn profiles_and_missing_engines() {
         let s = srcs();
         let cfg = RouterConfig {
-            routes: vec![RouteCfg { id: "z".into(), from: "any".into(), to: "zynaddsubfx".into(), ..Default::default() }, RouteCfg { id: "s".into(), ..Default::default() }],
-            profiles: vec![Profile { matches: "*Launchkey*".into(), channel: 5, velocity_fixed: 100, block: vec!["bend".into()], ..Default::default() }],
+            routes: vec![
+                RouteCfg {
+                    id: "z".into(),
+                    from: "any".into(),
+                    to: "zynaddsubfx".into(),
+                    ..Default::default()
+                },
+                RouteCfg {
+                    id: "s".into(),
+                    ..Default::default()
+                },
+            ],
+            profiles: vec![Profile {
+                matches: "*Launchkey*".into(),
+                channel: 5,
+                velocity_fixed: 100,
+                block: vec!["bend".into()],
+                ..Default::default()
+            }],
             ..Default::default()
         };
         let c = compile(&cfg, &ports(&s, &[], &[], ""));
         assert!(!c.status[0].active && c.status[0].note.contains("not running"));
         let mut got = vec![];
-        c.table.route(2, &[0x90, 60, 20], |d, b, n| got.push((d, b[..n].to_vec())));
+        c.table
+            .route(2, &[0x90, 60, 20], |d, b, n| got.push((d, b[..n].to_vec())));
         assert_eq!(got, vec![(0, vec![0x94, 60, 100])]);
         assert_eq!(c.table.route(2, &[0xE0, 0, 64], |_, _, _| {}), 0);
-        let bad = RouterConfig { routes: vec![RouteCfg { id: "x".into(), channels: vec![17], ..Default::default() }], ..Default::default() };
+        let bad = RouterConfig {
+            routes: vec![RouteCfg {
+                id: "x".into(),
+                channels: vec![17],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
         assert!(bad.validate().is_err());
     }
 }

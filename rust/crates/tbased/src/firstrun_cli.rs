@@ -22,14 +22,27 @@ const FLAGS: [(&str, &str); 5] = [
 ];
 
 fn yn(v: &Value) -> &'static str {
-    if v.as_bool() == Some(true) { "on" } else { "off" }
+    if v.as_bool() == Some(true) {
+        "on"
+    } else {
+        "off"
+    }
 }
 
 fn show(v: &Value) {
     if v["done"] == true {
         match v["how"].as_str() {
-            Some("migrated") => println!("First start: not asked (this unit was already set up; its settings were kept)."),
-            _ => println!("First start: answered{}.", v["at"].as_str().filter(|a| !a.is_empty()).map(|a| format!(" at {a}")).unwrap_or_default()),
+            Some("migrated") => println!(
+                "First start: not asked (this unit was already set up; its settings were kept)."
+            ),
+            _ => println!(
+                "First start: answered{}.",
+                v["at"]
+                    .as_str()
+                    .filter(|a| !a.is_empty())
+                    .map(|a| format!(" at {a}"))
+                    .unwrap_or_default()
+            ),
         }
     } else {
         println!("First start: not answered yet. Cover art, artwork lookup, the station directory, update checks and website links\nstay off until you answer (open the console, or: trillium-base firstrun ask).");
@@ -40,7 +53,10 @@ fn show(v: &Value) {
     println!("  station directory        {}", yn(&c["radio_directory"]));
     println!("  firmware release check   {}", yn(&c["firmware_release"]));
     println!("  website links            {}", yn(&c["web_links"]));
-    println!("  update check mode        {}", c["updates_mode"].as_str().unwrap_or("off"));
+    println!(
+        "  update check mode        {}",
+        c["updates_mode"].as_str().unwrap_or("off")
+    );
 }
 
 fn norm(v: &str) -> String {
@@ -65,7 +81,9 @@ pub fn body(args: &[&str], defaults: &Value) -> Result<Value, String> {
             }
             other => match FLAGS.iter().find(|(f, _)| *f == other) {
                 Some((f, id)) => {
-                    let v = it.next().ok_or_else(|| format!("{f} needs allow or not-now"))?;
+                    let v = it
+                        .next()
+                        .ok_or_else(|| format!("{f} needs allow or not-now"))?;
                     given.insert((*id).into(), json!(norm(v)));
                 }
                 None => return Err(format!("unknown argument {other:?}")),
@@ -77,7 +95,10 @@ pub fn body(args: &[&str], defaults: &Value) -> Result<Value, String> {
         if let Some(v) = given.get(id) {
             out.insert(id.into(), v.clone());
         } else if use_defaults {
-            let d = defaults.get(id).cloned().ok_or_else(|| format!("the unit gave no default for {id}"))?;
+            let d = defaults
+                .get(id)
+                .cloned()
+                .ok_or_else(|| format!("the unit gave no default for {id}"))?;
             out.insert(id.into(), d);
         } else {
             return Err(format!("answer every question: {f} is missing (or add --defaults to accept today's defaults for the rest, or use: trillium-base firstrun ask)"));
@@ -101,18 +122,29 @@ fn defaults_of(v: &Value) -> Value {
 /// n/no/not-now answer. Returns the POST body. End of input before the last answer is an error,
 /// so nothing is saved by accident.
 pub fn ask(state: &Value, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<Value, String> {
-    let qs = state["questions"].as_array().ok_or("the unit sent no questions")?;
+    let qs = state["questions"]
+        .as_array()
+        .ok_or("the unit sent no questions")?;
     let _ = writeln!(out, "Welcome to Trillium Base. It works fully offline and asks before it uses the internet.\nFor each feature: y = allow, n = not now, Enter = the pre-selected answer. You can change any of them later in Settings.\n");
     let mut body = Map::new();
     for (i, q) in qs.iter().enumerate() {
         let id = q["id"].as_str().ok_or("a question has no id")?;
         let def_on = q["default"].as_str() == Some("allow");
         loop {
-            let _ = writeln!(out, "{}/{}  {}\n     {}", i + 1, qs.len(), q["text"].as_str().unwrap_or(id), q["why"].as_str().unwrap_or(""));
+            let _ = writeln!(
+                out,
+                "{}/{}  {}\n     {}",
+                i + 1,
+                qs.len(),
+                q["text"].as_str().unwrap_or(id),
+                q["why"].as_str().unwrap_or("")
+            );
             let _ = write!(out, "     Allow? [{}] ", if def_on { "Y/n" } else { "y/N" });
             let _ = out.flush();
             let mut line = String::new();
-            let n = input.read_line(&mut line).map_err(|e| format!("could not read the answer: {e}"))?;
+            let n = input
+                .read_line(&mut line)
+                .map_err(|e| format!("could not read the answer: {e}"))?;
             if n == 0 {
                 return Err(format!("no answer for {id}: nothing was saved"));
             }
@@ -129,7 +161,10 @@ pub fn ask(state: &Value, input: &mut dyn BufRead, out: &mut dyn Write) -> Resul
                     break;
                 }
                 None => {
-                    let _ = writeln!(out, "     Please answer y or n (or press Enter for the default).");
+                    let _ = writeln!(
+                        out,
+                        "     Please answer y or n (or press Enter for the default)."
+                    );
                 }
             }
         }
@@ -138,7 +173,10 @@ pub fn ask(state: &Value, input: &mut dyn BufRead, out: &mut dyn Write) -> Resul
 }
 
 fn err_text(e: &str) -> String {
-    serde_json::from_str::<Value>(e).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or_else(|| e.to_string())
+    serde_json::from_str::<Value>(e)
+        .ok()
+        .and_then(|v| v["error"].as_str().map(String::from))
+        .unwrap_or_else(|| e.to_string())
 }
 
 pub fn run(args: &[&str], http: Http) -> i32 {
@@ -150,7 +188,9 @@ pub fn run(args: &[&str], http: Http) -> i32 {
     let res = match cmd {
         "status" => http("GET", "/firstrun", None),
         "ask" | "answer" => {
-            let state = match http("GET", "/firstrun", None).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
+            let state = match http("GET", "/firstrun", None)
+                .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
+            {
                 Ok(v) => v,
                 Err(e) => {
                     eprintln!("firstrun: {}", err_text(&e));
@@ -209,10 +249,26 @@ mod tests {
     #[test]
     fn answer_needs_every_answer_unless_defaults_are_accepted() {
         let d = defaults_of(&state());
-        let all = ["--radio-art", "allow", "--artwork-lookup", "not-now", "--radio-directory", "allow", "--firmware-release", "not-now", "--web-links", "allow"];
+        let all = [
+            "--radio-art",
+            "allow",
+            "--artwork-lookup",
+            "not-now",
+            "--radio-directory",
+            "allow",
+            "--firmware-release",
+            "not-now",
+            "--web-links",
+            "allow",
+        ];
         let b = body(&all, &d).unwrap();
-        assert_eq!(b, json!({"radio_art": "allow", "artwork_lookup": "not_now", "radio_directory": "allow", "firmware_release": "not_now", "web_links": "allow"}));
-        assert!(body(&["--radio-art", "allow"], &d).unwrap_err().contains("--artwork-lookup is missing"));
+        assert_eq!(
+            b,
+            json!({"radio_art": "allow", "artwork_lookup": "not_now", "radio_directory": "allow", "firmware_release": "not_now", "web_links": "allow"})
+        );
+        assert!(body(&["--radio-art", "allow"], &d)
+            .unwrap_err()
+            .contains("--artwork-lookup is missing"));
         assert!(body(&[], &d).unwrap_err().contains("answer every question"));
         let dflt = body(&["--defaults"], &d).unwrap();
         assert_eq!(dflt["radio_directory"], "allow");
@@ -227,9 +283,14 @@ mod tests {
     fn answer_rejects_unknown_and_incomplete_flags() {
         let d = defaults_of(&state());
         assert!(body(&["--radio-art"], &d).unwrap_err().contains("needs"));
-        assert!(body(&["--yes"], &d).unwrap_err().contains("unknown argument"));
+        assert!(body(&["--yes"], &d)
+            .unwrap_err()
+            .contains("unknown argument"));
         let beta4 = body(&["--defaults", "--updates", "not-now"], &d).unwrap();
-        assert_eq!(beta4["firmware_release"], "not_now", "the beta.4 --updates flag still answers the update question");
+        assert_eq!(
+            beta4["firmware_release"], "not_now",
+            "the beta.4 --updates flag still answers the update question"
+        );
     }
 
     fn run_ask(script: &str) -> (Result<Value, String>, String) {
@@ -241,11 +302,17 @@ mod tests {
     #[test]
     fn ask_goes_one_by_one_and_enter_keeps_the_default() {
         let (r, out) = run_ask("\n\n\n\n\n");
-        assert_eq!(r.unwrap(), json!({"radio_art": "allow", "artwork_lookup": "not_now", "radio_directory": "allow", "firmware_release": "allow", "web_links": "allow"}));
+        assert_eq!(
+            r.unwrap(),
+            json!({"radio_art": "allow", "artwork_lookup": "not_now", "radio_directory": "allow", "firmware_release": "allow", "web_links": "allow"})
+        );
         for i in 1..=5 {
             assert!(out.contains(&format!("{i}/5")), "{out}");
         }
-        assert!(out.contains("[Y/n]") && out.contains("[y/N]"), "the default is shown: {out}");
+        assert!(
+            out.contains("[Y/n]") && out.contains("[y/N]"),
+            "the default is shown: {out}"
+        );
     }
 
     #[test]

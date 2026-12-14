@@ -12,10 +12,10 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use tbase_core::scene::Slot;
-use tbase_core::{Route, Scene, Settings};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tbase_core::scene::Slot;
+use tbase_core::{Route, Scene, Settings};
 
 use crate::assets;
 use crate::brand::{API_PREFIX, PRODUCT_NAME, PRODUCT_TAGLINE, VERSION};
@@ -27,7 +27,10 @@ type S = State<Arc<App>>;
 type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
 
 fn bad(e: impl ToString) -> (StatusCode, Json<Value>) {
-    (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() })))
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "error": e.to_string() })),
+    )
 }
 
 fn ok(v: Value) -> R {
@@ -37,7 +40,9 @@ fn ok(v: Value) -> R {
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/info", "Product, version, device id, pairing requirement (no token needed)"),
     ("POST", "/api/v1/pair/check", "200 if the bearer token is valid"),
-    ("POST", "/api/v1/pair/code", "New one-time pairing code (5 min, single use) with its URL and QR code, to pair another device"),
+    ("POST", "/api/v1/pair/code", "One-time pairing code (5 min, single use) with its URL and QR code; repeated calls return the active code, {new:true} replaces it"),
+    ("GET", "/api/v1/pair/code", "Pairing state without the code: idle or pending, time left, failed attempts"),
+    ("DELETE", "/api/v1/pair/code", "Withdraw the active pairing code"),
     ("GET", "/api/v1/midi/router", "MIDI router: routes, per-device profiles, live status, sources, destinations, engines"),
     ("PUT", "/api/v1/midi/router", "{routes, profiles} replace the router configuration (saved, applied live)"),
     ("POST", "/api/v1/midi/router/reset", "Back to one route: every input to the scene"),
@@ -98,7 +103,11 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("POST", "/api/v1/graph/disconnect", "{from,to} unlink two ports"),
     ("GET", "/api/v1/settings", "Settings"),
     ("PUT", "/api/v1/settings", "Replace settings (archive 'configured' is not settable here)"),
-    ("POST", "/api/v1/record", "{on:bool, from?: auto|player|synth} start/stop local recording; auto records the player (Music, Radio, Spoken) when it is playing, else the synth master"),
+    ("POST", "/api/v1/record", "{on:bool, from?: auto|player|synth, allow_missing?} start/stop local recording; a synth take with an armed input not attached is refused unless allow_missing; auto records the player (Music, Radio, Spoken) when it is playing, else the synth master"),
+    ("GET", "/api/v1/record/ready", "Armed input stems and whether each is attached to this unit (Record captures the unit's inputs, not the browser microphone)"),
+    ("POST", "/api/v1/record/preview", "Keep armed inputs linked for the pre-record meter for 15 s (never to the DAC unless Monitor is on); also {t:'record-preview'} on the WebSocket"),
+    ("GET", "/api/v1/audio/restart-devices", "Restart audio devices: the last result and the automatic stuck-card nudge state"),
+    ("POST", "/api/v1/audio/restart-devices", "Restart audio devices (WirePlumber), wait for recovery and report; never changes volumes"),
     ("GET", "/api/v1/recordings", "Recording cards, newest first"),
     ("GET", "/api/v1/recordings/{id}/audio", "A recording's WAV (for playback in the browser)"),
     ("GET", "/api/v1/input", "Audio input strip: source glob, connected ports, gain, monitor (off by default), record"),
@@ -138,11 +147,15 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
 pub fn router(app: Arc<App>) -> Router {
     let api = Router::new()
         .route("/info", get(info))
-        .route("/pair/check", post(|| async { Json(json!({ "ok": true })) }))
+        .route(
+            "/pair/check",
+            post(|| async { Json(json!({ "ok": true })) }),
+        )
         .route("/pair/redeem", post(pair_redeem))
         .route("/ws", get(ws))
         .route("/status", get(status))
         .route("/system", get(system))
+        .route("/system/flash", get(system_flash))
         .route("/services/{id}", post(service_toggle))
         .route("/versions", get(versions))
         .route("/storage", get(storage))
@@ -161,8 +174,14 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/midi/router", get(router_get).put(router_put))
         .route("/midi/router/reset", post(router_reset))
         .route("/midi/router/routes", post(route_add))
-        .route("/midi/router/routes/{id}", put(route_put).delete(route_delete))
-        .route("/midi/router/profiles", put(profile_put).delete(profile_delete))
+        .route(
+            "/midi/router/routes/{id}",
+            put(route_put).delete(route_delete),
+        )
+        .route(
+            "/midi/router/profiles",
+            put(profile_put).delete(profile_delete),
+        )
         .route("/midi/monitor", get(monitor_get).delete(monitor_clear))
         .route("/midi/monitor.csv", get(monitor_csv))
         .route("/engines", get(engines_get))
@@ -171,7 +190,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/engines/{id}/sound", post(engine_sound))
         .route("/engines/{id}/program", post(engine_program))
         .route("/engines/{id}/scene", post(engine_scene))
-        .route("/pair/code", post(pair_code))
+        .route(
+            "/pair/code",
+            post(pair_code).get(pair_status).delete(pair_cancel),
+        )
         .route("/audition", post(audition))
         .route("/audition/play", post(audition_play))
         .route("/audition/render", get(audition_render))
@@ -210,12 +232,25 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/eq/tap", put(eq_tap))
         .route("/eq/mic", get(eq_mic))
         .route("/eq/calibration", post(eq_cal_import))
-        .route("/eq/calibration/{id}", get(eq_cal_get).delete(eq_cal_delete))
+        .route("/eq/calibration/fetch", post(eq_cal_fetch))
+        .route(
+            "/eq/calibration/{id}",
+            get(eq_cal_get).delete(eq_cal_delete),
+        )
         .route("/eq/measure", get(eq_measure_get).post(eq_measure_start))
         .route("/eq/measure/cancel", post(eq_measure_cancel))
         .route("/eq/measurements", get(eq_measurements))
-        .route("/eq/measurements/{id}", get(eq_measurement_get).delete(eq_measurement_delete))
+        .route(
+            "/eq/measurements/{id}",
+            get(eq_measurement_get).delete(eq_measurement_delete),
+        )
         .route("/record", post(record_toggle))
+        .route("/record/ready", get(record_ready))
+        .route("/record/preview", post(record_preview))
+        .route(
+            "/audio/restart-devices",
+            get(audio_recovery).post(audio_restart),
+        )
         .route("/recordings", get(recordings))
         .route("/recordings/{id}/audio", get(recording_audio))
         .route("/input", get(input_get).post(input_set))
@@ -227,9 +262,15 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/devices/{key}/mic", post(device_mic))
         .route("/measure/strike", post(measure_strike))
         .route("/measure/strike/cue", get(measure_cue))
-        .route("/zero/schema", get(|| async { Json(tbase_core::zero_map::schema_json()) }))
+        .route(
+            "/zero/schema",
+            get(|| async { Json(tbase_core::zero_map::schema_json()) }),
+        )
         .route("/zero/presets", get(zero_presets).post(zero_preset_save))
-        .route("/zero/presets/{id}", axum::routing::delete(zero_preset_delete))
+        .route(
+            "/zero/presets/{id}",
+            axum::routing::delete(zero_preset_delete),
+        )
         .route("/devices/{key}/settings", post(device_settings))
         .route("/devices/{key}/preset", post(device_preset))
         .route("/devices/{key}/export", get(device_export))
@@ -254,21 +295,41 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::radio_state::routes())
         .merge(crate::console_apps::routes())
         .merge(crate::spoken::routes())
+        .merge(crate::playback::routes())
+        .merge(crate::fabric::routes())
+        .merge(crate::recovery::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let guard = Arc::new(crate::security::Guard::new(&app.hostname));
     Router::new()
         .nest(API_PREFIX, api)
+        .route("/recovery", get(crate::recovery::page))
         .fallback(static_file)
         .with_state(app)
-        .layer(middleware::from_fn_with_state(guard, crate::security::guard))
+        .layer(middleware::from_fn_with_state(
+            guard,
+            crate::security::guard,
+        ))
 }
 
 async fn auth(State(app): S, req: Request, next: Next) -> Response {
+    let token = app.token.read().unwrap_or_else(|e| e.into_inner()).clone();
+    gate(&token, req, next).await
+}
+
+/// Routes that answer without the token. Matched exactly (with or without the API prefix),
+/// so a path that merely ends in one of these names (`/recovery/reset/info`) still needs it.
+fn public_path(path: &str) -> bool {
+    let p = path.strip_prefix(API_PREFIX).unwrap_or(path);
+    matches!(p, "/info" | "/endpoints" | "/pair/redeem")
+}
+
+/// The token check itself, separate from `App` so it can be tested on its own.
+async fn gate(token: &str, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
-    if path.ends_with("/info") || path.ends_with("/endpoints") || path.ends_with("/pair/redeem") {
+    if public_path(&path) {
         return next.run(req).await;
     }
-    let token = app.token.read().unwrap().clone();
+    let token = token.to_string();
     let mut okay = req
         .headers()
         .get(header::AUTHORIZATION)
@@ -277,7 +338,10 @@ async fn auth(State(app): S, req: Request, next: Next) -> Response {
         .is_some_and(|t| ct_eq(t.trim(), &token));
     if !okay && path.ends_with("/ws") {
         if let Some(q) = req.uri().query() {
-            okay = q.split('&').filter_map(|kv| kv.strip_prefix("token=")).any(|t| ct_eq(t, &token));
+            okay = q
+                .split('&')
+                .filter_map(|kv| kv.strip_prefix("token="))
+                .any(|t| ct_eq(t, &token));
         }
     }
     if !okay {
@@ -312,7 +376,9 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16) {
+            if let Ok(v) =
+                u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16)
+            {
                 out.push(v);
                 i += 3;
                 continue;
@@ -324,51 +390,155 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Failed redeem attempts against the current code; five failures burn the code.
-static PAIR_FAILS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-#[derive(Deserialize)]
-struct PairRedeem {
-    code: String,
+/// The daemon's enrollment store (docs/enrollment.md). One per process: it keeps the
+/// per-source failure budgets; the code itself lives in the 0600 file the CLI also uses.
+fn enroll_store(app: &App) -> &'static crate::enroll::Store {
+    static STORE: std::sync::OnceLock<crate::enroll::Store> = std::sync::OnceLock::new();
+    STORE.get_or_init(|| crate::enroll::Store::new(app.paths.pair_code()))
 }
 
-fn normalize_code(c: &str) -> String {
-    c.chars().filter(|ch| ch.is_ascii_alphanumeric()).map(|ch| ch.to_ascii_uppercase()).collect()
+/// Recovery: after the code files are removed, forget the per-address wrong-guess budgets
+/// and the cached QR picture so the next "Show a pairing code" starts clean.
+pub fn reset_pair_failures(app: &App) {
+    enroll_store(app).forget_sources();
+    if let Ok(mut g) = pair_gate().try_lock() {
+        *g = None;
+    }
 }
 
-/// Exchange a one-time pairing code for the console token. The code is single use, expires
-/// (tbasectl sets 5 minutes), and is destroyed after 5 wrong guesses. Each failure waits.
-async fn pair_redeem(State(app): S, Json(r): Json<PairRedeem>) -> Response {
-    use std::sync::atomic::Ordering::SeqCst;
-    let path = app.paths.pair_code();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let stored = std::fs::read_to_string(&path).ok().and_then(|s| {
-        let mut it = s.split_whitespace();
-        Some((normalize_code(it.next()?), it.next()?.parse::<u64>().ok()?))
-    });
-    let deny = |msg: &'static str| (StatusCode::UNAUTHORIZED, Json(json!({ "error": msg, "hint": "run `trillium-base pair --qr` on the device for a new code" }))).into_response();
-    let Some((code, expires)) = stored else {
-        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-        return deny("no pairing code is active");
+/// Serialises "show a code" requests and caches the QR picture of the active code, so a
+/// burst of clicks runs one issue at a time and spawns qrencode at most once per code.
+fn pair_gate() -> &'static tokio::sync::Mutex<Option<(String, Option<String>)>> {
+    static GATE: std::sync::OnceLock<tokio::sync::Mutex<Option<(String, Option<String>)>>> =
+        std::sync::OnceLock::new();
+    GATE.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+/// Run enrollment file work off the async workers (the runtime has only two), giving up
+/// with 503 after 5 s so a slow disk never leaves the console waiting.
+async fn enroll_blocking<T: Send + 'static>(
+    f: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Result<T, (StatusCode, Json<Value>)> {
+    let busy = || {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "pairing is busy, try again" })),
+        )
     };
-    if now > expires {
-        let _ = std::fs::remove_file(&path);
-        return deny("pairing code expired");
+    let job = tokio::task::spawn_blocking(f);
+    let Ok(done) = tokio::time::timeout(std::time::Duration::from_secs(5), job).await else {
+        return Err(busy());
+    };
+    match done {
+        Ok(Ok(v)) => Ok(v),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => Err(busy()),
+        Ok(Err(e)) => Err(bad(format!("pairing state: {e}"))),
+        Err(_) => Err(bad("pairing task failed")),
     }
-    if code.len() >= 8 && ct_eq(&normalize_code(&r.code), &code) {
-        let _ = std::fs::remove_file(&path);
-        PAIR_FAILS.store(0, SeqCst);
-        app.event("info", "console paired with a one-time code");
-        let token = app.token.read().unwrap().clone();
-        return Json(json!({ "ok": true, "token": token })).into_response();
+}
+
+/// QR code as SVG via qrencode, killed after 3 s. Blocking: call from spawn_blocking.
+fn qr_svg(url: &str) -> Option<String> {
+    use std::io::Read;
+    let mut child = std::process::Command::new("qrencode")
+        .args(["-t", "svg", "-m", "2", "-o", "-", url])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = out.by_ref().take(256 * 1024).read_to_string(&mut s);
+        s
+    });
+    let start = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) if start.elapsed() < std::time::Duration::from_secs(3) => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let svg = reader.join().ok()?;
+    (status?.success() && svg.contains("<svg")).then_some(svg)
+}
+
+/// Peer address, when the server was started with connect info.
+fn peer_ip(req: &Request) -> Option<std::net::IpAddr> {
+    req.extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip())
+}
+
+/// Exchange a one-time pairing code for the console token (no token needed). Single use,
+/// 5 minutes, per-address and per-code attempt limits, 0.7 s delay on every miss.
+async fn pair_redeem(State(app): S, req: Request) -> Response {
+    use crate::enroll::{Deny, Redeem};
+    let source = peer_ip(&req);
+    let body = match axum::body::to_bytes(req.into_body(), 4096).await {
+        Ok(b) => b,
+        Err(_) => {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(json!({ "error": "request too large" })),
+            )
+                .into_response()
+        }
+    };
+    let code = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|v| {
+            v.get("code")
+                .and_then(|c| c.as_str())
+                .map(crate::enroll::Secret::from_str)
+        })
+        .unwrap_or_else(|| crate::enroll::Secret::new(Vec::new()));
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let res = enroll_blocking(move || store.redeem(code.as_str(), source, now)).await;
+    let deny = |status: StatusCode, msg: &'static str, extra: Value| {
+        let mut v = json!({ "error": msg, "hint": "open Settings › Pair another device on a paired console, or run `trillium-base pair --qr` on the device" });
+        if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
+            o.extend(e.clone());
+        }
+        (status, Json(v)).into_response()
+    };
+    match res {
+        Ok(Redeem::Accepted) => {
+            app.event("info", "console paired with a one-time code");
+            let token = app.token.read().unwrap_or_else(|e| e.into_inner()).clone();
+            Json(json!({ "ok": true, "token": token })).into_response()
+        }
+        Ok(Redeem::Denied(d @ Deny::SourceLocked { retry_after })) => deny(
+            StatusCode::TOO_MANY_REQUESTS,
+            d.message(),
+            json!({ "retry_after": retry_after }),
+        ),
+        Ok(Redeem::Denied(d)) => {
+            if d == (Deny::Wrong { burned: true }) {
+                app.event(
+                    "warn",
+                    "pairing code destroyed after too many wrong attempts",
+                );
+                if let Ok(mut g) = pair_gate().try_lock() {
+                    *g = None;
+                }
+            }
+            if !matches!(d, Deny::Expired) {
+                tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+            }
+            deny(StatusCode::UNAUTHORIZED, d.message(), json!({}))
+        }
+        Err(e) => e.into_response(),
     }
-    if PAIR_FAILS.fetch_add(1, SeqCst) + 1 >= 5 {
-        let _ = std::fs::remove_file(&path);
-        PAIR_FAILS.store(0, SeqCst);
-        app.event("warn", "pairing code destroyed after 5 wrong attempts");
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-    deny("pairing code not accepted")
 }
 
 async fn info(State(app): S) -> Json<Value> {
@@ -392,7 +562,24 @@ async fn info(State(app): S) -> Json<Value> {
 }
 
 async fn endpoints() -> Json<Value> {
-    Json(Value::Array(ENDPOINTS.iter().chain(crate::music::ENDPOINTS).chain(crate::radio::ENDPOINTS).chain(crate::aoip::ENDPOINTS).chain(crate::eq::ENDPOINTS).chain(crate::eqmeasure::ENDPOINTS).chain(crate::radio_state::ENDPOINTS).chain(crate::updates::ENDPOINTS).chain(crate::storage::ENDPOINTS).chain(crate::firstrun::ENDPOINTS).map(|(m, p, d)| json!({ "method": m, "path": p, "what": d })).collect()))
+    Json(Value::Array(
+        ENDPOINTS
+            .iter()
+            .chain(crate::music::ENDPOINTS)
+            .chain(crate::radio::ENDPOINTS)
+            .chain(crate::aoip::ENDPOINTS)
+            .chain(crate::eq::ENDPOINTS)
+            .chain(crate::eqmeasure::ENDPOINTS)
+            .chain(crate::radio_state::ENDPOINTS)
+            .chain(crate::updates::ENDPOINTS)
+            .chain(crate::storage::ENDPOINTS)
+            .chain(crate::firstrun::ENDPOINTS)
+            .chain(crate::playback::ENDPOINTS)
+            .chain(crate::fabric::ENDPOINTS)
+            .chain(crate::recovery::ENDPOINTS)
+            .map(|(m, p, d)| json!({ "method": m, "path": p, "what": d }))
+            .collect(),
+    ))
 }
 
 async fn ws(State(app): S, up: WebSocketUpgrade) -> Response {
@@ -410,6 +597,11 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
             return;
         }
     }
+    if let Some(m) = crate::playback::last_push() {
+        if sock.send(Message::Text(m.into())).await.is_err() {
+            return;
+        }
+    }
     loop {
         tokio::select! {
             m = rx.recv() => match m {
@@ -422,6 +614,9 @@ async fn ws_session(app: Arc<App>, mut sock: WebSocket) {
                     if let Ok(v) = serde_json::from_str::<Value>(&t) {
                         if v["t"] == "meters" {
                             app.meters_keepalive();
+                        } else if v["t"] == "record-preview" {
+                            let a = app.clone();
+                            tokio::task::spawn_blocking(move || a.record_preview_touch());
                         } else if v["t"] == "midi" {
                             if let Ok(b) = serde_json::from_value::<MidiBody>(v.clone()) {
                                 if let Ok(bytes) = encode(&b) {
@@ -445,6 +640,11 @@ async fn system(State(app): S) -> R {
     ok(app.system_json())
 }
 
+/// SD card wear: bytes written since boot, GB/day, fill, and the longevity settings.
+async fn system_flash() -> R {
+    ok(tokio::task::spawn_blocking(crate::flash::status).await.unwrap_or_default())
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct SvcBody {
@@ -454,47 +654,73 @@ struct SvcBody {
 
 async fn service_toggle(State(app): S, Path(id): Path<String>, Json(b): Json<SvcBody>) -> R {
     // "trillium-synth" is accepted as an alias of the stable id
-    let id = if id == "trillium-synth" { crate::brand::SYNTH_ID.to_string() } else { id };
+    let id = if id == "trillium-synth" {
+        crate::brand::SYNTH_ID.to_string()
+    } else {
+        id
+    };
     if id == crate::brand::SYNTH_ID {
         app.engine_run(b.on).map_err(bad)?;
         return ok(json!({ "id": id, "on": b.on }));
     }
     if id == "airplay-rx" && b.on && app.settings().system.multi_device() {
-        return Err((StatusCode::CONFLICT, Json(json!({ "error": "AirPlay 2 receive is off in multi-device mode (UDP 319/320 are used by PTP). Switch the unit mode to AirPlay in Settings to start it." }))));
+        return Err((
+            StatusCode::CONFLICT,
+            Json(
+                json!({ "error": "AirPlay 2 receive is off in multi-device mode (UDP 319/320 are used by PTP). Switch the unit mode to AirPlay in Settings to start it." }),
+            ),
+        ));
     }
     let (id2, on, confirm) = (id.clone(), b.on, b.confirm.clone());
-    let r = tokio::task::spawn_blocking(move || crate::sys::service_switch(&id2, on, &confirm)).await.map_err(|e| bad(e.to_string()))?;
+    let r = tokio::task::spawn_blocking(move || crate::sys::service_switch(&id2, on, &confirm))
+        .await
+        .map_err(|e| bad(e.to_string()))?;
     match r {
         Ok(msg) => {
-            app.event("info", format!("service {id} {}: {msg}", if on { "on" } else { "off" }));
+            app.event(
+                "info",
+                format!("service {id} {}: {msg}", if on { "on" } else { "off" }),
+            );
             app.refresh_services();
             ok(json!({ "id": id, "on": on, "message": msg }))
         }
         Err(e) => {
-            app.event("warn", format!("service {id} {}: {e}", if on { "on" } else { "off" }));
+            app.event(
+                "warn",
+                format!("service {id} {}: {e}", if on { "on" } else { "off" }),
+            );
             Err((StatusCode::CONFLICT, Json(json!({ "error": e }))))
         }
     }
 }
 
 async fn versions(State(app): S) -> R {
-    let mut v = tokio::task::spawn_blocking(crate::sys::versions).await.map_err(|e| bad(e.to_string()))?;
-    v["console"] = json!({ "name": PRODUCT_NAME, "version": VERSION, "commit": crate::brand::COMMIT });
+    let mut v = tokio::task::spawn_blocking(crate::sys::versions)
+        .await
+        .map_err(|e| bad(e.to_string()))?;
+    v["console"] =
+        json!({ "name": PRODUCT_NAME, "version": VERSION, "commit": crate::brand::COMMIT });
     v["device_id"] = json!(app.device_id);
     ok(v)
 }
 
 async fn storage() -> R {
-    ok(tokio::task::spawn_blocking(crate::sys::storage).await.map_err(|e| bad(e.to_string()))?)
+    ok(tokio::task::spawn_blocking(crate::sys::storage)
+        .await
+        .map_err(|e| bad(e.to_string()))?)
 }
 
 async fn audio_devices() -> R {
-    ok(tokio::task::spawn_blocking(crate::sys::audio_devices).await.map_err(|e| bad(e.to_string()))?)
+    ok(tokio::task::spawn_blocking(crate::sys::audio_devices)
+        .await
+        .map_err(|e| bad(e.to_string()))?)
 }
 
 async fn scene_get(State(app): S) -> R {
     let (sc, dirty) = app.scene();
-    ok(json!({ "scene": sc, "dirty": dirty, "midi_inputs": app.midi_inputs_json(), "devices": app.device_classes_json() }))
+    ok(
+        json!({ "scene": sc, "dirty": dirty, "midi_inputs": app.midi_inputs_json(), "devices": app.device_classes_json() }),
+    )
 }
 
 async fn scene_put(State(app): S, Json(sc): Json<Scene>) -> R {
@@ -533,7 +759,10 @@ async fn scene_patch(State(app): S, Json(p): Json<ScenePatch>) -> R {
 async fn slot_put(State(app): S, Path(id): Path<u8>, Json(mut slot): Json<Slot>) -> R {
     slot.id = id;
     let a = app.clone();
-    tokio::task::spawn_blocking(move || a.upsert_slot(slot)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    tokio::task::spawn_blocking(move || a.upsert_slot(slot))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     scene_get(State(app)).await
 }
 
@@ -560,7 +789,10 @@ async fn scenes_list(State(app): S) -> R {
     ok(json!({ "scenes": app.store.list(), "active": app.scene().0.name }))
 }
 
-async fn scene_toml(State(app): S, Path(name): Path<String>) -> Result<Response, (StatusCode, Json<Value>)> {
+async fn scene_toml(
+    State(app): S,
+    Path(name): Path<String>,
+) -> Result<Response, (StatusCode, Json<Value>)> {
     let sc = app.store.load(&name).map_err(bad)?;
     let body = sc.to_toml().map_err(bad)?;
     Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], body).into_response())
@@ -643,7 +875,8 @@ pub fn port_for(target: Option<&str>) -> u8 {
 
 async fn midi(State(app): S, Json(b): Json<MidiBody>) -> R {
     let bytes = encode(&b).map_err(bad)?;
-    app.console_midi_on(port_for(b.target.as_deref()), &bytes).map_err(bad)?;
+    app.console_midi_on(port_for(b.target.as_deref()), &bytes)
+        .map_err(bad)?;
     ok(json!({ "ok": true, "bytes": bytes }))
 }
 
@@ -693,10 +926,23 @@ async fn audition_play(State(app): S, Json(q): Json<AudSrcQ>) -> R {
     ok(app.audition_play(v).map_err(bad)?)
 }
 
-async fn audition_render(State(app): S, Query(q): Query<AudSrcQ>) -> Result<Response, (StatusCode, Json<Value>)> {
+async fn audition_render(
+    State(app): S,
+    Query(q): Query<AudSrcQ>,
+) -> Result<Response, (StatusCode, Json<Value>)> {
     let src = q.src().map_err(bad)?;
-    let wav = tokio::task::spawn_blocking(move || app.audition_render(src)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
-    Ok(([(header::CONTENT_TYPE, "audio/wav"), (header::CACHE_CONTROL, "no-store")], wav).into_response())
+    let wav = tokio::task::spawn_blocking(move || app.audition_render(src))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "audio/wav"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        wav,
+    )
+        .into_response())
 }
 
 async fn samples_list(State(app): S) -> R {
@@ -744,22 +990,36 @@ struct PresetBody {
 
 async fn slot_preset(State(app): S, Path(id): Path<u8>, Json(b): Json<PresetBody>) -> R {
     let a = app.clone();
-    tokio::task::spawn_blocking(move || a.apply_preset(id, b.preset.as_deref(), b.bank.as_deref(), b.route.unwrap_or(true)))
-        .await
-        .map_err(|e| bad(e.to_string()))?
-        .map_err(bad)?;
+    tokio::task::spawn_blocking(move || {
+        a.apply_preset(
+            id,
+            b.preset.as_deref(),
+            b.bank.as_deref(),
+            b.route.unwrap_or(true),
+        )
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?
+    .map_err(bad)?;
     scene_get(State(app)).await
 }
 
 async fn akwf_frames(State(app): S, Path(group): Path<String>, Query(q): Query<Points>) -> R {
     let pts = q.points.unwrap_or(48).clamp(8, 256);
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || a.library.group_frames(&group, pts)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
-    ok(json!({ "frames": v.into_iter().map(|(f, p)| json!({ "file": f, "points": p })).collect::<Vec<_>>() }))
+    let v = tokio::task::spawn_blocking(move || a.library.group_frames(&group, pts))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
+    ok(
+        json!({ "frames": v.into_iter().map(|(f, p)| json!({ "file": f, "points": p })).collect::<Vec<_>>() }),
+    )
 }
 
 async fn input_get(State(app): S) -> R {
-    ok(tokio::task::spawn_blocking(move || app.input_json()).await.map_err(|e| bad(e.to_string()))?)
+    ok(tokio::task::spawn_blocking(move || app.input_json())
+        .await
+        .map_err(|e| bad(e.to_string()))?)
 }
 
 #[derive(Deserialize)]
@@ -774,7 +1034,18 @@ struct InputSet {
 }
 
 async fn input_set(State(app): S, Json(b): Json<InputSet>) -> R {
-    let v = tokio::task::spawn_blocking(move || app.set_input(b.source, b.gain_db, b.monitor, b.record, b.autoconnect, b.confirm)).await.map_err(|e| bad(e.to_string()))?;
+    let v = tokio::task::spawn_blocking(move || {
+        app.set_input(
+            b.source,
+            b.gain_db,
+            b.monitor,
+            b.record,
+            b.autoconnect,
+            b.confirm,
+        )
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?;
     ok(v.map_err(bad)?)
 }
 
@@ -790,8 +1061,24 @@ struct InputSourceSet {
     confirm: bool,
 }
 
-async fn input_source_set(State(app): S, axum::extract::Path(id): axum::extract::Path<String>, Json(b): Json<InputSourceSet>) -> R {
-    let v = tokio::task::spawn_blocking(move || app.set_input_source(&id, b.match_glob, b.enabled, b.gain_db, b.record, b.monitor, b.confirm)).await.map_err(|e| bad(e.to_string()))?;
+async fn input_source_set(
+    State(app): S,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(b): Json<InputSourceSet>,
+) -> R {
+    let v = tokio::task::spawn_blocking(move || {
+        app.set_input_source(
+            &id,
+            b.match_glob,
+            b.enabled,
+            b.gain_db,
+            b.record,
+            b.monitor,
+            b.confirm,
+        )
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?;
     ok(v.map_err(bad)?)
 }
 
@@ -799,7 +1086,12 @@ async fn devices_list(State(app): S) -> R {
     let v = tokio::task::spawn_blocking(move || {
         let s = app.system_json();
         let mut zeros = app.devmgr.zeros_json();
-        let underruns = app.zeromic.lock().ok().and_then(|g| g.as_ref().map(|b| b.dropped())).unwrap_or(0);
+        let underruns = app
+            .zeromic
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|b| b.dropped()))
+            .unwrap_or(0);
         for z in zeros.iter_mut() {
             z["mic_underruns"] = json!(underruns);
         }
@@ -817,7 +1109,10 @@ async fn devices_list(State(app): S) -> R {
 
 async fn device_snapshot(State(app): S, Path(key): Path<String>) -> R {
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || a.devmgr.snapshot(&key)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || a.devmgr.snapshot(&key))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     if let Some(ev) = v.get("events").and_then(|e| e.as_array()) {
         for t in ev.iter().filter_map(|t| t.as_str()) {
             app.event("info", t.to_string());
@@ -835,10 +1130,20 @@ struct Confirm {
 async fn device_reapply(State(app): S, Path(key): Path<String>, Json(b): Json<Confirm>) -> R {
     let a = app.clone();
     let k = key.clone();
-    let v = tokio::task::spawn_blocking(move || a.devmgr.reapply(&k, b.confirm)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
-    let n = v.get("changed").and_then(|c| c.as_array()).map(|c| c.len()).unwrap_or(0);
+    let v = tokio::task::spawn_blocking(move || a.devmgr.reapply(&k, b.confirm))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
+    let n = v
+        .get("changed")
+        .and_then(|c| c.as_array())
+        .map(|c| c.len())
+        .unwrap_or(0);
     let level = if n == 0 { "info" } else { "warn" };
-    app.event(level, format!("Trillium Zero ({key}): re-applied {n} stored setting(s) from the console"));
+    app.event(
+        level,
+        format!("Trillium Zero ({key}): re-applied {n} stored setting(s) from the console"),
+    );
     ok(v)
 }
 
@@ -848,8 +1153,18 @@ struct TelemetryQ {
     ms: Option<u64>,
 }
 
-async fn device_telemetry(State(app): S, Path(key): Path<String>, Query(q): Query<TelemetryQ>) -> R {
-    let v = tokio::task::spawn_blocking(move || app.devmgr.telemetry(&key, q.hz.unwrap_or(20), q.ms.unwrap_or(1000))).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+async fn device_telemetry(
+    State(app): S,
+    Path(key): Path<String>,
+    Query(q): Query<TelemetryQ>,
+) -> R {
+    let v = tokio::task::spawn_blocking(move || {
+        app.devmgr
+            .telemetry(&key, q.hz.unwrap_or(20), q.ms.unwrap_or(1000))
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?
+    .map_err(bad)?;
     ok(json!({ "frames": v }))
 }
 
@@ -863,7 +1178,10 @@ struct MicBody {
 async fn device_mic(State(app): S, Path(key): Path<String>, Json(b): Json<MicBody>) -> R {
     let a = app.clone();
     let k = key.clone();
-    let v = tokio::task::spawn_blocking(move || a.set_zero_mic(&k, b.on, b.confirm)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || a.set_zero_mic(&k, b.on, b.confirm))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     ok(v)
 }
 
@@ -877,8 +1195,13 @@ struct StrikeBody {
 }
 
 async fn measure_strike(State(app): S, body: Option<Json<StrikeBody>>) -> R {
-    let (timeout, rehearse) = body.map(|Json(b)| (b.timeout_s.unwrap_or(60), b.rehearse)).unwrap_or((60, false));
-    let v = tokio::task::spawn_blocking(move || app.measure_strike(timeout, rehearse)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let (timeout, rehearse) = body
+        .map(|Json(b)| (b.timeout_s.unwrap_or(60), b.rehearse))
+        .unwrap_or((60, false));
+    let v = tokio::task::spawn_blocking(move || app.measure_strike(timeout, rehearse))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     ok(v)
 }
 
@@ -918,7 +1241,9 @@ async fn master(State(app): S, Json(b): Json<Db>) -> R {
 }
 
 async fn akwf_groups(State(app): S) -> R {
-    ok(json!({ "root": app.library.root.display().to_string(), "available": app.library.available(), "source": app.library.source_note(), "groups": app.library.groups() }))
+    ok(
+        json!({ "root": app.library.root.display().to_string(), "available": app.library.available(), "source": app.library.source_note(), "groups": app.library.groups() }),
+    )
 }
 
 async fn akwf_files(State(app): S, Path(group): Path<String>) -> R {
@@ -932,7 +1257,9 @@ struct Prev {
 }
 
 async fn akwf_preview(State(app): S, Query(q): Query<Prev>) -> R {
-    ok(json!({ "points": app.library.preview(&q.path, q.points.unwrap_or(128).clamp(16, 1024)).map_err(bad)? }))
+    ok(
+        json!({ "points": app.library.preview(&q.path, q.points.unwrap_or(128).clamp(16, 1024)).map_err(bad)? }),
+    )
 }
 
 async fn graph(State(app): S) -> R {
@@ -947,7 +1274,9 @@ struct Link {
 
 async fn mixer(State(app): S) -> R {
     let a = app.clone();
-    ok(tokio::task::spawn_blocking(move || a.mixer_json()).await.map_err(|e| bad(e.to_string()))?)
+    ok(tokio::task::spawn_blocking(move || a.mixer_json())
+        .await
+        .map_err(|e| bad(e.to_string()))?)
 }
 
 async fn meters(State(app): S) -> R {
@@ -963,8 +1292,21 @@ struct MixSet {
 
 async fn mixer_set(State(app): S, Path(id): Path<u32>, Json(b): Json<MixSet>) -> R {
     let a = app.clone();
-    let n = tokio::task::spawn_blocking(move || a.mixer.set(id, &b.name, b.volume, b.mute)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
-    app.event("info", format!("{}: volume {} {}", n.label, n.volume.map(|v| format!("{:.0}% ({:.1} dB)", v * 100.0, crate::mixer::cubic_db(v))).unwrap_or("-".into()), if n.mute == Some(true) { "(muted)" } else { "" }));
+    let n = tokio::task::spawn_blocking(move || a.mixer.set(id, &b.name, b.volume, b.mute))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
+    app.event(
+        "info",
+        format!(
+            "{}: volume {} {}",
+            n.label,
+            n.volume
+                .map(|v| format!("{:.0}% ({:.1} dB)", v * 100.0, crate::mixer::cubic_db(v)))
+                .unwrap_or("-".into()),
+            if n.mute == Some(true) { "(muted)" } else { "" }
+        ),
+    );
     ok(json!(n))
 }
 
@@ -1018,7 +1360,11 @@ async fn settings_put(State(app): S, Json(mut s): Json<Settings>) -> R {
 
 async fn updates_get(State(app): S) -> R {
     let u = app.settings().updates;
-    ok(tokio::task::spawn_blocking(move || crate::updates::status_json(&u)).await.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::updates::status_json(&u))
+            .await
+            .map_err(bad)?,
+    )
 }
 
 async fn updates_check() -> R {
@@ -1028,18 +1374,28 @@ async fn updates_check() -> R {
 
 async fn updates_apply(State(app): S) -> R {
     crate::updates::start("apply").map_err(bad)?;
-    app.event("info", "update: apply started (the console restarts if a newer build installs)".to_string());
+    app.event(
+        "info",
+        "update: apply started (the console restarts if a newer build installs)".to_string(),
+    );
     ok(json!({ "ok": true, "started": "apply" }))
 }
 
 async fn updates_rollback(State(app): S) -> R {
     crate::updates::start("rollback").map_err(bad)?;
-    app.event("info", "update: rollback started (the console restarts)".to_string());
+    app.event(
+        "info",
+        "update: rollback started (the console restarts)".to_string(),
+    );
     ok(json!({ "ok": true, "started": "rollback" }))
 }
 
 async fn aoip_get(State(app): S) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::aoip::status_json(&app)).await.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::aoip::status_json(&app))
+            .await
+            .map_err(bad)?,
+    )
 }
 
 async fn aoip_put(State(app): S, Json(c): Json<crate::aoip::Aoip>) -> R {
@@ -1061,16 +1417,28 @@ async fn aoip_discover() -> R {
 // PipeWire runs on a blocking thread so the console stays responsive.
 
 async fn eq_get(State(app): S) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::eq::status_json(&app)).await.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::eq::status_json(&app))
+            .await
+            .map_err(bad)?,
+    )
 }
 
 async fn eq_put(State(app): S, Path(id): Path<String>, Json(mut c): Json<crate::eq::Chain>) -> R {
     c.id = id;
-    ok(tokio::task::spawn_blocking(move || crate::eq::put_chain(&app, c)).await.map_err(bad)?.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::eq::put_chain(&app, c))
+            .await
+            .map_err(bad)?
+            .map_err(bad)?,
+    )
 }
 
 async fn eq_delete(State(app): S, Path(id): Path<String>) -> R {
-    tokio::task::spawn_blocking(move || crate::eq::delete_chain(&app, &id)).await.map_err(bad)?.map_err(bad)?;
+    tokio::task::spawn_blocking(move || crate::eq::delete_chain(&app, &id))
+        .await
+        .map_err(bad)?
+        .map_err(bad)?;
     ok(json!({ "ok": true }))
 }
 
@@ -1080,11 +1448,21 @@ struct OnBody {
 }
 
 async fn eq_enabled(State(app): S, Path(id): Path<String>, Json(b): Json<OnBody>) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::eq::set_enabled(&app, &id, b.on)).await.map_err(bad)?.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::eq::set_enabled(&app, &id, b.on))
+            .await
+            .map_err(bad)?
+            .map_err(bad)?,
+    )
 }
 
 async fn eq_flat(State(app): S, Path(id): Path<String>) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::eq::flat(&app, &id)).await.map_err(bad)?.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::eq::flat(&app, &id))
+            .await
+            .map_err(bad)?
+            .map_err(bad)?,
+    )
 }
 
 #[derive(Deserialize)]
@@ -1099,7 +1477,12 @@ fn eq_yes() -> bool {
 }
 
 async fn eq_import(State(app): S, Path(id): Path<String>, Json(b): Json<EqImportBody>) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::eq::import_text(&app, &id, &b.text, b.replace)).await.map_err(bad)?.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::eq::import_text(&app, &id, &b.text, b.replace))
+            .await
+            .map_err(bad)?
+            .map_err(bad)?,
+    )
 }
 
 async fn eq_export(Path(id): Path<String>) -> R {
@@ -1108,7 +1491,10 @@ async fn eq_export(Path(id): Path<String>) -> R {
 }
 
 async fn eq_check(Path(id): Path<String>) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::eq::check(&id)).await.map_err(bad)?.map_err(bad)?)
+    ok(tokio::task::spawn_blocking(move || crate::eq::check(&id))
+        .await
+        .map_err(bad)?
+        .map_err(bad)?)
 }
 
 #[derive(Deserialize)]
@@ -1121,7 +1507,11 @@ async fn eq_tap(State(app): S, Json(b): Json<TapBody>) -> R {
 }
 
 async fn eq_mic(State(app): S) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::eqmeasure::mic_json(&app)).await.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::eqmeasure::mic_json(&app))
+            .await
+            .map_err(bad)?,
+    )
 }
 
 #[derive(Deserialize)]
@@ -1132,8 +1522,26 @@ struct CalBody {
 }
 
 async fn eq_cal_import(State(app): S, Json(b): Json<CalBody>) -> R {
-    let o = if b.orientation.is_empty() { "0deg".to_string() } else { b.orientation };
+    let o = if b.orientation.is_empty() {
+        "0deg".to_string()
+    } else {
+        b.orientation
+    };
     ok(crate::eqmeasure::import_cal(&app, &b.text, &o).map_err(bad)?)
+}
+
+#[derive(Deserialize)]
+struct CalFetchBody {
+    serial: String,
+}
+
+async fn eq_cal_fetch(State(app): S, Json(b): Json<CalFetchBody>) -> R {
+    ok(
+        tokio::task::spawn_blocking(move || crate::eqmeasure::fetch_cal(&app, &b.serial))
+            .await
+            .map_err(bad)?
+            .map_err(bad)?,
+    )
 }
 
 async fn eq_cal_get(State(app): S, Path(id): Path<String>) -> R {
@@ -1150,7 +1558,12 @@ async fn eq_measure_get() -> R {
 }
 
 async fn eq_measure_start(State(app): S, Json(r): Json<crate::eqmeasure::Request>) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::eqmeasure::start(&app, r)).await.map_err(bad)?.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::eqmeasure::start(&app, r))
+            .await
+            .map_err(bad)?
+            .map_err(bad)?,
+    )
 }
 
 async fn eq_measure_cancel() -> R {
@@ -1171,7 +1584,11 @@ async fn eq_measurement_delete(State(app): S, Path(id): Path<String>) -> R {
 }
 
 async fn net_ptp(State(app): S) -> R {
-    ok(tokio::task::spawn_blocking(move || crate::aoip::ptp_json(&app)).await.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || crate::aoip::ptp_json(&app))
+            .await
+            .map_err(bad)?,
+    )
 }
 
 #[derive(Deserialize)]
@@ -1180,33 +1597,99 @@ struct RecBody {
     /// auto (default) | player | synth
     #[serde(default)]
     from: String,
+    /// Start a synth take even when an armed input is not attached.
+    #[serde(default)]
+    allow_missing: bool,
+}
+
+async fn record_ready(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || app.record_ready_json())
+        .await
+        .map_err(|e| bad(e.to_string()))?)
+}
+
+async fn record_preview(State(app): S) -> R {
+    ok(tokio::task::spawn_blocking(move || {
+        app.record_preview_touch();
+        app.record_ready_json()
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?)
+}
+
+async fn audio_recovery(State(app): S) -> R {
+    ok(app.audio_recovery_json())
+}
+
+async fn audio_restart(State(app): S) -> R {
+    ok(
+        tokio::task::spawn_blocking(move || app.restart_audio_devices("manual"))
+            .await
+            .map_err(|e| bad(e.to_string()))?
+            .map_err(bad)?,
+    )
 }
 
 async fn record_toggle(State(app): S, Json(b): Json<RecBody>) -> R {
     // Starting a take may wait a moment for an armed input to come up (see App::record).
     let a = app.clone();
-    let from = if b.from.is_empty() { "auto".to_string() } else { b.from };
+    let from = if b.from.is_empty() {
+        "auto".to_string()
+    } else {
+        b.from
+    };
     if !matches!(from.as_str(), "auto" | "player" | "synth") {
         return Err(bad("from: auto, player or synth"));
     }
-    ok(tokio::task::spawn_blocking(move || a.record_from(b.on, &from)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?)
+    ok(
+        tokio::task::spawn_blocking(move || a.record_from(b.on, &from, b.allow_missing))
+            .await
+            .map_err(|e| bad(e.to_string()))?
+            .map_err(bad)?,
+    )
 }
 
-async fn recording_audio(State(app): S, Path(id): Path<String>) -> Result<Response, (StatusCode, Json<Value>)> {
-    if !tbase_core::legacy::is_rec_id(&id) || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+async fn recording_audio(
+    State(app): S,
+    Path(id): Path<String>,
+) -> Result<Response, (StatusCode, Json<Value>)> {
+    if !tbase_core::legacy::is_rec_id(&id)
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
         return Err(bad("bad recording id"));
     }
     let p = app.recordings_dir().join(&id).join(format!("{id}.wav"));
-    let meta = std::fs::metadata(&p).map_err(|_| (StatusCode::NOT_FOUND, Json(json!({ "error": "no such recording" }))))?;
+    let meta = std::fs::metadata(&p).map_err(|_| {
+        (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "no such recording" })),
+        )
+    })?;
     if meta.len() > 512 * 1024 * 1024 {
-        return Err(bad("recording is too large to play in the browser; copy it from the device"));
+        return Err(bad(
+            "recording is too large to play in the browser; copy it from the device",
+        ));
     }
-    let body = tokio::task::spawn_blocking(move || std::fs::read(&p)).await.map_err(bad)?.map_err(bad)?;
-    Ok(([(header::CONTENT_TYPE, "audio/wav"), (header::CACHE_CONTROL, "private, max-age=3600")], body).into_response())
+    let body = tokio::task::spawn_blocking(move || std::fs::read(&p))
+        .await
+        .map_err(bad)?
+        .map_err(bad)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "audio/wav"),
+            (header::CACHE_CONTROL, "private, max-age=3600"),
+        ],
+        body,
+    )
+        .into_response())
 }
 
 async fn recordings(State(app): S) -> R {
-    ok(json!({ "location": app.recordings_dir().display().to_string(), "recordings": record::list(&app.recordings_dir()) }))
+    ok(
+        json!({ "location": app.recordings_dir().display().to_string(), "recordings": record::list(&app.recordings_dir()) }),
+    )
 }
 
 fn accept_gzip(headers: &axum::http::HeaderMap) -> bool {
@@ -1263,7 +1746,8 @@ fn static_response(
     if gzip {
         resp = resp.header(header::CONTENT_ENCODING, "gzip");
     }
-    resp.body(Body::from(body.into())).unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    resp.body(Body::from(body.into()))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 /// Caching: index.html and unversioned URLs are `no-cache` with an ETag (the build id), so
@@ -1279,7 +1763,9 @@ async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {
     };
     let build = assets::build_id();
     let versioned = p != "/index.html"
-        && uri.query().is_some_and(|q| q.split('&').any(|kv| kv.strip_prefix("v=") == Some(build)));
+        && uri
+            .query()
+            .is_some_and(|q| q.split('&').any(|kv| kv.strip_prefix("v=") == Some(build)));
     let etag = format!("\"{build}\"");
     let compressible = mime.starts_with("text/")
         || mime.contains("javascript")
@@ -1290,7 +1776,10 @@ async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {
     let matched = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == etag));
+        .is_some_and(|v| {
+            v.split(',')
+                .any(|t| t.trim().trim_start_matches("W/") == etag)
+        });
     let cache_control = if versioned {
         "public, max-age=31536000, immutable"
     } else {
@@ -1310,7 +1799,10 @@ async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {
             .into_response();
     }
     let (raw, gz_key): (std::borrow::Cow<'_, [u8]>, String) = if p == "/index.html" {
-        (std::borrow::Cow::Owned(assets::index_html().into_bytes()), format!("index:{build}"))
+        (
+            std::borrow::Cow::Owned(assets::index_html().into_bytes()),
+            format!("index:{build}"),
+        )
     } else {
         (std::borrow::Cow::Borrowed(body), p.to_string())
     };
@@ -1323,16 +1815,20 @@ async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {
     static_response(mime, cache_control, etag_hdr, raw.into_owned(), false)
 }
 
-
 // ------------------------------------------------------------------ Trillium Zero mapping
 
 fn parse_values(v: &Value) -> Result<Vec<(u8, u16)>, String> {
-    let obj = v.as_object().ok_or("values: an object of setting → value")?;
+    let obj = v
+        .as_object()
+        .ok_or("values: an object of setting → value")?;
     let mut out = vec![];
     for (k, x) in obj {
         let spec = tbase_core::zero_map::lookup(k).ok_or_else(|| format!("unknown setting {k}"))?;
         let n = match x {
-            Value::Number(n) => n.as_u64().and_then(|n| u16::try_from(n).ok()).ok_or_else(|| format!("{k}: bad number"))?,
+            Value::Number(n) => n
+                .as_u64()
+                .and_then(|n| u16::try_from(n).ok())
+                .ok_or_else(|| format!("{k}: bad number"))?,
             Value::String(t) => tbase_core::zero_map::parse_value(spec, t)?,
             Value::Bool(b) => *b as u16,
             _ => return Err(format!("{k}: number or text")),
@@ -1367,7 +1863,10 @@ async fn zero_preset_save(State(app): S, Json(b): Json<PresetSave>) -> R {
     if values.is_empty() {
         return Err(bad("no settings to save"));
     }
-    ok(app.devmgr.save_preset(&b.name, &values, &b.scene).map_err(bad)?)
+    ok(app
+        .devmgr
+        .save_preset(&b.name, &values, &b.scene)
+        .map_err(bad)?)
 }
 
 async fn zero_preset_delete(State(app): S, Path(id): Path<String>) -> R {
@@ -1388,10 +1887,16 @@ async fn device_settings(State(app): S, Path(key): Path<String>, Json(b): Json<S
     let vals = parse_values(&b.values).map_err(bad)?;
     let a = app.clone();
     let k = key.clone();
-    let v = tokio::task::spawn_blocking(move || a.devmgr.set_values(&k, &vals, b.save, None)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || a.devmgr.set_values(&k, &vals, b.save, None))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     let n = v["sent"].as_array().map(|x| x.len()).unwrap_or(0);
     if n > 0 {
-        app.event("info", format!("Trillium Zero ({key}): {n} setting(s) changed from the console"));
+        app.event(
+            "info",
+            format!("Trillium Zero ({key}): {n} setting(s) changed from the console"),
+        );
     }
     ok(v)
 }
@@ -1404,19 +1909,39 @@ struct PresetApply {
 }
 
 async fn device_preset(State(app): S, Path(key): Path<String>, Json(b): Json<PresetApply>) -> R {
-    let p = app.devmgr.presets().into_iter().find(|p| p.id == b.id).ok_or_else(|| bad(format!("no preset {}", b.id)))?;
+    let p = app
+        .devmgr
+        .presets()
+        .into_iter()
+        .find(|p| p.id == b.id)
+        .ok_or_else(|| bad(format!("no preset {}", b.id)))?;
     let a = app.clone();
     let k = key.clone();
     let vals = p.values.clone();
     let name = p.name.clone();
-    let mut v = tokio::task::spawn_blocking(move || a.devmgr.set_values(&k, &vals, true, Some(&name))).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let mut v =
+        tokio::task::spawn_blocking(move || a.devmgr.set_values(&k, &vals, true, Some(&name)))
+            .await
+            .map_err(|e| bad(e.to_string()))?
+            .map_err(bad)?;
     if b.scene && !p.scene.is_empty() {
         match app.load_scene(&p.scene) {
             Ok(_) => v["scene"] = json!(p.scene),
             Err(e) => v["scene_error"] = json!(e),
         }
     }
-    app.event("info", format!("Trillium Zero ({key}): mapping \"{}\" applied{}", p.name, if b.scene && !p.scene.is_empty() { format!(", scene \"{}\" loaded", p.scene) } else { String::new() }));
+    app.event(
+        "info",
+        format!(
+            "Trillium Zero ({key}): mapping \"{}\" applied{}",
+            p.name,
+            if b.scene && !p.scene.is_empty() {
+                format!(", scene \"{}\" loaded", p.scene)
+            } else {
+                String::new()
+            }
+        ),
+    );
     ok(v)
 }
 
@@ -1425,7 +1950,11 @@ async fn device_export(State(app): S, Path(key): Path<String>) -> R {
     if vals.is_empty() {
         return Err(bad("no settings read from this device yet"));
     }
-    ok(tbase_core::zero_map::to_trill_preset(&key, &format!("Trillium Base {key}"), &vals))
+    ok(tbase_core::zero_map::to_trill_preset(
+        &key,
+        &format!("Trillium Base {key}"),
+        &vals,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -1440,7 +1969,11 @@ async fn device_import(State(app): S, Path(key): Path<String>, Json(b): Json<Imp
     let a = app.clone();
     let k = key.clone();
     let n2 = name.clone();
-    let mut v = tokio::task::spawn_blocking(move || a.devmgr.set_values(&k, &vals, b.save, Some(&n2))).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let mut v =
+        tokio::task::spawn_blocking(move || a.devmgr.set_values(&k, &vals, b.save, Some(&n2)))
+            .await
+            .map_err(|e| bad(e.to_string()))?
+            .map_err(bad)?;
     v["name"] = json!(name);
     ok(v)
 }
@@ -1452,7 +1985,10 @@ struct ActionBody {
 
 async fn device_action(State(app): S, Path(key): Path<String>, Json(b): Json<ActionBody>) -> R {
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || a.devmgr.action(&key, &b.action)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || a.devmgr.action(&key, &b.action))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     ok(v)
 }
 
@@ -1481,7 +2017,9 @@ async fn firmware_status(State(app): S, Query(q): Query<FwQ>) -> R {
     let a = app.clone();
     let refresh = q.refresh.unwrap_or(0) == 1;
     if refresh {
-        app.settings().net_allows(tbase_core::netpolicy::Feature::FirmwareRelease).map_err(bad)?;
+        app.settings()
+            .net_allows(tbase_core::netpolicy::Feature::FirmwareRelease)
+            .map_err(bad)?;
     }
     let v = tokio::task::spawn_blocking(move || {
         if refresh {
@@ -1496,10 +2034,12 @@ async fn firmware_status(State(app): S, Query(q): Query<FwQ>) -> R {
 
 async fn firmware_check(State(app): S, Query(q): Query<FwQ>, body: axum::body::Bytes) -> R {
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || crate::firmware::check(&a, q.name.as_deref(), q.path.as_deref(), &body))
-        .await
-        .map_err(|e| bad(e.to_string()))?
-        .map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || {
+        crate::firmware::check(&a, q.name.as_deref(), q.path.as_deref(), &body)
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?
+    .map_err(bad)?;
     ok(v)
 }
 
@@ -1515,8 +2055,19 @@ struct FwUpdate {
 
 async fn firmware_update(State(app): S, Json(b): Json<FwUpdate>) -> R {
     let a = app.clone();
-    app.event("warn", format!("Trillium Zero ({}): firmware update to {} requested", b.key, b.name));
-    let v = tokio::task::spawn_blocking(move || crate::firmware::update(&a, &b.key, &b.name, b.confirm, b.allow_downgrade)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    app.event(
+        "warn",
+        format!(
+            "Trillium Zero ({}): firmware update to {} requested",
+            b.key, b.name
+        ),
+    );
+    let v = tokio::task::spawn_blocking(move || {
+        crate::firmware::update(&a, &b.key, &b.name, b.confirm, b.allow_downgrade)
+    })
+    .await
+    .map_err(|e| bad(e.to_string()))?
+    .map_err(bad)?;
     app.event("info", format!("Trillium Zero firmware update: {}", v));
     ok(v)
 }
@@ -1525,7 +2076,9 @@ async fn firmware_boards(State(app): S, Query(q): Query<FwQ>) -> R {
     let a = app.clone();
     let refresh = q.refresh.unwrap_or(0) == 1;
     if refresh {
-        app.settings().net_allows(tbase_core::netpolicy::Feature::FirmwareRelease).map_err(bad)?;
+        app.settings()
+            .net_allows(tbase_core::netpolicy::Feature::FirmwareRelease)
+            .map_err(bad)?;
     }
     let v = tokio::task::spawn_blocking(move || {
         if refresh {
@@ -1547,27 +2100,46 @@ struct FwFetch {
 
 async fn firmware_fetch(State(app): S, Json(b): Json<FwFetch>) -> R {
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || crate::firmware::fetch(&a, &b.source)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
-    app.event("info", format!("Firmware: stored {} ({})", v["name"].as_str().unwrap_or("?"), v["version"].as_str().unwrap_or("version unknown")));
+    let v = tokio::task::spawn_blocking(move || crate::firmware::fetch(&a, &b.source))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
+    app.event(
+        "info",
+        format!(
+            "Firmware: stored {} ({})",
+            v["name"].as_str().unwrap_or("?"),
+            v["version"].as_str().unwrap_or("version unknown")
+        ),
+    );
     ok(v)
 }
 
 async fn firmware_upload(State(app): S, Query(q): Query<FwQ>, body: axum::body::Bytes) -> R {
     let a = app.clone();
     let name = q.name.unwrap_or_default();
-    let v = tokio::task::spawn_blocking(move || crate::firmware::upload(&a, &name, &body)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || crate::firmware::upload(&a, &name, &body))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     ok(v)
 }
 
 async fn firmware_plan(State(app): S, Json(b): Json<crate::firmware::Req>) -> R {
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || crate::firmware::plan(&a, &b)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || crate::firmware::plan(&a, &b))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     ok(json!(v))
 }
 
 async fn firmware_flash(State(app): S, Json(b): Json<crate::firmware::Req>) -> R {
     let a = app.clone();
-    let v = tokio::task::spawn_blocking(move || crate::firmware::start(a, b)).await.map_err(|e| bad(e.to_string()))?.map_err(bad)?;
+    let v = tokio::task::spawn_blocking(move || crate::firmware::start(a, b))
+        .await
+        .map_err(|e| bad(e.to_string()))?
+        .map_err(bad)?;
     ok(v)
 }
 
@@ -1575,24 +2147,39 @@ async fn firmware_job() -> R {
     ok(crate::firmware::job())
 }
 
-
 // ------------------------------------------------------------------ first-run setup progress
 
 const SETUP_IDS: &[&str] = &["pair", "name", "sound", "play", "access", "save"];
 
 async fn setup_get(State(app): S) -> R {
     let p = app.paths.config.join("setup.json");
-    let v = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or_else(|| json!({ "done": [], "skipped": [] }));
+    let v = std::fs::read_to_string(&p)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .unwrap_or_else(|| json!({ "done": [], "skipped": [] }));
     ok(v)
 }
 
 async fn setup_put(State(app): S, Json(b): Json<Value>) -> R {
-    let pick = |k: &str| -> Vec<String> { b[k].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).filter(|x| SETUP_IDS.contains(x)).map(str::to_string).collect()).unwrap_or_default() };
+    let pick = |k: &str| -> Vec<String> {
+        b[k].as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .filter(|x| SETUP_IDS.contains(x))
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
     let v = json!({ "done": pick("done"), "skipped": pick("skipped"), "dismissed": b["dismissed"].as_bool().unwrap_or(false) });
-    crate::paths::write_atomic(&app.paths.config.join("setup.json"), serde_json::to_string_pretty(&v).unwrap().as_bytes()).map_err(bad)?;
+    crate::paths::write_atomic(
+        &app.paths.config.join("setup.json"),
+        serde_json::to_string_pretty(&v).unwrap().as_bytes(),
+    )
+    .map_err(bad)?;
     ok(v)
 }
-
 
 // ------------------------------------------------------------------ MIDI router, monitor, engines
 
@@ -1620,16 +2207,28 @@ async fn router_reset(State(app): S) -> R {
 async fn route_add(State(app): S, Json(mut r): Json<tbase_core::midi_router::RouteCfg>) -> R {
     let mut c = app.router.config();
     if r.id.is_empty() || c.routes.iter().any(|x| x.id == r.id) {
-        let base = if r.name.is_empty() { format!("{}-to-{}", r.from, r.to) } else { r.name.clone() };
+        let base = if r.name.is_empty() {
+            format!("{}-to-{}", r.from, r.to)
+        } else {
+            r.name.clone()
+        };
         r.id = c.new_id(&base.replace(['*', ' ', '/', ':'], "-"));
     }
     c.routes.push(r);
     router_save(&app, c)
 }
 
-async fn route_put(State(app): S, Path(id): Path<String>, Json(mut r): Json<tbase_core::midi_router::RouteCfg>) -> R {
+async fn route_put(
+    State(app): S,
+    Path(id): Path<String>,
+    Json(mut r): Json<tbase_core::midi_router::RouteCfg>,
+) -> R {
     let mut c = app.router.config();
-    let i = c.routes.iter().position(|x| x.id == id).ok_or_else(|| bad("no such route"))?;
+    let i = c
+        .routes
+        .iter()
+        .position(|x| x.id == id)
+        .ok_or_else(|| bad("no such route"))?;
     r.id = id;
     c.routes[i] = r;
     router_save(&app, c)
@@ -1685,9 +2284,28 @@ async fn monitor_clear(State(app): S) -> R {
 }
 
 async fn monitor_csv(State(app): S) -> Response {
-    let name = format!("midi-monitor-{}.csv", crate::timefmt::iso_local(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)).replace(':', "").replace('T', "-"));
+    let name = format!(
+        "midi-monitor-{}.csv",
+        crate::timefmt::iso_local(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
+        )
+        .replace(':', "")
+        .replace('T', "-")
+    );
     (
-        [(axum::http::header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()), (axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))],
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                "text/csv; charset=utf-8".to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+        ],
         app.router.csv(),
     )
         .into_response()
@@ -1724,7 +2342,13 @@ struct SoundB {
 
 async fn engine_sound(State(app): S, Path(id): Path<String>, Json(b): Json<SoundB>) -> R {
     crate::engines::set_sound(&app.paths.config, &id, &b.file).map_err(bad)?;
-    app.event("info", format!("engine {id}: sound {}", b.file.rsplit('/').next().unwrap_or("")));
+    app.event(
+        "info",
+        format!(
+            "engine {id}: sound {}",
+            b.file.rsplit('/').next().unwrap_or("")
+        ),
+    );
     ok(json!({ "ok": true }))
 }
 
@@ -1743,9 +2367,13 @@ async fn engine_program(State(app): S, Path(id): Path<String>, Json(b): Json<Pro
     app.router_refresh(false);
     let ch = b.channel - 1;
     if let Some(bank) = b.bank {
-        app.router.send_to_engine(&id, &[0xB0 | ch, 0, bank.min(127)]).map_err(bad)?;
+        app.router
+            .send_to_engine(&id, &[0xB0 | ch, 0, bank.min(127)])
+            .map_err(bad)?;
     }
-    app.router.send_to_engine(&id, &[0xC0 | ch, b.program]).map_err(bad)?;
+    app.router
+        .send_to_engine(&id, &[0xC0 | ch, b.program])
+        .map_err(bad)?;
     ok(json!({ "ok": true }))
 }
 
@@ -1762,27 +2390,173 @@ async fn engine_scene(State(app): S, Path(id): Path<String>) -> R {
     ok(json!({ "ok": true, "scene": applied.name }))
 }
 
-/// A one-time pairing code for another phone, tablet or computer (same rules as
-/// `trillium-base pair --qr`: 5 minutes, single use, destroyed after 5 wrong guesses).
-async fn pair_code(State(app): S) -> R {
-    use std::io::{Read, Write};
-    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    const TTL: u64 = 300;
-    let mut buf = [0u8; 8];
-    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut buf)).map_err(bad)?;
-    let code: String = buf.iter().map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char).collect();
-    let shown = format!("{}-{}", &code[..4], &code[4..]);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let path = app.paths.pair_code();
-    let tmp = path.with_extension("tmp");
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).map_err(bad)?;
-        writeln!(f, "{code} {}", now + TTL).map_err(bad)?;
-    }
-    std::fs::rename(&tmp, &path).map_err(bad)?;
+/// A one-time pairing code for another phone, tablet or computer (docs/enrollment.md).
+/// Idempotent: repeated requests return the active code while it has a minute left;
+/// body {"new": true} replaces it. Never blocks the async workers.
+async fn pair_code(State(app): S, body: axum::body::Bytes) -> R {
+    use crate::enroll::{display, IssueMode, TTL_SECS};
+    let rotate = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|v| v.get("new").and_then(|n| n.as_bool()))
+        .unwrap_or(false);
+    let mode = if rotate {
+        IssueMode::Rotate
+    } else {
+        IssueMode::Reuse
+    };
+    let mut gate = pair_gate().lock().await;
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let issued = enroll_blocking(move || store.issue(mode, now)).await?;
+    let shown = display(&issued.code);
+    drop(issued.code);
     let url = format!("http://{}.local:{}/#pair={shown}", app.hostname, app.port);
-    let svg = std::process::Command::new("qrencode").args(["-t", "svg", "-m", "2", "-o", "-", &url]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).to_string());
-    app.event("info", "pairing code created for another device");
-    ok(json!({ "code": shown, "url": url, "expires": now + TTL, "ttl": TTL, "qr_svg": svg }))
+    let svg = match gate.as_ref() {
+        Some((u, svg)) if *u == url => svg.clone(),
+        _ => {
+            let u = url.clone();
+            let svg = tokio::task::spawn_blocking(move || qr_svg(&u))
+                .await
+                .ok()
+                .flatten();
+            *gate = Some((url.clone(), svg.clone()));
+            svg
+        }
+    };
+    drop(gate);
+    if !issued.reused {
+        app.event("info", "pairing code created for another device");
+    }
+    let left = issued.expires.saturating_sub(now);
+    ok(
+        json!({ "code": shown, "url": url, "expires": issued.expires, "ttl": left, "max_ttl": TTL_SECS, "reused": issued.reused, "qr_svg": svg }),
+    )
+}
+
+/// Enrollment state without the code: {"state": "idle"} or {"state": "pending", ...}.
+async fn pair_status(State(app): S) -> R {
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let phase = enroll_blocking(move || store.status(now)).await?;
+    ok(match phase {
+        crate::enroll::Phase::Idle => json!({ "state": "idle" }),
+        crate::enroll::Phase::Pending { expires, fails } => {
+            json!({ "state": "pending", "expires": expires, "ttl": expires.saturating_sub(now), "failed_attempts": fails })
+        }
+    })
+}
+
+/// Withdraw the active pairing code.
+async fn pair_cancel(State(app): S) -> R {
+    let mut gate = pair_gate().lock().await;
+    let store = enroll_store(&app);
+    let now = crate::enroll::now_secs();
+    let had = enroll_blocking(move || store.cancel(now)).await?;
+    *gate = None;
+    drop(gate);
+    if had {
+        app.event("info", "pairing code withdrawn");
+    }
+    ok(json!({ "ok": true, "cancelled": had }))
+}
+
+#[cfg(test)]
+mod recovery_auth_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    fn raw(addr: std::net::SocketAddr, req: String) -> String {
+        let mut s = std::net::TcpStream::connect(addr).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn public_paths_are_exact() {
+        for p in [
+            "/info",
+            "/api/v1/info",
+            "/endpoints",
+            "/pair/redeem",
+            "/api/v1/pair/redeem",
+        ] {
+            assert!(public_path(p), "{p}");
+        }
+        for p in [
+            "/recovery/reset/info",
+            "/api/v1/recovery/reset/info",
+            "/recovery/restart",
+            "/api/v1/recovery/rollback",
+            "/x/endpoints",
+            "/pair/redeem/x",
+        ] {
+            assert!(!public_path(p), "{p} must need the token");
+        }
+    }
+
+    /// The recovery routes behind the same token gate and Host/Origin guard as the console.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn recovery_routes_need_token_and_same_origin() {
+        let g = Arc::new(crate::security::Guard::new("tbase"));
+        let api = Router::new()
+            .route(
+                "/recovery/reset/{feature}",
+                post(|Path(f): Path<String>| async move { f }),
+            )
+            .route("/recovery/restart", post(|| async { "restart" }))
+            .route_layer(middleware::from_fn(|req: Request, next: Next| async move {
+                gate("s3cret-token", req, next).await
+            }));
+        let app = Router::new()
+            .nest(API_PREFIX, api)
+            .route("/recovery", get(crate::recovery::page))
+            .layer(middleware::from_fn_with_state(g, crate::security::guard));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let h = format!("127.0.0.1:{}", addr.port());
+        let r = tokio::task::spawn_blocking(move || {
+            let ask = |method: &str, path: &str, host: &str, extra: &str| {
+                raw(addr, format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: 0\r\n{extra}\r\n"))
+            };
+            let bearer = "Authorization: Bearer s3cret-token\r\n";
+            vec![
+                ask("POST", "/api/v1/recovery/reset/enrollment", &h, ""),
+                ask("POST", "/api/v1/recovery/reset/enrollment", &h, "Authorization: Bearer wrong\r\n"),
+                ask("POST", "/api/v1/recovery/reset/enrollment", &h, bearer),
+                ask("POST", "/api/v1/recovery/reset/info", &h, ""),
+                ask("POST", "/api/v1/recovery/restart", &h, &format!("{bearer}Origin: http://evil.example\r\n")),
+                ask("POST", "/api/v1/recovery/restart", "evil.example.com", bearer),
+                ask("POST", "/api/v1/recovery/restart", &h, &format!("{bearer}Origin: http://{h}\r\n")),
+                ask("GET", "/recovery", &h, ""),
+            ]
+        })
+        .await
+        .unwrap();
+        assert!(r[0].starts_with("HTTP/1.1 401"), "no token: {}", r[0]);
+        assert!(r[1].starts_with("HTTP/1.1 401"), "wrong token: {}", r[1]);
+        assert!(
+            r[2].starts_with("HTTP/1.1 200") && r[2].ends_with("enrollment"),
+            "token: {}",
+            r[2]
+        );
+        assert!(
+            r[3].starts_with("HTTP/1.1 401"),
+            "suffix /info is not public: {}",
+            r[3]
+        );
+        assert!(r[4].starts_with("HTTP/1.1 403"), "cross-origin: {}", r[4]);
+        assert!(r[5].starts_with("HTTP/1.1 403"), "rebinding Host: {}", r[5]);
+        assert!(r[6].starts_with("HTTP/1.1 200"), "same origin: {}", r[6]);
+        assert!(
+            r[7].starts_with("HTTP/1.1 200"),
+            "/recovery page loads without a token: {}",
+            r[7]
+        );
+        let page = r[7].to_ascii_lowercase();
+        assert!(page.contains("cache-control: no-store") && page.contains("x-frame-options: deny"));
+        assert!(page.contains("trillium base recovery"));
+    }
 }

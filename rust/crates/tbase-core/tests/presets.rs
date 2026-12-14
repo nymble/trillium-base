@@ -8,7 +8,11 @@ use tbase_synth::Waveform;
 fn presets_are_unique_samplers_with_banks() {
     let all = presets::all();
     for (i, p) in all.iter().enumerate() {
-        assert!(all[i + 1..].iter().all(|q| q.id != p.id), "duplicate {}", p.id);
+        assert!(
+            all[i + 1..].iter().all(|q| q.id != p.id),
+            "duplicate {}",
+            p.id
+        );
         assert_eq!(p.sound.wave, Waveform::Sampler);
         assert!(!p.bank.is_empty());
         assert!(p.sound.level_db <= 0.0);
@@ -20,8 +24,15 @@ fn presets_are_unique_samplers_with_banks() {
 fn samples_scene_validates_and_routes_drums_on_ch10() {
     let sc = Scene::samples_demo();
     sc.validate().unwrap();
-    let kit = sc.slots.iter().find(|s| s.sample == "vcsl-starter-kit").unwrap();
-    assert!(sc.routes.iter().any(|r| r.slot == kit.id && r.channel == 10));
+    let kit = sc
+        .slots
+        .iter()
+        .find(|s| s.sample == "vcsl-starter-kit")
+        .unwrap();
+    assert!(sc
+        .routes
+        .iter()
+        .any(|r| r.slot == kit.id && r.channel == 10));
     let toml = sc.to_toml().unwrap();
     let back = Scene::from_toml(&toml).unwrap();
     assert_eq!(back.slots[0].sample, "freepats-upright-piano-kw");
@@ -40,7 +51,10 @@ fn trillium_kit_scene_routes_ch10_to_the_kit() {
     sc.validate().unwrap();
     assert_eq!(sc.name, "trillium kit");
     let r = sc.routes.iter().find(|r| r.channel == 10).unwrap();
-    assert_eq!(sc.slots.iter().find(|s| s.id == r.slot).unwrap().sample, "vcsl-full-kit");
+    assert_eq!(
+        sc.slots.iter().find(|s| s.id == r.slot).unwrap().sample,
+        "vcsl-full-kit"
+    );
     let fallback = Scene::trillium_kit("nope");
     assert_eq!(fallback.slots[0].sample, "vcsl-starter-kit");
 }

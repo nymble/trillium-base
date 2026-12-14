@@ -24,8 +24,8 @@ pub mod outbox;
 pub mod scan;
 pub mod schema;
 pub mod smb;
-pub mod spoken;
 pub mod sources;
+pub mod spoken;
 pub mod tags;
 pub mod title;
 

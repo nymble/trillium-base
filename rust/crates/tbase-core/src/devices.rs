@@ -12,6 +12,7 @@ use crate::glob;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[derive(Default)]
 pub struct DeviceClass {
     /// Short id used in routes as `device:<id>`.
     pub id: String,
@@ -29,20 +30,6 @@ pub struct DeviceClass {
     pub note: String,
 }
 
-impl Default for DeviceClass {
-    fn default() -> Self {
-        DeviceClass {
-            id: String::new(),
-            label: String::new(),
-            usb_ids: vec![],
-            name_prefixes: vec![],
-            ble_aliases: vec![],
-            route_cables: vec![],
-            note: String::new(),
-        }
-    }
-}
-
 /// Name prefixes of the Trillium firmware over the years: "Trill XIAO MIDI[+PCM (dev)]"
 /// (nymble/trill builds), "Trillium" with ports "Trillium MIDI 1/2" (M-of-N builds from
 /// 2026-12), and "Trillium Zero". The USB id is matched first; names are the fallback.
@@ -55,7 +42,10 @@ pub fn default_classes() -> Vec<DeviceClass> {
         id: "trillium".into(),
         label: "Trillium".into(),
         usb_ids: vec!["1209:0003".into(), "1209:0002".into()],
-        name_prefixes: TRILLIUM_NAME_PREFIXES.iter().map(|s| s.to_string()).collect(),
+        name_prefixes: TRILLIUM_NAME_PREFIXES
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
         ble_aliases: vec!["Trillium *".into()],
         route_cables: vec![0],
         note: "USB cable 0 is the instrument; cable 1 is configuration SysEx and is never \
@@ -172,25 +162,59 @@ fn port_part(port: &str) -> &str {
 pub fn classify(classes: &[DeviceClass], id: &SourceIdentity) -> Option<Match> {
     for (i, c) in classes.iter().enumerate() {
         if id.transport != Transport::Ble {
-            let by_id = id.usb_id.as_deref().is_some_and(|u| c.usb_ids.iter().any(|x| x.eq_ignore_ascii_case(u)));
-            let names = [id.product.as_deref(), id.alsa_port.as_deref(), Some(port_part(&id.port))];
-            let by_name = names.iter().flatten().any(|n| c.name_prefixes.iter().any(|p| starts_with_ci(n, p)));
+            let by_id = id
+                .usb_id
+                .as_deref()
+                .is_some_and(|u| c.usb_ids.iter().any(|x| x.eq_ignore_ascii_case(u)));
+            let names = [
+                id.product.as_deref(),
+                id.alsa_port.as_deref(),
+                Some(port_part(&id.port)),
+            ];
+            let by_name = names
+                .iter()
+                .flatten()
+                .any(|n| c.name_prefixes.iter().any(|p| starts_with_ci(n, p)));
             if by_id || by_name {
                 let (routable, reason) = match (c.route_cables.is_empty(), id.cable) {
                     (true, _) => (true, String::new()),
                     (false, Some(k)) if c.route_cables.contains(&k) => (true, String::new()),
-                    (false, Some(k)) => (false, format!("{} cable {k} is not routed (only {:?})", c.label, c.route_cables)),
-                    (false, None) => (false, format!("{}: cable number unknown, not routed", c.label)),
+                    (false, Some(k)) => (
+                        false,
+                        format!(
+                            "{} cable {k} is not routed (only {:?})",
+                            c.label, c.route_cables
+                        ),
+                    ),
+                    (false, None) => (
+                        false,
+                        format!("{}: cable number unknown, not routed", c.label),
+                    ),
                 };
-                return Some(Match { class: i, rule: "usb", routable, reason });
+                return Some(Match {
+                    class: i,
+                    rule: "usb",
+                    routable,
+                    reason,
+                });
             }
         }
         let client = id.port.split_once(':').map(|(c, _)| c).unwrap_or("");
-        let by_alias = id.ble_aliases.iter().any(|a| c.ble_aliases.iter().any(|g| glob::matches(g, a)));
+        let by_alias = id
+            .ble_aliases
+            .iter()
+            .any(|a| c.ble_aliases.iter().any(|g| glob::matches(g, a)));
         // A BLE MIDI node in client role may carry the device name as its client name.
-        let by_client = id.transport != Transport::Usb && !client.is_empty() && c.ble_aliases.iter().any(|g| glob::matches(g, client));
+        let by_client = id.transport != Transport::Usb
+            && !client.is_empty()
+            && c.ble_aliases.iter().any(|g| glob::matches(g, client));
         if by_alias || by_client {
-            return Some(Match { class: i, rule: "ble", routable: true, reason: String::new() });
+            return Some(Match {
+                class: i,
+                rule: "ble",
+                routable: true,
+                reason: String::new(),
+            });
         }
     }
     None
@@ -205,8 +229,18 @@ pub fn cable_from_name(name: &str) -> Option<u8> {
             return Some(v);
         }
     }
-    let base = name.trim_end_matches(" (capture)").trim_end_matches(" (playback)").trim_end();
-    let digits: String = base.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+    let base = name
+        .trim_end_matches(" (capture)")
+        .trim_end_matches(" (playback)")
+        .trim_end();
+    let digits: String = base
+        .chars()
+        .rev()
+        .take_while(|c| c.is_ascii_digit())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     if !digits.is_empty() {
         let head = base[..base.len() - digits.len()].trim_end();
         if head.to_lowercase().ends_with("midi") {

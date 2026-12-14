@@ -34,7 +34,10 @@ pub enum BandType {
 impl BandType {
     /// Whether the band's gain means anything (peak and shelves).
     pub fn has_gain(self) -> bool {
-        matches!(self, BandType::Peak | BandType::LowShelf | BandType::HighShelf)
+        matches!(
+            self,
+            BandType::Peak | BandType::LowShelf | BandType::HighShelf
+        )
     }
 }
 
@@ -48,17 +51,33 @@ pub struct Coef {
     pub a2: f64,
 }
 
-pub const IDENTITY: Coef = Coef { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 };
+pub const IDENTITY: Coef = Coef {
+    b0: 1.0,
+    b1: 0.0,
+    b2: 0.0,
+    a1: 0.0,
+    a2: 0.0,
+};
 
 fn norm(b0: f64, b1: f64, b2: f64, a0: f64, a1: f64, a2: f64) -> Coef {
     let i = 1.0 / a0;
-    Coef { b0: b0 * i, b1: b1 * i, b2: b2 * i, a1: a1 * i, a2: a2 * i }
+    Coef {
+        b0: b0 * i,
+        b1: b1 * i,
+        b2: b2 * i,
+        a1: a1 * i,
+        a2: a2 * i,
+    }
 }
 
 /// Coefficients for one band at `rate`. `freq` in Hz, `q` > 0, `gain_db` used by peak and shelves.
 pub fn coef(t: BandType, freq: f64, q: f64, gain_db: f64, rate: f64) -> Coef {
     let f = (freq / (rate / 2.0)).clamp(0.0, 1.0);
-    let q = if q > 0.0 { q } else { std::f64::consts::FRAC_1_SQRT_2 };
+    let q = if q > 0.0 {
+        q
+    } else {
+        std::f64::consts::FRAC_1_SQRT_2
+    };
     if f <= 0.0 || f >= 1.0 {
         return IDENTITY;
     }
@@ -67,11 +86,39 @@ pub fn coef(t: BandType, freq: f64, q: f64, gain_db: f64, rate: f64) -> Coef {
     let alpha = w0.sin() / (2.0 * q);
     let k = w0.cos();
     match t {
-        BandType::LowPass => norm((1.0 - k) / 2.0, 1.0 - k, (1.0 - k) / 2.0, 1.0 + alpha, -2.0 * k, 1.0 - alpha),
-        BandType::HighPass => norm((1.0 + k) / 2.0, -(1.0 + k), (1.0 + k) / 2.0, 1.0 + alpha, -2.0 * k, 1.0 - alpha),
-        BandType::Peak => norm(1.0 + alpha * a, -2.0 * k, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * k, 1.0 - alpha / a),
+        BandType::LowPass => norm(
+            (1.0 - k) / 2.0,
+            1.0 - k,
+            (1.0 - k) / 2.0,
+            1.0 + alpha,
+            -2.0 * k,
+            1.0 - alpha,
+        ),
+        BandType::HighPass => norm(
+            (1.0 + k) / 2.0,
+            -(1.0 + k),
+            (1.0 + k) / 2.0,
+            1.0 + alpha,
+            -2.0 * k,
+            1.0 - alpha,
+        ),
+        BandType::Peak => norm(
+            1.0 + alpha * a,
+            -2.0 * k,
+            1.0 - alpha * a,
+            1.0 + alpha / a,
+            -2.0 * k,
+            1.0 - alpha / a,
+        ),
         BandType::Notch => norm(1.0, -2.0 * k, 1.0, 1.0 + alpha, -2.0 * k, 1.0 - alpha),
-        BandType::AllPass => norm(1.0 - alpha, -2.0 * k, 1.0 + alpha, 1.0 + alpha, -2.0 * k, 1.0 - alpha),
+        BandType::AllPass => norm(
+            1.0 - alpha,
+            -2.0 * k,
+            1.0 + alpha,
+            1.0 + alpha,
+            -2.0 * k,
+            1.0 - alpha,
+        ),
         BandType::LowShelf => {
             let k2 = 2.0 * a.sqrt() * alpha;
             let (ap, am) = (a + 1.0, a - 1.0);
@@ -103,7 +150,9 @@ impl Coef {
     /// Whether the filter is stable (poles inside the unit circle) and within bq_raw's limits.
     pub fn usable(&self) -> bool {
         let all = [self.b0, self.b1, self.b2, self.a1, self.a2];
-        all.iter().all(|x| x.is_finite() && x.abs() <= COEF_LIMIT) && self.a2.abs() < 1.0 && self.a1.abs() < 1.0 + self.a2
+        all.iter().all(|x| x.is_finite() && x.abs() <= COEF_LIMIT)
+            && self.a2.abs() < 1.0
+            && self.a1.abs() < 1.0 + self.a2
     }
 
     /// |H(e^jw)| in dB at `freq`.
@@ -122,12 +171,16 @@ impl Coef {
 
 /// n log-spaced frequencies from lo to hi (inclusive).
 pub fn log_grid(lo: f64, hi: f64, n: usize) -> Vec<f64> {
-    (0..n).map(|i| lo * (hi / lo).powf(i as f64 / (n - 1) as f64)).collect()
+    (0..n)
+        .map(|i| lo * (hi / lo).powf(i as f64 / (n - 1) as f64))
+        .collect()
 }
 
 /// Sum of the responses of a set of filters, in dB, on a grid.
 pub fn sum_db(filters: &[Coef], grid: &[f64], rate: f64) -> Vec<f64> {
-    grid.iter().map(|f| filters.iter().map(|c| c.db(*f, rate)).sum()).collect()
+    grid.iter()
+        .map(|f| filters.iter().map(|c| c.db(*f, rate)).sum())
+        .collect()
 }
 
 // ------------------------------------------------------------------------- FFT
@@ -140,7 +193,10 @@ pub struct Cx {
 
 impl Cx {
     fn mul(self, o: Cx) -> Cx {
-        Cx { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re }
+        Cx {
+            re: self.re * o.re - self.im * o.im,
+            im: self.re * o.im + self.im * o.re,
+        }
     }
 }
 
@@ -163,14 +219,23 @@ pub fn fft(x: &mut [Cx], inverse: bool) {
     let mut len = 2;
     while len <= n {
         let ang = 2.0 * PI / len as f64 * if inverse { 1.0 } else { -1.0 };
-        let wl = Cx { re: ang.cos(), im: ang.sin() };
+        let wl = Cx {
+            re: ang.cos(),
+            im: ang.sin(),
+        };
         for start in (0..n).step_by(len) {
             let mut w = Cx { re: 1.0, im: 0.0 };
             for k in 0..len / 2 {
                 let u = x[start + k];
                 let v = x[start + k + len / 2].mul(w);
-                x[start + k] = Cx { re: u.re + v.re, im: u.im + v.im };
-                x[start + k + len / 2] = Cx { re: u.re - v.re, im: u.im - v.im };
+                x[start + k] = Cx {
+                    re: u.re + v.re,
+                    im: u.im + v.im,
+                };
+                x[start + k + len / 2] = Cx {
+                    re: u.re - v.re,
+                    im: u.im - v.im,
+                };
                 w = w.mul(wl);
             }
         }
@@ -198,7 +263,12 @@ pub struct Sweep {
 
 impl Sweep {
     pub fn standard() -> Sweep {
-        Sweep { f1: 20.0, f2: 20000.0, secs: 8.0, rate: RATE }
+        Sweep {
+            f1: 20.0,
+            f2: 20000.0,
+            secs: 8.0,
+            rate: RATE,
+        }
     }
     pub fn len(&self) -> usize {
         (self.secs * self.rate).round() as usize
@@ -282,7 +352,10 @@ pub fn deconvolve(rec: &[f64], sweep: &Sweep) -> Vec<f64> {
         a[i] = a[i].mul(b[i]);
     }
     fft(&mut a, true);
-    a.into_iter().take(rec.len() + inv.len() - 1).map(|c| c.re).collect()
+    a.into_iter()
+        .take(rec.len() + inv.len() - 1)
+        .map(|c| c.re)
+        .collect()
 }
 
 /// A magnitude response from an impulse response: the main arrival's position, then a window
@@ -297,11 +370,20 @@ pub struct Spectrum {
     pub snr_db: f64,
 }
 
-pub fn spectrum(ir: &[f64], search_from: usize, rate: f64, pre_s: f64, len_s: f64) -> Option<Spectrum> {
+pub fn spectrum(
+    ir: &[f64],
+    search_from: usize,
+    rate: f64,
+    pre_s: f64,
+    len_s: f64,
+) -> Option<Spectrum> {
     if ir.len() < search_from + 64 {
         return None;
     }
-    let (pk, _) = ir[search_from..].iter().enumerate().max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())?;
+    let (pk, _) = ir[search_from..]
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())?;
     let pk = pk + search_from;
     let pre = (pre_s * rate) as usize;
     let n = (len_s * rate) as usize;
@@ -315,14 +397,28 @@ pub fn spectrum(ir: &[f64], search_from: usize, rate: f64, pre_s: f64, len_s: f6
     let size = seg.len().next_power_of_two().max(4096) * 2;
     let mut x = vec![Cx::default(); size];
     for (i, v) in seg.iter().enumerate() {
-        let w = if i + taper > seg.len() { 0.5 + 0.5 * (PI * (i + taper - seg.len()) as f64 / taper as f64).cos() } else { 1.0 };
+        let w = if i + taper > seg.len() {
+            0.5 + 0.5 * (PI * (i + taper - seg.len()) as f64 / taper as f64).cos()
+        } else {
+            1.0
+        };
         x[i].re = v * w;
     }
     fft(&mut x, false);
-    let freq: Vec<f64> = (0..size / 2).map(|i| i as f64 * rate / size as f64).collect();
-    let db: Vec<f64> = x.iter().take(size / 2).map(|c| 10.0 * (c.re * c.re + c.im * c.im).max(1e-30).log10()).collect();
+    let freq: Vec<f64> = (0..size / 2)
+        .map(|i| i as f64 * rate / size as f64)
+        .collect();
+    let db: Vec<f64> = x
+        .iter()
+        .take(size / 2)
+        .map(|c| 10.0 * (c.re * c.re + c.im * c.im).max(1e-30).log10())
+        .collect();
     // Noise estimate: the median |IR| in the part before the window (or after it).
-    let mut noise: Vec<f64> = if start > 2000 { ir[..start - 1000].iter().map(|v| v.abs()).collect() } else { ir[end..].iter().map(|v| v.abs()).collect() };
+    let mut noise: Vec<f64> = if start > 2000 {
+        ir[..start - 1000].iter().map(|v| v.abs()).collect()
+    } else {
+        ir[end..].iter().map(|v| v.abs()).collect()
+    };
     let snr = if noise.is_empty() {
         0.0
     } else {
@@ -330,7 +426,12 @@ pub fn spectrum(ir: &[f64], search_from: usize, rate: f64, pre_s: f64, len_s: f6
         let med = noise[noise.len() / 2].max(1e-12);
         20.0 * (ir[pk].abs() / med).log10()
     };
-    Some(Spectrum { freq, db, peak_index: pk, snr_db: snr })
+    Some(Spectrum {
+        freq,
+        db,
+        peak_index: pk,
+        snr_db: snr,
+    })
 }
 
 /// Linear interpolation of a (freq, dB) table, flat beyond its ends. `table` is sorted by freq.
@@ -359,9 +460,13 @@ pub fn smooth_to_grid(freq: &[f64], db: &[f64], grid: &[f64], oct_frac: f64) -> 
             let lo = g / half;
             let hi = g * half;
             let i0 = freq.partition_point(|f| *f < lo);
-            let i1 = freq.partition_point(|f| *f <= hi).max(i0 + 1).min(freq.len());
+            let i1 = freq
+                .partition_point(|f| *f <= hi)
+                .max(i0 + 1)
+                .min(freq.len());
             let i0 = i0.min(i1 - 1);
-            let p: f64 = db[i0..i1].iter().map(|d| 10f64.powf(d / 10.0)).sum::<f64>() / (i1 - i0) as f64;
+            let p: f64 =
+                db[i0..i1].iter().map(|d| 10f64.powf(d / 10.0)).sum::<f64>() / (i1 - i0) as f64;
             10.0 * p.max(1e-30).log10()
         })
         .collect()
@@ -401,10 +506,22 @@ mod tests {
 
     #[test]
     fn pass_filters_are_minus_three_db_at_the_corner() {
-        let hp = coef(BandType::HighPass, 80.0, std::f64::consts::FRAC_1_SQRT_2, 0.0, RATE);
+        let hp = coef(
+            BandType::HighPass,
+            80.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+            0.0,
+            RATE,
+        );
         assert!((hp.db(80.0, RATE) + 3.0103).abs() < 0.01);
         assert!(hp.db(8.0, RATE) < -35.0);
-        let lp = coef(BandType::LowPass, 5000.0, std::f64::consts::FRAC_1_SQRT_2, 0.0, RATE);
+        let lp = coef(
+            BandType::LowPass,
+            5000.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+            0.0,
+            RATE,
+        );
         assert!((lp.db(5000.0, RATE) + 3.0103).abs() < 0.01);
         assert!(lp.db(20000.0, RATE) < -20.0);
     }
@@ -427,7 +544,12 @@ mod tests {
 
     #[test]
     fn fft_round_trip() {
-        let mut x: Vec<Cx> = (0..1024).map(|i| Cx { re: (i as f64 * 0.37).sin(), im: 0.0 }).collect();
+        let mut x: Vec<Cx> = (0..1024)
+            .map(|i| Cx {
+                re: (i as f64 * 0.37).sin(),
+                im: 0.0,
+            })
+            .collect();
         let orig: Vec<f64> = x.iter().map(|c| c.re).collect();
         fft(&mut x, false);
         fft(&mut x, true);
@@ -456,17 +578,29 @@ mod tests {
 
     #[test]
     fn sweep_deconvolution_recovers_a_known_response() {
-        let sw = Sweep { f1: 20.0, f2: 20000.0, secs: 4.0, rate: RATE };
+        let sw = Sweep {
+            f1: 20.0,
+            f2: 20000.0,
+            secs: 4.0,
+            rate: RATE,
+        };
         let sig = sw.signal();
         // "Room": a 5 ms delay (240 samples), a +6 dB bell at 200 Hz and a -4 dB bell at 3 kHz.
-        let f = [coef(BandType::Peak, 200.0, 1.5, 6.0, RATE), coef(BandType::Peak, 3000.0, 2.0, -4.0, RATE)];
+        let f = [
+            coef(BandType::Peak, 200.0, 1.5, 6.0, RATE),
+            coef(BandType::Peak, 3000.0, 2.0, -4.0, RATE),
+        ];
         let mut x = vec![0.0; 240];
         x.extend(sig.iter());
         x.extend(vec![0.0; 24000]);
         let rec = run(&f, &x);
         let ir = deconvolve(&rec, &sw);
         let sp = spectrum(&ir, sw.len() / 2, RATE, 0.002, 0.5).expect("spectrum");
-        assert!((sp.peak_index as i64 - (sw.len() as i64 - 1 + 240)).abs() <= 3, "peak at {}", sp.peak_index);
+        assert!(
+            (sp.peak_index as i64 - (sw.len() as i64 - 1 + 240)).abs() <= 3,
+            "peak at {}",
+            sp.peak_index
+        );
         let grid = log_grid(50.0, 15000.0, 60);
         let got = smooth_to_grid(&sp.freq, &sp.db, &grid, 12.0);
         let want = sum_db(&f, &grid, RATE);
@@ -475,7 +609,12 @@ mod tests {
         d.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let off = d[d.len() / 2];
         for ((g, w), fr) in got.iter().zip(&want).zip(&grid) {
-            assert!((g - off - w).abs() < 0.6, "at {fr:.0} Hz: got {:.2} want {:.2}", g - off, w);
+            assert!(
+                (g - off - w).abs() < 0.6,
+                "at {fr:.0} Hz: got {:.2} want {:.2}",
+                g - off,
+                w
+            );
         }
     }
 

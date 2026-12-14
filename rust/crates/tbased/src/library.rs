@@ -7,8 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use tbase_synth::{TableSet, Wavetable};
 use serde::Serialize;
+use tbase_synth::{TableSet, Wavetable};
 
 #[derive(Serialize)]
 pub struct Group {
@@ -28,7 +28,11 @@ fn safe_rel(rel: &str) -> bool {
 
 impl Library {
     pub fn new(root: PathBuf) -> Library {
-        Library { root, cache: Mutex::new(HashMap::new()), sets: Mutex::new(HashMap::new()) }
+        Library {
+            root,
+            cache: Mutex::new(HashMap::new()),
+            sets: Mutex::new(HashMap::new()),
+        }
     }
 
     pub fn available(&self) -> bool {
@@ -41,7 +45,9 @@ impl Library {
             for e in rd.flatten() {
                 if e.path().is_dir() {
                     let name = e.file_name().to_string_lossy().to_string();
-                    let count = fs::read_dir(e.path()).map(|r| r.flatten().filter(|f| is_wav(&f.path())).count()).unwrap_or(0);
+                    let count = fs::read_dir(e.path())
+                        .map(|r| r.flatten().filter(|f| is_wav(&f.path())).count())
+                        .unwrap_or(0);
                     if count > 0 {
                         v.push(Group { name, count });
                     }
@@ -97,7 +103,10 @@ impl Library {
             let bytes = fs::read(self.root.join(f)).map_err(|e| format!("{f}: {e}"))?;
             frames.push(Wavetable::from_wav(f, &bytes)?);
         }
-        let set = Arc::new(TableSet { name: group.to_string(), frames });
+        let set = Arc::new(TableSet {
+            name: group.to_string(),
+            frames,
+        });
         let mut c = self.sets.lock().unwrap();
         if c.len() > 24 {
             c.clear();
@@ -107,13 +116,21 @@ impl Library {
     }
 
     /// Decimated raw cycles of every file in a group, for thumbnails and the stacked view.
-    pub fn group_frames(&self, group: &str, points: usize) -> Result<Vec<(String, Vec<f32>)>, String> {
+    pub fn group_frames(
+        &self,
+        group: &str,
+        points: usize,
+    ) -> Result<Vec<(String, Vec<f32>)>, String> {
         let mut out = vec![];
         for f in self.files(group)? {
             let bytes = fs::read(self.root.join(&f)).map_err(|e| e.to_string())?;
             let s = tbase_synth::wavetable::parse_wav(&bytes).unwrap_or_default();
             let n = s.len().max(1);
-            let pts = if s.is_empty() { vec![0.0; points] } else { (0..points).map(|i| s[i * n / points.max(1)]).collect() };
+            let pts = if s.is_empty() {
+                vec![0.0; points]
+            } else {
+                (0..points).map(|i| s[i * n / points.max(1)]).collect()
+            };
             out.push((f, pts));
         }
         Ok(out)
@@ -136,5 +153,7 @@ impl Library {
 }
 
 fn is_wav(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+    p.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
 }

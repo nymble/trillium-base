@@ -42,22 +42,37 @@ pub fn group_sources(ports: &[GraphPort]) -> Vec<LiveSource> {
         .map(|(client, ports)| {
             let refs: Vec<&str> = ports.iter().map(|s| s.as_str()).collect();
             let info = classify(&client, &refs, None);
-            LiveSource { client, ports, info }
+            LiveSource {
+                client,
+                ports,
+                info,
+            }
         })
         .collect()
 }
 
 /// Attach a sample-format hint from pactl when the source name or description matches the client.
-pub fn with_formats(mut srcs: Vec<LiveSource>, formats: &[(String, String, FormatHint)]) -> Vec<LiveSource> {
+pub fn with_formats(
+    mut srcs: Vec<LiveSource>,
+    formats: &[(String, String, FormatHint)],
+) -> Vec<LiveSource> {
     for s in &mut srcs {
         if let Some(fmt) = hint_for(&s.client, &s.ports, formats) {
-            s.info = classify(&s.client, &s.ports.iter().map(|x| x.as_str()).collect::<Vec<_>>(), Some(fmt));
+            s.info = classify(
+                &s.client,
+                &s.ports.iter().map(|x| x.as_str()).collect::<Vec<_>>(),
+                Some(fmt),
+            );
         }
     }
     srcs
 }
 
-fn hint_for(client: &str, ports: &[String], formats: &[(String, String, FormatHint)]) -> Option<FormatHint> {
+fn hint_for(
+    client: &str,
+    ports: &[String],
+    formats: &[(String, String, FormatHint)],
+) -> Option<FormatHint> {
     let blob = format!("{client} {}", ports.join(" ")).to_ascii_lowercase();
     let mut best: Option<(usize, FormatHint)> = None;
     for (name, desc, fmt) in formats {
@@ -126,7 +141,15 @@ mod tests {
         let ports = vec![port("Yeti Nano Analog Stereo:capture_FL", "out")];
         let g = with_formats(
             group_sources(&ports),
-            &[("alsa_input.usb-Blue.analog-stereo".into(), "Yeti Nano Analog Stereo".into(), FormatHint { rate: 48000, channels: 2, bits: 24 })],
+            &[(
+                "alsa_input.usb-Blue.analog-stereo".into(),
+                "Yeti Nano Analog Stereo".into(),
+                FormatHint {
+                    rate: 48000,
+                    channels: 2,
+                    bits: 24,
+                },
+            )],
         );
         assert_eq!(g[0].info.detail, "24-bit stereo 48 kHz");
     }

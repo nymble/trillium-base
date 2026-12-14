@@ -164,9 +164,8 @@ fn pretty_edition(s: &str) -> String {
             out.push(' ');
         }
         let lower = w.to_lowercase();
-        if lower.chars().all(|c| c.is_ascii_digit()) {
-            out.push_str(&lower);
-        } else if lower.len() <= 2 {
+        // Numbers and short words stay lower case.
+        if lower.len() <= 2 || lower.chars().all(|c| c.is_ascii_digit()) {
             out.push_str(&lower);
         } else {
             let mut cs = w.chars();

@@ -644,8 +644,10 @@ impl Index {
              CREATE INDEX IF NOT EXISTS release_album_group ON release(album_group);",
         )
         .map_err(e)?;
-        db.pragma_update(None, "user_version", crate::schema::VERSION)
-            .map_err(e)?;
+        if from != crate::schema::VERSION {
+            db.pragma_update(None, "user_version", crate::schema::VERSION)
+                .map_err(e)?;
+        }
         Ok(Index {
             db,
             identity: crate::identity::load_default(),
@@ -1807,7 +1809,9 @@ impl Index {
         for (id, kind, cached, state) in rows {
             let is_remote = kind == "smb" && cached == 0;
             let gone = matches!(state.as_str(), "offline" | "disabled" | "error" | "missing");
-            let av = if !is_remote && !(gone && cached == 0 && (kind == "folder" || kind == "library")) {
+            let av = if !is_remote
+                && !(gone && cached == 0 && (kind == "folder" || kind == "library"))
+            {
                 "local"
             } else if gone {
                 "remote-offline"
@@ -1853,8 +1857,7 @@ impl Index {
         }
         // Anonymous `?` placeholders (numbered `?1` would be reused in both IN clauses,
         // so a doubled bind list would be the wrong length).
-        let ph = std::iter::repeat("?")
-            .take(release_ids.len())
+        let ph = std::iter::repeat_n("?", release_ids.len())
             .collect::<Vec<_>>()
             .join(",");
         let sql = format!(
@@ -2140,7 +2143,10 @@ impl Index {
     /// or returns, so the library does not wait for the next scan). Holdings are kept.
     pub fn set_source_state(&self, id: &str, state: &str, error: &str) -> Result<(), String> {
         self.db
-            .execute("UPDATE source SET state = ?2, error = ?3 WHERE id = ?1", rusqlite::params![id, state, error])
+            .execute(
+                "UPDATE source SET state = ?2, error = ?3 WHERE id = ?1",
+                rusqlite::params![id, state, error],
+            )
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
@@ -2151,9 +2157,13 @@ fn availability_from_locs(locs: &[LocationRow]) -> String {
     let mut remote_ok = false;
     let mut remote = false;
     for l in locs {
-        let gone = matches!(l.state.as_str(), "offline" | "disabled" | "error" | "missing");
+        let gone = matches!(
+            l.state.as_str(),
+            "offline" | "disabled" | "error" | "missing"
+        );
         // A folder source on a drive that is not attached is offline, like a NAS share.
-        let is_remote = (l.kind == "smb" || ((l.kind == "folder" || l.kind == "library") && gone)) && l.cached == 0;
+        let is_remote = (l.kind == "smb" || ((l.kind == "folder" || l.kind == "library") && gone))
+            && l.cached == 0;
         if !is_remote {
             local = true;
         } else if gone {
@@ -2254,17 +2264,36 @@ mod availability_tests {
     use super::*;
 
     fn row(kind: &str, state: &str) -> LocationRow {
-        LocationRow { id: "s".into(), name: "s".into(), kind: kind.into(), state: state.into(), format: String::new(), cached: 0 }
+        LocationRow {
+            id: "s".into(),
+            name: "s".into(),
+            kind: kind.into(),
+            state: state.into(),
+            format: String::new(),
+            cached: 0,
+        }
     }
 
     #[test]
     fn folder_on_a_detached_drive_is_offline() {
         assert_eq!(availability_from_locs(&[row("folder", "ok")]), "local");
-        assert_eq!(availability_from_locs(&[row("folder", "offline")]), "remote-offline");
-        assert_eq!(availability_from_locs(&[row("library", "offline")]), "remote-offline");
+        assert_eq!(
+            availability_from_locs(&[row("folder", "offline")]),
+            "remote-offline"
+        );
+        assert_eq!(
+            availability_from_locs(&[row("library", "offline")]),
+            "remote-offline"
+        );
         // another copy that is online wins
-        assert_eq!(availability_from_locs(&[row("folder", "offline"), row("folder", "ok")]), "local");
-        assert_eq!(availability_from_locs(&[row("folder", "offline"), row("smb", "ok")]), "remote-playable");
+        assert_eq!(
+            availability_from_locs(&[row("folder", "offline"), row("folder", "ok")]),
+            "local"
+        );
+        assert_eq!(
+            availability_from_locs(&[row("folder", "offline"), row("smb", "ok")]),
+            "remote-playable"
+        );
         // a cached copy of a detached drive's album still plays
         let mut c = row("folder", "offline");
         c.cached = 1;
