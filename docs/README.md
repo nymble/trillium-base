@@ -22,6 +22,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [playback-architecture.md](playback-architecture.md) | Playback architecture: one owner per destination (Music and Spoken handoff) |
 | [console-resilience.md](console-resilience.md) | **Console resilience and recovery**: daemon isolation and watchdog, UI timeouts and boundaries, `/recovery` safe mode, soft resets, rollback |
 | [security.md](security.md) | Threat model, defaults and gaps |
+| [assurance/README.md](assurance/README.md) | Assurance claims (build, OS, security, updates, network, real time, robustness), checks and status |
 | [enrollment.md](enrollment.md) | Pairing a new device: state machine, key handling, recovery |
 
 ## Console and players

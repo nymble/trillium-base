@@ -70,7 +70,7 @@ The synth starts quiet (−18 dBFS at most, with a fade-in and an output limiter
 
 ## Security
 
-Trillium Base is designed for a trusted home or studio LAN with nothing forwarded from the internet. The threat model, defaults, measured exposure and open gaps, ranked, are in [docs/security.md](./docs/security.md).
+Trillium Base is designed for a trusted home or studio LAN with nothing forwarded from the internet. The threat model, defaults, measured exposure and open gaps, ranked, are in [docs/security.md](./docs/security.md); the assurance claims and how to verify them are in [docs/assurance](./docs/assurance/README.md).
 
 ## Repository layout
 
