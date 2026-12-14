@@ -7,6 +7,8 @@ description: Use when checking how Trillium Base behaves after a crash, power cu
 
 # Robustness and operations
 
+> **Hostile-network baseline:** this file was written for a trusted LAN and is kept as the area procedure. The target is an active attacker on the LAN or Wi-Fi; see [threat-model.md](threat-model.md) and [requirements.md](requirements.md) for the stricter requirements and re-scored claims.
+
 ## Purpose
 
 State what keeps a unit running and recoverable, and how deploys roll back.
@@ -71,7 +73,7 @@ Robustness tests that need a person or approval: the five in [robustness: verifi
 
 ## Known gaps / planned
 
-- **R1:** no health supervision inside `tbased`; a hang (not a crash) is not restarted. Plan: `sd_notify` and `WatchdogSec`.
+- **R1:** largely closed by PR #18: `tbased.service` is `Type=notify` with `WatchdogSec=30s`, and a `/recovery` safe mode exists ([console-resilience.md](../console-resilience.md)). The earlier text of this file predates it.
 - **R2:** image updates are single-slot; A/B `tryboot` is planned.
 - **R3:** no backup or restore of config and recordings. Backups belong to IT Department.
 - **R6:** no reliable clock without NTP or an RTC battery.
