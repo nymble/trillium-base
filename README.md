@@ -78,6 +78,7 @@ Trillium Base is designed for a trusted home or studio LAN with nothing forwarde
 | --- | --- |
 | [rust/](./rust/) | Trillium Console and Trillium Synth: `tbased` (service and web console), `tbasectl` (`trillium-base` CLI), `tbase-core`, `tbase-synth`, `tbase-music`, `tbase-spoken`, `tbase-firmware` |
 | [image/](./image/) | SD image recipe (rpi-image-gen) and first-boot services |
+| [docs/hardware.md](./docs/hardware.md), [docs/install-and-first-boot.md](./docs/install-and-first-boot.md), [docs/sd-lifecycle.md](./docs/sd-lifecycle.md), `bin/tbase-nvme` | Hardware and parts (base and NVMe), install and first boot (one image, optional NVMe), SD card lifecycle, and the NVMe detect-and-provision tool |
 | [kernel/](./kernel/README.md) | Kernel configs, RT tuning, CPU isolation and the Trillium RT kernel fragment |
 | `etc/`, `boot/`, `home/` | System and user configuration installed on a unit |
 | `bin/`, `scripts/`, `tools/` | On-unit tools, install and deploy scripts, release and SBOM tooling |

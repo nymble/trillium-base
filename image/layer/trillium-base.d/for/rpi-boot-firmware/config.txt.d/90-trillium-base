@@ -3,5 +3,9 @@
 dtoverlay=allo-katana-dac-audio
 
 [pi5]
-# Trillium Base: PREEMPT_RT kernel (linux-image-rpi-v8-rt)
-kernel=kernel8_rt.img
+# Trillium Base: Trillium RT kernel 6.18.60-trillium-rt+ (kernel8_trillium.img, installed by the
+# layer from the staged .deb), beside the stock RT kernel (kernel8_rt.img, the rollback).
+# Rollback: kernel=kernel8_rt.img and delete the initramfs line (auto_initramfs loads
+# initramfs8_rt). image/build.sh TBASE_KERNEL=stock builds that variant.
+kernel=kernel8_trillium.img
+initramfs initramfs8_trillium followkernel

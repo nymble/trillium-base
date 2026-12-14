@@ -25,19 +25,20 @@ lab unit; see the feature gap list in [architecture/README.md](./architecture/RE
 | Area | Contents |
 | --- | --- |
 | Base | Debian 13 trixie arm64 with the Raspberry Pi archive (rpi-image-gen `trixie-minbase`), systemd-networkd (DHCP on Ethernet), OpenSSH, avahi (mDNS) |
-| Kernel | Raspberry Pi PREEMPT_RT kernel `linux-image-rpi-v8-rt`, selected with `kernel=kernel8_rt.img` under `[pi5]`; the stock 2712 kernel stays installed as a fallback |
+| Kernel | Trillium RT kernel `6.18.60-trillium-rt+` (PREEMPT_RT, `NO_HZ_FULL`, NVMe built in) from the .deb of `kernel/build-deb.sh`, selected with `kernel=kernel8_trillium.img` and `initramfs initramfs8_trillium followkernel` under `[pi5]`. The stock RT kernel `linux-image-rpi-v8-rt` (`kernel8_rt.img`) stays installed as the rollback; `TBASE_KERNEL=stock` builds a stock-kernel variant |
 | Boot config | `dtparam=audio=off`, `dtoverlay=allo-katana-dac-audio` |
-| CPU isolation | `isolcpus=managed_irq,domain,3 irqaffinity=0-2` on the kernel command line, `trillium-cpu-isolation.service` (moves IRQs, workqueues and kernel threads off CPU 3 at boot), `cpu-performance.service`, systemd `CPUAffinity=0-2`. Same as `kernel/cpu-isolation.sh apply`; `sudo trillium-cpu-isolation status` / `revert` work as on the lab unit |
+| CPU isolation | `isolcpus=managed_irq,domain,3 irqaffinity=0-2 nohz_full=3 rcu_nocbs=3 panic=10` on the kernel command line, `trillium-cpu-isolation.service` (moves IRQs, workqueues and kernel threads off CPU 3 at boot), `irq-affinity.service` (USB on CPU 2, network on CPU 1, NVMe and PCIe on CPU 0-2), `cpu-performance.service`, systemd `CPUAffinity=0-2`. Same as `kernel/cpu-isolation.sh apply`; `sudo trillium-cpu-isolation status` / `revert` work as on the lab unit |
 | Audio | PipeWire + WirePlumber + pipewire-jack/-pulse, 48 kHz, quantum 64 (min 32, max 1024); `audio` group rtprio 95 / memlock unlimited |
 | Trillium | `tbased` (Trillium Console on TCP 8410 + Trillium Synth) as a user service of `lab` started at boot (linger); `tbasectl` and its alias `trillium-base`; legacy aliases `pilabd` / `pilabctl`; AKWF wavetables (CC0) in `/usr/share/trillium-base/library/akwf`; `tbase-bench` (cyclictest per core) |
 | First boot | `tbase-hostname.service` names the unit `tbase-xxxx` (last 4 hex digits of the board serial); `trillium-firstboot.service` installs SSH keys from the boot partition and writes the mDNS record; `trillium-pair-qr.service` shows a pairing QR code on HDMI; cloud-init grows the root filesystem to the card |
+| Storage | `tbase-nvme` (detect an NVMe drive, plan and provision the A/B + `/data` layout, switch the boot order; [install-and-first-boot.md](./install-and-first-boot.md)) with `rsync`, `fdisk` and `rpi-eeprom`. The image itself is one image for every Pi 5; hardware differences are detected at boot ([hardware.md](./hardware.md)) |
 | Bluetooth | BlueZ installed, adapter **off by default** (`AutoEnable=false`). `sudo trillium-ble-midi --minutes 15` powers it on and opens a time-boxed BLE MIDI pairing window (`docs/bluetooth-midi.md`) |
 | Version | `/etc/trillium-release`; `GET /api/v1/info` reports `version` and `commit` |
 
 Not in the image (lab-unit extras, documented in `BUILD.md` and the feature gap list):
 the desktop and VNC, SuperCollider, Pure Data, Csound, Faust, Cabbage, AirPlay
 (shairport-sync, nqptp), Music (tbase-mpd, library, NAS), Spoken, Radio, FluidSynth,
-irq-affinity, the WirePlumber DAC pin, network tools.
+the WirePlumber DAC pin, network tools.
 
 ## Flash
 
@@ -123,7 +124,8 @@ On a native arm64 Debian 13 host (a Pi 5, or an arm64 Linux VM or container with
 git clone https://github.com/raspberrypi/rpi-image-gen.git && sudo rpi-image-gen/install_deps.sh
 sudo apt-get install -y build-essential pkg-config libjack-jackd2-dev git curl xz-utils
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-ZPOD_SRC=/path/to/zpod sh image/build.sh /path/to/outdir
+ZPOD_SRC=/path/to/zpod TBASE_KERNEL_DEB=/path/to/linux-image-6.18.60-trillium-rt+_*.deb \
+    sh image/build.sh /path/to/outdir      # TBASE_KERNEL=stock needs no .deb
 ```
 
 `image/build.sh` builds tbased/tbasectl at the current commit, fetches AKWF, assembles the
@@ -140,9 +142,10 @@ overlay in `image/stage/`, runs rpi-image-gen (pinned in the script) with
 - Wi-Fi provisioning is not supported yet (Ethernet only).
 - The pairing QR is shown on HDMI and in the terminal only; the console Settings page QR is
   still planned.
-- The kernel is the stock Raspberry Pi RT build (no `nohz_full`/`rcu_nocbs` on CPU 3).
-- `irq-affinity.service` (USB on CPU 2, network on CPU 1) is on the lab unit and in the
-  repo, but not installed by this layer.
+- The Trillium kernel .deb is not in the repository: build it with `kernel/build-deb.sh` (the
+  source commit is not yet pinned) and pass it as `TBASE_KERNEL_DEB`. The kernel install
+  step in the layer (`dpkg -i` in the image chroot, then copy to `kernel8_trillium.img` and
+  `initramfs8_trillium`) is **untested**: no image has been built with it.
 - Features the lab unit has that this image does not: Music, Spoken, Radio, AirPlay,
   FluidSynth, the synth-lab tools, desktop/VNC, library drive and NAS mounts, DAC pin,
   network tools. Full list: [architecture/README.md](./architecture/README.md).

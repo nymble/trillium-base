@@ -4,7 +4,13 @@
 #
 # Build the Trillium Base SD card image (Raspberry Pi 5, Debian 13 trixie arm64).
 #
-#   ZPOD_SRC=/path/to/zpod-checkout-or-bundle sh image/build.sh [outdir]
+#   ZPOD_SRC=/path/to/zpod-checkout-or-bundle TBASE_KERNEL_DEB=/path/to/linux-image-*.deb \
+#       sh image/build.sh [outdir]
+#
+# Kernel: the image ships the Trillium RT kernel (6.18.60-trillium-rt+) as the default, beside
+# the stock RT kernel (kernel8_rt.img stays installed as the rollback). TBASE_KERNEL_DEB is
+# the linux-image .deb made by kernel/build-deb.sh. TBASE_KERNEL=stock builds the stock RT
+# kernel variant instead (no .deb; config.txt and the command line are rewritten to match).
 #
 # Runs on a native arm64 Debian 13 host (a Pi 5, or an arm64 Linux VM/container with
 # CAP_SYS_ADMIN) as a normal user. Prerequisites, once:
@@ -32,6 +38,14 @@ COMMIT=$(git -C "$REPO" rev-parse HEAD)
 SHORT=$(git -C "$REPO" rev-parse --short=7 HEAD)
 DIRTY=$(git -C "$REPO" status --porcelain --untracked-files=no | grep -q . && echo "-dirty" || true)
 NAME=trillium-base-$VERSION
+KERNEL=${TBASE_KERNEL:-trillium}
+case "$KERNEL" in
+    trillium)
+        KDEB=${TBASE_KERNEL_DEB:?set TBASE_KERNEL_DEB to the trillium linux-image .deb (kernel/build-deb.sh), or TBASE_KERNEL=stock}
+        [ -f "$KDEB" ] || { echo "build.sh: no such file: $KDEB" >&2; exit 1; } ;;
+    stock) ;;
+    *) echo "build.sh: TBASE_KERNEL must be trillium or stock" >&2; exit 1 ;;
+esac
 
 [ "$(uname -m)" = aarch64 ] || { echo "build.sh: needs a native arm64 host" >&2; exit 1; }
 mkdir -p "$CACHE" "$OUT"
@@ -65,6 +79,9 @@ ln -sf tbasectl "$R/usr/local/bin/trillium-base"
 ln -sf tbased "$R/usr/local/bin/pilabd"
 ln -sf tbasectl "$R/usr/local/bin/pilabctl"
 install -D -m 755 "$REPO/bin/tbase-bench" "$R/usr/local/bin/tbase-bench"
+install -D -m 755 "$REPO/bin/tbase-nvme" "$R/usr/local/bin/tbase-nvme"
+install -D -m 755 "$REPO/kernel/irq-affinity.sh" "$R/usr/local/sbin/trillium-irq-affinity"
+install -D -m 644 "$REPO/etc/systemd/system/irq-affinity.service" "$R/etc/systemd/system/irq-affinity.service"
 install -D -m 755 "$REPO/tools/tbase-hostname.sh" "$R/usr/local/sbin/tbase-hostname"
 install -D -m 755 "$REPO/kernel/cpu-isolation.sh" "$R/usr/local/sbin/trillium-cpu-isolation"
 install -D -m 755 "$REPO/tools/ble-midi-advertise.py" "$R/usr/local/sbin/trillium-ble-midi"
@@ -121,14 +138,34 @@ BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 BASE="Debian GNU/Linux 13 (trixie), Raspberry Pi archive"
 HOME_URL=https://github.com/nymble/trillium-base
 REL
+# Kernel .deb for the layer (it installs it as kernel8_trillium.img + initramfs8_trillium).
+mkdir -p "$STAGE/kernel"
+if [ "$KERNEL" = trillium ]; then
+    cp "$KDEB" "$STAGE/kernel/"
+    printf 'KERNEL="Trillium RT (%s)"\nKERNEL_DEB_SHA256=%s\n' "$(basename "$KDEB")" "$(sha256sum "$KDEB" | cut -d' ' -f1)" >> "$R/etc/trillium-release"
+else
+    printf 'KERNEL="Raspberry Pi RT (stock)"\n' >> "$R/etc/trillium-release"
+fi
 
 # 4. rpi-image-gen
+# The stock-kernel variant builds from a copy of the recipe with the Trillium kernel lines
+# removed from config.txt and the command line (the committed recipe is the Trillium default).
+SRC=$IMAGE_DIR
+if [ "$KERNEL" = stock ]; then
+    SRC=$CACHE/image-stock
+    rm -rf "$SRC"; mkdir -p "$SRC"
+    ( cd "$IMAGE_DIR" && tar --exclude=./out -cf - . ) | tar -C "$SRC" -xf -
+    L=$SRC/layer/trillium-base.d/for
+    sed -i -e 's|^kernel=kernel8_trillium.img|kernel=kernel8_rt.img|' -e '/^initramfs initramfs8_trillium/d' "$L/rpi-boot-firmware/config.txt.d/90-trillium-base"
+    sed -i -e 's| nohz_full=3 rcu_nocbs=3||' "$L/linux-base/cmdline.d/90-trillium-cpu-isolation"
+    grep -q 'kernel=kernel8_rt.img' "$L/rpi-boot-firmware/config.txt.d/90-trillium-base"
+fi
 if [ ! -d "$RIG/.git" ]; then git clone -q "$RIG_URL" "$RIG"; fi
 git -C "$RIG" fetch -q origin 2>/dev/null || true
 git -C "$RIG" checkout -q "$RIG_REV"
 WORK=$CACHE/work
 mkdir -p "$WORK"
-( cd "$RIG" && ./rpi-image-gen build -S "$IMAGE_DIR" -c trillium-base.yaml -B "$WORK" )
+( cd "$RIG" && ./rpi-image-gen build -S "$SRC" -c trillium-base.yaml -B "$WORK" )
 IMG=$(ls "$WORK"/image-*/trillium-base.img)
 
 # 5. Compress and checksum

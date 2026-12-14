@@ -1,0 +1,440 @@
+#!/usr/bin/env bash
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+#
+# tbase-nvme: detect an NVMe drive on a Trillium Base unit, plan and provision the
+# ZPOD-style A/B layout on it, and (only when asked) switch the boot order. See
+# docs/install-and-first-boot.md and docs/hardware.md.
+#
+#   tbase-nvme status [--json]                 what is attached and how the unit boots (read-only)
+#   tbase-nvme plan --device /dev/nvme0n1      dry run: checks the drive, prints the layout and steps
+#   sudo tbase-nvme provision --device D --confirm nvme0n1 [--wipe-confirmed nvme0n1]
+#                                              partition, format, make /data, copy the running system
+#   sudo tbase-nvme sync --device D --confirm nvme0n1
+#                                              copy the running system into slot A again (final pass)
+#   tbase-nvme boot-order                      show BOOT_ORDER
+#   sudo tbase-nvme boot-order --set 0xf416 --confirm-boot-order
+#                                              change the bootloader boot order (EEPROM)
+#
+# Safety rules, enforced in code:
+#   - only whole NVMe disks (/dev/nvmeXnY); never the disk holding / or /boot/firmware;
+#   - refuses a mounted drive, and a drive with partitions or signatures unless
+#     --wipe-confirmed <name> is also given;
+#   - plan and status write nothing; provision never touches the bootloader unless
+#     --set-boot-order is passed; the SD card is only read.
+# Test hook: TBASE_NVME_TEST_LOOP=1 also accepts /dev/loopN (for testing on a scratch file).
+set -euo pipefail
+
+PROG=tbase-nvme
+BOOT_ORDER_NVME_FIRST=0xf416
+BOOT_ORDER_SD_FIRST=0xf461
+BOOT_SIZE=512M
+ROOT_SIZE=12G
+MIN_DATA_BYTES=$((4 * 1024 * 1024 * 1024))
+DATA_USER=${TBASE_USER:-lab}
+DATA_DIRS="kg/music kg/spoken kg/catalog var cache media recordings build tbase"
+LABEL_BOOT=TBASEBOOT
+LABEL_A=tbase-rootA
+LABEL_B=tbase-rootB
+LABEL_DATA=tbase-data
+
+die() { echo "$PROG: $*" >&2; exit 1; }
+note() { echo "$PROG: $*"; }
+
+usage() {
+    sed -n '/^# tbase-nvme:/,/^# Test hook/p' "$0" | sed 's/^# \{0,1\}//'
+    cat <<'EOT'
+
+Options:
+  --device DEV            whole NVMe disk, for example /dev/nvme0n1
+  --confirm NAME          the disk name again (nvme0n1), to run provision or sync
+  --wipe-confirmed NAME   the disk name again, needed only if the drive already has partitions
+  --boot-size SIZE        boot partition (default 512M)
+  --root-size SIZE        each system slot A and B (default 12G)
+  --exclude PATH          leave a path out of the system copy (repeatable)
+  --no-copy               provision: partition, format and make /data only
+  --live                  sync: allow copying while tbased is running (interim copy only)
+  --set-boot-order        provision: also set BOOT_ORDER=0xf416 (NVMe first, SD fallback)
+  --json                  status: machine-readable output
+  -h, --help              this text
+EOT
+}
+
+# ---------- helpers ----------
+hs() { numfmt --to=iec --suffix=B "$1" 2>/dev/null || echo "$1 B"; }
+to_bytes() { numfmt --from=iec "$1" 2>/dev/null || die "bad size: $1"; }
+jstr() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; printf '"%s"' "$s"; }
+real() { readlink -f "$1" 2>/dev/null || echo "$1"; }
+
+dev_of_source() { # findmnt SOURCE (path, PARTUUID=, UUID=, LABEL=) -> /dev path
+    case $1 in
+        /dev/*) real "$1" ;;
+        PARTUUID=*|UUID=*|LABEL=*) blkid -t "$1" -o device 2>/dev/null | head -n1 ;;
+    esac
+}
+disk_of() { # partition or disk -> whole disk
+    local p; p=$(lsblk -no PKNAME "$1" 2>/dev/null | head -n1 || true)
+    if [ -n "$p" ]; then echo "/dev/$p"; else echo "$1"; fi
+}
+mount_disk() { # whole disk that holds the file system mounted at $1
+    local s d; s=$(findmnt -rn -o SOURCE --target "$1" 2>/dev/null | head -n1 || true)
+    d=$(dev_of_source "$s" || true)
+    [ -n "$d" ] && disk_of "$d" || true
+}
+medium_of() {
+    case $(basename "$1") in
+        nvme*) echo nvme ;; mmcblk*) echo sd ;; sd*) echo usb ;; loop*) echo loop ;; *) echo other ;;
+    esac
+}
+nvme_disks() {
+    local p
+    for p in /sys/block/nvme[0-9]*n[0-9]*; do
+        [ -e "$p" ] && echo "/dev/$(basename "$p")"
+    done
+    return 0
+}
+size_bytes() { echo $(( $(cat "/sys/block/$(basename "$1")/size") * 512 )); }
+model_of() { tr -s ' ' < "/sys/block/$(basename "$1")/device/model" 2>/dev/null | sed 's/ *$//' || true; }
+part_count() { lsblk -nr -o TYPE "$1" 2>/dev/null | grep -c '^part$' || true; }
+mounts_of() { lsblk -nr -o MOUNTPOINTS "$1" 2>/dev/null | awk 'NF' | tr '\n' ' '; }
+
+read_boot_order() {
+    local v=""
+    if command -v vcgencmd >/dev/null 2>&1; then
+        v=$(vcgencmd bootloader_config 2>/dev/null | sed -n 's/^BOOT_ORDER=//p' | head -n1 || true)
+    fi
+    if [ -z "$v" ] && command -v rpi-eeprom-config >/dev/null 2>&1; then
+        v=$(rpi-eeprom-config 2>/dev/null | sed -n 's/^BOOT_ORDER=//p' | head -n1 || true)
+    fi
+    echo "${v:-unknown}"
+}
+decode_boot_order() { # 0xf461 -> SD,NVMe,USB (right to left; f = restart)
+    local h=${1#0x} i c out=""
+    case $h in *[!0-9a-fA-F]*|"") echo "?"; return ;; esac
+    for ((i = ${#h} - 1; i >= 0; i--)); do
+        c=${h:i:1}
+        case $c in
+            1) out+="SD," ;; 2) out+="network," ;; 3) out+="RPIBOOT," ;; 4) out+="USB," ;;
+            5) out+="BCM-USB," ;; 6) out+="NVMe," ;; 7) out+="HTTP," ;; e|E) out+="STOP," ;; f|F) break ;;
+        esac
+    done
+    echo "${out%,}"
+}
+dac_state() { # prints: state|card
+    local card
+    card=$(grep -io 'allo[_ ]katana' /proc/asound/cards 2>/dev/null | head -n1 || true)
+    if [ -n "$card" ]; then echo "present|Allo Katana"
+    elif grep -qs '^dtoverlay=allo-katana' /boot/firmware/config.txt; then echo "configured-not-detected|"
+    else echo "absent|"; fi
+}
+
+# ---------- status ----------
+cmd_status() {
+    local root_disk boot_disk medium order dec dac dstate dcard n first=1 booted_nvme=false
+    root_disk=$(mount_disk /); boot_disk=$(mount_disk /boot/firmware)
+    medium=$(medium_of "${root_disk:-none}")
+    [ "$medium" = nvme ] && booted_nvme=true
+    order=$(read_boot_order); dec=$(decode_boot_order "$order")
+    dac=$(dac_state); dstate=${dac%%|*}; dcard=${dac#*|}
+    local disks; disks=$(nvme_disks)
+    if [ "$JSON" = 1 ]; then
+        printf '{"root":{"disk":%s,"medium":%s,"booted_from_nvme":%s},' "$(jstr "$root_disk")" "$(jstr "$medium")" "$booted_nvme"
+        printf '"boot_disk":%s,"boot_order":%s,"boot_order_decoded":%s,' "$(jstr "$boot_disk")" "$(jstr "$order")" "$(jstr "$dec")"
+        printf '"dac":{"state":%s,"card":%s},"nvme":[' "$(jstr "$dstate")" "$(jstr "$dcard")"
+        for n in $disks; do
+            [ $first = 1 ] || printf ','; first=0
+            printf '{"device":%s,"size_bytes":%s,"model":%s,"partitions":%s,"mounted":%s,"is_root":%s}' \
+                "$(jstr "$n")" "$(size_bytes "$n")" "$(jstr "$(model_of "$n")")" "$(part_count "$n")" \
+                "$([ -n "$(mounts_of "$n")" ] && echo true || echo false)" "$([ "$n" = "$root_disk" ] && echo true || echo false)"
+        done
+        printf ']}\n'
+        return 0
+    fi
+    echo "Trillium Base storage status"
+    echo "  root:        ${root_disk:-unknown} ($medium)$([ "$booted_nvme" = true ] && echo ', booted from NVMe')"
+    echo "  boot order:  $order ($dec)"
+    if [ -z "$disks" ]; then
+        echo "  NVMe:        none detected"
+    else
+        for n in $disks; do
+            echo "  NVMe:        $n  $(hs "$(size_bytes "$n")")  $(model_of "$n")  partitions: $(part_count "$n")  mounted: $([ -n "$(mounts_of "$n")" ] && echo yes || echo no)"
+        done
+    fi
+    case $dstate in
+        present) echo "  DAC:         present ($dcard)" ;;
+        configured-not-detected) echo "  DAC:         overlay configured, card not detected" ;;
+        *) echo "  DAC:         not configured" ;;
+    esac
+    if [ -n "$disks" ] && [ "$booted_nvme" = false ]; then
+        echo "  next:        $PROG plan --device $(echo "$disks" | head -n1)"
+    fi
+}
+
+# ---------- validation and plan ----------
+PROBLEMS=(); EXISTING_PARTS=0; EXISTING_SIG=""
+check_target() { # DEV
+    local dev=$1 rd bd
+    PROBLEMS=(); EXISTING_PARTS=0; EXISTING_SIG=""
+    if ! [[ $dev =~ ^/dev/nvme[0-9]+n[0-9]+$ ]]; then
+        if [ "${TBASE_NVME_TEST_LOOP:-}" = 1 ] && [[ $dev =~ ^/dev/loop[0-9]+$ ]]; then :
+        else PROBLEMS+=("not a whole NVMe disk (expected /dev/nvmeXnY): $dev"); return 0; fi
+    fi
+    [ -b "$dev" ] || { PROBLEMS+=("no such block device: $dev"); return 0; }
+    dev=$(real "$dev")
+    rd=$(mount_disk /); bd=$(mount_disk /boot/firmware)
+    [ "$dev" = "$rd" ] && PROBLEMS+=("$dev holds the running root file system")
+    [ "$dev" = "$bd" ] && PROBLEMS+=("$dev holds /boot/firmware")
+    local m; m=$(mounts_of "$dev")
+    [ -n "$m" ] && PROBLEMS+=("$dev or its partitions are mounted/in use: $m")
+    EXISTING_PARTS=$(part_count "$dev")
+    EXISTING_SIG=$(lsblk -dnr -o FSTYPE "$dev" 2>/dev/null | awk 'NF' | head -n1 || true)
+    local need=$(( $(to_bytes "$BOOT_SIZE") + 2 * $(to_bytes "$ROOT_SIZE") + MIN_DATA_BYTES ))
+    [ "$(size_bytes "$dev")" -ge "$need" ] || PROBLEMS+=("$dev is too small: $(hs "$(size_bytes "$dev")"), need at least $(hs "$need")")
+    return 0
+}
+
+layout_script() { # LABEL_ID
+    printf 'label: dos\nlabel-id: %s\nunit: sectors\n\n' "$1"
+    printf ',%s,c\n,%s,L\n,%s,L\n,,L\n' "$BOOT_SIZE" "$ROOT_SIZE" "$ROOT_SIZE"
+}
+
+cmd_plan() {
+    [ -n "$DEVICE" ] || die "plan needs --device /dev/nvme0n1"
+    local dev name size data rd; dev=$(real "$DEVICE"); name=$(basename "$dev")
+    check_target "$DEVICE"
+    echo "Plan for $DEVICE (dry run, nothing is changed)"
+    if [ ${#PROBLEMS[@]} -gt 0 ]; then
+        local p; for p in "${PROBLEMS[@]}"; do echo "  BLOCKED: $p"; done
+        return 1
+    fi
+    size=$(size_bytes "$dev"); rd=$(mount_disk /)
+    data=$(( size - $(to_bytes "$BOOT_SIZE") - 2 * $(to_bytes "$ROOT_SIZE") ))
+    echo "  drive:    $name  $(hs "$size")  $(model_of "$dev")"
+    echo "  running:  root on ${rd:-unknown}; this drive is not in use"
+    if [ "$EXISTING_PARTS" -gt 0 ] || [ -n "$EXISTING_SIG" ]; then
+        echo "  WARNING:  drive has $EXISTING_PARTS partition(s)${EXISTING_SIG:+ and a $EXISTING_SIG signature}: provision needs --wipe-confirmed $name"
+    else
+        echo "  drive is empty"
+    fi
+    cat <<EOP
+
+Layout (MBR, four primary partitions, ZPOD-aligned: fixed system slots, data apart):
+  p1  $BOOT_SIZE   FAT32  $LABEL_BOOT   /boot/firmware
+  p2  $ROOT_SIZE   ext4   $LABEL_A      /          (slot A, the running system is copied here)
+  p3  $ROOT_SIZE   ext4   $LABEL_B      unused until an A/B update (formatted, empty)
+  p4  ~$(hs "$data")  ext4   $LABEL_DATA   /data      (noatime, nofail)
+/data/ gets: $DATA_DIRS
+  (kg = knowledge graph: indexes and catalog; var = unit state; cache; media; recordings;
+   build; tbase = mount point of an attached USB library drive)
+
+Steps provision would run (as root, in this order):
+  1. wipefs -a $dev; sfdisk with the layout above (random MBR disk id, so PARTUUIDs are new)
+  2. mkfs.vfat p1; mkfs.ext4 p2, p3, p4 (4 KiB blocks)
+  3. mount p4, create the /data folders (owner $DATA_USER)
+  4. rsync -aHAXx the running / into p2 (SD card is only read; swap, apt cache, build
+     output and /tmp are left out) and /boot/firmware into p1
+  5. in the copy only: fstab and cmdline.txt get the new PARTUUIDs (root, boot, /data)
+  6. unmount; print the next steps
+Not done by provision: no bootloader change, no reboot, nothing written to the SD card.
+
+Boot order (separate, needs the owner's OK; takes effect at the next reboot):
+  current BOOT_ORDER=$(read_boot_order) ($(decode_boot_order "$(read_boot_order)"))
+  target  BOOT_ORDER=$BOOT_ORDER_NVME_FIRST (NVMe first, SD card as fallback)
+  sudo $PROG boot-order --set $BOOT_ORDER_NVME_FIRST --confirm-boot-order
+  roll back: sudo $PROG boot-order --set $BOOT_ORDER_SD_FIRST --confirm-boot-order
+
+Then run: sudo $PROG provision --device $dev --confirm $name${EXISTING_PARTS:+ --wipe-confirmed $name}
+EOP
+    return 0
+}
+
+# ---------- provision and sync ----------
+need_root() { [ "$(id -u)" = 0 ] || die "run with sudo"; }
+need_cmds() { local c; for c in "$@"; do command -v "$c" >/dev/null 2>&1 || die "missing command: $c"; done; }
+part() { echo "${1}p$2"; }
+MNT=""
+cleanup() {
+    if [ -n "$MNT" ] && [ -d "$MNT" ]; then
+        umount "$MNT/root" "$MNT/boot" "$MNT/data" 2>/dev/null || true
+        rmdir "$MNT/root" "$MNT/boot" "$MNT/data" "$MNT" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+
+validate_for_write() { # DEV -> sets DEV (real) and NAME; dies when anything is off
+    [ -n "$DEVICE" ] || die "--device is required"
+    check_target "$DEVICE"
+    if [ ${#PROBLEMS[@]} -gt 0 ]; then
+        local p; for p in "${PROBLEMS[@]}"; do echo "$PROG: refused: $p" >&2; done; exit 1
+    fi
+    DEV=$(real "$DEVICE"); NAME=$(basename "$DEV")
+    [ "$CONFIRM" = "$NAME" ] || die "refused: pass --confirm $NAME to confirm this drive"
+}
+
+fix_slot() { # DEV PUID : point the copy's fstab and cmdline.txt at the new partitions
+    local pu=$2 root=$MNT/root boot=$MNT/boot tmp
+    [ -f "$root/etc/fstab" ] || die "copy has no /etc/fstab"
+    [ -f "$boot/cmdline.txt" ] || die "copy has no cmdline.txt"
+    grep -Eq '(^| )root=[^ ]+' "$boot/cmdline.txt" || die "cmdline.txt has no root= to rewrite"
+    tmp=$(mktemp)
+    awk -v pu="$pu" '
+        /^[[:space:]]*#/ || NF < 2 { print; next }
+        $2 == "/" { $1 = "PARTUUID=" pu "-02"; print; next }
+        $2 == "/boot/firmware" { $1 = "PARTUUID=" pu "-01"; print; next }
+        $2 == "/data" { next }
+        { print }
+        END { print "PARTUUID=" pu "-04  /data  ext4  defaults,noatime,nofail  0  2" }
+    ' "$root/etc/fstab" > "$tmp"
+    cat "$tmp" > "$root/etc/fstab"; rm -f "$tmp"
+    sed -i -E "s#(^| )root=[^ ]+#\1root=PARTUUID=$pu-02#" "$boot/cmdline.txt"
+    grep -q rootwait "$boot/cmdline.txt" || sed -i -E 's#[[:space:]]*$# rootwait#' "$boot/cmdline.txt"
+    mkdir -p "$root/boot/firmware" "$root/data"
+    note "copy now boots root=PARTUUID=$pu-02 (fstab and cmdline.txt rewritten in the copy only)"
+}
+
+copy_system() { # DEV PUID
+    local dev=$1 pu=$2 x
+    local ex=(--exclude=/tmp/'*' --exclude=/var/tmp/'*' --exclude=/var/swap --exclude=/swapfile
+              --exclude=/var/cache/apt/archives/'*.deb' --exclude='/home/*/.cache/trillium-base/target'
+              --exclude=/lost+found)
+    for x in "${EXCLUDES[@]}"; do [ -n "$x" ] && ex+=("--exclude=$x"); done
+    mkdir -p "$MNT/root" "$MNT/boot"
+    mount "$(part "$dev" 2)" "$MNT/root"
+    mount "$(part "$dev" 1)" "$MNT/boot"
+    note "copying / to slot A (the SD card is only read) ..."
+    rsync -aHAXx --numeric-ids --delete --info=stats1 "${ex[@]}" / "$MNT/root/"
+    note "copying /boot/firmware ..."
+    rsync -rtx --no-perms --no-owner --no-group --modify-window=2 --delete \
+        --exclude='trial-*' --exclude='backup-*' /boot/firmware/ "$MNT/boot/"
+    fix_slot "$dev" "$pu"
+    [ -x "$MNT/root/sbin/init" ] || [ -e "$MNT/root/usr/lib/systemd/systemd" ] || die "copy looks incomplete (no init)"
+    [ -f "$MNT/boot/config.txt" ] || die "copy has no config.txt on the boot partition"
+    sync
+    umount "$MNT/boot" "$MNT/root"
+}
+
+cmd_provision() {
+    need_root; need_cmds sfdisk mkfs.vfat mkfs.ext4 rsync wipefs partprobe udevadm blkid lsblk numfmt
+    validate_for_write
+    if [ "$EXISTING_PARTS" -gt 0 ] || [ -n "$EXISTING_SIG" ]; then
+        [ "$WIPE" = "$NAME" ] || die "refused: $DEV already has partitions or a file system; to erase it pass --wipe-confirmed $NAME"
+    fi
+    local id pu i
+    id=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n'); [ "$id" != 00000000 ] || id=5a504f44
+    pu=$id
+    note "partitioning $DEV (MBR id 0x$id) ..."
+    wipefs -a "$DEV" >/dev/null
+    layout_script "0x$id" | sfdisk --quiet "$DEV"
+    partprobe "$DEV" || true; udevadm settle
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        [ -b "$(part "$DEV" 4)" ] && break; sleep 1
+    done
+    [ -b "$(part "$DEV" 4)" ] || die "partitions did not appear for $DEV"
+    note "formatting ..."
+    mkfs.vfat -F 32 -n "$LABEL_BOOT" "$(part "$DEV" 1)" >/dev/null
+    mkfs.ext4 -q -F -b 4096 -L "$LABEL_A" "$(part "$DEV" 2)"
+    mkfs.ext4 -q -F -b 4096 -L "$LABEL_B" "$(part "$DEV" 3)"
+    mkfs.ext4 -q -F -b 4096 -m 1 -L "$LABEL_DATA" "$(part "$DEV" 4)"
+    MNT=$(mktemp -d /run/tbase-nvme.XXXXXX)
+    mkdir -p "$MNT/data"; mount "$(part "$DEV" 4)" "$MNT/data"
+    local d owner=root:root
+    id "$DATA_USER" >/dev/null 2>&1 && owner="$DATA_USER:$(id -gn "$DATA_USER")"
+    for d in $DATA_DIRS; do mkdir -p "$MNT/data/$d"; done
+    chown -R "$owner" "$MNT/data"
+    umount "$MNT/data"
+    note "/data folders made: $DATA_DIRS"
+    if [ "$NO_COPY" = 1 ]; then
+        note "--no-copy: system and boot files not copied"
+    else
+        copy_system "$DEV" "$pu"
+    fi
+    if [ "$SET_BOOT_ORDER" = 1 ]; then
+        [ "$NO_COPY" = 0 ] || die "refused to change BOOT_ORDER after --no-copy (nothing to boot)"
+        set_boot_order "$BOOT_ORDER_NVME_FIRST"
+    fi
+    cat <<EON
+
+Done: $DEV provisioned (PARTUUIDs $pu-01 .. $pu-04). The SD card was not changed.
+Next:
+  1. stop playback and tbased, then run: sudo $PROG sync --device $DEV --confirm $NAME   (final pass)
+  2. sudo $PROG boot-order --set $BOOT_ORDER_NVME_FIRST --confirm-boot-order   (needs the owner's OK), then reboot
+  3. after boot: $PROG status; tbase-bench; trillium-irq-affinity status
+  roll back: sudo $PROG boot-order --set $BOOT_ORDER_SD_FIRST --confirm-boot-order, or remove the NVMe drive.
+EON
+}
+
+cmd_sync() {
+    need_root; need_cmds rsync lsblk blkid
+    validate_for_write
+    [ "$(lsblk -nr -o LABEL "$(part "$DEV" 2)" 2>/dev/null)" = "$LABEL_A" ] || die "refused: $DEV was not provisioned by $PROG (slot A label missing)"
+    if pgrep -x tbased >/dev/null 2>&1 && [ "$LIVE" = 0 ]; then
+        die "tbased is running; stop it for a consistent final copy (indexes are SQLite), or pass --live for an interim copy"
+    fi
+    local pu; pu=$(blkid -s PTUUID -o value "$DEV")
+    [ -n "$pu" ] || die "cannot read the disk id of $DEV"
+    MNT=$(mktemp -d /run/tbase-nvme.XXXXXX)
+    copy_system "$DEV" "$pu"
+    note "sync done"
+}
+
+# ---------- boot order ----------
+set_boot_order() { # HEX
+    local want=$1 cur tmp
+    need_root; need_cmds rpi-eeprom-config
+    [[ $want =~ ^0x[0-9a-fA-F]+$ ]] || die "bad BOOT_ORDER: $want"
+    cur=$(read_boot_order)
+    if [ "$cur" = "$want" ]; then note "BOOT_ORDER is already $want"; return 0; fi
+    if [ "$want" = "$BOOT_ORDER_NVME_FIRST" ] && ! lsblk -nr -o LABEL 2>/dev/null | grep -qx "$LABEL_A"; then
+        die "refused: no NVMe drive provisioned by $PROG (no $LABEL_A partition); provision first"
+    fi
+    tmp=$(mktemp)
+    rpi-eeprom-config > "$tmp" || die "cannot read the current bootloader configuration"
+    if grep -q '^BOOT_ORDER=' "$tmp"; then sed -i "s/^BOOT_ORDER=.*/BOOT_ORDER=$want/" "$tmp"
+    else echo "BOOT_ORDER=$want" >> "$tmp"; fi
+    rpi-eeprom-config --apply "$tmp"
+    rm -f "$tmp"
+    note "BOOT_ORDER=$want staged: $cur -> $want. It takes effect at the next reboot, and the bootloader"
+    note "image packaged on this system is staged with it (see rpi-eeprom-update). Verify with: $PROG boot-order"
+}
+
+cmd_boot_order() {
+    if [ -z "$SET_ORDER" ]; then
+        local o; o=$(read_boot_order); echo "BOOT_ORDER=$o ($(decode_boot_order "$o"))"; return 0
+    fi
+    [ "$CONFIRM_BO" = 1 ] || die "refused: changing the bootloader needs --confirm-boot-order"
+    set_boot_order "$SET_ORDER"
+}
+
+# ---------- arguments ----------
+CMD=${1:-}; [ $# -gt 0 ] && shift
+DEVICE=""; CONFIRM=""; WIPE=""; JSON=0; NO_COPY=0; LIVE=0; SET_BOOT_ORDER=0; SET_ORDER=""; CONFIRM_BO=0
+EXCLUDES=()
+while [ $# -gt 0 ]; do
+    case $1 in
+        --device) [ $# -ge 2 ] || die "--device needs a value"; DEVICE=$2; shift 2 ;;
+        --confirm) [ $# -ge 2 ] || die "--confirm needs a value"; CONFIRM=$2; shift 2 ;;
+        --wipe-confirmed) [ $# -ge 2 ] || die "--wipe-confirmed needs a value"; WIPE=$2; shift 2 ;;
+        --boot-size) [ $# -ge 2 ] || die "--boot-size needs a value"; BOOT_SIZE=$2; shift 2 ;;
+        --root-size) [ $# -ge 2 ] || die "--root-size needs a value"; ROOT_SIZE=$2; shift 2 ;;
+        --exclude) [ $# -ge 2 ] || die "--exclude needs a value"; EXCLUDES+=("$2"); shift 2 ;;
+        --set) [ $# -ge 2 ] || die "--set needs a value"; SET_ORDER=$2; shift 2 ;;
+        --confirm-boot-order) CONFIRM_BO=1; shift ;;
+        --set-boot-order) SET_BOOT_ORDER=1; shift ;;
+        --no-copy) NO_COPY=1; shift ;;
+        --live) LIVE=1; shift ;;
+        --json) JSON=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+to_bytes "$BOOT_SIZE" >/dev/null; to_bytes "$ROOT_SIZE" >/dev/null
+
+case $CMD in
+    status) cmd_status ;;
+    plan) cmd_plan ;;
+    provision) cmd_provision ;;
+    sync) cmd_sync ;;
+    boot-order) cmd_boot_order ;;
+    ""|-h|--help|help) usage ;;
+    *) die "unknown command: $CMD (see --help)" ;;
+esac

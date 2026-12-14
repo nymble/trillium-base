@@ -4,8 +4,8 @@
 # METABEGIN
 # X-Env-Layer-Name: trillium-base
 # X-Env-Layer-Category: app
-# X-Env-Layer-Desc: Trillium Base sound module for Raspberry Pi 5: PREEMPT_RT
-#  kernel, Allo Katana DAC, PipeWire at 48 kHz / quantum 64, CPU 3 isolated for
+# X-Env-Layer-Desc: Trillium Base sound module for Raspberry Pi 5: Trillium
+#  PREEMPT_RT kernel (stock RT kernel kept as rollback), Allo Katana DAC, PipeWire at 48 kHz / quantum 64, CPU 3 isolated for
 #  audio, tbased (Trillium Console + Trillium Synth) as a user service of lab,
 #  mDNS discovery, first-boot tbase-xxxx hostname and pairing QR, BLE MIDI tool
 #  (Bluetooth off by default). Reproduces the core of BUILD.md without the
@@ -25,8 +25,10 @@
 ---
 mmdebstrap:
   packages:
-    # PREEMPT_RT kernel (kernel8_rt.img, selected under [pi5] in config.txt)
+    # Stock PREEMPT_RT kernel (kernel8_rt.img): the rollback kernel. The Trillium RT kernel
+    # (the staged .deb, installed by the first customize hook below) is the default.
     - linux-image-rpi-v8-rt
+    - initramfs-tools
     # Audio
     - pipewire
     - pipewire-bin
@@ -59,6 +61,10 @@ mmdebstrap:
     - psmisc
     - udisks2
     - sudo
+    # tbase-nvme (bin/tbase-nvme): partition, copy the system, switch the boot order
+    - rsync
+    - fdisk
+    - rpi-eeprom
     # Bluetooth (BLE MIDI); off by default
     - bluez
     - bluez-firmware
@@ -69,6 +75,22 @@ mmdebstrap:
   customize-hooks:
     - test -d "$IGconf_tbase_stage/rootfs"
     - tar -C "$IGconf_tbase_stage/rootfs" --owner=0 --group=0 -cf - . | tar -C "$1" --no-overwrite-dir -xpf -
+    - |-
+      set -eu
+      # Trillium RT kernel: install the staged .deb beside the stock RT kernel, then copy it to the
+      # firmware partition under the names config.txt uses. No staged .deb = stock-kernel variant
+      # (image/build.sh TBASE_KERNEL=stock rewrites config.txt and the command line to match).
+      K="$IGconf_tbase_stage/kernel"
+      if ls "$K"/linux-image-*.deb >/dev/null 2>&1; then
+        mkdir -p "$1/tmp/tbase-kernel"
+        cp "$K"/linux-image-*.deb "$1/tmp/tbase-kernel/"
+        chroot "$1" sh -c 'dpkg -i /tmp/tbase-kernel/linux-image-*.deb'
+        rm -rf "$1/tmp/tbase-kernel"
+        V=$(ls "$1/lib/modules" | grep -- '-trillium-' | head -n1)
+        test -n "$V"
+        cp "$1/boot/vmlinuz-$V" "$1/boot/firmware/kernel8_trillium.img"
+        cp "$1/boot/initrd.img-$V" "$1/boot/firmware/initramfs8_trillium"
+      fi
     - |-
       set -eu
       U="$IGconf_device_user1"
@@ -88,7 +110,7 @@ mmdebstrap:
         printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/%s\n' "$U" "$h" > "$1/etc/sudoers.d/$h"
         chmod 0440 "$1/etc/sudoers.d/$h"
       done
-    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth
+    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation irq-affinity tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth
     - |-
       set -eu
       # Bluetooth stays off until asked for (trillium-ble-midi powers it on).
@@ -106,6 +128,13 @@ mmdebstrap:
       set -eu
       # Image sanity: the RT kernel and Katana overlay are present; nothing secret is baked in.
       ls "$1"/boot/vmlinuz-*-rpi-v8-rt
+      # With a staged Trillium kernel, the files config.txt names must exist and be non-empty.
+      if ls "$IGconf_tbase_stage"/kernel/linux-image-*.deb >/dev/null 2>&1; then
+        test -s "$1/boot/firmware/kernel8_trillium.img"
+        test -s "$1/boot/firmware/initramfs8_trillium"
+      fi
+      test -x "$1/usr/local/bin/tbase-nvme"
+      test -x "$1/usr/local/sbin/trillium-irq-affinity"
       test -e "$1/boot/firmware/overlays/allo-katana-dac-audio.dtbo"
       test ! -e "$1/home/$IGconf_device_user1/.config/trillium-base/console-token"
       test ! -s "$1/home/$IGconf_device_user1/.ssh/authorized_keys"
