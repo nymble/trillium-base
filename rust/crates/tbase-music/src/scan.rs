@@ -15,6 +15,7 @@ use crate::title::{self, split_edition, title_key, years_compatible};
 use crate::{sort_key, stable_id};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -169,12 +170,47 @@ fn record_issue(
 ) -> Result<(), String> {
     ctl.errors.fetch_add(1, Ordering::Relaxed);
     db.execute(
-        "INSERT INTO scan_issue(kind, album_id, sha256, path, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO temp.scan_issue_new(kind, album_id, sha256, path, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         rusqlite::params![kind, album_id, sha256, path, detail, crate::now_unix()],
     )
     .map(|_| ())
     .map_err(|e| e.to_string())
 }
+
+/// Replace the stored scan issues with this scan's, only when the set changed.
+fn replace_issues_if_changed(db: &rusqlite::Connection) -> Result<(), String> {
+    let es = |x: rusqlite::Error| x.to_string();
+    let cols = "kind, album_id, sha256, path, detail";
+    let differ: i64 = db
+        .query_row(
+            &format!(
+                "SELECT EXISTS(SELECT {cols} FROM scan_issue EXCEPT SELECT {cols} FROM temp.scan_issue_new)
+                     OR EXISTS(SELECT {cols} FROM temp.scan_issue_new EXCEPT SELECT {cols} FROM scan_issue)"
+            ),
+            [],
+            |r| r.get(0),
+        )
+        .map_err(es)?;
+    if differ != 0 {
+        let tx = db.unchecked_transaction().map_err(es)?;
+        tx.execute_batch(&format!(
+            "DELETE FROM scan_issue;
+             INSERT INTO scan_issue({cols}, at) SELECT {cols}, at FROM temp.scan_issue_new;"
+        ))
+        .map_err(es)?;
+        tx.commit().map_err(es)?;
+    }
+    db.execute_batch("DROP TABLE IF EXISTS temp.scan_issue_new;")
+        .map_err(es)
+}
+
+fn fp_add(h: &mut Sha256, s: &str) {
+    h.update(s.as_bytes());
+    h.update([0u8]);
+}
+
+/// Bump when the derived tables change shape, so the next scan rewrites them once.
+const REBUILD_FP_VERSION: &str = "rebuild-fp-1";
 
 /// Scan every source and rebuild the derived tables.
 pub fn scan(
@@ -192,7 +228,16 @@ pub fn scan(
     let mut rep = ScanReport::default();
     let db = &ix.db;
     let es = |x: rusqlite::Error| x.to_string();
-    db.execute("DELETE FROM scan_issue", []).map_err(es)?;
+    // Issues found by this scan collect in a memory table and replace the stored list only
+    // when they differ, so an unchanged library is not rewritten (SD card wear).
+    db.execute_batch(
+        "PRAGMA temp_store = MEMORY;
+         DROP TABLE IF EXISTS temp.scan_issue_new;
+         CREATE TEMP TABLE scan_issue_new(kind TEXT NOT NULL, album_id TEXT NOT NULL DEFAULT '',
+           sha256 TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '',
+           detail TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);",
+    )
+    .map_err(es)?;
 
     // Forget sources that were removed from the config.
     let ids: HashSet<&str> = sources.iter().map(|s| s.id.as_str()).collect();
@@ -219,7 +264,8 @@ pub fn scan(
         };
         db.execute(
             "INSERT INTO source(id, kind, path, collection, read_only, name) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT(id) DO UPDATE SET kind = ?2, path = ?3, collection = ?4, read_only = ?5, name = ?6",
+             ON CONFLICT(id) DO UPDATE SET kind = ?2, path = ?3, collection = ?4, read_only = ?5, name = ?6
+             WHERE kind IS NOT ?2 OR path IS NOT ?3 OR collection IS NOT ?4 OR read_only IS NOT ?5 OR name IS NOT ?6",
             params![src.id, src.kind, src.path, src.collection, src.read_only as i64, src.name],
         )
         .map_err(es)?;
@@ -290,7 +336,8 @@ pub fn scan(
             } else {
                 if let Some(ref lib) = lib {
                     db.execute(
-                        "UPDATE source SET library_id = ?2, role = ?3, name = CASE WHEN name = '' OR name = id THEN ?4 ELSE name END WHERE id = ?1",
+                        "UPDATE source SET library_id = ?2, role = ?3, name = CASE WHEN name = '' OR name = id THEN ?4 ELSE name END
+                         WHERE id = ?1 AND (library_id IS NOT ?2 OR role IS NOT ?3 OR ((name = '' OR name = id) AND name IS NOT ?4))",
                         params![src.id, lib.id, lib.role, lib.title],
                     )
                     .map_err(es)?;
@@ -339,6 +386,10 @@ pub fn scan(
                     }
                 };
                 let mut seen = HashSet::new();
+                let _ = db.execute(
+                    "UPDATE source SET state = 'scanning' WHERE id = ?1 AND state IS NOT 'scanning'",
+                    params![src.id],
+                );
                 for chunk in files.chunks(BATCH) {
                     ctl.wait();
                     if ctl.cancel.load(Ordering::Relaxed) {
@@ -449,7 +500,8 @@ pub fn scan(
                             // Incremental: sha256 from files.tsv (or size+mtime) matches. Keep meta.
                             if !album_id.is_empty() || !tsv_sha.is_empty() {
                                 db.execute(
-                                "UPDATE holding SET album_id = CASE WHEN ?2 != '' THEN ?2 ELSE album_id END, sha256 = CASE WHEN ?3 != '' THEN ?3 ELSE sha256 END WHERE path = ?1",
+                                "UPDATE holding SET album_id = CASE WHEN ?2 != '' THEN ?2 ELSE album_id END, sha256 = CASE WHEN ?3 != '' THEN ?3 ELSE sha256 END
+                                 WHERE path = ?1 AND ((?2 != '' AND album_id IS NOT ?2) OR (?3 != '' AND sha256 IS NOT ?3))",
                                 params![ps, album_id, tsv_sha],
                             )
                             .map_err(es)?;
@@ -566,10 +618,6 @@ pub fn scan(
                         }
                         tx.commit().map_err(es)?;
                     }
-                    let _ = db.execute(
-                        "UPDATE source SET files = ?2, state = 'scanning' WHERE id = ?1",
-                        params![src.id, ctl.files_seen.load(Ordering::Relaxed) as i64],
-                    );
                 }
                 let gone: Vec<i64> = prev
                     .iter()
@@ -583,7 +631,7 @@ pub fn scan(
                         .map_err(es)?;
                 }
                 tx.execute(
-                    "UPDATE holding SET collection = ?2 WHERE source_id = ?1",
+                    "UPDATE holding SET collection = ?2 WHERE source_id = ?1 AND collection IS NOT ?2",
                     params![src.id, src.collection],
                 )
                 .map_err(es)?;
@@ -632,6 +680,7 @@ pub fn scan(
             )?;
         }
     }
+    replace_issues_if_changed(db)?;
     let st = ix.stats()?;
     rep.albums = st.albums;
     rep.tracks = st.tracks;
@@ -778,7 +827,13 @@ fn rebuild(
                 // re-cleans them without re-reading unchanged files (tbase_music::display).
                 let source_id: String = r.get(1)?;
                 let path: String = r.get(3)?;
-                for v in [&mut meta.title, &mut meta.artist, &mut meta.album, &mut meta.album_artist, &mut meta.genre] {
+                for v in [
+                    &mut meta.title,
+                    &mut meta.artist,
+                    &mut meta.album,
+                    &mut meta.album_artist,
+                    &mut meta.genre,
+                ] {
                     *v = crate::display::tag(v);
                 }
                 // A dropped name gets the usual folder or file-name fallback, as on a fresh read.
@@ -1109,6 +1164,104 @@ fn rebuild(
         }
     }
 
+    // Takes, resolved before the write so the whole result can be fingerprinted.
+    let mut take_rows = vec![];
+    let mut take_ids: HashSet<String> = HashSet::new();
+    for &i in &takes {
+        let h = &hs[i];
+        let p = Path::new(&h.path);
+        let card: Card = p
+            .parent()
+            .map(|d| d.join("record.toml"))
+            .and_then(|c| std::fs::read_to_string(c).ok())
+            .and_then(|t| toml::from_str(&t).ok())
+            .unwrap_or_default();
+        let id = if !card.id.is_empty() {
+            card.id.clone()
+        } else {
+            p.file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| h.id.to_string())
+        };
+        let id = if take_ids.contains(&id) {
+            format!("{id}-{}", h.id)
+        } else {
+            id
+        };
+        take_ids.insert(id.clone());
+        let (session, title) = take_titles(&id, &card.created, &h.meta, p);
+        let dur = if card.duration_s > 0.0 {
+            card.duration_s
+        } else {
+            h.meta.duration
+        };
+        take_rows.push((id, h.id, title, session, dur, card));
+    }
+
+    // Fingerprint everything the write below would store. A restart or a rescan of an
+    // unchanged library then leaves library.sqlite untouched (SD card wear).
+    let fingerprint = {
+        let mut fp = Sha256::new();
+        fp_add(&mut fp, REBUILD_FP_VERSION);
+        let mut av: Vec<_> = artists.iter().collect();
+        av.sort();
+        fp_add(&mut fp, &format!("{av:?}"));
+        for row in &rows {
+            let r = &row.r;
+            fp_add(
+                &mut fp,
+                &format!(
+                    "{:?}",
+                    (
+                        (row.id, &r.collection, &r.title, row.artist_id, row.year, &row.genre),
+                        (&r.mbid, &r.rg_mbid, &row.art, &row.art_source, &r.dir, &r.source_id),
+                        (row.duration, &row.format, &r.catalog_album_id, &r.match_kind),
+                        (&r.edition, &r.album_group, r.group_id),
+                    )
+                ),
+            );
+            let preferred = preferred_track_indexes(&hs, &r.tracks, sources);
+            let all: Vec<i64> = r.tracks.iter().map(|&i| hs[i].id).collect();
+            fp_add(&mut fp, &format!("{all:?}"));
+            for &i in &preferred {
+                let (h, m) = (&hs[i], &hs[i].meta);
+                fp_add(
+                    &mut fp,
+                    &format!(
+                        "{:?}",
+                        (h.id, track_artist[&i], &m.title, m.disc, m.track, m.duration, &m.genre, m.year, &m.mb_recording, &m.mb_track, &m.isrc)
+                    ),
+                );
+            }
+        }
+        for (id, hid, title, session, dur, c) in &take_rows {
+            fp_add(
+                &mut fp,
+                &format!(
+                    "{:?}",
+                    (id, hid, title, session, dur, &c.created, c.created_unix, &c.scene, &c.source, &c.role, c.filed, &c.rights)
+                ),
+            );
+        }
+        fp_add(&mut fp, &format!("{streams:?}"));
+        format!("{:x}", fp.finalize())
+    };
+    let stored: Option<String> = db
+        .query_row(
+            "SELECT value FROM kv WHERE key = 'rebuild_fingerprint'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(es)?;
+    if stored.as_deref() == Some(fingerprint.as_str()) {
+        return Ok(Rebuild {
+            art_made,
+            title_merges,
+            title_skipped,
+        });
+    }
+
     // Write everything in one short transaction.
     let tx = db.unchecked_transaction().map_err(es)?;
     tx.execute_batch("DELETE FROM track; DELETE FROM release; DELETE FROM artist; DELETE FROM take; DELETE FROM stream; DELETE FROM fts; DELETE FROM release_holding;").map_err(es)?;
@@ -1164,41 +1317,11 @@ fn rebuild(
     for id in &release_artists {
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('artist', ?1, '', ?2, '', '')", params![id.to_string(), artists[id].0]).map_err(es)?;
     }
-    for &i in &takes {
-        let h = &hs[i];
-        let p = Path::new(&h.path);
-        let card: Card = p
-            .parent()
-            .map(|d| d.join("record.toml"))
-            .and_then(|c| std::fs::read_to_string(c).ok())
-            .and_then(|t| toml::from_str(&t).ok())
-            .unwrap_or_default();
-        let id = if !card.id.is_empty() {
-            card.id.clone()
-        } else {
-            p.file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| h.id.to_string())
-        };
-        let exists: Option<i64> = tx
-            .query_row("SELECT 1 FROM take WHERE id = ?1", [&id], |r| r.get(0))
-            .optional()
-            .map_err(es)?;
-        let id = if exists.is_some() {
-            format!("{id}-{}", h.id)
-        } else {
-            id
-        };
-        let (session, title) = take_titles(&id, &card.created, &h.meta, p);
-        let dur = if card.duration_s > 0.0 {
-            card.duration_s
-        } else {
-            h.meta.duration
-        };
+    for (id, hid, title, session, dur, card) in &take_rows {
         tx.execute(
             "INSERT INTO take(id, holding_id, title, session, created, created_unix, duration, scene, source, role, filed, rights)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-            params![id, h.id, title, session, card.created, card.created_unix, dur, card.scene, card.source, card.role, card.filed as i64, card.rights],
+            params![id, hid, title, session, card.created, card.created_unix, dur, card.scene, card.source, card.role, card.filed as i64, card.rights],
         )
         .map_err(es)?;
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('take', ?1, ?2, '', ?3, ?4)", params![id, title, session, format!("{} {}", card.scene, card.source)]).map_err(es)?;
@@ -1208,6 +1331,12 @@ fn rebuild(
         tx.execute("INSERT INTO fts(kind, ref, title, artist, album, extra) VALUES ('stream', ?1, ?2, '', '', ?3)", params![id.to_string(), name, url]).map_err(es)?;
     }
 
+    tx.execute(
+        "INSERT INTO kv(key, value) VALUES ('rebuild_fingerprint', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = ?1",
+        [&fingerprint],
+    )
+    .map_err(es)?;
     tx.commit().map_err(es)?;
     Ok(Rebuild {
         art_made,

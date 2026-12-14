@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Scenes: named, versioned TOML files holding sound slots and a MIDI routing map.
 
-use tbase_synth::{Env, FilterParams, SlotParams, Waveform, MAX_ROUTES, MAX_SLOTS};
 use serde::{Deserialize, Serialize};
+use tbase_synth::{Env, FilterParams, SlotParams, Waveform, MAX_ROUTES, MAX_SLOTS};
 
 pub const SCENE_FORMAT: &str = "tbase-scene";
 pub const SCENE_VERSION: u32 = 1;
@@ -35,7 +35,15 @@ fn is_false(b: &bool) -> bool {
 
 impl Default for Slot {
     fn default() -> Self {
-        Slot { id: 1, name: "Init".into(), table: String::new(), sample: String::new(), wavetable: String::new(), name_locked: false, sound: SlotParams::default() }
+        Slot {
+            id: 1,
+            name: "Init".into(),
+            table: String::new(),
+            sample: String::new(),
+            wavetable: String::new(),
+            name_locked: false,
+            sound: SlotParams::default(),
+        }
     }
 }
 
@@ -120,34 +128,67 @@ pub fn valid_name(n: &str) -> bool {
         Some(f) if f.is_ascii_alphanumeric() => {}
         _ => return false,
     }
-    n.len() <= 64 && c.all(|ch| ch.is_ascii_alphanumeric() || " _-.".contains(ch)) && !n.contains("..")
+    n.len() <= 64
+        && c.all(|ch| ch.is_ascii_alphanumeric() || " _-.".contains(ch))
+        && !n.contains("..")
 }
 
 impl Scene {
     /// The factory scene: four slots and one route from every input to slot 1.
     pub fn factory() -> Scene {
-        let saw = Slot { id: 1, name: "Warm Saw".into(), table: String::new(), sample: String::new(), wavetable: String::new(), name_locked: false, sound: SlotParams::default() };
+        let saw = Slot {
+            id: 1,
+            name: "Warm Saw".into(),
+            table: String::new(),
+            sample: String::new(),
+            wavetable: String::new(),
+            name_locked: false,
+            sound: SlotParams::default(),
+        };
         let pwm = Slot {
             id: 2,
             name: "PWM Lead".into(),
-            table: String::new(), sample: String::new(), wavetable: String::new(), name_locked: false,
+            table: String::new(),
+            sample: String::new(),
+            wavetable: String::new(),
+            name_locked: false,
             sound: SlotParams {
                 wave: Waveform::Pulse,
                 pulse_width: 0.35,
                 pwm_mod: 0.4,
-                amp_env: Env { a: 0.005, d: 0.2, s: 0.8, r: 0.25 },
-                filter: FilterParams { cutoff_hz: 2500.0, resonance: 0.3, ..FilterParams::default() },
+                amp_env: Env {
+                    a: 0.005,
+                    d: 0.2,
+                    s: 0.8,
+                    r: 0.25,
+                },
+                filter: FilterParams {
+                    cutoff_hz: 2500.0,
+                    resonance: 0.3,
+                    ..FilterParams::default()
+                },
                 ..SlotParams::default()
             },
         };
         let pad = Slot {
             id: 3,
             name: "Sine Pad".into(),
-            table: String::new(), sample: String::new(), wavetable: String::new(), name_locked: false,
+            table: String::new(),
+            sample: String::new(),
+            wavetable: String::new(),
+            name_locked: false,
             sound: SlotParams {
                 wave: Waveform::Sine,
-                amp_env: Env { a: 0.6, d: 1.0, s: 0.8, r: 1.8 },
-                filter: FilterParams { enabled: false, ..FilterParams::default() },
+                amp_env: Env {
+                    a: 0.6,
+                    d: 1.0,
+                    s: 0.8,
+                    r: 1.8,
+                },
+                filter: FilterParams {
+                    enabled: false,
+                    ..FilterParams::default()
+                },
                 level_db: -8.0,
                 ..SlotParams::default()
             },
@@ -155,21 +196,41 @@ impl Scene {
         let tri = Slot {
             id: 4,
             name: "Soft Triangle".into(),
-            table: String::new(), sample: String::new(), wavetable: String::new(), name_locked: false,
+            table: String::new(),
+            sample: String::new(),
+            wavetable: String::new(),
+            name_locked: false,
             sound: SlotParams {
                 wave: Waveform::Triangle,
-                amp_env: Env { a: 0.01, d: 0.5, s: 0.6, r: 0.6 },
-                filter: FilterParams { cutoff_hz: 6000.0, env_amount: 0.5, ..FilterParams::default() },
+                amp_env: Env {
+                    a: 0.01,
+                    d: 0.5,
+                    s: 0.6,
+                    r: 0.6,
+                },
+                filter: FilterParams {
+                    cutoff_hz: 6000.0,
+                    env_amount: 0.5,
+                    ..FilterParams::default()
+                },
                 ..SlotParams::default()
             },
         };
         let wt = Slot {
             id: 5,
             name: "AKWF Table".into(),
-            table: "AKWF_bw_saw/AKWF_saw_0001.wav".into(), sample: String::new(), wavetable: String::new(), name_locked: false,
+            table: "AKWF_bw_saw/AKWF_saw_0001.wav".into(),
+            sample: String::new(),
+            wavetable: String::new(),
+            name_locked: false,
             sound: SlotParams {
                 wave: Waveform::Table,
-                amp_env: Env { a: 0.02, d: 0.6, s: 0.7, r: 0.8 },
+                amp_env: Env {
+                    a: 0.02,
+                    d: 0.6,
+                    s: 0.7,
+                    r: 0.8,
+                },
                 ..SlotParams::default()
             },
         };
@@ -177,7 +238,10 @@ impl Scene {
             name: "default".into(),
             description: "Factory scene: every input plays Warm Saw".into(),
             slots: vec![saw, pwm, pad, tri, wt],
-            routes: vec![Route { label: "All inputs".into(), ..Route::default() }],
+            routes: vec![Route {
+                label: "All inputs".into(),
+                ..Route::default()
+            }],
             ..Scene::default()
         }
     }
@@ -198,12 +262,18 @@ impl Scene {
         };
         Scene {
             name: "trillium split".into(),
-            description: "Trillium: pad below C4, lead above, triangle layer; web keys on Warm Saw".into(),
+            description: "Trillium: pad below C4, lead above, triangle layer; web keys on Warm Saw"
+                .into(),
             routes: vec![
                 dev("Trillium low", 0, 59, -12, 1.0, 3),
                 dev("Trillium high", 60, 127, 0, 1.0, 2),
                 dev("Triangle layer", 36, 96, 0, 0.5, 4),
-                Route { label: "Web keyboard".into(), input: "console".into(), slot: 1, ..Route::default() },
+                Route {
+                    label: "Web keyboard".into(),
+                    input: "console".into(),
+                    slot: 1,
+                    ..Route::default()
+                },
             ],
             ..Scene::factory()
         }
@@ -212,12 +282,24 @@ impl Scene {
     /// Sample-instrument demo: piano, GM kit on channel 10, bass, kalimba and pad, one
     /// MIDI channel each; the web keyboard plays the piano.
     pub fn samples_demo() -> Scene {
-        let slots: Vec<Slot> = ["upright-piano", "starter-kit", "picked-bass", "kalimba", "choir-pad"]
-            .iter()
-            .enumerate()
-            .map(|(i, id)| crate::presets::find(id).unwrap().slot((i + 1) as u8))
-            .collect();
-        let ch = |label: &str, channel: u8, slot: u8| Route { label: label.into(), input: "*".into(), channel, slot, ..Route::default() };
+        let slots: Vec<Slot> = [
+            "upright-piano",
+            "starter-kit",
+            "picked-bass",
+            "kalimba",
+            "choir-pad",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, id)| crate::presets::find(id).unwrap().slot((i + 1) as u8))
+        .collect();
+        let ch = |label: &str, channel: u8, slot: u8| Route {
+            label: label.into(),
+            input: "*".into(),
+            channel,
+            slot,
+            ..Route::default()
+        };
         Scene {
             name: "samples".into(),
             description: "Sample instruments: piano ch 1, GM kit ch 10, bass ch 2, kalimba ch 3, pad ch 4; web keys play the piano".into(),
@@ -238,9 +320,20 @@ impl Scene {
     /// "Drum kit" mapping) and play the kit in slot 1; touch or tilt notes on channel 1
     /// play kalimba in slot 2; the web keyboard and the Play pads play the kit.
     pub fn trillium_kit(kit_preset: &str) -> Scene {
-        let kit = crate::presets::find(kit_preset).or_else(|| crate::presets::find("starter-kit")).unwrap();
-        let slots = vec![kit.slot(1), crate::presets::find("kalimba").unwrap().slot(2)];
-        let r = |label: &str, input: &str, channel: u8, slot: u8| Route { label: label.into(), input: input.into(), channel, slot, ..Route::default() };
+        let kit = crate::presets::find(kit_preset)
+            .or_else(|| crate::presets::find("starter-kit"))
+            .unwrap();
+        let slots = vec![
+            kit.slot(1),
+            crate::presets::find("kalimba").unwrap().slot(2),
+        ];
+        let r = |label: &str, input: &str, channel: u8, slot: u8| Route {
+            label: label.into(),
+            input: input.into(),
+            channel,
+            slot,
+            ..Route::default()
+        };
         Scene {
             name: "trillium kit".into(),
             description: "Trillium Zero drum kit: strike down snare, up crash, left kick, right closed hat, forward tom, back open hat (ch 10); touch or tilt notes on ch 1 play kalimba".into(),
@@ -264,7 +357,8 @@ impl Scene {
     pub fn zynaddsubfx() -> Scene {
         Scene {
             name: "zynaddsubfx".into(),
-            description: "ZynAddSubFX synthesizer: pick an instrument from its banks in Sounds & apps".into(),
+            description:
+                "ZynAddSubFX synthesizer: pick an instrument from its banks in Sounds & apps".into(),
             engine: "zynaddsubfx".into(),
             ..Scene::default()
         }
@@ -276,16 +370,25 @@ impl Scene {
 
     pub fn validate(&self) -> Result<(), String> {
         if self.format != SCENE_FORMAT && self.format != crate::legacy::OLD_SCENE_FORMAT {
-            return Err(format!("format must be \"{SCENE_FORMAT}\" (or the older \"{}\")", crate::legacy::OLD_SCENE_FORMAT));
+            return Err(format!(
+                "format must be \"{SCENE_FORMAT}\" (or the older \"{}\")",
+                crate::legacy::OLD_SCENE_FORMAT
+            ));
         }
         if self.version == 0 || self.version > SCENE_VERSION {
-            return Err(format!("unsupported scene version {} (this build reads up to {SCENE_VERSION})", self.version));
+            return Err(format!(
+                "unsupported scene version {} (this build reads up to {SCENE_VERSION})",
+                self.version
+            ));
         }
         if !valid_name(&self.name) {
             return Err("name: letters, digits, space, _ - . only (max 64)".into());
         }
         if !self.engine.is_empty() && !crate::midi_router::ENGINES.contains(&self.engine.as_str()) {
-            return Err(format!("engine must be empty or one of {:?}", crate::midi_router::ENGINES));
+            return Err(format!(
+                "engine must be empty or one of {:?}",
+                crate::midi_router::ENGINES
+            ));
         }
         if self.slots.len() > MAX_SLOTS {
             return Err(format!("at most {MAX_SLOTS} slots"));
@@ -303,13 +406,23 @@ impl Scene {
             }
             seen[s.id as usize] = true;
             if s.wavetable.contains('/') || s.wavetable.contains("..") {
-                return Err(format!("slot {}: wavetable must be a library group name", s.id));
+                return Err(format!(
+                    "slot {}: wavetable must be a library group name",
+                    s.id
+                ));
             }
-            if !s.sample.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            if !s
+                .sample
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
                 return Err(format!("slot {}: sample must be a library bank id", s.id));
             }
             if s.table.contains("..") || s.table.starts_with('/') {
-                return Err(format!("slot {}: table path must be relative to the library", s.id));
+                return Err(format!(
+                    "slot {}: table path must be relative to the library",
+                    s.id
+                ));
             }
         }
         for (i, r) in self.routes.iter().enumerate() {
@@ -333,7 +446,9 @@ impl Scene {
         let mut v = toml::Value::try_from(self).map_err(|e| e.to_string())?;
         tidy_floats(&mut v);
         let body = toml::to_string_pretty(&v).map_err(|e| e.to_string())?;
-        Ok(format!("# Trillium Console scene. Edit in the console or by hand; validated on load.\n{body}"))
+        Ok(format!(
+            "# Trillium Console scene. Edit in the console or by hand; validated on load.\n{body}"
+        ))
     }
 
     pub fn from_toml(s: &str) -> Result<Scene, String> {

@@ -26,16 +26,36 @@ impl Fake {
         let mut files = HashMap::new();
         files.insert(URL.to_string(), MANIFEST.to_vec());
         files.insert(format!("{URL}.minisig"), SIG.as_bytes().to_vec());
-        files.insert("https://example.test/rel/tbased".into(), b"tbased-new\n".to_vec());
-        files.insert("https://example.test/rel/tbasectl".into(), b"tbasectl-new\n".to_vec());
-        Fake { files, healthy: Cell::new(health), restarts: Cell::new(0), log: RefCell::new(vec![]), redirect: false }
+        files.insert(
+            "https://example.test/rel/tbased".into(),
+            b"tbased-new\n".to_vec(),
+        );
+        files.insert(
+            "https://example.test/rel/tbasectl".into(),
+            b"tbasectl-new\n".to_vec(),
+        );
+        Fake {
+            files,
+            healthy: Cell::new(health),
+            restarts: Cell::new(0),
+            log: RefCell::new(vec![]),
+            redirect: false,
+        }
     }
 }
 
 impl Host for Fake {
     fn fetch(&self, url: &str) -> Result<(Vec<u8>, String), String> {
-        let fin = if self.redirect { format!("https://storage.example.test/obj?sig={}&exp=1", url.len()) } else { url.to_string() };
-        self.files.get(url).cloned().map(|b| (b, fin)).ok_or_else(|| format!("404 {url}"))
+        let fin = if self.redirect {
+            format!("https://storage.example.test/obj?sig={}&exp=1", url.len())
+        } else {
+            url.to_string()
+        };
+        self.files
+            .get(url)
+            .cloned()
+            .map(|b| (b, fin))
+            .ok_or_else(|| format!("404 {url}"))
     }
     fn restart(&self) -> Result<(), String> {
         self.restarts.set(self.restarts.get() + 1);
@@ -118,7 +138,10 @@ fn signature_failure_wrong_key() {
 fn signature_failure_blocks_apply() {
     let (c, _r) = ctx("0.1.0", "beta");
     let mut f = Fake::new(vec![]);
-    f.files.insert(format!("{URL}.minisig"), b"untrusted comment: x\nnot a signature\n".to_vec());
+    f.files.insert(
+        format!("{URL}.minisig"),
+        b"untrusted comment: x\nnot a signature\n".to_vec(),
+    );
     assert!(apply(&c, URL, &f, false, "t").is_err());
     assert_eq!(read(&c, "tbased"), "tbased-old\n");
     assert_eq!(f.restarts.get(), 0);
@@ -128,7 +151,10 @@ fn signature_failure_blocks_apply() {
 fn bad_hash_is_refused_and_nothing_installed() {
     let (c, _r) = ctx("0.1.0", "beta");
     let mut f = Fake::new(vec![]);
-    f.files.insert("https://example.test/rel/tbased".into(), b"tbased-evil\n"[..11].to_vec());
+    f.files.insert(
+        "https://example.test/rel/tbased".into(),
+        b"tbased-evil\n"[..11].to_vec(),
+    );
     let e = apply(&c, URL, &f, false, "t").unwrap_err();
     assert!(e.contains("sha256"), "{e}");
     assert_eq!(read(&c, "tbased"), "tbased-old\n");
@@ -139,7 +165,10 @@ fn bad_hash_is_refused_and_nothing_installed() {
 fn wrong_size_is_refused() {
     let (c, _r) = ctx("0.1.0", "beta");
     let mut f = Fake::new(vec![]);
-    f.files.insert("https://example.test/rel/tbasectl".into(), b"short".to_vec());
+    f.files.insert(
+        "https://example.test/rel/tbasectl".into(),
+        b"short".to_vec(),
+    );
     assert!(apply(&c, URL, &f, false, "t").unwrap_err().contains("size"));
 }
 
@@ -158,21 +187,28 @@ fn downgrade_is_refused_unless_explicit() {
 fn same_version_is_up_to_date() {
     let (c, _r) = ctx("9.9.9-test.1", "beta");
     let f = Fake::new(vec![]);
-    assert_eq!(apply(&c, URL, &f, false, "t").unwrap(), Outcome::UpToDate("9.9.9-test.1".into()));
+    assert_eq!(
+        apply(&c, URL, &f, false, "t").unwrap(),
+        Outcome::UpToDate("9.9.9-test.1".into())
+    );
     assert_eq!(f.restarts.get(), 0);
 }
 
 #[test]
 fn stable_unit_refuses_beta_release() {
     let (c, _r) = ctx("0.1.0", "stable");
-    assert!(apply(&c, URL, &Fake::new(vec![]), false, "t").unwrap_err().contains("follows stable"));
+    assert!(apply(&c, URL, &Fake::new(vec![]), false, "t")
+        .unwrap_err()
+        .contains("follows stable"));
 }
 
 #[test]
 fn image_too_old_is_refused() {
     let (mut c, _r) = ctx("0.1.0", "beta");
     c.image_version = Some("0.2.0".into());
-    assert!(apply(&c, URL, &Fake::new(vec![]), false, "t").unwrap_err().contains("needs image"));
+    assert!(apply(&c, URL, &Fake::new(vec![]), false, "t")
+        .unwrap_err()
+        .contains("needs image"));
 }
 
 #[test]
@@ -180,7 +216,13 @@ fn apply_swaps_and_keeps_prev() {
     let (c, _r) = ctx("0.1.0", "beta");
     let f = Fake::new(vec![true]);
     let o = apply(&c, URL, &f, false, "t").unwrap();
-    assert_eq!(o, Outcome::Installed { from: "0.1.0".into(), to: "9.9.9-test.1".into() });
+    assert_eq!(
+        o,
+        Outcome::Installed {
+            from: "0.1.0".into(),
+            to: "9.9.9-test.1".into()
+        }
+    );
     assert_eq!(read(&c, "tbased"), "tbased-new\n");
     assert_eq!(read(&c, "tbased.prev"), "tbased-old\n");
     assert_eq!(read(&c, "tbasectl.prev"), "tbasectl-old\n");
@@ -207,7 +249,10 @@ fn explicit_rollback_restores_prev() {
     let (c, _r) = ctx("0.1.0", "beta");
     let f = Fake::new(vec![]);
     apply(&c, URL, &f, false, "t").unwrap();
-    assert_eq!(rollback(&c, &f, "t").unwrap(), Outcome::RolledBack { to: "0.1.0".into() });
+    assert_eq!(
+        rollback(&c, &f, "t").unwrap(),
+        Outcome::RolledBack { to: "0.1.0".into() }
+    );
     assert_eq!(read(&c, "tbased"), "tbased-old\n");
     assert_eq!(read(&c, "tbasectl"), "tbasectl-old\n");
 }
@@ -240,7 +285,10 @@ fn check_records_offer() {
     let (c, _r) = ctx("0.1.0", "beta");
     let o = check(&c, URL, &Fake::new(vec![]), "t").unwrap().unwrap();
     assert_eq!(o.version, "9.9.9-test.1");
-    assert_eq!(State::load(&c.state_dir).available.unwrap().version, "9.9.9-test.1");
+    assert_eq!(
+        State::load(&c.state_dir).available.unwrap().version,
+        "9.9.9-test.1"
+    );
 }
 
 #[test]
@@ -260,7 +308,16 @@ fn windows_and_versions() {
     assert!(!in_window("03:00-05:00", 5 * 60).unwrap());
     assert!(in_window("23:00-01:00", 30).unwrap());
     assert!(in_window("nope", 0).is_err());
-    assert_eq!(cmp_versions("0.4.0-beta.2", "0.4.0-beta.1").unwrap(), Ordering::Greater);
-    assert_eq!(cmp_versions("0.4.0", "0.4.0-beta.9").unwrap(), Ordering::Greater);
-    assert_eq!(sibling_url("https://h/a/b/manifest.json", "tbased"), "https://h/a/b/tbased");
+    assert_eq!(
+        cmp_versions("0.4.0-beta.2", "0.4.0-beta.1").unwrap(),
+        Ordering::Greater
+    );
+    assert_eq!(
+        cmp_versions("0.4.0", "0.4.0-beta.9").unwrap(),
+        Ordering::Greater
+    );
+    assert_eq!(
+        sibling_url("https://h/a/b/manifest.json", "tbased"),
+        "https://h/a/b/tbased"
+    );
 }

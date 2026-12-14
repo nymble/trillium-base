@@ -25,7 +25,14 @@ pub enum Warp {
 }
 
 impl Warp {
-    pub const ALL: [Warp; 6] = [Warp::None, Warp::Bend, Warp::Sync, Warp::Mirror, Warp::Asym, Warp::Fold];
+    pub const ALL: [Warp; 6] = [
+        Warp::None,
+        Warp::Bend,
+        Warp::Sync,
+        Warp::Mirror,
+        Warp::Asym,
+        Warp::Fold,
+    ];
 }
 
 /// ADSR in seconds (sustain is a level 0..1).
@@ -39,7 +46,12 @@ pub struct Env {
 
 impl Default for Env {
     fn default() -> Self {
-        Env { a: 0.001, d: 0.3, s: 0.7, r: 0.4 }
+        Env {
+            a: 0.001,
+            d: 0.3,
+            s: 0.7,
+            r: 0.4,
+        }
     }
 }
 
@@ -72,7 +84,14 @@ pub struct FilterParams {
 
 impl Default for FilterParams {
     fn default() -> Self {
-        FilterParams { enabled: true, cutoff_hz: 4000.0, resonance: 0.15, env_amount: 1.5, key_track: 0.5, vel_amount: 1.0 }
+        FilterParams {
+            enabled: true,
+            cutoff_hz: 4000.0,
+            resonance: 0.15,
+            env_amount: 1.5,
+            key_track: 0.5,
+            vel_amount: 1.0,
+        }
     }
 }
 
@@ -130,7 +149,12 @@ impl Default for SlotParams {
             vel_to_amp: 0.8,
             amp_env: Env::default(),
             filter: FilterParams::default(),
-            filter_env: Env { a: 0.005, d: 0.4, s: 0.2, r: 0.4 },
+            filter_env: Env {
+                a: 0.005,
+                d: 0.4,
+                s: 0.2,
+                r: 0.4,
+            },
             position: 0.0,
             pos_env: 0.0,
             pos_lfo: 0.0,

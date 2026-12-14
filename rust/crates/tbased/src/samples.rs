@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use tbase_synth::{sampler, Instrument};
 use serde::{Deserialize, Serialize};
+use tbase_synth::{sampler, Instrument};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -40,7 +40,10 @@ pub struct SampleLib {
 
 impl SampleLib {
     pub fn new(root: PathBuf) -> SampleLib {
-        SampleLib { root, cache: Mutex::new(HashMap::new()) }
+        SampleLib {
+            root,
+            cache: Mutex::new(HashMap::new()),
+        }
     }
 
     pub fn banks(&self) -> Vec<Bank> {
@@ -69,12 +72,17 @@ impl SampleLib {
         if let Some(i) = self.cache.lock().unwrap().get(id) {
             return Ok(i.clone());
         }
-        let b = self.bank(id).ok_or_else(|| format!("sample bank \"{id}\" is not installed (run scripts/fetch-samples.sh)"))?;
+        let b = self.bank(id).ok_or_else(|| {
+            format!("sample bank \"{id}\" is not installed (run scripts/fetch-samples.sh)")
+        })?;
         if b.sfz.contains("..") || b.sfz.starts_with('/') {
             return Err("bad sfz path in index".into());
         }
         let inst = Arc::new(sampler::load_sfz(&self.root.join(&b.sfz))?);
-        self.cache.lock().unwrap().insert(id.to_string(), inst.clone());
+        self.cache
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), inst.clone());
         Ok(inst)
     }
 }

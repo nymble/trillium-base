@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Paul Lambert -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+<!-- Trillium Base safe-mode recovery page. Served inline by tbased at /recovery.
+     Zero dependencies: no app.js, no stylesheet, no fonts, no images. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovery · Trillium Base</title>
+<style>
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: #111; color: #e8e8e8; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { color: #aaa; margin: 6px 0 14px; }
+  .card { background: #1c1c1c; border: 1px solid #2c2c2c; border-radius: 10px; padding: 14px; margin: 12px 0; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1 1 220px; }
+  b { display: block; }
+  small { color: #999; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid #444; background: #0c0c0c; color: inherit; font: inherit; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid #555; background: #2a2a2a; color: inherit; font: inherit; cursor: pointer; }
+  button.warn { border-color: #8a5a00; }
+  button:disabled { opacity: 0.55; cursor: progress; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #0c0c0c; border-radius: 8px; padding: 10px; min-height: 3em; font-size: 12.5px; }
+  a { color: #8ab4ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Trillium Base recovery</h1>
+  <p>Safe mode for the console. Each action asks before it runs and needs the console token. None of them reboots the unit or changes a volume.</p>
+
+  <div class="card">
+    <label for="tok"><b>Console token</b><small>Filled in from this browser if it is already paired. On the unit: <code>tbasectl pair</code>.</small></label>
+    <input id="tok" type="password" autocomplete="off" spellcheck="false">
+  </div>
+
+  <div class="card row"><div class="grow"><b>Check daemon health</b><small>Asks the console for its version and audio backend.</small></div><button data-act="health">Check</button></div>
+  <div class="card row"><div class="grow"><b>Reset stuck enrollment</b><small>Clears any pending setup code. Paired devices stay paired.</small></div><button data-act="enrollment" class="warn">Reset</button></div>
+  <div class="card row"><div class="grow"><b>Bypass EQ to flat</b><small>Turns every Output chain off; saved bands stay, volumes are untouched.</small></div><button data-act="eq" class="warn">Bypass</button></div>
+  <div class="card row"><div class="grow"><b>Stop scans and drive tests</b><small>Cancels a running library scan and any drive test.</small></div><button data-act="scans" class="warn">Stop</button></div>
+  <div class="card row"><div class="grow"><b>Restart console service</b><small>Stops tbased cleanly; systemd starts it again in a few seconds. The synth goes quiet briefly.</small></div><button data-act="restart" class="warn">Restart</button></div>
+  <div class="card row"><div class="grow"><b>Roll back to the previous build</b><small>Swaps in tbased.prev and restarts. Refused if there is no usable previous build.</small></div><button data-act="rollback" class="warn">Roll back</button></div>
+
+  <pre id="out" role="status" aria-live="polite">Ready.</pre>
+  <p><a href="/">Back to the console</a></p>
+</main>
+<script>
+(function () {
+  "use strict";
+  var API = "/api/v1";
+  var tok = document.getElementById("tok");
+  var out = document.getElementById("out");
+  try { tok.value = localStorage.getItem("tbase.token") || ""; } catch (e) { /* storage unavailable */ }
+  function say(msg) { out.textContent = new Date().toLocaleTimeString() + "  " + msg; }
+  function call(method, path, timeoutMs) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, timeoutMs || 12000);
+    var headers = { "Content-Type": "application/json" };
+    if (tok.value.trim()) headers["Authorization"] = "Bearer " + tok.value.trim();
+    return fetch(API + path, { method: method, headers: headers, body: method === "GET" ? undefined : "{}", signal: ctl.signal, cache: "no-store" })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var data; try { data = JSON.parse(t); } catch (e) { data = { text: t }; }
+          if (!r.ok) throw new Error((data && data.error) || ("HTTP " + r.status));
+          return data;
+        });
+      }, function (e) { throw new Error(e.name === "AbortError" ? "no answer within " + Math.round((timeoutMs || 12000) / 1000) + " s" : e.message); })
+      .finally(function () { clearTimeout(timer); });
+  }
+  function waitBack(tries) {
+    setTimeout(function () {
+      call("GET", "/info", 3000).then(function (i) { say("Console is back: " + i.version + " (" + (i.commit || "").slice(0, 7) + ")."); },
+        function () { if (tries > 0) { say("Waiting for the console to come back..."); waitBack(tries - 1); } else say("The console has not come back after 90 s. Power-cycle the unit, or boot the SD rescue card."); });
+    }, 3000);
+  }
+  var ACTS = {
+    health: { ask: null, run: function () { return call("GET", "/info").then(function (i) { return "Healthy: " + i.product + " " + i.version + ", audio " + i.audio_backend + "."; }); } },
+    enrollment: { ask: "Clear any pending setup code?", run: function () { return call("POST", "/recovery/reset/enrollment").then(function (r) { return "Enrollment reset: removed " + (r.result.removed.length || "no") + " code file(s)."; }); } },
+    eq: { ask: "Turn every EQ Output chain off (bypass to flat)?", run: function () { return call("POST", "/recovery/reset/eq").then(function (r) { return "EQ bypassed: " + (r.result.bypassed.join(", ") || "nothing was on") + "."; }); } },
+    scans: { ask: "Stop a running library scan and any drive test?", run: function () {
+      return call("POST", "/recovery/reset/scans").then(function (a) { return call("POST", "/recovery/reset/drivetest").then(function (b) { return "Scans: music " + a.result.music + ", spoken " + a.result.spoken + ". Drive test: " + (b.result.aborted ? "stopped" : "none running") + "."; }); }); } },
+    restart: { ask: "Restart the console service now?", run: function () { return call("POST", "/recovery/restart").then(function () { waitBack(30); return "Restarting..."; }); } },
+    rollback: { ask: "Roll back to the previous build and restart?", run: function () { return call("POST", "/recovery/rollback").then(function () { waitBack(30); return "Rolled back; restarting..."; }); } }
+  };
+  var busy = false;
+  Array.prototype.forEach.call(document.querySelectorAll("button[data-act]"), function (b) {
+    b.addEventListener("click", function () {
+      var a = ACTS[b.dataset.act];
+      if (busy || !a) return;
+      if (a.ask && !confirm(a.ask)) return;
+      busy = true; b.disabled = true; say("Working...");
+      a.run().then(say, function (e) { say("Failed: " + e.message); }).finally(function () { busy = false; b.disabled = false; });
+    });
+  });
+})();
+</script>
+</body>
+</html>

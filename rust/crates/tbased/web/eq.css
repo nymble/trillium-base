@@ -35,3 +35,14 @@
 .eq-text { width: 100%; box-sizing: border-box; resize: vertical; }
 .eq-meas td { vertical-align: top; }
 .eq-meas .nowrap { white-space: nowrap; }
+.eq-cal-get { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px 14px; margin: 8px 0 10px; }
+.eq-cal-box { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.eq-cal-box .input.mono { width: 110px; }
+.eq-cal-msg.bad { color: var(--meter); }
+.eq-meas tr.sel td { background: var(--panel-deep); }
+.eq-cal-view { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.eq-cal-view h4 { margin: 0; }
+.eq-cal-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 14px; margin: 8px 0 10px; }
+.eq-cal-stats .lbl { display: block; }
+.eq-cal-raw { max-height: 260px; overflow: auto; margin-top: 6px; }
+.eq-cal-raw td, .eq-cal-raw th { padding: 2px 12px; text-align: right; }

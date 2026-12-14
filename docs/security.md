@@ -64,7 +64,7 @@ There is no host firewall on either.
 | DNS rebinding (a hostile name re-pointed at the unit) | **New:** requests whose `Host` is not an IP, a single-label name, the unit's own name or a private suffix (`.local`, `.lan`, `.home.arpa`, `.internal`, `.ts.net`, `.localdomain`) get 403. `TBASE_ALLOWED_HOSTS` adds names | Closed for the API and the static files |
 | Clickjacking, MIME sniffing, referrer leaks | **New:** `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses | Closed |
 | Script injection into the console page steals the token from `localStorage` | The page has one external script and no inline script, but there is no Content-Security-Policy and 17 `innerHTML` assignments | **Open (S6)**: add a CSP and review the `innerHTML` uses |
-| Pairing-code brute force | 8 characters from 36 (2.8e12), 5 minutes, single use, destroyed after 5 wrong tries, 0.7 s delay per miss | Strong. A LAN attacker can burn a code during the window (nuisance, not a break-in) |
+| Pairing-code brute force | 8 characters from 31 (8.5e11), 5 minutes, single use, 0.7 s delay per miss; 5 misses lock out that address for 10 minutes, 20 misses in total burn the code. See [enrollment.md](enrollment.md) | Strong. A LAN attacker spread over many addresses can still burn a code (nuisance, not a break-in) |
 | What a stolen token allows | Change sound, routing, settings and scenes, record, switch SSH and the AirPlay services (`sudo -n systemctl`), **set the recording folder to any path `lab` can write** (WAV files and `record.toml`), start Faust and SuperCollider | Medium (S4, S9) |
 | One shared token, no expiry, no per-device revoke | `pair --rotate` replaces it for everyone | **Open (S7)** |
 
@@ -78,7 +78,7 @@ the same request with the page's own origin returns 200; a WebSocket upgrade wit
 
 | Area | Threat | Today | Verdict |
 | --- | --- | --- | --- |
-| QR pairing | Shoulder-surfing the HDMI code | Valid 5 minutes, once; the token is never in the QR or on screen | Acceptable; HDMI shows a fresh code on every boot, so a unit in a public space should not |
+| QR pairing | Shoulder-surfing the HDMI code | Valid 5 minutes, once; the token is never in the QR or on screen | Acceptable; HDMI shows a fresh code on every boot, so a unit in a public space should not. State machine, key handling and recovery: [enrollment.md](enrollment.md) |
 | BLE MIDI | Anyone in range pairs during the window and sends notes or SysEx | "Just works" pairing (no passkey), window time-boxed (default 10 minutes), adapter off in the image | **Open (S5)**: a bonded device stays bonded and can reconnect later; there is no list of bonds or way to remove one in the console. Require numeric comparison where the central supports it |
 | AirPlay receiver | LAN device plays at will | No password; default volume -24 dB, DAC and master limits still apply | **Open (S2)**: ship a password option and make the receiver off by default on the lab unit as it is in the image |
 | mDNS | Unit announces name, product, version, device id | Useful for discovery, gives an attacker the version | Accept; move the device id out of the TXT record later |
@@ -130,7 +130,7 @@ decision from the owner; **IT** goes to IT Department.
 | S10 | No dependency policy in CI | Low | **next**: run `tools/sbom.sh` and `cargo deny check` in CI (see `sbom/README.md`) |
 | S11 | No host firewall | Medium on a shared LAN | **IT**: nftables baseline allowing 22, 8410, 5353 (and 7000, 319, 320 only if AirPlay is on) from the LAN only |
 | S12 | Unneeded services and packages on the lab unit (cups, ModemManager, nfs-blkmap, lightdm, udisks2, wide-area mDNS, X11 forwarding) | Medium | **IT**: disable or remove; the image does not have them |
-| S13 | The pair-code failure counter is global, so a LAN attacker can keep a code from being used | Low | **next**: count per source address, keep the global limit as a backstop |
+| S13 | The pair-code failure counter was global, so a LAN attacker could keep a code from being used | Low | **fixed**: per-address limit (5, then 10-minute lockout) with the per-code limit (20) as backstop; [enrollment.md](enrollment.md) |
 | S14 | The image carries tools a music server does not need (`binutils`, `curl`, `wget`, `flashrom`, `stress-ng`, `nano`, `net-tools`, cloud-init and Python 3) | Low | **next**: drop `flashrom`, `binutils`, `net-tools`; keep `curl` only if a feature needs it; confirm cloud-init and Python are needed after first boot |
 
 ## Fixed in this change

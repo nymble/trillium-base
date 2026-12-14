@@ -17,3 +17,6 @@ symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "a
 # BSD-3-Clause, pure Rust (libopus port). Used with the `ogg` crate to play .opus files.
 ogg = "0.9"
 opus-rs = "0.1.42"
+
+[lints]
+workspace = true

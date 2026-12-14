@@ -41,11 +41,11 @@ PI="$OUT/trillium-base-$IMGVER"
 have() { command -v "$1" >/dev/null 2>&1; }
 note() { echo "[sbom] $*"; }
 
-# 1. Rust workspace. pilabd depends on the other two crates, so its SBOM covers the tree.
+# 1. Rust workspace. tbased depends on the other crates, so its SBOM covers the tree.
 if have cargo-cyclonedx; then
   note "Rust: cargo cyclonedx (target $TARGET)"
   (cd rust && cargo cyclonedx --format json --spec-version 1.5 --override-filename sbom-tmp --target "$TARGET" >/dev/null)
-  mv rust/crates/pilabd/sbom-tmp.json "$P-rust.cdx.json"
+  mv rust/crates/tbased/sbom-tmp.json "$P-rust.cdx.json"
   rm -f rust/crates/*/sbom-tmp.json
 else
   note "cargo-cyclonedx not found: skipping the Rust SBOM"

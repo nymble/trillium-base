@@ -4,11 +4,13 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"))
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
 }
 
 pub fn expand(p: &str) -> PathBuf {
@@ -33,9 +35,21 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// Replace a rebuildable cache file without forcing it to the card: temp file and rename,
+/// no fsync. A power cut may lose the newest copy (it is rebuilt), never tear it. Use
+/// write_atomic for settings, tokens and anything the owner made.
+pub fn write_atomic_cache(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path)
+}
+
 /// Keep a copy of a config file that failed to parse before it is replaced by defaults.
 pub fn keep_bad_copy(path: &Path) -> Option<PathBuf> {
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let name = format!("{}.bad-{stamp}", path.file_name()?.to_string_lossy());
     let dest = path.with_file_name(name);
     fs::copy(path, &dest).ok().map(|_| dest)
@@ -53,12 +67,20 @@ impl Paths {
         // leave a symlink under the old name.
         let moved = tbase_core::legacy::migrate_dirs(&home());
         if !moved.is_empty() {
-            eprintln!("tbased: moved data from the old pilab directories to trillium-base in {moved:?}");
+            eprintln!(
+                "tbased: moved data from the old pilab directories to trillium-base in {moved:?}"
+            );
         }
         let config = config.unwrap_or_else(|| {
-            std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".config")).join(tbase_core::legacy::DIR)
+            std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home().join(".config"))
+                .join(tbase_core::legacy::DIR)
         });
-        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/share")).join(tbase_core::legacy::DIR);
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".local/share"))
+            .join(tbase_core::legacy::DIR);
         Paths { config, data }
     }
     pub fn token(&self) -> PathBuf {
@@ -142,12 +164,7 @@ pub fn write_new_token(path: &Path) -> std::io::Result<String> {
         let _ = fs::set_permissions(d, fs::Permissions::from_mode(0o700));
     }
     let t = random_hex(24)?;
-    let tmp = path.with_extension("tmp");
-    {
-        let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-        writeln!(f, "{t}")?;
-    }
-    fs::rename(&tmp, path)?;
+    crate::enroll::atomic_write(path, format!("{t}\n").as_bytes(), 0o600)?;
     Ok(t)
 }
 
@@ -163,7 +180,9 @@ pub fn device_id() -> String {
 }
 
 pub fn hostname() -> String {
-    fs::read_to_string("/proc/sys/kernel/hostname").map(|s| s.trim().to_string()).unwrap_or_else(|_| "pilab".into())
+    fs::read_to_string("/proc/sys/kernel/hostname")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|_| "pilab".into())
 }
 
 /// Constant-time string comparison for tokens.

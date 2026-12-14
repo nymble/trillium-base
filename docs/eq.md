@@ -113,6 +113,8 @@ trillium-base eq on ID | off ID | check ID  # check exits non-zero if anything f
 trillium-base eq import ID filter.txt [--add]; trillium-base eq export ID
 trillium-base eq tap [source|heard]
 trillium-base eq mic; trillium-base eq cal import FILE.txt [--angle 0|90]
+trillium-base eq cal fetch 722-1506         # both UMIK-1 files from miniDSP (needs the internet)
+trillium-base eq cal show ID [--points|--json]; trillium-base eq cal list | rm ID
 trillium-base eq measure KEY left --yes [--through-chain] [--cal ID] [--position TEXT]
 trillium-base eq measurements [show ID | rm ID]
 ```
@@ -131,7 +133,8 @@ Every command checks its input and says what is wrong; the service checks it aga
 | POST | `/eq/outputs/{id}/check` | Checks: unit, nodes, links, settings applied |
 | PUT | `/eq/tap` | `{tap: "source"\|"heard"}` |
 | GET | `/eq/mic` | Capture sources, UMIK-1 present, calibration files |
-| POST / GET / DELETE | `/eq/calibration`, `/eq/calibration/{id}` | Import (`{text, orientation}`), read, delete |
+| POST / GET / DELETE | `/eq/calibration`, `/eq/calibration/{id}` | Import (`{text, orientation}`), review (serial, angle, sensitivity_db, range, min/max dB, header lines, points), delete |
+| POST | `/eq/calibration/fetch` | `{serial}`: download and import the UMIK-1's 0° and 90° files from miniDSP (the owner's request; refused in offline mode) |
 | GET / POST | `/eq/measure` | Job state / start (`confirm: true` required) |
 | POST | `/eq/measure/cancel` | Stop a running measurement |
 | GET / DELETE | `/eq/measurements`, `/eq/measurements/{id}` | Saved results |
@@ -156,3 +159,7 @@ loopback microphone; nothing reaches a speaker):
 
 The measurement path was checked end to end through a loopback with a synthetic calibration file: the saved curve plus the
 calibration curve was flat within 0.7 dB from 30 Hz to 16 kHz once the loopback had settled (its first minute or so is not flat).
+
+## Microphone calibration (console)
+
+Settings, Output chain, Measure a speaker, Microphone calibration. Two ways in, side by side: **Fetch a UMIK-1 file by serial** (type the 7-digit serial printed on the mic, like 722-1506; both the 0° and 90° files are downloaded from miniDSP, checked, and stored under `~/.config/trillium-base/eq/calibration/`; an HTML "no data" page or a file for another serial is refused) and **Import a calibration file** (choose a file, pick 0° or 90°, Import; works offline). Each stored file has **Review**: serial, angle, sensitivity factor, range, correction min/max, point count, the curve on the same log-frequency grid as the EQ plot (with the other angle as a comparison when both exist) and the raw frequency/dB table. Nothing here changes a level or plays a sound.

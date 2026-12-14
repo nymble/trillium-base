@@ -20,7 +20,15 @@ pub struct CompiledRoute {
 
 impl Default for CompiledRoute {
     fn default() -> Self {
-        CompiledRoute { port_mask: 0, channel: 0, note_lo: 0, note_hi: 127, transpose: 0, vel_scale: 1.0, slot: 0 }
+        CompiledRoute {
+            port_mask: 0,
+            channel: 0,
+            note_lo: 0,
+            note_hi: 127,
+            transpose: 0,
+            vel_scale: 1.0,
+            slot: 0,
+        }
     }
 }
 
@@ -40,7 +48,10 @@ pub struct RouteTable {
 
 impl Default for RouteTable {
     fn default() -> Self {
-        RouteTable { routes: [CompiledRoute::default(); MAX_ROUTES], n: 0 }
+        RouteTable {
+            routes: [CompiledRoute::default(); MAX_ROUTES],
+            n: 0,
+        }
     }
 }
 
@@ -88,7 +99,11 @@ impl RouteTable {
             if !(0..=127).contains(&n) {
                 continue;
             }
-            out[k] = Hit { slot: r.slot, note: n as u8, vel_scale: r.vel_scale };
+            out[k] = Hit {
+                slot: r.slot,
+                note: n as u8,
+                vel_scale: r.vel_scale,
+            };
             k += 1;
         }
         k

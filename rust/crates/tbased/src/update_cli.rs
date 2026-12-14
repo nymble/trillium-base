@@ -15,7 +15,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tbase_core::settings::Settings;
 use tbase_core::update::{self, Ctx, Host, Outcome};
 
-pub const USAGE: &str = "update [status | check | apply | rollback | auto] [--source URL [--allow-http]] [--json]";
+pub const USAGE: &str =
+    "update [status | check | apply | rollback | auto] [--source URL [--allow-http]] [--json]";
 
 /// The version this build reports; `TBASE_VERSION` at build time overrides the crate
 /// version (used for test releases).
@@ -29,26 +30,40 @@ fn home() -> PathBuf {
 }
 
 pub fn state_dir() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/share")).join("trillium-base/updates")
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".local/share"))
+        .join("trillium-base/updates")
 }
 
 /// Updates always install into ~/.local/bin (the image's unit prefers it over /usr/local/bin).
 fn bin_dir() -> PathBuf {
-    std::env::var_os("TBASE_BIN_DIR").map(PathBuf::from).unwrap_or_else(|| home().join(".local/bin"))
+    std::env::var_os("TBASE_BIN_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".local/bin"))
 }
 
 fn settings(config_dir: &std::path::Path) -> Settings {
-    std::fs::read_to_string(config_dir.join("settings.toml")).ok().and_then(|s| Settings::from_toml(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(config_dir.join("settings.toml"))
+        .ok()
+        .and_then(|s| Settings::from_toml(&s).ok())
+        .unwrap_or_default()
 }
 
 pub fn image_version() -> Option<String> {
     let s = std::fs::read_to_string("/etc/trillium-release").ok()?;
-    s.lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim().trim_matches('"').to_string()).filter(|v| !v.is_empty())
+    s.lines()
+        .find_map(|l| l.strip_prefix("VERSION_ID="))
+        .map(|v| v.trim().trim_matches('"').to_string())
+        .filter(|v| !v.is_empty())
 }
 
 /// UTC, RFC 3339, from the system clock.
 pub fn now_utc() -> String {
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0) as i64;
     let (days, sod) = (t.div_euclid(86_400), t.rem_euclid(86_400));
     // Civil-from-days (Howard Hinnant's algorithm).
     let z = days + 719_468;
@@ -60,7 +75,12 @@ pub fn now_utc() -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", sod / 3600, sod % 3600 / 60, sod % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        sod / 3600,
+        sod % 3600 / 60,
+        sod % 60
+    )
 }
 
 fn local_minute_of_day() -> u32 {
@@ -86,8 +106,22 @@ impl Host for CurlHost {
         }
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let tmp = self.dir.join(format!("download.{}", std::process::id()));
-        let mut c = crate::net::curl(&self.settings, tbase_core::netpolicy::Feature::Updates, false)?;
-        c.args(["-fsSL", "--connect-timeout", "15", "--max-time", "600", "--retry", "2", "-A", &format!("trillium-base-updater/{VERSION}")]);
+        let mut c = crate::net::curl(
+            &self.settings,
+            tbase_core::netpolicy::Feature::Updates,
+            false,
+        )?;
+        c.args([
+            "-fsSL",
+            "--connect-timeout",
+            "15",
+            "--max-time",
+            "600",
+            "--retry",
+            "2",
+            "-A",
+            &format!("trillium-base-updater/{VERSION}"),
+        ]);
         if !self.allow_http {
             c.args(["--proto", "=https", "--proto-redir", "=https", "--tlsv1.2"]);
         }
@@ -98,7 +132,11 @@ impl Host for CurlHost {
         let o = c.output().map_err(|e| format!("curl: {e}"))?;
         if !o.status.success() {
             let _ = std::fs::remove_file(&tmp);
-            return Err(format!("download failed ({}): {url}: {}", o.status, String::from_utf8_lossy(&o.stderr).trim()));
+            return Err(format!(
+                "download failed ({}): {url}: {}",
+                o.status,
+                String::from_utf8_lossy(&o.stderr).trim()
+            ));
         }
         let b = std::fs::read(&tmp).map_err(|e| e.to_string());
         let _ = std::fs::remove_file(&tmp);
@@ -106,8 +144,18 @@ impl Host for CurlHost {
     }
     fn restart(&self) -> Result<(), String> {
         // Only the console's own user service; never tbase-mpd or anything else.
-        let o = Command::new("systemctl").args(["--user", "restart", "tbased.service"]).output().map_err(|e| e.to_string())?;
-        if o.status.success() { Ok(()) } else { Err(format!("systemctl restart tbased: {}", String::from_utf8_lossy(&o.stderr).trim())) }
+        let o = Command::new("systemctl")
+            .args(["--user", "restart", "tbased.service"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if o.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "systemctl restart tbased: {}",
+                String::from_utf8_lossy(&o.stderr).trim()
+            ))
+        }
     }
     fn healthy(&self, timeout: Duration) -> bool {
         let end = Instant::now() + timeout;
@@ -123,7 +171,11 @@ impl Host for CurlHost {
     fn log(&self, line: &str) {
         eprintln!("{line}");
         let _ = std::fs::create_dir_all(&self.dir);
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join("update.log")) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.dir.join("update.log"))
+        {
             let _ = writeln!(f, "{} {line}", now_utc());
         }
     }
@@ -131,9 +183,13 @@ impl Host for CurlHost {
 
 fn probe(port: u16) -> bool {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else { return false };
+    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
+        return false;
+    };
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-    if s.write_all(b"GET / HTTP/1.0\r\nHost: localhost\r\n\r\n").is_err() {
+    if s.write_all(b"GET / HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .is_err()
+    {
         return false;
     }
     let mut buf = [0u8; 16];
@@ -146,7 +202,12 @@ fn probe(port: u16) -> bool {
 fn lock(dir: &std::path::Path) -> Result<std::fs::File, String> {
     use std::os::unix::io::AsRawFd;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("lock")).map_err(|e| e.to_string())?;
+    let f = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("lock"))
+        .map_err(|e| e.to_string())?;
     if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return Err("another update is running".into());
     }
@@ -183,7 +244,12 @@ pub fn run(args: &[&str], config_dir: &std::path::Path, port: u16) -> i32 {
     let s = all.updates.clone();
     let source = source.unwrap_or_else(|| s.source.clone());
     let dir = state_dir();
-    let host = CurlHost { settings: all, allow_http, port, dir: dir.clone() };
+    let host = CurlHost {
+        settings: all,
+        allow_http,
+        port,
+        dir: dir.clone(),
+    };
     let ctx = Ctx {
         bin_dir: bin_dir(),
         state_dir: dir.clone(),
@@ -213,24 +279,72 @@ pub fn run(args: &[&str], config_dir: &std::path::Path, port: u16) -> i32 {
             if json {
                 println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
-                println!("installed  {VERSION}{}", image_version().map(|i| format!(" (image {i})")).unwrap_or_default());
-                println!("channel    {}   mode {}   window {}", s.channel, s.mode, if s.window.is_empty() { "any time" } else { &s.window });
+                println!(
+                    "installed  {VERSION}{}",
+                    image_version()
+                        .map(|i| format!(" (image {i})"))
+                        .unwrap_or_default()
+                );
+                println!(
+                    "channel    {}   mode {}   window {}",
+                    s.channel,
+                    s.mode,
+                    if s.window.is_empty() {
+                        "any time"
+                    } else {
+                        &s.window
+                    }
+                );
                 println!("source     {}", s.source);
-                println!("available  {}", st.available.as_ref().map(|o| o.version.as_str()).unwrap_or("—"));
-                println!("checked    {}", if st.last_check.is_empty() { "never" } else { &st.last_check });
+                println!(
+                    "available  {}",
+                    st.available
+                        .as_ref()
+                        .map(|o| o.version.as_str())
+                        .unwrap_or("—")
+                );
+                println!(
+                    "checked    {}",
+                    if st.last_check.is_empty() {
+                        "never"
+                    } else {
+                        &st.last_check
+                    }
+                );
                 if let Some(r) = &st.last_result {
-                    println!("last       {} {} at {}: {}", r.action, if r.ok { "ok" } else { "FAILED" }, r.at, r.message);
+                    println!(
+                        "last       {} {} at {}: {}",
+                        r.action,
+                        if r.ok { "ok" } else { "FAILED" },
+                        r.at,
+                        r.message
+                    );
                 }
                 println!("log        {}", dir.join("update.log").display());
             }
             0
         }
-        ["check"] => report(lock(&dir).and_then(|_l| update::check(&ctx, &source, &host, &now_utc())).map(|o| match o {
-            Some(o) => format!("{} ({}) is available; installed {VERSION}.", o.version, o.channel),
-            None => format!("Up to date ({VERSION})."),
-        })),
-        ["apply"] => report(lock(&dir).and_then(|_l| update::apply(&ctx, &source, &host, false, &now_utc())).map(|o| describe(&o))),
-        ["rollback"] => report(lock(&dir).and_then(|_l| update::rollback(&ctx, &host, &now_utc())).map(|o| describe(&o))),
+        ["check"] => report(
+            lock(&dir)
+                .and_then(|_l| update::check(&ctx, &source, &host, &now_utc()))
+                .map(|o| match o {
+                    Some(o) => format!(
+                        "{} ({}) is available; installed {VERSION}.",
+                        o.version, o.channel
+                    ),
+                    None => format!("Up to date ({VERSION})."),
+                }),
+        ),
+        ["apply"] => report(
+            lock(&dir)
+                .and_then(|_l| update::apply(&ctx, &source, &host, false, &now_utc()))
+                .map(|o| describe(&o)),
+        ),
+        ["rollback"] => report(
+            lock(&dir)
+                .and_then(|_l| update::rollback(&ctx, &host, &now_utc()))
+                .map(|o| describe(&o)),
+        ),
         ["auto"] => {
             // The timer's entry point: obeys mode and window.
             if s.mode == "off" {

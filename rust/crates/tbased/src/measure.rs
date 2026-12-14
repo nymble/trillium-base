@@ -4,7 +4,10 @@
 
 /// CLOCK_MONOTONIC in nanoseconds (cheap vDSO call; safe on the realtime thread).
 pub fn now_ns() -> u64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
 }
@@ -25,7 +28,11 @@ pub fn cue(plan: Option<&crate::devices::StrikePlan>, rehearse: bool) -> String 
 
 /// Onset threshold: `rise_db` above the baseline, but never quieter than `floor_db`.
 pub fn threshold(baseline: f32, rise_db: f32, floor_db: f32) -> f32 {
-    let rise = if baseline > 0.0 { baseline * 10f32.powf(rise_db / 20.0) } else { 0.0 };
+    let rise = if baseline > 0.0 {
+        baseline * 10f32.powf(rise_db / 20.0)
+    } else {
+        0.0
+    };
     let floor = 10f32.powf(floor_db / 20.0);
     rise.max(floor)
 }

@@ -29,7 +29,11 @@ pub struct Hlc {
 
 impl Hlc {
     pub fn new(node: &str) -> Hlc {
-        Hlc { wall_ms: 0, counter: 0, node: node.to_string() }
+        Hlc {
+            wall_ms: 0,
+            counter: 0,
+            node: node.to_string(),
+        }
     }
 
     /// Advance for a local event at `now_ms` and return the new clock.
@@ -115,7 +119,10 @@ mod tests {
     #[test]
     fn text_form_round_trips_and_orders() {
         let h: Hlc = "1796177000000:0:zpod-3f2a".parse().unwrap();
-        assert_eq!((h.wall_ms, h.counter, h.node.as_str()), (1796177000000, 0, "zpod-3f2a"));
+        assert_eq!(
+            (h.wall_ms, h.counter, h.node.as_str()),
+            (1796177000000, 0, "zpod-3f2a")
+        );
         assert_eq!(h.to_string(), "1796177000000:0:zpod-3f2a");
         let j = serde_json::to_string(&h).unwrap();
         assert_eq!(j, "\"1796177000000:0:zpod-3f2a\"");
@@ -126,7 +133,11 @@ mod tests {
         assert!(a < b && b < c);
         // Counter compares as a number, not as text.
         assert!("6:10:a".parse::<Hlc>().unwrap() > "6:9:a".parse::<Hlc>().unwrap());
-        assert!("x".parse::<Hlc>().is_err() && "1:2".parse::<Hlc>().is_err() && "a:1:n".parse::<Hlc>().is_err());
+        assert!(
+            "x".parse::<Hlc>().is_err()
+                && "1:2".parse::<Hlc>().is_err()
+                && "a:1:n".parse::<Hlc>().is_err()
+        );
         // A node id may itself contain a colon.
         assert_eq!("1:2:a:b".parse::<Hlc>().unwrap().node, "a:b");
     }

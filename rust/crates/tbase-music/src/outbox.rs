@@ -37,7 +37,7 @@ fn writable_dir(p: &Path) -> bool {
 pub fn date_stamp(now: i64) -> String {
     // YYYY-MM-DD in UTC; the Librarian keys bundles on the date.
     let d = time_ymd(now);
-    format!("{d}")
+    d.to_string()
 }
 
 fn time_ymd(unix: i64) -> String {
@@ -497,6 +497,19 @@ pub fn snapshot_id(root: &Path) -> String {
     String::new()
 }
 
+// silence unused import if OptionalExtension is only for future use
+#[allow(dead_code)]
+fn _ix_has(ix: &Index, id: i64) -> bool {
+    ix.db
+        .query_row("SELECT 1 FROM playlist WHERE id = ?1", [id], |r| {
+            r.get::<_, i64>(0)
+        })
+        .optional()
+        .ok()
+        .flatten()
+        .is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -617,17 +630,4 @@ mod tests {
         // 2024-01-01 00:00:00 UTC = 1704067200
         assert_eq!(time_ymd(1_704_067_200), "2024-01-01");
     }
-}
-
-// silence unused import if OptionalExtension is only for future use
-#[allow(dead_code)]
-fn _ix_has(ix: &Index, id: i64) -> bool {
-    ix.db
-        .query_row("SELECT 1 FROM playlist WHERE id = ?1", [id], |r| {
-            r.get::<_, i64>(0)
-        })
-        .optional()
-        .ok()
-        .flatten()
-        .is_some()
 }

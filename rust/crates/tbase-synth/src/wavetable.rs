@@ -90,7 +90,13 @@ impl Wavetable {
 
     /// Builds tables from harmonic coefficients: sample(m) = sum_k re[k] cos + (-im[k]) sin,
     /// one table per entry of `limits` (descending top harmonic).
-    pub fn from_harmonics(name: &str, re: &[f64], im: &[f64], limits: &[u32], normalise: bool) -> Wavetable {
+    pub fn from_harmonics(
+        name: &str,
+        re: &[f64],
+        im: &[f64],
+        limits: &[u32],
+        normalise: bool,
+    ) -> Wavetable {
         let mut cos_t = vec![0f64; TABLE_LEN];
         let mut sin_t = vec![0f64; TABLE_LEN];
         for i in 0..TABLE_LEN {
@@ -122,7 +128,10 @@ impl Wavetable {
             t[TABLE_LEN] = t[0];
             levels.push((h as u32, t.into_boxed_slice()));
         }
-        Wavetable { name: name.to_string(), levels }
+        Wavetable {
+            name: name.to_string(),
+            levels,
+        }
     }
 
     pub fn from_wav(name: &str, bytes: &[u8]) -> Result<Wavetable, String> {
@@ -142,7 +151,11 @@ impl Wavetable {
     /// harmonic stays below Nyquist.
     #[inline]
     pub fn level_for_dt(&self, dt: f32) -> usize {
-        let allowed = if dt > 0.0 { (0.5 / dt) as u32 } else { u32::MAX };
+        let allowed = if dt > 0.0 {
+            (0.5 / dt) as u32
+        } else {
+            u32::MAX
+        };
         for (i, (h, _)) in self.levels.iter().enumerate() {
             if *h <= allowed {
                 return i;
@@ -164,7 +177,9 @@ impl Wavetable {
     /// Decimated full-bandwidth cycle for drawing.
     pub fn preview(&self, points: usize) -> Vec<f32> {
         let t = &self.levels[0].1;
-        (0..points).map(|p| t[p * TABLE_LEN / points.max(1)]).collect()
+        (0..points)
+            .map(|p| t[p * TABLE_LEN / points.max(1)])
+            .collect()
     }
 }
 
@@ -221,7 +236,8 @@ impl Bands {
     /// The process-wide shared copy.
     pub fn shared() -> std::sync::Arc<Bands> {
         static B: std::sync::OnceLock<std::sync::Arc<Bands>> = std::sync::OnceLock::new();
-        B.get_or_init(|| std::sync::Arc::new(Bands::build())).clone()
+        B.get_or_init(|| std::sync::Arc::new(Bands::build()))
+            .clone()
     }
 }
 

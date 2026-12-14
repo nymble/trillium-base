@@ -9,8 +9,9 @@
 //! Base; a SQLite store or the ZPOD's append-only log can implement it without changing
 //! callers.
 
-
-pub use tbase_spoken_model::listen::{now, resume_ms, smart_rewind_ms, Bookmark, ItemState, ListenState, Settings, LISTEN_SCHEMA};
+pub use tbase_spoken_model::listen::{
+    now, resume_ms, smart_rewind_ms, Bookmark, ItemState, ListenState, Settings, LISTEN_SCHEMA,
+};
 
 /// Where listening state lives. Implementations must never write into media folders or the NAS.
 pub trait Store: Send + Sync {
