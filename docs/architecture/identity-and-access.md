@@ -207,6 +207,16 @@ specified it.
 | RSA | none | No RSA suite exists, and none is proposed |
 | ML-DSA-65 | 8 | Provisional, no vectors yet; only ML-DSA-65 is covered |
 
+**Suite 8 and COSE [open question for the owner].** RFC 9964 registers COSE alg -49 for ML-DSA-65,
+and its §5 requires the ML-DSA `ctx` to be the empty string. Suite 8 as specified signs with
+`ctx` = `"KSA-STMT-SIG-v1"` (SPEC-0002 §6.5), so a suite-8 signature would not verify in standard
+COSE libraries. Any COSE profile must move suite 8's domain separation elsewhere (for example to
+the protected `typ`).
+
+**SCITT (RFC 9943) and the D2 envelope draft.** RFC 9943 requires `kid`, plus the CWT claims `iss`
+and `sub`, in the protected header of a signed statement. KSA's D2 draft (COSE_Sign1 envelope) puts
+`kid` in the unprotected header, which is not SCITT-compliant.
+
 **No code is assigned without the owner's sign-off, and "provisional" is not approval.** An
 unknown suite is a deny, never an allow. Until suite 2 exists, a P-256 key cannot get a KSA
 kid; the interim identifier for a Secure Enclave or passkey public key is the **SHA-256 of its
@@ -215,8 +225,9 @@ it is not the eventual kid either: keep such leases short and re-issue to `[1, k
 exists. Weft's draft: raw 64-byte r‖s signatures, SEC1 compressed 33-byte public keys,
 `kid` = SHA-256 of the suite's public-key encoding (SPEC-0002 §4.5), which suite 2 has not
 fixed; whether low-S is required or normalised is an open mofn question
-(section 16), and low-S handling is not verified in Weft's code (its suite 2 support sits behind an
-`allowP256` switch); until suite 2 vectors exist Weft treats suite-2
+(section 16). Weft's Swift `WeftKSA` does not normalise to low-S (its suite 2 support is Weft-only and
+sits behind `allowP256`), so D3 (suite 2 normative: SEC1 compressed key, raw r‖s, low-S) needs
+low-S normalisation added in Weft; until suite 2 vectors exist Weft treats suite-2
 statements as "verify-pending", never as allow. Trillium Base does the same: **an unverifiable
 statement is never an allow.**
 
@@ -1156,14 +1167,16 @@ multi-unit system a shared owner anchor makes grants valid on every unit unless 
 
 ### Where the reviews differ
 
-Recorded as both views, not resolved here.
+Recorded as views, not resolved here. Weft's position is recorded only for D2 and D6, from its validation of the KSA one-on-one review.
 
-| Topic | Provenance | KSA | Owner decision |
-| --- | --- | --- | --- |
-| Claim at the unit | The owner's app persona accepts the anchor with Face ID or Touch ID; the unit button is the presence step, recorded as a `bootstrap-claim` policy line | A claim confirmed on the unit, a device controller, counts only as a recorded policy permission shown with the anchor (SPEC-0004 §4.4) | 4 |
-| Audit log | A Trillium profile; replay needs ask, `at`, digests, anchors, definitions and revocation count; hash chain and signing stay with Trillium; mofn may publish a non-normative field list | Each entry a KSA attestation by the unit key chained by `this = [3, previous-statement-digest]`, with a record attribute | 14 |
-| Time floor | The rule that the floor never moves on a statement's `issued` matches SPEC-0004 §7.2 | For floor movement, accept only an anchor-signed statement's `valid.issued` or an owner time attestation | none yet; raise with the owner if it stays open |
-| Revocation gap | Spec requires revocation on paths (§6.3 item 2, §7.1); engine does not read it there | The gap is in the Python engine, not the spec | 13; both hold (11.2) |
+| Topic | Provenance | KSA | Weft | Owner decision |
+| --- | --- | --- | --- | --- |
+| Claim at the unit | The owner's app persona accepts the anchor with Face ID or Touch ID; the unit button is the presence step, recorded as a `bootstrap-claim` policy line | A claim confirmed on the unit, a device controller, counts only as a recorded policy permission shown with the anchor (SPEC-0004 §4.4) | Not stated | 4 |
+| Audit log | A Trillium profile; replay needs ask, `at`, digests, anchors, definitions and revocation count; hash chain and signing stay with Trillium; mofn may publish a non-normative field list | Each entry a KSA attestation by the unit key chained by `this = [3, previous-statement-digest]`, with a record attribute | Not stated | 14 |
+| Time floor | The rule that the floor never moves on a statement's `issued` matches SPEC-0004 §7.2 | For floor movement, accept only an anchor-signed statement's `valid.issued` or an owner time attestation | Not stated | none yet; raise with the owner if it stays open |
+| Revocation gap | Spec requires revocation on paths (§6.3 item 2, §7.1); engine does not read it there | The gap is in the Python engine, not the spec | Not stated | 13; both hold (11.2) |
+| D2, signed envelope | Keep the native envelope plus a COSE export profile (reverse "native now"). A native COSE_Sign1 envelope needs an ADR superseding ADR-0004 items 3 and 4, and the envelope and signature change in all 69 positive vectors | COSE_Sign1 envelope now, with the KSA-CBOR to-be-signed bytes unchanged, after a 2-day spike | Decide D2 and D6 together before anyone ports; extend the spike to CryptoKit and Secure Enclave `COSE_Sign1` | none yet; one-on-one D2 |
+| D6, time as Unix seconds | Reverse the bundling with D2; decide time representation once, with the time-limit vocabulary | Only together with D2 | Decide D2 and D6 together before anyone ports | none yet; one-on-one D6 |
 
 ### For Weft (implements KSA; ships the Apple app)
 
