@@ -8,7 +8,7 @@ advice**.
 **Status 2026-12-08: active.** The measurement microphone is on order, so the EQ work moves from designed to active (E1 to E4 first, E5 calibration when the mic arrives).
 
 Updated 2026-12-07, 6:41 PM PT, with the owner's decisions: selectable recording tap point (default
-before Program EQ), measurement planned around the miniDSP UMIK-1 he bought, headphones on their
+before Program EQ), measurement planned around the UMIK-1 measurement microphone, headphones on their
 own path with on-request AutoEq lookup, and the names "Program EQ" and "Output chain" kept. See
 Decisions.
 
