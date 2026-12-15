@@ -2,6 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Drives
 
+The system disk (SD card or NVMe, A/B slots, `/data`) is covered in [sd-lifecycle.md](./sd-lifecycle.md), [install-and-first-boot.md](./install-and-first-boot.md) and [hardware.md](./hardware.md).
+
 Trillium Base keeps libraries on USB drives as well as on its SD card and your
 NAS. Drives are managed from the console: **Settings > Drives**. You never need
 a terminal to attach, eject, check or repair a drive.

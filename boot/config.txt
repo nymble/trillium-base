@@ -51,7 +51,11 @@ otg_mode=1
 dtoverlay=dwc2,dr_mode=host
 
 [pi5]
-kernel=kernel8_rt.img
+# Trillium RT kernel 6.18.60-trillium-rt+ (kernel/README.md), installed beside the stock RT kernel.
+# Rollback to the stock RT kernel: kernel=kernel8_rt.img and delete the initramfs line
+# (auto_initramfs=1 then loads initramfs8_rt).
+kernel=kernel8_trillium.img
+initramfs initramfs8_trillium followkernel
 dtoverlay=nospi10
 
 [all]

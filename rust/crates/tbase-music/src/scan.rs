@@ -1213,9 +1213,28 @@ fn rebuild(
                 &format!(
                     "{:?}",
                     (
-                        (row.id, &r.collection, &r.title, row.artist_id, row.year, &row.genre),
-                        (&r.mbid, &r.rg_mbid, &row.art, &row.art_source, &r.dir, &r.source_id),
-                        (row.duration, &row.format, &r.catalog_album_id, &r.match_kind),
+                        (
+                            row.id,
+                            &r.collection,
+                            &r.title,
+                            row.artist_id,
+                            row.year,
+                            &row.genre
+                        ),
+                        (
+                            &r.mbid,
+                            &r.rg_mbid,
+                            &row.art,
+                            &row.art_source,
+                            &r.dir,
+                            &r.source_id
+                        ),
+                        (
+                            row.duration,
+                            &row.format,
+                            &r.catalog_album_id,
+                            &r.match_kind
+                        ),
                         (&r.edition, &r.album_group, r.group_id),
                     )
                 ),
@@ -1229,7 +1248,19 @@ fn rebuild(
                     &mut fp,
                     &format!(
                         "{:?}",
-                        (h.id, track_artist[&i], &m.title, m.disc, m.track, m.duration, &m.genre, m.year, &m.mb_recording, &m.mb_track, &m.isrc)
+                        (
+                            h.id,
+                            track_artist[&i],
+                            &m.title,
+                            m.disc,
+                            m.track,
+                            m.duration,
+                            &m.genre,
+                            m.year,
+                            &m.mb_recording,
+                            &m.mb_track,
+                            &m.isrc
+                        )
                     ),
                 );
             }
@@ -1239,7 +1270,20 @@ fn rebuild(
                 &mut fp,
                 &format!(
                     "{:?}",
-                    (id, hid, title, session, dur, &c.created, c.created_unix, &c.scene, &c.source, &c.role, c.filed, &c.rights)
+                    (
+                        id,
+                        hid,
+                        title,
+                        session,
+                        dur,
+                        &c.created,
+                        c.created_unix,
+                        &c.scene,
+                        &c.source,
+                        &c.role,
+                        c.filed,
+                        &c.rights
+                    )
                 ),
             );
         }

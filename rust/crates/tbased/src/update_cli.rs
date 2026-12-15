@@ -143,7 +143,23 @@ impl Host for CurlHost {
         Ok((b?, String::from_utf8_lossy(&o.stdout).trim().to_string()))
     }
     fn restart(&self) -> Result<(), String> {
-        // Only the console's own user service; never tbase-mpd or anything else.
+        // Only the console's own service; never tbase-mpd or anything else. As a hardened
+        // system unit (privilege separation) the restart goes through tbase-privd.
+        if std::path::Path::new("/etc/systemd/system/tbased.service").exists()
+            && tbase_priv::client::available()
+        {
+            return tbase_priv::client::call(
+                "service/update",
+                tbase_priv::Request::Unit {
+                    unit: "tbased.service".into(),
+                    action: tbase_priv::UnitAction::Restart,
+                },
+                None,
+                Duration::from_secs(60),
+            )
+            .map(|_| ())
+            .map_err(|e| format!("restart tbased: {e}"));
+        }
         let o = Command::new("systemctl")
             .args(["--user", "restart", "tbased.service"])
             .output()

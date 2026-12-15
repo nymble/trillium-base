@@ -64,6 +64,9 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [../BUILD.md](../BUILD.md) | Rebuilding from a blank card |
 | [first-run.md](first-run.md) | First boot to first sound |
 | [image.md](image.md) | SD card image recipe |
+| [hardware.md](hardware.md) | Hardware and bill of materials: base and NVMe configurations, parts, stack, one image with hardware detection |
+| [install-and-first-boot.md](install-and-first-boot.md) | Install and first boot: image, SD card, first start, optional NVMe (`tbase-nvme`), verification, rollback |
+| [sd-lifecycle.md](sd-lifecycle.md) | SD card lifecycle: wear reduction, SD as rescue medium, health checks, backups, replacement |
 | [discovery.md](discovery.md) | mDNS records, audit, failure modes and fallbacks |
 | [library.md](library.md) | Library sources, tiers, roots and manifests |
 | [storage.md](storage.md) | Drives |
@@ -81,3 +84,4 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [reports/plan-latency-milan.md](reports/plan-latency-milan.md) | Plan, low-latency status and Milan-AVB |
 | [reports/kernel-trial-1-postmortem.md](reports/kernel-trial-1-postmortem.md) | Trillium RT kernel trial 1 (2026-12-08): post-mortem of a boot hang |
 | [reports/eq-room-correction.md](reports/eq-room-correction.md) | Parametric EQ, room correction and audio processing (PL-35) |
+| [reports/storage-layout-plan.md](reports/storage-layout-plan.md) | Storage layout plan (2026-12-08): root space, NVMe target layout, ZPOD match, migration stages |

@@ -42,7 +42,7 @@ cd "$REPO/rust"
 export CARGO_TARGET_DIR=$HOME/.cache/trillium-base/target
 CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=1 \
 GIT_CONFIG_KEY_0="url.file://$MIRROR.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/nymble/zpod \
-  TBASE_COMMIT=$(cat "$REPO/COMMIT" 2>/dev/null || echo unknown) cargo build --release --locked -p tbased -p tbase-firmware
+  TBASE_COMMIT=$(cat "$REPO/COMMIT" 2>/dev/null || echo unknown) cargo build --release --locked -p tbased -p tbase-firmware -p tbase-priv
 
 # Swap point. The old service names (pilabd, pilab-mpd) and the new ones are the same units
 # once migrated, so stop whichever answers, then move the data while nothing has it open.
@@ -173,9 +173,17 @@ sh "$REPO/scripts/install-music.sh"
 sh "$REPO/scripts/install-dac-pin.sh"
 
 systemctl --user daemon-reload
-systemctl --user enable tbased.service >/dev/null 2>&1   # also creates the pilabd.service alias
-systemctl --user enable tbase-mpd.service >/dev/null 2>&1
-systemctl --user restart tbased.service
-sleep 2
-systemctl --user --no-pager --lines=0 status tbased.service | head -5
+if [ -f /etc/systemd/system/tbased.service ]; then
+  # Privilege separation is on (docs/assurance/privilege-separation.md): the console runs as
+  # the unprivileged account tbase. The routine installs the new binaries there and restarts it.
+  sudo "$CARGO_TARGET_DIR/release/tbase-privd" provision --apply --from-user "$(id -un)" --bin-dir "$BIN"
+  systemctl --no-pager --lines=0 status tbased.service | head -5
+else
+  systemctl --user enable tbased.service >/dev/null 2>&1   # also creates the pilabd.service alias
+  systemctl --user enable tbase-mpd.service >/dev/null 2>&1
+  systemctl --user restart tbased.service
+  sleep 2
+  systemctl --user --no-pager --lines=0 status tbased.service | head -5
+  echo "To run the console unprivileged: sudo $CARGO_TARGET_DIR/release/tbase-privd provision --apply"
+fi
 echo "Trillium Console: http://$(hostname).local:8410/   pairing token: run 'trillium-base pair' on the Pi"

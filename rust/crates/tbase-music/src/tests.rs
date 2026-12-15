@@ -1728,7 +1728,11 @@ fn unchanged_rescan_rewrites_nothing() {
     };
     let fp = |ix: &Index| -> String {
         ix.db
-            .query_row("SELECT value FROM kv WHERE key = 'rebuild_fingerprint'", [], |r| r.get(0))
+            .query_row(
+                "SELECT value FROM kv WHERE key = 'rebuild_fingerprint'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap()
     };
     let issues: i64 = ix
@@ -1746,7 +1750,10 @@ fn unchanged_rescan_rewrites_nothing() {
         srcs.len()
     );
     assert_eq!(fp(&ix), f0);
-    assert_eq!((rep.albums, rep.tracks, rep.takes, rep.streams), (3, 7, 1, 2));
+    assert_eq!(
+        (rep.albums, rep.tracks, rep.takes, rep.streams),
+        (3, 7, 1, 2)
+    );
     // A reopen (a tbased restart) and another scan still write nothing to the library.
     drop(ix);
     let ix = Index::open(&tmp.0.join("library.sqlite")).unwrap();
@@ -1770,4 +1777,3 @@ fn unchanged_rescan_rewrites_nothing() {
     assert!(changes(&ix) - c2 > 10);
     assert_ne!(fp(&ix), f0);
 }
-
