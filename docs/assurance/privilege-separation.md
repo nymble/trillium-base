@@ -17,7 +17,7 @@ media file reaching a decoder, a stolen pairing token used against a flaw) owned
 | `tbased` (console, synth) | `tbase` (system account, no shell, no sudo; groups audio, dialout, plugdev, bluetooth) | `/etc/systemd/system/tbased.service`, hardened | none: empty capability set, `NoNewPrivileges`, read-only system, no other homes |
 | PipeWire, WirePlumber, MPD, AirPlay, engines | `tbase` | `tbase`'s user session (linger) | none |
 | `tbase-privd` | root | `tbase-privd.socket` + `.service` | limited capability set and syscall filter; a fixed list of typed operations |
-| `lab` | developer account | SSH | unchanged (C0 decision: passwordless sudo for development) |
+| `lab` | developer account | SSH | unchanged (C0 decision: passwordless sudo for development; see the lab sudo section below) |
 
 The console account cannot use sudo. `tbased` reaches root only through `tbase-privd`.
 
@@ -110,6 +110,87 @@ original binaries in `~/.local/bin` are never touched, so rollback runs the old 
 
 `scripts/install-console.sh` runs the routine when privilege separation is on. The image
 installs `tbase-privd`, and `tbase-privsep.service` runs it once on first boot.
+
+## Which drives the console may manage
+
+The drive helper acts on any connected filesystem named by UUID. `tbase-privd` therefore decides
+first (`tbase-priv/src/drives.rs`), for every UUID a storage request names:
+
+- refused if the filesystem is on a disk that backs `/`, `/boot*`, `/usr`, `/var`, `/home`, `/etc`, `/opt` or swap
+  (so the boot disk's partitions are out of reach: no `fstab-release` of the root filesystem, no
+  unmount of the firmware partition);
+- refused if it is mounted anywhere but `/data/tbase` or `/media/tbase/<name>`;
+- refused if `/etc/fstab` has a line for it whose mount point is not one of those.
+
+Any other drive (an external USB or NVMe data drive) is manageable, since attaching and ejecting those is
+the console's job. A UUID with no drive and no fstab line passes the policy; the helper then answers
+"not connected" (`fstab-release` of such a UUID is an accepted no-op, `changed: false`). If the boot disk
+later moves to NVMe, that disk's other partitions are treated as system too; give data its own drive.
+
+Audit records clip the request text to 512 characters so that one request is one bounded journal line.
+
+## Test record (pilab, 2026-12-14)
+
+Timings are wall-clock for `provision` on the Pi 5, from the command to "console answers on :8410":
+
+| Step | Time | Result |
+|---|---|---|
+| apply (lab → tbase) | 5.3 s, 6.3 s | console answers as `tbase`; music library 2,297 albums |
+| rollback (tbase → lab) | 8.0 s | console answers as `lab`; its own (older) library; tbase's state untouched |
+| re-apply | 6.3 s | tbase library still 2,297 albums |
+
+Two rollback bugs were found and fixed by this test. (1) The old user unit `tbased.service` starts the
+synth engines itself and waits for them, and their units are ordered `After=tbased.service`: starting
+them in the same systemd transaction deadlocks until the 90 s start timeout. Rollback now starts the
+engines in a transaction of their own, just before the console. (2) The console must not connect to PipeWire
+while it is still starting, so rollback starts audio, waits for the socket and WirePlumber, lets it settle
+four seconds, then starts the console. Apply never starts the engines; the console does.
+Rollback keeps the `tbase` account and its files, and re-apply copies only what is missing (never over
+tbase's library).
+
+Functional, through the console API as the `tbase` service: album play (state `play`, position advancing, the
+DAC sink `RUNNING`); drive eject (unmounted, "Safe to unplug") then attach (mounted at `/data/tbase`,
+writable by `tbase`), twice, before and after the drive policy above. Every call showed in the audit log
+as `service/internal` or `service/library` with `peer_uid` 999.
+
+Negative tests against `tbase-privd` (the script sends raw requests over the socket; 71 requests):
+
+| Class | Cases | Outcome |
+|---|---|---|
+| Peer uid | uid 65534 with group `tbase` (gets past the socket mode); `lab` and `nobody` | the first is refused by the daemon (`denied`, audited as "(not read)"); the others are refused by the socket (mode 0660 root:tbase) before the daemon sees them, so there is no audit line |
+| Units | ssh restart, sshd, sudo, tbased stop/disable, nqptp start, PTP priority 999, transport and flag injection, path traversal, newline, user@1000, unknown action | all `denied` or `input` |
+| Paths | traversal, `/etc`, `/`, relative, unmount-stale of `/`, `busy /etc`, library subpath/share/host/id injection, UF2 dir and device traversal, system disks | all `denied` |
+| UUIDs | root and firmware filesystems for check, mount, unmount, fstab-release, power-off, SMART, udisks rules; option injection, spaces, empty, path; unknown UUIDs | system filesystems `denied`; malformed `denied`; unknown `absent` (except the fstab-release no-op above) |
+| Malformed and oversized | bad JSON, truncated, empty, nothing, array, null, invalid UTF-8, 5000-deep nesting, 70 KB principal, 1 MB with no newline, 200 KB secret, 5000-UUID list, wrong types | all `input` or `denied` |
+
+70 of 71 requests were rejected; the one `ok` is the no-op above. The journal held one parseable audit line per
+request (71 of 71, contiguous sequence numbers). The first run of this suite found that the helper did not
+limit drives to non-system disks and that a 5000-UUID request made a 50 KB audit line; both are fixed above.
+
+## The lab account's passwordless sudo: not changed here
+
+`lab` still has `NOPASSWD:ALL` (`/etc/sudoers.d/90-cloud-init-users`) and the two narrow helper rules. The
+console no longer uses any of it: it runs as `tbase`, which has no sudo, and reaches root only through
+`tbase-privd`. The rules matter to anything else running as `lab`, and to the rollback path (the old console
+calls the helpers with sudo).
+
+The `lab` and `root` passwords are locked and SSH password login is off, so deleting the rule leaves no way to
+root except taking the SD card out. The owner chooses; options, safest first:
+
+1. **Set a `lab` password, then require it.** Set it first (`sudo passwd lab`), check that `sudo` with the password
+   works in a second session, then remove `90-cloud-init-users`. Recovery is the password. Provisioning is then
+   interactive.
+2. **Narrow rule for provisioning.** Replace `NOPASSWD:ALL` with a rule for `tbase-privd provision --status`
+   and `--rollback` only. Do not allow `--apply`: it installs a binary from `--bin-dir` as root, which is
+   root by another name. Other root work then needs option 1 or 3.
+3. **Separate break-glass key.** A second SSH key, kept offline, for an account whose sudo is passwordless;
+   the everyday key and the daily sessions have none. Recovery is the offline key.
+4. **Leave it** while the Pi is a development machine (the C0 decision), and revisit before the Pi holds
+   anything of value or is reachable beyond the home network.
+
+Whichever is chosen, keep a copy of the removed file where root can restore it, and test the recovery path
+before closing the last session. Last resort: mount the SD card's root filesystem elsewhere and restore
+`/etc/sudoers.d/90-cloud-init-users` (`lab ALL=(ALL) NOPASSWD:ALL`, mode 0440, root-owned).
 
 ## The seam for users and groups (and the iPhone app)
 
