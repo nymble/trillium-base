@@ -350,9 +350,37 @@ async fn gate(token: &str, req: Request, next: Next) -> Response {
         }
     }
     if okay {
+        // The authorization check point (tbase_core::authz): every request, from any client,
+        // is mapped to one capability and decided by the policy before its handler runs.
+        let client = client_kind(&req);
+        let who = tbase_core::authz::Principal::paired(client);
+        let what = tbase_core::authz::Capability::for_request(req.method().as_str(), &path);
+        if let Err(d) = tbase_core::authz::authorize(&who, what) {
+            return (StatusCode::FORBIDDEN, Json(json!({ "error": "not allowed", "capability": format!("{:?}", d.capability), "reason": d.reason }))).into_response();
+        }
+        let mut req = req;
+        req.extensions_mut().insert(who);
         next.run(req).await
     } else {
         (StatusCode::UNAUTHORIZED, Json(json!({ "error": "pairing token required", "hint": "run `tbasectl pair` on the Pi" }))).into_response()
+    }
+}
+
+/// Which kind of client sent the request (for audit and views; never a credential). A native
+/// app sends "X-Tbase-Client: app"; a bearer token without it is the command line; a cookie or
+/// the WebSocket query token is the browser console.
+fn client_kind(req: &Request) -> tbase_core::authz::Client {
+    use tbase_core::authz::Client;
+    let bearer = req.headers().get(header::AUTHORIZATION).is_some();
+    let app = req
+        .headers()
+        .get("x-tbase-client")
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("app"));
+    match (bearer, app) {
+        (_, true) => Client::NativeApp,
+        (true, false) => Client::Cli,
+        _ => Client::Browser,
     }
 }
 

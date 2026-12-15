@@ -3,7 +3,7 @@
 //! The drive manager (docs/storage.md): registered drives by filesystem UUID, mounted on
 //! plug at a stable path after a filesystem check, safe eject, surprise-removal
 //! detection, and the hooks that keep library items in place (offline) while a drive is
-//! away. Privileged steps go through `tbase-storage-helper` (narrow sudoers rule). The
+//! away. Privileged steps go through tbase-privd, which runs `tbase-storage-helper` (no sudo). The
 //! state machine is `tbase_core::storage::step`; this module polls `lsblk` every two
 //! seconds on its own thread (CPUs 0-2, never in a request path) and runs operations on
 //! worker threads.
@@ -94,28 +94,32 @@ fn now() -> u64 {
 // ------------------------------------------------------------------ helper + system reads
 
 fn helper(args: &[&str]) -> Result<Value, String> {
-    if !Path::new(HELPER).exists() {
-        return Err("The drive helper is missing on this unit (tbase-storage-helper). Update the unit's software.".into());
-    }
-    let o = Command::new("sudo")
-        .arg("-n")
-        .arg(HELPER)
-        .args(args)
-        .output()
-        .map_err(|e| format!("drive helper: {e}"))?;
-    let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-    if err.contains("password is required") {
-        return Err("The drive helper is not allowed to run (its sudoers rule is missing). Update the unit's software.".into());
-    }
-    let v: Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|_| json!({ "ok": false, "error": if err.is_empty() { "the drive helper gave no answer".to_string() } else { err.clone() } }));
-    if o.status.success() && v["ok"] == true {
-        Ok(v)
-    } else {
-        Err(v["error"]
-            .as_str()
-            .unwrap_or("drive helper failed")
-            .to_string())
-    }
+    use tbase_priv::{MountMode, StorageCmd as C};
+    let a = |i: usize| args.get(i).map(|x| x.to_string()).unwrap_or_default();
+    let cmd = match args.first().copied() {
+        Some("check") => C::Check { uuid: a(1) },
+        Some("repair") => C::Repair { uuid: a(1) },
+        Some("mount") => C::Mount {
+            uuid: a(1),
+            path: a(2),
+            mode: if a(3) == "rw" {
+                MountMode::Rw
+            } else {
+                MountMode::Ro
+            },
+        },
+        Some("unmount") => C::Unmount { uuid: a(1) },
+        Some("unmount-stale") => C::UnmountStale { path: a(1) },
+        Some("power-off") => C::PowerOff { uuid: a(1) },
+        Some("busy") => C::Busy { path: a(1) },
+        Some("smart") => C::Smart { uuid: a(1) },
+        Some("udisks-rules") => C::UdisksRules {
+            uuids: args[1..].iter().map(|x| x.to_string()).collect(),
+        },
+        Some("fstab-release") => C::FstabRelease { uuid: a(1) },
+        _ => return Err("unknown drive operation".into()),
+    };
+    crate::privops::storage(cmd)
 }
 
 fn lsblk() -> Vec<Seen> {
@@ -829,7 +833,7 @@ fn status_json(m: &Mgr) -> Value {
             json!({ "uuid": u, "connected": s.is_some(), "label": s.map(|s| s.label.clone()) })
         })
         .collect();
-    json!({ "drives": drives, "new": new, "ignored": ignored, "helper": Path::new(HELPER).exists(), "roles": model::ROLES })
+    json!({ "drives": drives, "new": new, "ignored": ignored, "helper": Path::new(HELPER).exists() && tbase_priv::client::available(), "roles": model::ROLES })
 }
 
 async fn get_all() -> R {

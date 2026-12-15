@@ -6,8 +6,8 @@
 //! The same code runs inside the Trillium Base service (console page and `tbasectl
 //! firmware`), as the stand-alone `tbase-fw` command, and on ZPOD (Pi Zero / Zero W,
 //! armv6/armv7). It depends only on serde, serde_json and toml; it talks to hardware through
-//! sysfs, `/proc`, alsa-utils (`aseqdump`, `aseqsend`) and `mount`/`umount` (through `sudo -n`
-//! when not root). Front ends choose the paths ([`Paths`]) and the board allow-list
+//! sysfs, `/proc`, alsa-utils (`aseqdump`, `aseqsend`) and `mount`/`umount` (directly as root,
+//! otherwise through the privileged helper tbase-privd). Front ends choose the paths ([`Paths`]) and the board allow-list
 //! ([`Config`], `boards.toml`).
 //!
 //! The image rules are those of the Trillium repository's `tools/xiao_uf2.py` and of the

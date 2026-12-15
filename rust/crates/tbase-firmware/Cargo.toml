@@ -14,6 +14,8 @@ name = "tbase-fw"
 path = "src/bin/tbase-fw.rs"
 
 [dependencies]
+tbase-priv.workspace = true
+libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
