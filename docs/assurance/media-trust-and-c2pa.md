@@ -7,7 +7,8 @@ Position paper, draft for review. Written 2026-12-14 against `main` at b9d1d2c.
 It answers three questions: how do we get "trust" in audio files, what are we
 looking for, and where does C2PA fit? It also explains the gap "untrusted media
 files go straight into the C audio libraries" (H8 in the hostile-network
-assurance draft, PR #26). No code changes are proposed in this pull request;
+assurance draft, PR #26). Revised the same day to fold in the KSA
+position on audio-file trust (section 6.5). No code changes are proposed in this pull request;
 the plan in section 8 is for later, separately reviewed work.
 
 Related: [library](../library.md), [music](../music.md),
@@ -44,6 +45,8 @@ Short answers:
   accepted, and attestations about our own captures, are better expressed as
   KSA signed statements, with C2PA signers mapped into a local context rather
   than trusted through the official C2PA trust list by default.
+  The KSA, Weft and USF Provenance inputs agree on this split (section 6.5).
+
 
 ## 2. "Data is not separate from code?": why media files are an attack surface
 
@@ -185,8 +188,8 @@ ML-DSA post-quantum signatures, and added trust-list snapshot identifiers.
 
 | Format | How the manifest is embedded | In the Rust SDK? |
 | --- | --- | --- |
-| MP3 | ID3v2 GEOB frame, MIME type for JUMBF (`application/c2pa`) | Yes (`mp3`) |
-| FLAC | Same ID3v2 method: an ID3v2 tag before the `fLaC` stream. Native FLAC metadata is listed as "being considered" | Yes (`flac`) |
+| MP3 | ID3v2 tag: a General Encapsulated Object (GEOB) frame, MIME type for JUMBF (`application/c2pa`) | Yes (`mp3`) |
+| FLAC | Same method: a GEOB frame in an ID3v2 tag placed before the `fLaC` stream. Native FLAC metadata blocks are listed as "being considered" | Yes (`flac`) |
 | WAV and BWF | RIFF chunk with ID `C2PA`, last sub-chunk of the RIFF chunk | Yes (`wav`) |
 | AIFF | Listed among formats added in 2.0, but not named in the 2.5 supported-formats table; treat as unconfirmed | Not listed |
 | M4A / MP4 (AAC, ALAC) | BMFF `uuid` box | Yes (`m4a`, `mp4`) |
@@ -337,6 +340,96 @@ boundary.** A C2PA result is stored as imported evidence with its signer
 certificate and validation details. It becomes "accepted provenance" only when
 the signer is mapped to a key or anchor that the current context accepts.
 
+### 6.5 KSA position on audio-file trust, and how it fits
+
+The KSA position arrived after the first draft. It is a draft for review,
+tagged **[core]** (in the accepted mofn specs, SPEC-0002 to SPEC-0005 at mofn
+`main` 2756ca8) and **[proposed]** (new, not accepted). The tags are kept here.
+
+**What KSA says C2PA 2.5 gives.** A signed claim with assertions in a JUMBF
+manifest; COSE claim signatures; the signer identified by an X.509 chain, with
+RSA, ECDSA, Ed25519 and ML-DSA allowed. A hard binding hashes the asset's bytes
+with stated exclusions, so it matches only that exact file. Audio embedding:
+MP3 and FLAC through an ID3 GEOB frame, WAV and BWF through a `C2PA` RIFF
+chunk, M4A through BMFF, and Ogg Vorbis. Ingredients record edit history.
+Soft bindings (fingerprints or watermarks) let a validator find a stripped
+manifest in a repository. Trust comes from the C2PA Trust List plus a
+validator's own configured anchors, with timestamps and revocation.
+
+**What KSA says C2PA does not give.** Key-centric local policy: trust is a
+certificate chain, even though a validator can add anchors, and there is no
+scoped delegation, no threshold, and no "trusted about this kind of claim, in
+this range". It is not designed for keys with no certificate authority. Third
+parties can add update or external manifests, but each is a claim-generator
+signature with its own certificate and hard binding. There is no model for
+statements about holdings, or for drifting and conflicting metadata as
+first-class records. C2PA does not judge ownership or licensing.
+
+**Where KSA fits.** **[core]** Detached `attestation` statements target a file
+by digest `[2, sha-256, bytes]`, or an edition by description. Anyone can make
+one, and the relying party's anchors decide whose count, per attribute range.
+A library is a key and signs holdings.
+
+**KSA recommendation.** **[proposed]**
+1. Verify a C2PA manifest when ingesting and keep its result as evidence. Map
+   the signer's certificate to a `key-publish` and record "this manifest
+   verified, signer chain X, trust list Y, at time T" as an attestation by the
+   ingesting library's key, so trust stays a KSA policy decision.
+2. Keep KSA statements detached, in sidecars or the store, targeting the file
+   digest.
+3. Add an optional `audio-essence` description target, a digest of the decoded
+   PCM, so a lossless FLAC to WAV change or a tag edit keeps identity.
+4. Embed a KSA reference in C2PA later if wanted. X.509 stays an interchange
+   target, never the native model.
+
+**KSA limits.** A re-encode (FLAC to M4A or MP3) breaks every hard binding; the
+new file needs its own manifest with the old one as an ingredient, or its own
+KSA statements linked by an attestation. Watermarks and fingerprints are not
+unique ids: they can fail after transcoding, loudness work or excerpting, can
+false-match, and prove nothing alone. They are for recovery, not trust.
+
+#### Reconciliation with the primary sources
+
+| KSA statement | Primary-source finding | Result |
+| --- | --- | --- |
+| MP3 and FLAC embed through an ID3 GEOB frame | 2.5 Appendix A.3.5: the manifest store is the encapsulated object data of a GEOB frame in an "ID3v2-compatible, compressed audio file (e.g., MP3 or FLAC)". For FLAC the ID3v2 tag sits before the `fLaC` stream; native FLAC blocks are "being considered" | Agree. "ID3 GEOB" and "ID3v2" are the same mechanism: GEOB is a frame type inside an ID3v2 tag. For FLAC this is the non-native, ID3-prefixed form |
+| WAV and BWF through a `C2PA` RIFF chunk; M4A through BMFF; Ogg Vorbis | 2.5 Appendix A.3.9 (RIFF), A.5 (BMFF `uuid` box), A.3.7 (Ogg Vorbis) | Agree |
+| Hard binding matches only the exact file | 2.5 section 12.2 | Agree |
+| Claim signatures are COSE; X.509 signer; RSA, ECDSA, Ed25519, ML-DSA | 2.5 sections 12.3 and 13.2; ML-DSA was added in 2.5 | Agree |
+| Trust from the C2PA Trust List and configured anchors | 2.5 section 13.4 also says a validator should let users configure their own anchors | Agree. The spec allows local anchors, but the default model is still a certificate chain to a list |
+| A re-encode breaks every hard binding | A hard binding covers bytes. Even a lossless container change or a tag edit changes bytes outside the manifest | Agree, and stronger: lossless conversion and retagging also break hard bindings and our own SHA-256. That is the reason for the `audio-essence` target |
+| Watermarks and fingerprints are for recovery, not trust | Soft bindings are defined as not statistically unique and must not be used as hard bindings; the music guidance treats them as optional recovery | Agree |
+| C2PA lacks holdings and conflicting metadata as first-class records | C2PA records provenance of one asset and its ingredients, not who holds copies | Agree |
+
+Not in KSA's summary, but relevant: the Rust SDK (c2pa-rs) reads MP3, FLAC, WAV
+and M4A but not Ogg Vorbis or Opus today, and needs Rust 1.96 (section 6.1).
+
+#### Notes on the `audio-essence` target [proposed]
+
+- **Canonical PCM form.** A digest of decoded samples only means something if
+  every verifier decodes to the same bytes. The target must fix the sample
+  format (for example signed 32-bit little-endian, channel order, no padding)
+  and bind the sample rate and channel count, because the same samples at a
+  different rate are different audio. It should also name the decoder, or
+  accept that decoders can differ on edge cases.
+- **Lossy is excluded.** Lossy formats (MP3, AAC, Opus, Vorbis) do not decode
+  to the original samples, and different decoders can give slightly different
+  output. The essence target applies to lossless sources and lossless
+  conversions only.
+- **Safety.** Computing it means decoding untrusted audio, so it is computed in
+  the sandboxed inspector (section 4), never in `tbased`.
+- **Not a fingerprint.** An essence digest is exact over samples. It survives
+  lossless container changes and tag edits, but not resampling, gain changes,
+  trimming or lossy encoding. It identifies; it does not authenticate.
+
+#### Where the three inputs agree
+
+KSA, Weft and USF Provenance all point the same way: **KSA inside, C2PA at the
+boundary.** C2PA is verified and carried for interoperability, especially on
+export. Authority over what is accepted, and statements about our own captures
+and holdings, are KSA statements judged against local anchors. A C2PA signer
+is imported evidence mapped into a context, not a trust anchor by itself.
+
 ## 7. Rights and licensing
 
 Rights are recorded, not inferred. Keep the existing rule: `dc.rights` holds
@@ -360,8 +453,11 @@ unknown-licence items keeps the existing warning.
 6. SHA-256 computed.
 7. Provenance: look for an embedded or sidecar C2PA manifest and any KSA
    statement or publisher signature for this hash; validate in the sandbox;
-   map signers into the current context.
-8. Optional fingerprint (Chromaprint) for identification and duplicate hints.
+   map signers into the current context. If a C2PA manifest verifies, the
+   library key records the result as its own attestation [proposed, KSA].
+8. Optional fingerprint (Chromaprint) for identification and duplicate hints,
+   and, for lossless files, the optional `audio-essence` digest [proposed].
+   Both are computed in the sandbox.
 9. Licence recorded from the source or manifest, never guessed.
 10. Optional transcode to a canonical copy for untrusted sources.
 
@@ -392,7 +488,9 @@ change.
 | `integrity_state`, `last_verified_at` | `ok`, `changed`, `missing` |
 | `c2pa_state` | `none`, `valid-mapped`, `valid-unmapped`, `invalid`, `unsupported-format` |
 | `c2pa_signer`, `c2pa_manifest_sha256`, `c2pa_actions` | Imported evidence |
-| `ksa_statements` | References to KSA statements about this hash, with signer, scope, audience, expiry |
+| `ksa_statements` | References to detached KSA statements about this file digest, with signer, scope, audience, expiry |
+| `c2pa_ingest_attestation` | Reference to the library key's attestation recording the C2PA verification result [proposed, KSA] |
+| `audio_essence_sha256` | Optional digest of the decoded PCM in a fixed form, lossless files only [proposed, KSA] |
 | `fingerprint` | Chromaprint, optional |
 | `musicbrainz_ids` | From tags, marked as unsigned |
 | `rights` | As today |
@@ -416,32 +514,46 @@ quarantine (for a role allowed to do so), verify.
 
 ## 11. Open questions for KSA, Weft and USF Provenance
 
-1. **Signer mapping.** How should a C2PA signer (an X.509 chain) be mapped
-   into a KSA context: a KSA statement over the C2PA manifest hash, a
-   `key-publish` of the C2PA signing key, or both? Who leads, given Weft's
-   suggestion that USF Provenance lead?
-2. **Trust list.** Do we agree that the official C2PA trust list is never a
-   default anchor for Trillium Base, and is only importable as a named,
-   versioned input that a context may choose to accept?
-3. **Statement shape.** Which KSA statement types cover capture attestation,
-   render attestation, transcode derivation, ingest approval and manifest
-   signing? What expiry, scope and audience fields do they carry?
+### 11.1 Answered or narrowed by the KSA position
+
+| # | Question | KSA answer | Status |
+| --- | --- | --- | --- |
+| 1 | How is a C2PA signer mapped into a KSA context? | **[proposed]** Map the signer's certificate to a `key-publish`; the ingesting library's key attests the verification result (manifest verified, signer chain, trust list, time). Trust is then a KSA policy decision. This combines both bindings Weft suggested | Answered as a proposal; needs acceptance, and Weft and USF Provenance to agree |
+| 2 | Is the C2PA trust list ever a default anchor? | X.509 stays an interchange target, never the native model. The trust list appears only as recorded evidence ("trust list Y") in the library's attestation | Answered in direction, consistent with USF Provenance R-I-02; confirm with Weft and USF Provenance |
+| 3 | Which statement types, and what targets? | **[core]** Detached `attestation` statements target the file digest `[2, sha-256, bytes]` or an edition description. **[proposed]** An `audio-essence` description target | Partly answered. The attribute vocabulary for capture, render, derivation and approval is still open (11.2, question 3) |
+| 6 | What happens to C2PA assertions we do not map? | KSA statements stay detached and C2PA is kept as evidence; an embedded KSA reference in C2PA is optional and later | Narrowed: keep the raw manifest as evidence. Whether unknown assertions get a KSA representation is still open |
+| 9 | Are fingerprints or watermarks in scope? | They are for recovery, not trust | Answered for trust decisions. Whether to use them for recovery of stripped manifests stays optional and low priority |
+
+### 11.2 Still open
+
+1. **Signer mapping details.** How exactly is an X.509 certificate turned into
+   a `key-publish` (which key bytes, which suite for RSA, ECDSA and ML-DSA
+   keys), and who leads, given Weft's suggestion that USF Provenance lead?
+2. **Trust list import.** May a context import the official C2PA trust list as
+   a named, versioned input it chooses to accept, and how is that recorded?
+3. **Vocabulary.** Which attribute definitions cover capture attestation,
+   render attestation, transcode derivation, ingest approval, the C2PA
+   verification result and manifest signing? What expiry, scope and audience
+   fields do they carry? Is `audio-essence` accepted, and with which canonical
+   PCM form?
 4. **Keys.** Which key signs library manifests and unit captures: a unit key,
    an owner key, or an owner key delegating a capture role to the unit? How is
-   it stored on a unit with no secure element, and how is it rotated?
+   it stored on a unit with no secure element (the KSA media notes say the
+   keystore needs a passphrase at start), and how is it rotated?
 5. **Console authority.** Once there are several console users and groups,
    which roles may add roots, release quarantined files, accept a signer into
    a context, or export signed audio?
-6. **Vocabulary.** C2PA assertions outside our mapping are opaque. Do we keep
-   the raw manifest as evidence, and is there a KSA way to carry unknown
-   assertions without losing them?
+6. **Unknown assertions.** Is there a KSA way to carry C2PA assertions outside
+   our mapping without losing them?
 7. **Export profile.** When audio leaves the unit, what goes in the C2PA
-   manifest (actions, device, no personal data), and does a KSA statement
-   travel as a sidecar?
+   manifest (actions, device, no personal data), and do detached KSA
+   statements travel as sidecars?
 8. **Time.** How should attestations handle an unauthenticated clock on a
-   hostile network?
-9. **Soft bindings.** Are fingerprints or watermarks in scope at all, given
-   they identify rather than authenticate?
+   hostile network? KSA proposes a time floor (never evaluate earlier than the
+   latest `issued` or log time seen) and NTS where possible; is that enough?
+9. **Re-encodes.** When a file is re-encoded, how are the new file's KSA
+   statements linked to the old file's: a derivation attestation naming both
+   digests, and does the essence digest help for lossless cases only?
 
 ## 12. Sources
 
@@ -457,3 +569,5 @@ quarantine (for a role allowed to do so), verify.
 - AcoustID: https://acoustid.org/webservice
 - MusicBrainz identifiers: https://musicbrainz.org/doc/MusicBrainz_Identifier
 - USF Provenance drafts: https://github.com/m-of-n/mofn
+- KSA position on console access control and audio-file trust (Part B), draft for review, received 2026-12-14
+- KSA reply on the media catalog (holdings, digest targets): draft, 2026-12-13
