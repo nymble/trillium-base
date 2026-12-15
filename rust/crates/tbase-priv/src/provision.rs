@@ -51,7 +51,8 @@ pub const SESSION_UNITS: &[&str] = &[
 
 /// Engines the console starts on demand. Their units are ordered After=tbased.service, so
 /// starting them in the same transaction as the old account's console deadlocks its start
-/// (the console waits for them, they wait for it). They are never started here.
+/// (the console waits for them, they wait for it). Apply leaves them to the console; rollback
+/// starts them in a transaction of their own, just before the console.
 /// Seconds PipeWire gets to publish its devices before the console connects.
 pub const AUDIO_SETTLE_SECS: u64 = 4;
 
@@ -805,6 +806,21 @@ pub fn rollback() -> Result<Vec<String>, String> {
             30,
         );
         std::thread::sleep(Duration::from_secs(AUDIO_SETTLE_SECS));
+    }
+    // The engines are ordered After=tbased.service, and the old console starts them itself when
+    // they are not running and waits for the job. Started in their own transaction, before the
+    // console, they are already active when it looks. Started in the console's transaction they
+    // wait for it while it waits for them: a 90 s deadlock.
+    let engines: Vec<&str> = r
+        .active
+        .iter()
+        .map(|s| s.as_str())
+        .filter(|u| ON_DEMAND.contains(u))
+        .collect();
+    if !engines.is_empty() {
+        let mut e = vec!["start"];
+        e.extend(engines);
+        let _ = user_ctl(from, &e);
     }
     if r.console_active || r.console_enabled {
         user_ctl(from, &["start", OLD_CONSOLE_UNIT])?;
