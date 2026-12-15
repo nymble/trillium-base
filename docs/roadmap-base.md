@@ -276,7 +276,7 @@ code from the address bar. The code can also be typed into the pairing box. The 
 contains the token. Still to do: show the same QR on the console's Settings page for
 pairing a second device from a paired one, and on the HDMI console at first boot.
 
-**Signed release pipeline (GitHub, as nymble).** Tags `base-vMAJOR.MINOR.PATCH`. The
+**Signed release pipeline (GitHub, as the maintainer).** Tags `base-vMAJOR.MINOR.PATCH`. The
 console/service version (0.2.0 now) follows SemVer for the API (`/api/v1`). GitHub
 Actions builds:
 

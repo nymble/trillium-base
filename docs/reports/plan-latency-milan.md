@@ -1,7 +1,7 @@
 # Trillium Base: plan, low-latency status and Milan-AVB
 
 Page: https://cursor.com/canvas/store-9ae9841c-6c82-4d2a-9c4b-21d9f8ac94e0/7030fb72-6357-473f-b85b-2931a4f40f40
-Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The settings and path rows are read-only checks from about 12:00 PM PT. Later that day, with Paul's approval and him at the Pi, the Trillium kernel was installed (three one-time tryboot stages, then committed as the default) and the Pi was measured before and after. Network and switch changes are IT requests only.
+Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The settings and path rows are read-only checks from about 12:00 PM PT. Later that day, with the owner's approval and someone at the Pi, the Trillium kernel was installed (three one-time tryboot stages, then committed as the default) and the Pi was measured before and after. Network and switch changes are IT requests only.
 
 ## Bottom line
 
@@ -45,7 +45,7 @@ Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The se
 
 ## B1. Plan by feature
 
-| Feature | Status | Next actions | Waiting on Paul |
+| Feature | Status | Next actions | Waiting on the owner |
 |---|---|---|---|
 | Playback sources (Music, Spoken, AirPlay) | Shipped | Spoken is alpha: shared speaker chip (V6). AirPlay receiver password (S2). Re-check PL-33 radio and recording bugs on the current build | Hold on external pushes |
 | Radio | Shipped | PL-34: 45 stations, 4 Blocked, opt-in re-check. Verify R1 to R3 | `radio_directory` default |

@@ -7,8 +7,8 @@ advice**.
 
 **Status 2026-12-08: active.** The measurement microphone is on order, so the EQ work moves from designed to active (E1 to E4 first, E5 calibration when the mic arrives).
 
-Updated 2026-12-07, 6:41 PM PT, with Paul's decisions: selectable recording tap point (default
-before Program EQ), measurement planned around the miniDSP UMIK-1 he bought, headphones on their
+Updated 2026-12-07, 6:41 PM PT, with the owner's decisions: selectable recording tap point (default
+before Program EQ), measurement planned around the UMIK-1 measurement microphone, headphones on their
 own path with on-request AutoEq lookup, and the names "Program EQ" and "Output chain" kept. See
 Decisions.
 
@@ -23,7 +23,7 @@ Decisions.
   (room EQ / FIR, delay, polarity, output trim, limiter) → speaker (DAC line, AirPlay speaker, AES67
   send). Headphones have their own path from the source: headphone profile EQ, crossfeed, limiter →
   Katana headphone output. This is one EQ feeding many outputs for the program part,
-  plus optional per-output chains. It fits Paul's modal, common-routing rule because the program
+  plus optional per-output chains. It fits the owner's modal, common-routing rule because the program
   bus and the output list never depend on which source plays.
 - **Best in class:** Dirac Live (with Bass Control and ART), Trinnov Optimizer, Anthem ARC Genesis,
   Genelec GLM / Smart IP, Neumann MA 1, Roon MUSE, HQPlayer, Lyngdorf RoomPerfect, Sonos Trueplay,
@@ -39,7 +39,7 @@ Decisions.
   receive → bus). It proves levels, EQ shape and sample-exact delay. A second device (a second Pi,
   or the Mac mini with an AES67 virtual sound card) is only needed for two-unit and cross-device
   clock tests.
-- **Decisions (Paul, 2026-12-07):** recording tap selectable, default before Program EQ; UMIK-1 is
+- **Decisions (owner, 2026-12-07):** recording tap selectable, default before Program EQ; UMIK-1 is
   the measurement mic (Yeti Nano for timing only); presets for EQ and correction sets are a
   first-class use case; headphones separate from speakers, AutoEq lookup online only on request
   behind a new network setting; names "Program EQ" and "Output chain" kept.
@@ -83,7 +83,7 @@ equal-loudness contours). CamillaDSP's `Loudness` filter is a good model: two sh
 EasyEffects has a Loudness plugin using ISO 226-2023. Roon MUSE and Dirac Live have no built-in
 volume-tracking loudness; Dirac users switch between static target curves in filter slots.
 
-Rules for us, from Paul's levels rule:
+Rules for us, from the owner's levels rule:
 - Loudness EQ is **off by default** and only on when the user turns it on.
 - It changes only the EQ curve. It never moves the Volume slider or any speaker level.
 - It reads the Volume position the user set. The speaker sliders are left alone.
@@ -173,7 +173,7 @@ headphone_profile_lookup = false   # online AutoEq lookup; only runs when the us
 | Mic | Fit | Notes |
 |---|---|---|
 | Blue Yeti Nano (attached) | Relative timing and a rough first pass only | USB mic, not a calibrated measurement mic, no individual calibration file; fine for arrival-time differences between speakers, not for absolute response |
-| **miniDSP UMIK-1 (bought by Paul)** | Measurement mic for EQ and correction | Per-unit calibration file (frequency / dB pairs, plus a 90° file for pointing at the ceiling); serial number in the file header |
+| **miniDSP UMIK-1 (bought by the owner)** | Measurement mic for EQ and correction | Per-unit calibration file (frequency / dB pairs, plus a 90° file for pointing at the ceiling); serial number in the file header |
 | Phone mic (Apple app later) | Convenience | Eversolo and Sonos offer phone-mic measurement; quality varies by phone |
 
 ### Guided calibration with the UMIK-1
@@ -436,12 +436,12 @@ Latency budget (estimate, to measure):
 | E5 Calibration | Guided UMIK-1 calibration: calibration file import, placement, sweeps, multi-position averaging, per-speaker results, verification; save as correction set | L | UMIK-1 (bought) |
 | E6 FIR and alignment | Minimum-phase FIR per output; PTP fixed playout; zone alignment | L | Second Pi or Mac AES67 receiver |
 
-### Decisions (Paul, 2026-12-07)
+### Decisions (owner, 2026-12-07)
 
 | # | Decision | Applied in |
 |---|---|---|
 | 1 | Recording tap point is selectable; default before Program EQ (clean source); option after it (what you hear) | §6 graph and notes; roadmap E1 |
-| 2 | Paul bought a miniDSP UMIK-1. Measurement is planned around it: per-unit calibration file import, guided calibration (placement, sweeps, multi-position averaging, per-speaker results, verification). Yeti Nano for timing only. Preset selection (save and recall EQ and correction sets) is a first-class use case | §5; §6 Presets; roadmap E2, E5 |
+| 2 | The owner bought a miniDSP UMIK-1. Measurement is planned around it: per-unit calibration file import, guided calibration (placement, sweeps, multi-position averaging, per-speaker results, verification). Yeti Nano for timing only. Preset selection (save and recall EQ and correction sets) is a first-class use case | §5; §6 Presets; roadmap E2, E5 |
 | 3 | Headphones are separate from speakers: own path, calibration and profiles. Lookup by model fetches one profile from AutoEq only when the user asks, behind a new network setting (offline-first). File import too. No bundled AutoEq data | §4; §6 graph; roadmap E4 |
 | 4 | Names "Program EQ" and "Output chain" kept | Throughout |
 
