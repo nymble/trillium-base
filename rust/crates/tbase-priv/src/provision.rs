@@ -167,6 +167,7 @@ BindPaths={rt}
 ReadWritePaths={home}
 ReadWritePaths=-/media/tbase
 ReadWritePaths=-/data/tbase
+ReadWritePaths=-/var/lib/trillium-base
 PrivateTmp=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

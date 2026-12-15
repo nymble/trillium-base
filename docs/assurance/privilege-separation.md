@@ -1,0 +1,164 @@
+<!--
+Copyright (C) 2026 Paul Lambert
+SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+-->
+# Privilege separation: the console is not root
+
+Closes the core of gap **H3** (requirements **A6**, **A7**, **P1**; see [requirements.md](requirements.md)).
+
+Before this change `tbased` ran as a user service of `lab`, and `lab` has passwordless sudo
+for everything. Anyone who took over the console process (a bug in the HTTP API, a malicious
+media file reaching a decoder, a stolen pairing token used against a flaw) owned the unit.
+
+## What runs as what now
+
+| Process | Account | Unit | Privilege |
+| --- | --- | --- | --- |
+| `tbased` (console, synth) | `tbase` (system account, no shell, no sudo; groups audio, dialout, plugdev, bluetooth) | `/etc/systemd/system/tbased.service`, hardened | none: empty capability set, `NoNewPrivileges`, read-only system, no other homes |
+| PipeWire, WirePlumber, MPD, AirPlay, engines | `tbase` | `tbase`'s user session (linger) | none |
+| `tbase-privd` | root | `tbase-privd.socket` + `.service` | limited capability set and syscall filter; a fixed list of typed operations |
+| `lab` | developer account | SSH | unchanged (C0 decision: passwordless sudo for development) |
+
+The console account cannot use sudo. `tbased` reaches root only through `tbase-privd`.
+
+## tbase-privd
+
+`rust/crates/tbase-priv` holds the request types, their validation, the server, the client and
+the provisioning routine.
+
+* The socket is `/run/tbase-priv/priv.sock`, `root:tbase 0660`, so only root and `tbase` can connect.
+  The daemon checks the peer's uid again with `SO_PEERCRED` and refuses everyone else.
+* There is one JSON request per connection, at most 64 KiB, read with a 10 s timeout. The
+  request is an `Envelope { principal, request, secret? }`, and `request` is a closed Rust enum.
+  Every field is validated before anything runs (`Request::validate`). Programs are called
+  by fixed absolute path, with a cleared environment, no shell and a deadline.
+* Each request writes one JSON audit line to the journal: sequence, peer uid and pid, principal,
+  request, result and duration. Secrets (share credentials) travel only in `secret`, go
+  only to the helper's stdin, and are never logged.
+* `tbase-privd` must mount in the host's mount namespace, so its unit can't use
+  `ProtectSystem` or `PrivateTmp`. It is limited by a capability bounding set
+  (`CAP_SYS_ADMIN`, DAC, `CAP_NET_ADMIN` for ethtool, `CAP_SYS_RAWIO` for SMART), `NoNewPrivileges`,
+  `RestrictNamespaces` and `SystemCallFilter=@system-service @mount` instead.
+
+### Inventory of privileged operations
+
+Inventory taken from the code (`grep sudo`, every `Command::new`), before → after:
+
+| # | Operation | Where | Before | Now |
+| --: | --- | --- | --- | --- |
+| 1 | Drives: check, repair, mount, unmount, unmount-stale, power-off, busy, SMART, udisks rules, fstab release | `tbased/src/storage.rs` | `sudo -n tbase-storage-helper …` | `Storage{cmd}`: tbase-privd runs the same helper; the caller's uid/gid for mount ownership comes from `SO_PEERCRED` |
+| 2 | Network library: write/remove credentials, test mount, install mount, mount now, unmount, remove mount, status | `tbase-music/src/smb.rs`, `tbased/src/muslib.rs` | `sudo -n tbase-library-helper …`, plus a fallback `sudo -n mount -t cifs` / `sudo umount` | `Library{cmd}` with the credentials in `secret`; the sudo fallback is removed |
+| 3 | SSH on/off | `tbased/src/sys.rs` | `sudo -n systemctl enable/disable --now ssh` | `Unit{ssh.service, enable_now/disable_now}` (allow-list) |
+| 4 | PTP: `tbase-ptp4l@<L2/UDPv4>-<0..255>`, `tbase-phc2sys` start/stop | `tbased/src/aoip.rs` | `sudo -n systemctl start/stop` | `Unit{…, start/stop}` (allow-list with a strict instance pattern) |
+| 5 | Energy-Efficient Ethernet on eth0: show, on/off | `tbased/src/aoip.rs` | `sudo -n ethtool` | `EeeShow`, `EeeSet{on}` (eth0 only) |
+| 6 | AirPlay receiver clock (nqptp) on/off | `bin/tbase-airplay` (run by tbased) | `sudo systemctl enable/disable --now nqptp` | `Unit{nqptp.service, …}` via `tbase-privd call` (sudo only when a developer runs the script) |
+| 7 | AirPlay test tone file | `bin/tbase-airplay` | `sudo tee /usr/local/share/…` | written to the caller's cache when the shared path isn't writable |
+| 8 | AirPlay status, listening processes | `bin/tbase-airplay` | `sudo ss -p` | `ss -p` (the account sees its own processes) |
+| 9 | UF2 bootloader drive mount/unmount (Firmware page) | `tbase-firmware/src/drive.rs` | `sudo -n mount -t vfat` / `umount` | `Uf2Mount{device, write}` / `Uf2Unmount{dir}`. Allowed only for `/dev/sdX[N]`, at most 128 MiB, vfat. The `mount(2)` call is made directly, in a root-owned `/run/tbase-uf2`, with `nosuid,nodev,noexec`, 0700, owned by the caller |
+| 10 | Restart the console after an update | `tbased/src/update_cli.rs` | `systemctl --user restart tbased` | `Unit{tbased.service, restart}` (the only action allowed on that unit) |
+| 11 | Restart or roll back from `/recovery` | `tbased/src/recovery.rs` | exit status 75 | unchanged (no privilege needed) |
+
+These developer command-line paths are not reachable from the console. They are run by `lab` over SSH and keep sudo:
+* `trillium-base flash apply` (sysctl, journald, fstab, zram)
+* `trillium-base apps` for system-scope units
+* `scripts/install-console.sh`
+* `bin/tbase-nvme`
+
+## Hardened console unit
+
+`tbase-privd provision` renders the unit as Rust code (`provision::console_unit`), so it is
+tested and repeatable. The sandbox settings are:
+* `NoNewPrivileges`
+* `CapabilityBoundingSet=` (empty)
+* `ProtectSystem=strict`
+* `ProtectHome=yes`, with only `/run/user/<tbase>` bound back in
+* `ReadWritePaths` limited to `/var/lib/tbase`, `/media/tbase` and `/data/tbase`
+* `PrivateTmp`
+* `ProtectKernel*`, `ProtectControlGroups`, `ProtectClock` and `ProtectHostname`
+* `RestrictNamespaces`, `RestrictSUIDSGID` and `LockPersonality`
+* `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK`
+* `SystemCallFilter=@system-service`
+* `UMask=0027`
+
+These are kept from the old unit: watchdog, notify, CPU affinity and real-time limits.
+
+Next steps (tracked in [hardening-plan.md](hardening-plan.md)):
+* `MemoryDenyWriteExecute`, once tested with every engine and child process
+* `DeviceAllow` for `/dev/snd`, the serial ports and block devices
+* `IPAddressAllow` set to the LAN scope
+* `ProtectProc=invisible`
+
+## Provisioning and rollback (repeatable, in Rust)
+
+```
+sudo tbase-privd provision            # dry run: list what would change
+sudo tbase-privd provision --apply    # idempotent
+sudo tbase-privd provision --status   # JSON: account, units, socket, console
+sudo tbase-privd provision --rollback # back to lab's user service, as recorded
+```
+
+Apply does the following:
+1. Creates `tbase`.
+2. Installs `tbase-privd` (root-owned, `/usr/local/libexec/trillium-base/`) and its units.
+3. Records `lab`'s audio session (enabled and active units) in `/var/lib/tbase-priv/provision.json`.
+4. Copies state, binaries and user units into `/var/lib/tbase`. Nothing in `lab`'s home is changed or deleted. Absolute home paths in text configs are rewritten.
+5. Moves the audio session: stops `lab`'s console and session, and masks `lab`'s PipeWire so two PipeWire daemons never fight over the DAC. It then starts `tbase`'s session (linger) and the hardened console unit.
+6. Checks that the console answers on :8410.
+
+Rollback stops the new units and restores `lab`'s units exactly as they were recorded. `lab`'s
+original binaries in `~/.local/bin` are never touched, so rollback runs the old console unchanged.
+
+`scripts/install-console.sh` runs the routine when privilege separation is on. The image
+installs `tbase-privd`, and `tbase-privsep.service` runs it once on first boot.
+
+## The seam for users and groups (and the iPhone app)
+
+`tbase_core::authz` is the single authorization check point.
+* The API gate maps every authenticated request, from the browser, a native app (`X-Tbase-Client: app`) or the CLI, to one `Capability`:
+  * View
+  * Perform
+  * Configure
+  * ManageStorage
+  * ManageLibrary
+  * ManageServices
+  * Firmware
+  * Update
+  * Access
+* It then calls `authorize(principal, capability)` before the handler runs.
+* Every privileged operation is checked again in `tbased/src/privops.rs` before it goes to tbase-privd.
+
+Today's policy (`PairedTokenPolicy`) allows the pairing-token holder and the console itself to do everything.
+
+`Principal` already has a place for an authenticated **key id** (`Authn::VerifiedKey`) and for
+**attestations** (issuer key id, claims, verified flag). Those are what a key-centric identity design
+needs: sessions bound to a key id after a mutual challenge-response, plus delegated attestations.
+Until a Rust verifier exists, a key-id principal is refused rather than trusted. The identity
+model itself is a separate design. When it lands, it changes only how a `Principal` is
+produced and which `Policy` is installed. Handlers and tbase-privd stay the same. The protocol
+is the same HTTP API for every client, so a native app gets exactly the same checks as the browser.
+
+## Media decoders (gap H8, requirement D1)
+
+These are the C and C++ decoders that untrusted media reaches today. All of them now run as the
+unprivileged `tbase`, not as a sudo-capable account:
+
+| Path | Who parses | Library | Untrusted input |
+| --- | --- | --- | --- |
+| Music playback | MPD (`tbase-mpd.service`) | ffmpeg (libavformat/libavcodec, hundreds of demuxers), libFLAC, mpg123, mad, vorbis, opus, faad, wavpack, mpcdec, sndfile, openmpt, modplug, mikmod, sidplay, gme, adplug, wildmidi, fluidsynth; archive plugins bz2, zzip, iso | library files on USB drives and NAS shares, internet radio via curl |
+| AirPlay receive | shairport-sync | libavcodec (AAC/ALAC), OpenSSL | audio from any AirPlay sender on the LAN |
+| SoundFonts | FluidSynth | libfluidsynth, libsndfile | `.sf2` files in the library |
+| ZynAddSubFX | zynaddsubfx | its XML/XIZ loader | instrument files |
+| Tone and recording playback | `pw-cat` | libsndfile | files the console generates or records |
+
+These are already in-process and pure Rust (memory-safe):
+* tag reading with `lofty`
+* cover art with `image` (JPEG/PNG only)
+* the spoken engine with `symphonia`
+* sample FLAC with `claxon`
+* WAV
+
+The plan is in [hardening-plan.md](hardening-plan.md), H8:
+1. Restrict MPD to an allow-list of decoders and turn off the archive plugins.
+2. Sandbox MPD and the engines as their own units: no network for file playback, read-only library paths, seccomp, memory limits.
+3. Probe and decode untrusted files in a separate `tbase-decode` worker, using symphonia, with no network, a read-only view, `@system-service` minus networking and resource limits. Hand the worker's output, as PCM, to PipeWire.
+4. Quarantine and inspect new media before it enters the library.
