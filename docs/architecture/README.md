@@ -417,3 +417,4 @@ same as online.
 | Doc | Contents |
 | --- | --- |
 | [multi-unit-hub.md](./multi-unit-hub.md) | Leaf, hub and grandmaster roles; PTP and AES67; hub graph; per-zone delay; shared filesystems notes; OS gaps; backup discussion; build order |
+| [identity-and-access.md](./identity-and-access.md) | Strawman for key-centric identity, access control and delegation: principals as keys, roles and groups as signed attestations, one check point in tbased, iPhone and iPad app as a first-class client, leases, audit, open questions for KSA, Weft and USF Provenance |
