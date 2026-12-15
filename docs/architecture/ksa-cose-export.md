@@ -2,6 +2,14 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # KSA → COSE_Sign1 export profile (spike)
 
+> **Later decision (2026-12-14, after D2).** KSA v1 is COSE_Sign1-only, so there is no
+> native envelope plus a separate export any more. KSA (Attestations) supports P-256,
+> Ed25519 and P-384, starting with P-256. Under this decision, the export path in this
+> document becomes the native format, and the suite 8 (ML-DSA-65) context issue in §5
+> goes away, because ML-DSA is not in KSA v1. This spike's code and results are kept as
+> they are and describe the D2 design. The code has not been rewritten for the new
+> decision, and P-384 is not implemented or tested here.
+
 Status: **spike, 2026-12-14.** Not normative and not used by any Trillium Base binary.
 Decision D2 (owner, 2026-12-14): KSA's native envelope stays the source of truth, and a
 COSE export profile sits beside it. This document records the profile as built in
