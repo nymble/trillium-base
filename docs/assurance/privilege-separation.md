@@ -71,7 +71,7 @@ tested and repeatable. The sandbox settings are:
 * `NoNewPrivileges`
 * `CapabilityBoundingSet=` (empty)
 * `ProtectSystem=strict`
-* `ProtectHome=yes`, with only `/run/user/<tbase>` bound back in
+* `ProtectHome=tmpfs` (empty /home, /root and /run/user), with only `/run/user/<tbase>` bound back in
 * `ReadWritePaths` limited to `/var/lib/tbase`, `/media/tbase` and `/data/tbase`
 * `PrivateTmp`
 * `ProtectKernel*`, `ProtectControlGroups`, `ProtectClock` and `ProtectHostname`

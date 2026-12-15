@@ -151,7 +151,7 @@ fn console_unit_is_hardened() {
         "NoNewPrivileges=yes",
         "CapabilityBoundingSet=\n",
         "ProtectSystem=strict",
-        "ProtectHome=yes",
+        "ProtectHome=tmpfs",
         "BindPaths=/run/user/990",
         "SystemCallFilter=@system-service",
         "PrivateTmp=yes",
