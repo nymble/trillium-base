@@ -9,7 +9,8 @@ looking for, and where does C2PA fit? It also explains the gap "untrusted media
 files go straight into the C audio libraries" (H8 in the hostile-network
 assurance draft, PR #26). Revised the same day to fold in the KSA
 position on audio-file trust (section 6.5), and again to apply the Weft
-review (section 6.6). No code changes are proposed in this pull request;
+review (section 6.6), and again to apply the KSA and USF Provenance
+reviews (sections 6.7 and 6.8). No code changes are proposed in this pull request;
 the plan in section 8 is for later, separately reviewed work.
 
 Related: [library](../library.md), [music](../music.md),
@@ -44,7 +45,8 @@ Short answers:
   does not help with safety, and it says nothing about most music in the wild,
   which carries no manifest. Inside Trillium Base, authority over what is
   accepted, and attestations about our own captures, are better expressed as
-  KSA signed statements, with C2PA signers mapped into a local context rather
+  KSA signed statements, with C2PA signers recorded as external identities and
+  accepted by the owner per context, rather
   than trusted through the official C2PA trust list by default.
   The KSA, Weft and USF Provenance inputs point the same way, not yet
   decided (sections 6.4 to 6.6).
@@ -287,8 +289,9 @@ The unit creates audio itself, and that is where provenance can start:
 
 Design points:
 
-- Keys: see the Weft proposal in section 6.6 (an owner key delegates a scoped,
-  short-lived capture role to a unit key). Do not put personal names in
+- Keys: separate keys for capture, ingest, library manifest and C2PA export,
+  each delegated by the owner with a short lease, no admin authority and no
+  `may-delegate` (sections 6.6 to 6.8). Do not put personal names in
   manifests.
 - Timestamps depend on the clock. On a hostile network NTP is unauthenticated
   (gap H5), so a timestamp is only as good as the time source; record the time
@@ -332,23 +335,34 @@ decisions.
   research notes
   [0002-wallets](https://github.com/m-of-n/mofn/tree/main/research/0002-wallets) and
   [0004-uptake-and-applications](https://github.com/m-of-n/mofn/tree/main/research/0004-uptake-and-applications).
+  Its later review adds: ARCH-0001 §2.3.3 marks AI media provenance as not
+  scoped; PLAN-0002 §4.3 puts X.509 import out of scope; R-I-01 has no C2PA
+  row. R-I-02 says import SHALL NOT *require* the foreign object to become a
+  native trust anchor; the stronger rule on anchors is in SPEC-0004 §4.3 and
+  §4.4. Only ADR-0003, ADR-0004 and ADR-0005 are accepted; SPEC-0001 to
+  SPEC-0005 are drafts.
 - **Weft (opinion, undecided).** Use both: C2PA where media leaves the system
   and needs ordinary tooling; KSA for who is trusted to vouch for it. Bind
   them either with a KSA statement over the C2PA manifest hash, or by
   publishing the C2PA signing key through KSA `key-publish`. Weft suggests USF
   Provenance lead on this. Also: put expiry, scope and audience inside signed
   statements.
+  *(KSA review: statements have no `audience` field. Expiry is
+  `valid.not-on-or-after`, scope is a `trust` range, and audience belongs
+  to the presentation.)*
 
-This paper adopts both as the working proposal: **KSA inside, C2PA at the
+This paper treats both as the working proposal: **KSA inside, C2PA at the
 boundary.** A C2PA result is stored as imported evidence with its signer
 certificate and validation details. It becomes "accepted provenance" only when
-the signer is mapped to a key or anchor that the current context accepts.
+the owner has accepted that signer for the current context.
 
 ### 6.5 KSA position on audio-file trust, and how it fits
 
 The KSA position arrived after the first draft. It is a draft for review,
-tagged **[core]** (in the accepted mofn specs, SPEC-0002 to SPEC-0005 at mofn
-`main` 2756ca8) and **[proposed]** (new, not accepted). The tags are kept here.
+tagged **[core]** (in the mofn draft SPEC-0002 to SPEC-0005 at mofn `main`
+2756ca8; these specs are drafts, SPEC-0002 is v0.12.1, and only ADR-0003 to
+ADR-0005 are accepted) and **[proposed]** (new, not accepted). The tags are
+kept here.
 
 **What KSA says C2PA 2.5 gives.** A signed claim with assertions in a JUMBF
 manifest; COSE claim signatures; the signer identified by an X.509 chain, with
@@ -369,23 +383,27 @@ signature with its own certificate and hard binding. There is no model for
 statements about holdings, or for drifting and conflicting metadata as
 first-class records. C2PA does not judge ownership or licensing.
 
-**Where KSA fits.** **[core]** Detached `attestation` statements target a file
-by digest `[2, sha-256, bytes]`, or an edition by description. Anyone can make
-one, and the relying party's anchors decide whose count, per attribute range.
-A library is a key and signs holdings.
+**Where KSA fits.** **[core]** (draft specs) Detached `attestation`
+statements target a file by digest `[2, sha-256, bytes]`, or a description
+target `[6, type-ref, value]`. Anyone can make one, and the relying party's
+anchors decide whose count, per attribute range. A library is a key. The
+`holdings`, `volume` and `edition-ref` types come from a media `define`
+that is **[proposed]**.
 
 **KSA recommendation.** **[proposed]**
-1. Verify a C2PA manifest when ingesting and keep its result as evidence. Map
-   the signer's certificate to a `key-publish` and record "this manifest
-   verified, signer chain X, trust list Y, at time T" as an attestation by the
-   ingesting library's key, so trust stays a KSA policy decision.
-   *(Corrected by the Weft review, section 6.6: a library cannot
-   `key-publish` someone else's key. The mapping is an `attestation` by the
-   library's key about the signer's key.)*
+1. Verify a C2PA manifest when ingesting and keep its result as evidence.
+   *(The original wording here proposed publishing the signer's certificate
+   as a KSA key. KSA's review withdraws it: a key can publish only its own
+   key.)* KSA's review replaces it with: the ingesting library's own key
+   signs a `c2pa-verification` attestation about the manifest and signer
+   certificate (manifest digest, signer SPKI digest, trust-anchor-set digest,
+   verified-at, result). The signer stays an external identity, and accepting
+   a signer is a separate owner attestation (section 6.7).
 2. Keep KSA statements detached, in sidecars or the store, targeting the file
    digest.
-3. Add an optional `audio-essence` description target, a digest of the decoded
-   PCM, so a lossless FLAC to WAV change or a tag edit keeps identity.
+3. Add an optional `audio-essence` description target, a record holding the
+   PCM form and a digest of the decoded PCM, so a lossless FLAC to WAV change
+   or a tag edit keeps identity (sections 6.7 and below).
 4. Embed a KSA reference in C2PA later if wanted. X.509 stays an interchange
    target, never the native model.
 
@@ -413,12 +431,16 @@ and M4A but not Ogg Vorbis or Opus today, and needs Rust 1.96 (section 6.1).
 
 #### Notes on the `audio-essence` target [proposed]
 
+- **Record, not bare digest (KSA review).** `audio-essence` is a `record`
+  description: `pcm-form` (enum), `rate` and `channels` (integer),
+  `bits` (integer), `layout` (enum), `digest` (SHA-256).
 - **Canonical PCM form.** A digest of decoded samples only means something if
-  every verifier decodes to the same bytes. The target must fix the sample
-  format (for example signed 32-bit little-endian, channel order, no padding)
-  and bind the sample rate and channel count, because the same samples at a
-  different rate are different audio. It should also name the decoder, or
-  accept that decoders can differ on edge cases.
+  every verifier decodes to the same bytes. Form: interleaved signed
+  two's-complement little-endian PCM at native rate and depth, samples in
+  ceil(bits/8) bytes, channel order named explicitly because containers
+  differ. The digest covers samples only, with no metadata and no padding.
+  Float PCM and DSD are excluded or get their own form. It needs a SPEC-0003
+  definition and falls under the ADR-0002 reopening (USF Provenance).
 - **Lossy is excluded.** Lossy formats (MP3, AAC, Opus, Vorbis) do not decode
   to the original samples, and different decoders can give slightly different
   output. The essence target applies to lossless sources and lossless
@@ -436,33 +458,24 @@ inside, C2PA at the boundary.** Weft's input is an opinion, and no decision
 has been made. C2PA is verified and carried for interoperability, especially on
 export. Authority over what is accepted, and statements about our own captures
 and holdings, are KSA statements judged against local anchors. A C2PA signer
-is imported evidence mapped into a context, not a trust anchor by itself.
+is imported evidence recorded as an external identity, never a trust anchor
+by itself; accepting a signer is a separate owner decision made by a person.
 
 ### 6.6 Weft review: corrections and proposals
 
 Weft reviewed this paper at cbe07ea. Its items are marked **Weft proposal** or
 **Weft correction**. They are review input, not decisions.
 
-#### Signer mapping (Weft correction)
+#### Signer mapping (Weft correction, superseded)
 
-A library cannot `key-publish` someone else's key. Under mofn V8, a
-`key-publish` or `self` statement whose `this` names a different key fails the
-kind rule, and Weft's `ksa-parity-vectors.json` follows this. Only the C2PA
-signer itself could publish its key. So the earlier wording in KSA's
-recommendation ("map the signer's certificate to a `key-publish`", section 6.5)
-and in section 11.1 is corrected as follows.
-
-**Weft proposal.** The mapping is an `attestation` by the library's key about
-the signer's key, carrying:
-
-- the certificate digest;
-- the extracted public key, with its suite;
-- the certificate chain;
-- which trust list it was checked against;
-- when it was checked.
-
-Trust is then a context decision on that attestation. `key-publish` applies
-only when we are the signer, as with our own exports.
+Weft pointed out that a library cannot publish someone else's key: under mofn
+V8, a `key-publish` or `self` statement whose `this` names a different key
+fails the kind rule, and Weft's `ksa-parity-vectors.json` follows this. That
+correction stands. Weft's replacement, an attestation by the library's key
+about "the signer's key" carrying the extracted public key with its suite, is
+**superseded** by the KSA and USF Provenance reviews: the C2PA signer is an
+external identity, identified by the SHA-256 of its SubjectPublicKeyInfo, and
+never a KSA key. See sections 6.7 and 6.8.
 
 #### Binding (Weft proposal)
 
@@ -483,14 +496,20 @@ only when we are the signer, as with our own exports.
   2. an encrypted keystore with a boot passphrase (no unattended reboot);
   3. a plaintext key on the SD card, only with a very short delegation.
 - Rotation: create a new key, the owner delegates to it, then revoke the old
-  key with an effective time. Earlier captures stay valid.
+  key with an effective time. Earlier captures stay valid. Core has no
+  supersede for attestations: a `revoke` works only on the speaker's own
+  statement, so corrections are revoke-own plus re-attest, or short validity
+  (KSA review). USF Provenance notes that delegation revocation is not
+  enforced (PLAN-0002 §4.1.2).
 - Dependencies: if the owner key lives on an iPhone or Mac Secure Enclave, this
   needs KSA suite 2 to be specified. Owner approvals need one LAContext
   (local user authentication) per operation.
 
 #### Time (Weft proposal, open question 8)
 
-The time floor KSA proposes stops only rollback. Add:
+The time floor KSA proposes stops only rollback, and it must ratchet only on
+the Pi's own log or on authenticated time, never on any statement's `issued`
+(KSA and USF Provenance reviews). Add:
 
 - NTS through chrony as the main time source.
 - Every statement records its time source and uncertainty: `nts`, `ntp`,
@@ -501,6 +520,172 @@ The time floor KSA proposes stops only rollback. Add:
   timestamps natively.
 - Verifiers should prefer the time they first saw a statement over its claimed
   `issued` time when deciding revocation.
+
+### 6.7 KSA review of this paper
+
+KSA reviewed this paper at 803fe90. Summary of its corrections and answers:
+
+**Corrections.**
+1. **Signer mapping.** Drop the earlier wording about publishing the signer's
+   certificate as a key: a `key-publish` has `this = [1, says]`,
+   `kid(body.key) = says`, and is signed by that key (SPEC-0002 §8.2, §10). A
+   library cannot publish someone else's key, and an SPKI hash is not a kid.
+   Instead, the ingesting library's own key (suite 1) signs an `attestation`
+   whose target is the manifest digest `[2, sha-256, ...]` or the file
+   digest, carrying a `record` attribute `c2pa-verification`: manifest
+   digest, signer SPKI digest (SHA-256 of the DER SubjectPublicKeyInfo),
+   trust-anchor-set digest (the list snapshot), `verified-at` (base kind
+   `time`) and a result enum. The certificate never becomes a KSA key. The
+   signer stays an external identity. Accepting a signer is a separate owner
+   attestation about a description target (`c2pa-signer`, SPKI digest) for a
+   context. Combining the two is application policy, because the evaluator
+   answers one attribute question at a time. Of the two bindings Weft first
+   suggested, only the manifest-hash binding works.
+2. **Tags.** **[core]** means "in the mofn draft SPEC-0002 to SPEC-0005 at
+   2756ca8", not "accepted". SPEC-0002 is `status: draft`, v0.12.1, and
+   byte-affecting changes are still allowed in 0.x.
+3. **Holdings.** The mechanism is core (`attestation`; description target
+   `[6, type-ref, value]`). The `holdings`, `volume` and `edition-ref`
+   types come from a media `define` that is **[proposed]**.
+4. **No `audience` field.** Statements are closed maps (SPEC-0002 §7.1).
+   Expiry is `valid.not-on-or-after`; scope is an attribute range in a
+   `trust` statement; audience belongs to the presentation (SPEC-0001 §8.1).
+   A per-statement audience would be a new attribute, so **[proposed]**.
+5. **References.** Reference a statement by its statement digest, the SHA-256
+   of its signed TBS bytes.
+6. **`audio-essence`** is a `record` description, not a bare digest (below).
+7. **No supersede.** Core has no supersede for attestations. A `revoke` works
+   only on the speaker's own statement, takes effect at `not-before` and
+   needs `issued`. A corrected verification result is revoke-own plus a new
+   attestation, or a short `valid` window.
+8. **Time floor.** `issued` is the speaker's own claim (SPEC-0004 §7.2). A
+   floor that ratchets on any `issued` lets one forged far-future statement
+   expire everything. Ratchet only on the Pi's own log or on authenticated
+   time.
+
+**Answers.**
+- **Suites.** Ed25519 is suite 1; it needs no new code but needs the key's own
+  `key-publish`, and cross-protocol key reuse is discouraged (§13.2). ECDSA
+  P-256 is the reserved suite 2, "not yet specified". P-384 and P-521 have no
+  suite (3 to 7 are reserved, unassigned). RSA has none and should not get
+  one. ML-DSA-65 is suite 8, provisional, with no vectors yet. No code is
+  assigned without the owner's sign-off, and provisional is not approval.
+- **Minimal vocabulary [proposed]:** `c2pa-verification`, `c2pa-signer`
+  (status), `audio-essence`, `derived-from`, `transform`,
+  `c2pa-assertion-ref`. A vocabulary is a `define` and needs no registry
+  code, but it needs a spec and vectors.
+- **`audio-essence` record:** `pcm-form` (enum), `rate` and `channels`
+  (integer), `bits` (integer), `layout` (enum), `digest` (SHA-256). Form:
+  interleaved signed two's-complement little-endian PCM at native rate and
+  depth, samples in ceil(bits/8) bytes, channel order named explicitly.
+  Samples only, no metadata, no padding. Float PCM and DSD are excluded or get
+  their own form. Lossless sources only. The evaluator does not decode audio,
+  so the application computes the description; the simplest binding is an
+  ingest-key attestation on the file digest carrying the essence record.
+- **Unmapped assertions.** Do not translate them. KSA-CBOR has no tags or
+  floats, so C2PA's CBOR cannot be embedded or re-encoded, and no base kind
+  holds raw bytes. Use a `record` `c2pa-assertion-ref`: manifest digest,
+  JUMBF URI as text, hashed-uri digest. A URI is evidence, never a target
+  (SPEC-0002 §7.2). Keep the original manifest bytes outside KSA, matched by
+  digest. A `record` type has `delegation` 0 (SPEC-0003 §5.4, SPEC-0004
+  §6.3), so only keys an anchor trusts directly can speak it, which suits the
+  ingest key.
+- **Re-encodes.** The transcoding key attests about the new file digest:
+  `derived-from` (a plain `digest` attribute, so ranges and delegation stay
+  available) and `transform` (enum plus integers). It is a claim by the
+  transcoder. KSA has no inheritance: the source's statements do not carry
+  over automatically; policy decides, using the ingredient link and
+  `transform`. Check that the C2PA ingredient hash equals the source digest
+  and record the result in `c2pa-verification`. For lossless conversions,
+  attest both essence digests; equality is then checkable by anyone who can
+  decode. Lossy output is never "equal", only "derived".
+- **Badges.** "Created on this unit (attested)" comes from an evaluation
+  against the owner's anchors. It shows who said it, not that it is true
+  (SPEC-0004 §10.4).
+- **Key separation.** An online ingest-attestation key that can attest
+  "verified" is a high-value target. Use a separate key per role (capture,
+  ingest, library manifest), short leases, and expiring verification
+  attestations.
+
+### 6.8 USF Provenance review of this paper (drafts, mofn 2756ca8)
+
+**Signer identity.** A key id taken from the certificate works only for
+Ed25519 and ML-DSA-65 (ADR-0005 §2, SPEC-0002 §6.2). In the interim, identify
+the signer by the SHA-256 of its SubjectPublicKeyInfo, as a digest value
+(SPEC-0003 §6 kind 6), not as a principal. A P-256 suite needs an ADR. The
+certificate is a foreign identity claim (ARCH-0001 R-I-05, provenance
+`x509`, DN labels under an `x509:` namespace); the WP5 mapping spec is not
+written. No publishing of the signer's key: use an out-of-band key-store
+import plus the R-I-05 mapping.
+
+**Accepting a signer.** The signer cannot be an anchor (SPEC-0002 §13.2). The
+context owner makes:
+- (a) a name binding, such as `acme-recorder`, with validity, which confers
+  no trust (SPEC-0004 §5.3.1); and
+- (b) a `trust` statement to the ingest key whose `c2pa-signer` attribute
+  ranges over accepted signer digests and scopes types, with
+  `not-on-or-after` and no `may-delegate`.
+
+Do not map signers automatically at ingest. Ingest records `valid-unmapped`,
+and a person maps the signer (SPEC-0004 §4.4).
+
+**Verification record.** The ingest key makes a detached attestation
+targeting the SHA-256 of the relying party's own copy, using **scalar
+attributes only**: signer, manifest digest, validation result as an enum,
+trust-list digest, action, source type, validation time. No record types,
+because SPEC-0003 §6 kind 9 cannot be range-scoped. **Conflict with KSA**,
+whose `c2pa-verification` is a `record` (decision D2).
+
+**Failures.** Reason codes are a closed registry (SPEC-0004 §14.2), so there
+are no `c2pa-*` reason codes. Use enum values such as `invalid-signature`,
+`hard-binding-mismatch` or `chain-untrusted`. With no manifest there is no
+statement, and the verdict is "not evaluated" (§10.4), which is our neutral
+unknown. Keep unmapped assertions as the manifest digest, the raw bytes and
+an unmapped list. (KSA's `c2pa-assertion-ref` keeps digest and URI
+references instead of the bytes; compatible if the bytes are kept outside
+KSA.)
+
+**Importing the C2PA trust list: conditional yes.** R-I-02 says import SHALL
+NOT *require* the foreign object to become a native trust anchor; it does not
+forbid choosing it. The stronger rule is in SPEC-0004 §4.3 and §4.4.
+Conditions:
+- opt-in per context;
+- pinned by digest and never auto-followed (SPEC-0004 §11.1);
+- accepted by a person (§4.4, W-15);
+- a short `not-on-or-after`;
+- X.509 chain checks at ingest in a sandbox, so the evaluator stays offline
+  (§3).
+
+Each attestation carries `c2pa-trust-list=<digest>`, and the owner's trust
+range pins the allowed digests. Record the validation time separately. USF
+measured 30 certificates from 17 organisations on 2026-10-10 (sha256
+75cacc98...64aea5, research/0004 §4.3); this paper counted 34 from 21 on
+2026-12-14, which is why pinning matters.
+
+**Export.** Embedded C2PA (WAV RIFF `C2PA` chunk, ID3v2 GEOB for MP3 and
+FLAC, BMFF `uuid` box for M4A); USF marks the embedding details
+"unverified", but section 6.1 checks them against 2.5 Appendix A. c2pa-rs
+supports flac, m4a, mp3, wav and `.c2pa` sidecars, not Ogg, Opus or AIFF,
+and trusts the file extension over the content, which is an ingest risk
+(section 4 checks type by content first). Use a `.c2pa` sidecar for
+bit-perfect masters. A detached KSA attestation on the final-file SHA-256
+travels as a sidecar, not embedded. Keep separate C2PA certificate and KSA
+export keys (SPEC-0002 §13.2, W-02, W-03); the owner delegates through
+`trust`, with no `may-delegate` and short validity. Delegation revocation is
+not enforced (PLAN-0002 §4.1.2), so short validity is the real limit. No
+personal data in manifests.
+
+**Other corrections.**
+- Only ADR-0003, ADR-0004 and ADR-0005 are accepted; SPEC-0001 to SPEC-0005
+  are drafts.
+- ARCH-0001 §2.3.3 marks AI media provenance as not scoped; PLAN-0002 §4.3
+  puts X.509 import out of scope; R-I-01 has no C2PA row.
+- The time floor must not use `issued`; use an external timestamp (SPEC-0001
+  §11; C2PA TSA tokens as an option), with `at` as an explicit input.
+- `audio-essence` needs a SPEC-0003 definition and falls under the ADR-0002
+  reopening.
+- Console roles map to SPEC-0004 §4.4 and W-15; a device persona cannot
+  accept anchors by default.
 
 ## 7. Rights and licensing
 
@@ -525,14 +710,18 @@ unknown-licence items keeps the existing warning.
 6. SHA-256 computed.
 7. Provenance: look for an embedded or sidecar C2PA manifest and any KSA
    statement or publisher signature for this hash; validate in the sandbox;
-   map signers into the current context. If a C2PA manifest verifies, the
-   library key records the result as its own attestation about the signer's
-   key [proposed, KSA; corrected by the Weft review, section 6.6].
+   record the signer's SPKI digest as an external identity; do not map or
+   accept signers automatically. If a C2PA manifest is present, the ingest key
+   records the verification result as its own attestation (sections 6.7 and
+   6.8). No manifest means "not evaluated", the neutral unknown. A person
+   accepts signers later (SPEC-0004 §4.4).
 8. Optional fingerprint (Chromaprint) for identification and duplicate hints,
    and, for lossless files, the optional `audio-essence` digest [proposed].
    Both are computed in the sandbox.
 9. Licence recorded from the source or manifest, never guessed.
-10. Optional transcode to a canonical copy for untrusted sources.
+10. Optional transcode to a canonical copy for untrusted sources. The
+    transcoding key attests `derived-from` and `transform` about the new
+    digest, and both essence digests for lossless conversions (KSA review).
 
 ### 8.2 Staged plan
 
@@ -542,7 +731,7 @@ unknown-licence items keeps the existing warning.
 | 1 | Safety | Quarantine, content-type allow-list, structural checks and limits, sandboxed inspector as a Rust routine; regression corpus of malformed files; confine MPD |
 | 2 | Integrity | Signed library manifests; verify on read and schedule; drift returns a file to quarantine |
 | 3 | Our own provenance | Unit capture and render attestations as KSA statements; C2PA signing on export for WAV, FLAC, MP3, M4A |
-| 4 | Imported provenance | Read C2PA on ingest (sandboxed), map signers into contexts, console provenance view |
+| 4 | Imported provenance | Read C2PA on ingest (sandboxed), record signers as external identities, owner accepts signers by a separate attestation, console provenance view |
 | 5 | Hardening | Transcode-on-ingest policy per root, fingerprints, optional soft-binding lookup only where a repository is trusted |
 
 Each stage is a repeatable Rust routine with tests, deployed like any other
@@ -559,11 +748,12 @@ change.
 | `safety_checks` | Which checks ran, inspector version, limits applied, failure reason |
 | `canonical_sha256`, `derived_from` | If transcoded on ingest |
 | `integrity_state`, `last_verified_at` | `ok`, `changed`, `missing` |
-| `c2pa_state` | `none`, `valid-mapped`, `valid-unmapped`, `invalid`, `unsupported-format` |
+| `c2pa_state` | `none` (not evaluated), `valid-unmapped` (verified; signer not yet accepted by the owner), `valid-accepted` (signer accepted by an owner attestation), `invalid` (with an enum reason such as `invalid-signature`, `hard-binding-mismatch`, `chain-untrusted`), `unsupported-format` |
 | `c2pa_signer`, `c2pa_manifest_sha256`, `c2pa_actions` | Imported evidence |
-| `ksa_statements` | References to detached KSA statements about this file digest, with signer, scope, audience, expiry |
-| `c2pa_ingest_attestation` | Reference to the library key's `attestation` about the C2PA signer's key: certificate digest, extracted public key and suite, chain, trust list checked, time, verification result [proposed, KSA; corrected by the Weft review] |
-| `audio_essence_sha256` | Optional digest of the decoded PCM in a fixed form, lossless files only [proposed, KSA] |
+| `ksa_statements` | Statement digests (SHA-256 of the signed TBS bytes) of detached KSA statements about this file digest, with speaker, expiry (`valid.not-on-or-after`) and the `trust` range under which each was evaluated |
+| `c2pa_ingest_attestation` | Statement digest of the ingest key's attestation recording the C2PA verification result: manifest digest, signer SPKI digest, trust-list digest, verified-at, result. Record shape is decision D2 [proposed] |
+| `c2pa_unmapped` | Unmapped assertions: manifest digest, raw manifest bytes kept outside KSA, unmapped list or `c2pa-assertion-ref` entries [proposed] |
+| `audio_essence` | Optional record: pcm-form, rate, channels, bits, layout, digest of the decoded PCM; lossless files only [proposed] |
 | `fingerprint` | Chromaprint, optional |
 | `musicbrainz_ids` | From tags, marked as unsigned |
 | `rights` | As today |
@@ -575,62 +765,68 @@ Show the four kinds of trust as separate indicators, never one combined
 
 - **Safety:** Checked / Quarantined / Failed (with reason) / Not yet checked.
 - **Integrity:** Unchanged since ingest / Changed (re-check) / Missing.
-- **Provenance:** Created on this unit (attested) / Signed by *accepted key* /
-  Signed by *unmapped signer* / No provenance (unknown). "No provenance" is
-  neutral.
+- **Provenance:** Created on this unit (attested) / Signed by *accepted
+  signer* / Signed by *signer not yet accepted* / No provenance (unknown).
+  "No provenance" is neutral (verdict "not evaluated"). Provenance badges show
+  who said something, from an evaluation against the owner's anchors, not
+  that it is true (SPEC-0004 §10.4).
 - **Rights:** the licence badge as today.
 
-A file details view lists the checks, the hashes, the signer and its mapping,
-and the statements with their scope, audience and expiry. Filters: quarantined,
+A file details view lists the checks, the hashes, the signer (by SPKI digest
+and any owner name binding) and its acceptance, and the statements with their
+speaker, the `trust` range used and their expiry. Filters: quarantined,
 changed, attested, accepted provenance. Actions: re-inspect, release from
 quarantine (for a role allowed to do so), verify.
 
-## 11. Open questions for KSA, Weft and USF Provenance
+## 11. Questions for KSA, Weft and USF Provenance, and decisions for the owner
 
-### 11.1 Answered or narrowed
+### 11.1 Status of the original questions
 
-| # | Question | Answer so far | Status |
-| --- | --- | --- | --- |
-| 1 | How is a C2PA signer mapped into a KSA context? | KSA **[proposed]**: the ingesting library's key attests the verification result, so trust stays a KSA policy decision. **Weft correction:** not by `key-publish`. A library cannot `key-publish` someone else's key (mofn V8 kind rule). **Weft proposal:** an `attestation` by the library's key about the signer's key, carrying the certificate digest, the extracted public key with its suite, the chain, which trust list it was checked against, and when. `key-publish` applies only when we are the signer | Answered as proposals; needs acceptance and agreement between KSA, Weft and USF Provenance |
-| 2 | Is the C2PA trust list ever a default anchor? | X.509 stays an interchange target, never the native model. The trust list appears only as recorded evidence ("which trust list it was checked against") in the library's attestation | Answered in direction, consistent with USF Provenance R-I-02; still to be confirmed |
-| 3 | Which statement types, and what targets? | **[core]** Detached `attestation` statements target the file digest `[2, sha-256, bytes]` or an edition description. **[proposed]** An `audio-essence` description target. **Weft proposal:** for exports the statement covers both the asset hash and the C2PA manifest hash; for captures the hash is taken after embedding | Partly answered. The attribute vocabulary is still open (11.2, question 3) |
-| 4 | Keys | **Weft proposal:** owner key delegates a scoped, short-lived capture role to a unit key (capture and library-manifest domains only, no admin, no `may-delegate`); expiry after N weeks; storage preference TPM 2.0 or ATECC608 HAT, then encrypted keystore with boot passphrase, then plaintext on SD only with a very short delegation; rotation by new key, delegation, then revocation of the old key with an effective time | Proposed; see 11.2, question 4 for what is left |
-| 6 | What happens to C2PA assertions we do not map? | KSA statements stay detached and C2PA is kept as evidence; an embedded KSA reference in C2PA is optional and later | Narrowed: keep the raw manifest as evidence. Whether unknown assertions get a KSA representation is still open |
-| 8 | Time on a hostile network | KSA: a time floor, which stops only rollback. **Weft proposal:** NTS through chrony as the main source; record time source and uncertainty (`nts`, `ntp`, `rtc`, `none`); Pi 5 battery-backed RTC as fallback; on-unit hash chain of captures anchored by an owner-signed statement or an RFC 3161 timestamp when online; verifiers prefer first-seen time over claimed `issued` for revocation | Proposed; see 11.2, question 8 |
-| 9 | Are fingerprints or watermarks in scope? | They are for recovery, not trust | Answered for trust decisions. Whether to use them for recovery of stripped manifests stays optional and low priority |
+Rows are labelled by topic, not by number, to avoid clashing with the
+numbering in 11.2.
+
+| Topic | Answer so far | Status |
+| --- | --- | --- |
+| Signer mapping | No publishing of the signer's key: a key can publish only its own key. The signer is an external identity, identified by the SHA-256 of its SubjectPublicKeyInfo, and the certificate is a foreign identity claim. The ingest key attests the verification result; accepting a signer is a separate owner decision made by a person | Mechanism agreed by KSA and USF Provenance. The record shape conflicts (D2) |
+| C2PA trust list as anchor | Never required. USF Provenance: conditional yes, opt-in per context, pinned by digest, accepted by a person, short validity, chain checks sandboxed at ingest | Conditional proposal; owner decision (D4) |
+| Statement types and targets | **[core]** (draft specs) Detached `attestation` statements target the file digest or a description. **[proposed]** `audio-essence` record. Weft: exports cover asset hash and manifest hash; captures hash after embedding | Vocabulary proposed (D5) |
+| Keys | Weft: owner delegates a scoped, short-lived capture role; validity limits damage; storage preference secure-element HAT, encrypted keystore, plaintext only briefly. KSA and USF Provenance: separate keys for capture, ingest, library manifest and C2PA export, short leases | Proposed (D6) |
+| Unmapped C2PA assertions | Do not translate. KSA: `c2pa-assertion-ref` record (manifest digest, JUMBF URI, hashed-uri digest), manifest bytes outside KSA. USF Provenance: manifest digest, raw bytes, unmapped list | Answered as proposals |
+| Time | Time floor ratchets only on the Pi's own log or authenticated time, never on `issued`. Weft: NTS via chrony, recorded time source and uncertainty, RTC fallback, hash chain of captures, first-seen time for revocation. USF Provenance: external timestamp, C2PA TSA tokens optional, `at` explicit | Proposed (D7) |
+| Fingerprints and watermarks | For recovery, not trust | Answered for trust decisions |
 
 ### 11.2 Still open
 
-1. **Signer mapping details.** Which KSA suites represent the public keys
-   extracted from C2PA certificates (RSA, ECDSA P-256/P-384, Ed25519,
-   ML-DSA)? Which attribute definitions carry the certificate digest, chain
-   and trust list in the library's attestation? Who leads, given Weft's
-   suggestion that USF Provenance lead?
-2. **Trust list import.** May a context ever accept the official C2PA trust
-   list as a named, versioned input, and how is that recorded?
-3. **Vocabulary.** Which attribute definitions cover capture attestation,
-   render attestation, transcode derivation, ingest approval, the C2PA
-   verification result, the signer mapping and manifest signing? What expiry,
-   scope and audience fields do they carry? Is `audio-essence` accepted, and
-   with which canonical PCM form?
-4. **Keys.** Decide on the Weft key proposal. What is N, the delegation
-   length? Which secure-element HAT, if any, is fitted? Is KSA suite 2 going
-   to be specified for Secure Enclave owner keys, and how does one LAContext
-   per owner approval map to the iPhone console app?
-5. **Console authority.** Once there are several console users and groups,
-   which roles may add roots, release quarantined files, accept a signer into
-   a context, or export signed audio?
-6. **Unknown assertions.** Is there a KSA way to carry C2PA assertions outside
-   our mapping without losing them?
-7. **Export profile.** When audio leaves the unit, what goes in the C2PA
-   manifest (actions, device, no personal data), and how does the detached KSA
-   statement covering the asset hash and manifest hash travel with it?
-8. **Time.** Decide on the Weft time proposal. Which NTS servers, how often is
-   the capture hash chain anchored, and what uncertainty values are acceptable
-   for each time source?
-9. **Re-encodes.** When a file is re-encoded, how are the new file's KSA
-   statements linked to the old file's: a derivation attestation naming both
-   digests, and does the essence digest help for lossless cases only?
+1. **Signer mapping details.** Decide D2 (record or scalar attributes). Which
+   suite, if any, represents P-256 signer keys (suite 2 needs an ADR)? Who
+   leads the WP5 X.509 mapping spec, which is not written?
+2. **Trust list import.** Decide D4.
+3. **Vocabulary.** Decide D5. Expiry is `valid.not-on-or-after` and scope is a
+   `trust` range; statements have no audience field.
+4. **Keys.** Decide D6. Also: is KSA suite 2 specified for Secure Enclave
+   owner keys, and how does one local user authentication per owner approval
+   map to the iPhone console app?
+5. **Console authority.** Which console roles may add roots, release
+   quarantined files, accept a signer, or export signed audio? Roles map to
+   SPEC-0004 §4.4 and W-15; a device persona cannot accept anchors by default.
+6. **Export profile.** Decide D8. What goes in the C2PA manifest (actions,
+   device, no personal data)?
+7. **Time.** Decide D7.
+8. **Re-encodes.** KSA answered the mechanism (6.7). Decide the policy for
+   carrying statements from a source file to a derived file.
+
+### 11.3 Decisions for the owner
+
+| ID | Decision | Options |
+| --- | --- | --- |
+| D1 | Overall split | "KSA inside, C2PA at the boundary" is where the inputs point; not decided |
+| D2 | Shape of the C2PA verification statement | KSA: one `record` attribute `c2pa-verification`. USF Provenance: scalar attributes only, so trust ranges can scope them |
+| D3 | Signer identity for non-Ed25519 C2PA keys | SPKI digest as an interim identity for all signers (USF Provenance), or wait for suite codes; P-256 needs an ADR; no new suite codes without the owner's sign-off |
+| D4 | Importing the official C2PA trust list | Never, or opt-in per context under USF Provenance's conditions |
+| D5 | Media vocabulary | Accept the proposed `define` (`c2pa-verification`, `c2pa-signer`, `audio-essence`, `derived-from`, `transform`, `c2pa-assertion-ref`) and its PCM form; it falls under the ADR-0002 reopening |
+| D6 | Unit keys | Key separation, delegation length, storage (secure-element HAT or not), rotation |
+| D7 | Time | NTS servers, anchor frequency for the capture hash chain, acceptable uncertainty per source |
+| D8 | Export | Embedded C2PA versus `.c2pa` sidecar per format; separate export keys |
 
 ## 12. Sources
 
@@ -649,3 +845,5 @@ quarantine (for a role allowed to do so), verify.
 - KSA position on console access control and audio-file trust (Part B), draft for review, received 2026-12-14
 - KSA reply on the media catalog (holdings, digest targets): draft, 2026-12-13
 - Weft review of PR #27 at cbe07ea: opinion and proposals, received 2026-12-14
+- KSA review of PR #27, draft, received 2026-12-14
+- USF Provenance review of PR #27, drafts at mofn 2756ca8, received 2026-12-14
