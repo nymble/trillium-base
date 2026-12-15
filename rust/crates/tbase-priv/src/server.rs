@@ -134,6 +134,21 @@ fn clean_principal(p: &str) -> String {
         .collect()
 }
 
+#[doc(hidden)]
+pub fn clip_for_test(s: &str) -> String {
+    clip(s, 512)
+}
+
+/// An audit record is one journal line: bound the attacker-controlled part.
+fn clip(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut t: String = s.chars().take(max).collect();
+    t.push_str("...[clipped]");
+    t
+}
+
 fn audit(peer: &Peer, principal: &str, request: &str, out: &Value, started: Instant) {
     let mut rec = json!({
         "audit": "tbase-privd",
@@ -141,7 +156,7 @@ fn audit(peer: &Peer, principal: &str, request: &str, out: &Value, started: Inst
         "peer_uid": peer.uid,
         "peer_pid": peer.pid,
         "principal": clean_principal(principal),
-        "request": request,
+        "request": clip(request, 512),
         "result": if out["ok"] == true { "ok" } else if out["class"] == "denied" { "denied" } else { "error" },
         "ms": started.elapsed().as_millis() as u64,
     });

@@ -242,3 +242,10 @@ fn storage_commands_name_their_uuids() {
         vec!["AAAA-AAAA"]
     );
 }
+
+#[test]
+fn audit_text_is_clipped() {
+    let long = "x".repeat(5000);
+    let c = crate::server::clip_for_test(&long);
+    assert!(c.len() < 600 && c.ends_with("[clipped]"));
+}
