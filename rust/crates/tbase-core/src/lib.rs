@@ -3,6 +3,7 @@
 //! Console data model: scenes (sound slots + MIDI routing), settings, storage.
 
 pub mod apps;
+pub mod authz;
 pub mod devices;
 pub mod drivetest;
 pub mod firstrun;

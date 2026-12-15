@@ -1,0 +1,22 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+[package]
+name = "tbase-priv"
+description = "Trillium Base privileged helper (tbase-privd): a narrow, typed, allow-listed request API over a Unix socket so the console runs unprivileged; plus the provisioning routine that installs it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "tbase-privd"
+path = "src/bin/tbase-privd.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+
+[lints]
+workspace = true

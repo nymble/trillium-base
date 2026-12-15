@@ -60,7 +60,7 @@ export CARGO_TARGET_DIR=$CACHE/target
 ( cd "$REPO/rust" &&
   CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=1 \
   GIT_CONFIG_KEY_0="url.file://$MIRROR.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/nymble/zpod \
-  TBASE_COMMIT="$SHORT$DIRTY" cargo build --release --locked -p tbased )
+  TBASE_COMMIT="$SHORT$DIRTY" cargo build --release --locked -p tbased -p tbase-priv )
 BIN=$CARGO_TARGET_DIR/release
 ls -l "$BIN/tbased" "$BIN/tbasectl"
 
@@ -74,6 +74,8 @@ R=$STAGE/rootfs
 mkdir -p "$R"
 cp -a "$IMAGE_DIR/rootfs/." "$R/"
 install -D -m 755 "$BIN/tbased" "$R/usr/local/bin/tbased"
+# Privileged helper and the privilege-separation routine (run once by tbase-privsep.service).
+install -D -m 755 "$BIN/tbase-privd" "$R/usr/local/libexec/trillium-base/tbase-privd"
 install -D -m 755 "$BIN/tbasectl" "$R/usr/local/bin/tbasectl"
 ln -sf tbasectl "$R/usr/local/bin/trillium-base"
 ln -sf tbased "$R/usr/local/bin/pilabd"

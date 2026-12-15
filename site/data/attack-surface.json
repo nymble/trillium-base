@@ -1,0 +1,83 @@
+{
+  "note": "Components that listen on the network, fetch from the internet or parse untrusted media. A component counts as sandboxed only when its unit file in this repository sets NoNewPrivileges=yes, ProtectSystem=strict|full and a non-root account. Add a component here when a new one takes untrusted input. A unit that Rust code renders at install time can be listed under 'rendered' (file and function).",
+  "components": [
+    {
+      "id": "tbased",
+      "name": "tbased (console, API, synth)",
+      "why": "HTTP and WebSocket listener on :8410; pairing",
+      "units": [
+        "**/tbased.service"
+      ],
+      "rendered": [
+        {
+          "file": "rust/crates/tbase-priv/src/provision.rs",
+          "fn": "console_unit"
+        }
+      ]
+    },
+    {
+      "id": "mpd",
+      "name": "MPD (player and C decoder chain)",
+      "why": "decodes untrusted audio files and streams; loads about 20 C decoder plugins including ffmpeg (hardening-plan.md)",
+      "units": [
+        "**/tbase-mpd.service"
+      ]
+    },
+    {
+      "id": "fluidsynth",
+      "name": "FluidSynth (GM engine)",
+      "why": "parses SoundFont and MIDI input",
+      "units": [
+        "**/tbase-fluidsynth.service"
+      ]
+    },
+    {
+      "id": "zynaddsubfx",
+      "name": "ZynAddSubFX (engine)",
+      "why": "parses instrument and patch files",
+      "units": [
+        "**/tbase-zynaddsubfx.service"
+      ]
+    },
+    {
+      "id": "shairport",
+      "name": "shairport-sync (AirPlay receiver)",
+      "why": "network listener, no password on the lab unit",
+      "units": [
+        "**/shairport-sync.service"
+      ]
+    },
+    {
+      "id": "aes67",
+      "name": "PipeWire AES67 (network audio)",
+      "why": "RTP, SAP and PTP from the LAN, unauthenticated",
+      "units": [
+        "**/tbase-aes67.service"
+      ]
+    },
+    {
+      "id": "airplay-sender",
+      "name": "PipeWire AirPlay sender (RAOP)",
+      "why": "talks to speakers found by mDNS",
+      "units": [
+        "**/tbase-airplay-sender.service"
+      ]
+    },
+    {
+      "id": "ptp4l",
+      "name": "ptp4l (PTP clock)",
+      "why": "unauthenticated PTP from the LAN, runs as root",
+      "units": [
+        "**/tbase-ptp4l@.service"
+      ]
+    },
+    {
+      "id": "update",
+      "name": "Update client (tbasectl update)",
+      "why": "fetches and installs signed releases from the internet",
+      "units": [
+        "**/tbase-update.service"
+      ]
+    }
+  ]
+}
