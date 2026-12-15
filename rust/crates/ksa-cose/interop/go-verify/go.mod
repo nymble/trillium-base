@@ -1,3 +1,5 @@
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: Apache-2.0 OR MIT
 module ksacose/goverify
 
 go 1.22

@@ -1,5 +1,5 @@
 <!-- Copyright (C) 2026 Paul Lambert -->
-<!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # KSA → COSE_Sign1 export profile (spike)
 
 Status: **spike, 2026-12-14.** Not normative and not used by any Trillium Base binary.
@@ -14,13 +14,23 @@ Provenance and Weft validations of them. RFC 9052, 9053, 9596, 9597, 9864, 9942,
 
 ## 1. Result in brief
 
-- All 69 positive vectors export under suite 1 (Ed25519), and re-keyed copies of them
-  under suite 2 (P-256) and suite 8 (ML-DSA-65): 345 exports across the five algorithm
-  variants, every one verified by the crate and by at least two independent
-  implementations (tables in §8).
-- A real RFC 9943 Transparency Service, capsule-anchor, registered 50 sampled exports
-  across all five variants and issued COSE Receipts. scitt-cose's `verify_receipt`
-  verified every receipt, and the crate accepts the resulting Transparent Statements.
+- 345 exports were produced, in five variants of 69. Only 138 of them come from real
+  mofn vectors: the 69 positive vectors, all suite 1 (Ed25519), exported once with
+  alg -8 and once with alg -19. The other 207 (suite 2 P-256 with alg -7 and -9, and
+  suite 8 ML-DSA-65 with alg -49) are re-keyed synthetic copies of those vectors,
+  because mofn publishes no suite-2 or suite-8 vectors. The crate verified all 345.
+- Independent verifiers, by algorithm (tables in §8):
+  - pycose 1.1.0 and go-cose 1.3.0 verified only EdDSA -8 and ES256 -7.
+  - scitt-cose 0.6.0 accepted -8, -19, -7 and -49, and rejected every ESP256 -9 export.
+  - cryptography 51.0.1 (OpenSSL 4.1.1) verified ML-DSA-65 -49 over a Sig_structure
+    built with cbor2.
+  - So -8, -7 and -49 each have at least two independent verifiers, Ed25519 -19 has one
+    (scitt-cose), and ESP256 -9 has none.
+- capsule-anchor, an RFC 9943 Transparency Service, registered 50 sampled exports across
+  all five variants and issued COSE Receipts. scitt-cose's `verify_receipt` verified
+  every receipt, and the crate accepts the resulting Transparent Statements.
+  capsule-anchor does not check issuer signatures, and **no SCITT service that checks
+  issuer signatures has accepted a KSA key yet** (§8.6).
 - All 16 negative vectors are refused by the exporter at the same verification step the
   vector names. 68 COSE-level tamperings are rejected by the KSA-aware verifier at the
   expected step.
@@ -262,7 +272,7 @@ own unit tests use only RFC 8032 test key 1 and locally derived test keys.
 | capsule-anchor | 0.1.8, commit 1aed757 (2026-12-13), run in process with an in-memory log and an ephemeral key | RFC 9943 Transparency Service |
 | mofn reference wallet | mofn 2756ca8 | native reference verifier (suite 1), schema check |
 
-### 8.1 Exports from the 69 positive vectors
+### 8.1 Exports from the 69 positive vectors (suite 1 real; suites 2 and 8 re-keyed synthetic copies)
 
 | Variant | Exported | ksa-cose (Rust, coset) | pycose 1.1.0 | go-cose 1.3.0 | cryptography ML-DSA | scitt-cose 0.6.0 | RFC 9943 structure | Native rebuilt |
 |---|---|---|---|---|---|---|---|---|
@@ -320,6 +330,15 @@ own unit tests use only RFC 8032 test key 1 and locally derived test keys.
 
 ### 8.5 Reading the tables
 
+- **Which exports are real vectors.** Suite 1 with alg -8 and with alg -19 (138 exports)
+  are exports of the 69 mofn positive vectors. Suite 2 with alg -7 and -9, and suite 8
+  (207 exports), are re-keyed synthetic copies. The same holds for the registration
+  sample in §8.4: 20 of the 50 are real suite-1 vectors, and 30 are synthetic.
+- **Independent verifiers per algorithm.** pycose and go-cose verified only EdDSA -8
+  and ES256 -7; for -19, -9 and -49 they report "unsupported". scitt-cose accepted
+  ES256 -7 but rejected ESP256 -9. Ed25519 -19 was accepted by one independent
+  verifier, scitt-cose. ESP256 -9 was accepted by no independent verifier.
+
 - **Generic verifiers accept KSA-semantic errors made by the key holder.** pycose,
   go-cose and scitt-cose accept an export whose native signature is corrupt, whose
   `sub` is wrong, whose `kid` sits in the unprotected header or whose CWT claims are
@@ -351,10 +370,11 @@ an issuer that has only a bare `kid`:
   certificate, so that service would need either a registration-policy extension or an
   X.509 binding (§11).
 
-So "a real SCITT verifier accepts it" holds today in two senses: scitt-cose's RFC 9943
-statement verifier, given the key, accepts it, and a running Transparency Service
-registers it and issues receipts that verify. A TS-side issuer-signature check for KSA
-keys is still to be shown.
+So what is shown today is narrower than "a real SCITT verifier accepts it":
+scitt-cose's RFC 9943 statement parser and verifier, given the key, accepts the
+export, and a running Transparency Service that does not check issuer signatures
+registers it and issues receipts that verify. **No SCITT service that checks issuer
+signatures has accepted a KSA key yet.**
 
 ## 9. Developer field display
 
