@@ -18,9 +18,11 @@ routine in the repository, either the provisioning code or `tbased`, never a man
 * `tbased` runs as `tbase` with no sudo and an empty capability set, under a hardened unit.
 * Privileged steps go through `tbase-privd`: typed, allow-listed, peer-checked, audited.
 * `tbase_core::authz` is the single check point for every client.
+* `tbase-privd` keeps drive commands off the system disk and off non-managed mounts and fstab lines; audit lines are bounded.
+* Apply, rollback and re-apply tested on the Pi (6 to 8 s each); negative suite of 71 requests, see privilege-separation.md.
 
 H3 work still open:
-* C1 and later images: `lab` without `NOPASSWD` (A6). Today it is kept as the C0 developer path.
+* C1 and later images: `lab` without `NOPASSWD` (A6). Today it is kept as the C0 developer path: the lab and root passwords are locked, so removing the rule needs a recovery plan first. Options are in privilege-separation.md; the owner decides.
 * Port `tbase-storage-helper` and `tbase-library-helper` from shell into `tbase-privd`, with argument fuzzing (A7).
 * Add `MemoryDenyWriteExecute`, `DeviceAllow` and `IPAddressAllow` to the console unit.
 * Pass the verified key id from the session to `privops`, so tbase-privd's audit records name the person, not "service" (P7).
