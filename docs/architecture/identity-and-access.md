@@ -20,17 +20,21 @@ by **one check point in `tbased`**, and every client sees only what its keys hav
 
 **Recommended model, in short.**
 
-1. **Identity is a key.** A principal is `kid = SHA-256(public key)`. Phones, browsers, units and
+1. **Identity is a key.** A principal is `kid`, the SHA-256 of the key's public-key encoding
+   under its suite (SPEC-0002 §4.5). Phones, browsers, units and
    agents each hold their own key; there are no accounts and no passwords on the unit.
 2. **The owner is the trust anchor, not a role.** A unit is *claimed* once, in person, by an owner
    key (or a set of owner device keys). Everything else is a signed statement that reduces to that
    anchor.
-3. **Roles and groups are signed assertions.** An owner-signed attestation says "this key has
+3. **Roles and groups are signed attestations.** An owner-signed attestation says "this key has
    `console-role = operator`" or "may perform `read-logs`"; a group is a KSA community (a key whose
    members enroll and accept). A role is a convenience bundle of actions; the action is what is checked.
-4. **Authority to grant is a scoped, expiring, attenuating delegation** (a KSA `trust` with
-   `may-delegate`). A delegate can only narrow what it holds; a widening path fails as a whole. An AI
-   agent key is never a root and never receives `may-delegate`.
+4. **Authority to grant is a scoped, expiring, attenuating trust** (a KSA `trust`; one hop is
+   enough to grant, because granting is an attestation, SPEC-0002 §8.6, SPEC-0004 §10.2 item 3).
+   `may-delegate` is what lets a granter appoint further granters. A delegate can only narrow
+   what it holds; a widening path fails as a whole. An AI
+   agent key is never a root (ARCH-0003 W-15). That it never receives `may-delegate` is **[TB] local
+   policy** (section 10).
 5. **Short leases beat revocation.** Grants expire in hours or days (agent 2 h, guest 8 h, operator and
    hub 7 d) and a session lasts 15 minutes; explicit revocation exists but is a backstop, because the
    reference engine does not yet enforce revocation on delegation paths.
@@ -43,7 +47,9 @@ by **one check point in `tbased`**, and every client sees only what its keys hav
    ABAC-style over verified signed attributes, with a small RBAC table on top. It is not a bearer
    token system and not an object-capability system.
 
-**Is this ABAC?** Partly: the decision is a function of attributes plus time. Section 3 explains why
+**Is this ABAC?** Partly: the decision is a function of attributes plus time. **[KSA proposal]**
+"ABAC-shaped" is fair; note also that coverage is checked per attribute (SPEC-0004 §10.2), which
+matters for unit binding (section 16, KSA answers). Section 3 explains why
 that is not the whole answer and compares the alternatives.
 
 **Hard dependency.** There is no Rust verifier for the KSA statement format yet (only the Python
@@ -53,18 +59,43 @@ evaluator in behind the same interface.
 
 ### Provenance of the inputs, and what is firm
 
-This strawman starts from KSA (Key-centric Semantic Assertions), the key-centric protocol work in
+This strawman starts from KSA (Key-centric Semantic Attestations), the key-centric protocol work in
 the m-of-n organisation (specifications read at mofn main `2756ca8`; the SPEC documents are drafts), the Weft messaging project that
 implements it, and the USF 2026 provenance project (mofn is its repository). Tags used below:
 
 | Tag | Meaning |
 | --- | --- |
-| **[core]** | Found in the mofn draft specifications SPEC-0002 to SPEC-0005 at `2756ca8`. **Draft, not accepted**: only ADR-0003, ADR-0004 and ADR-0005 are accepted decisions; SPEC-0001 to SPEC-0005 carry status draft and byte-affecting changes are still allowed in 0.x. ADR-0002 is reopened, so ARCH-0002 P2, P3 and P6 are drafts too; cite them as current drafts. A [core] tag means "specified in the drafts", never "settled". |
+| **[core]** | Found in the mofn draft specifications SPEC-0002 to SPEC-0005 at `2756ca8`. **Draft, not accepted**: ADR-0001 and ADR-0003 to ADR-0009 have status accepted (ADR-0001 and ADR-0003 are `reviewed: true`; ADR-0004 to ADR-0009 are `reviewed: false`); SPEC-0001 to SPEC-0005 carry status draft and byte-affecting changes are still allowed in 0.x. ADR-0002 is reopened, so ARCH-0002 P2, P3 and P6 are drafts too; cite them as current drafts. A [core] tag means "specified in the drafts", never "settled". |
 | **[proposed]** | A new design in this document or from KSA, not accepted anywhere, no codes assigned. |
 | **[shipped]** | Running in Weft 0.3.x on TestFlight. |
 | **[spec'd]** | Outlined in Weft SPEC-0020 and UC-0001 only, never exercised. |
 | **[opinion]** | A view offered by one project; undecided. |
 | **[TB]** | Something Trillium Base needs that the KSA specifications do not provide. |
+| **[TB] local policy** | A rule this document proposes for Trillium Base units. It is not in the KSA specifications and must not be read as one. |
+| **[Provenance proposal]** | A position or proposal from the USF 2026 Provenance review of this pull request. Not agreed by KSA or Weft, and not decided by the owner. |
+| **[KSA proposal]** | A position, answer or proposal from the KSA review of this pull request. Not agreed by Weft or Provenance, and not decided by the owner. |
+
+**Review status.** Weft reviewed this document at 124aac3 and its fixes are in 372d49b. USF
+Provenance reviewed it at 124aac3; its corrections and answers are applied in this revision, checked
+against mofn `2756ca8`, and recorded as proposals. KSA's review, also written against 124aac3, arrived during this revision and is folded in as
+well. Nothing in the
+Provenance or KSA material is treated as agreed by the other projects. ADR-0002 is reopened (status
+proposed), so the principles it records, and the ARCH-0002 principles that rest on them, are drafts.
+
+### Positions that changed in this revision
+
+| Earlier wording | Now |
+| --- | --- |
+| KSA expands to "Key-centric Semantic Assertions" | "Key-centric Semantic Attestations" (mofn README, SPEC-0001, SPEC-0002, ADR-0003, ADR-0006, glossary) |
+| Only ADR-0003 to ADR-0005 accepted | ADR-0001 and ADR-0003 to ADR-0009 accepted; ADR-0004 to ADR-0009 `reviewed: false` |
+| A device or agent persona cannot accept anchors by default (W-15) | Same rule, cited to SPEC-0004 §4.4 and §9 and ADR-0003 D3. W-15 says only that an agent cannot be an anchor's root of authority by default |
+| An agent never holds `may-delegate` (W-15; SPEC-0004 §9) | **[TB] local policy**. The specs forbid only an anchor whose key is evidenced as an agent (§9) |
+| "Not evaluated" is a neutral unknown answer | "Not evaluated" is a state of a verdict line (§10.4); the answer is yes or no only. An unverifiable statement contributes nothing (§5.1) and is a deny for access |
+| Suite 2 named `p256-cbor-sha256` | `ksa-p256-sha256`, still reserved (SPEC-0002 §6.2) |
+| Interop vectors "44 positive and 13 negative" | `vectors.json` at `2756ca8`: 69 positive, 16 negative, 13 delegation, 10 name resolution, 3 name, 9 threshold and 9 community evaluations (section 15.1) |
+| The physical confirmation at claim is the human acceptance of the anchor | The button proves presence, not who controls the accepting persona. Provenance's proposal: the owner's app persona accepts, the button press is the presence step (section 7.1) |
+| Admin grant authority lease 30 days | Kept as the strawman value; Provenance proposes at most 7 days, renewed at half-life, until revocation is enforced (section 11.2) |
+| The signed audit log is a **[TB]** need | Still **[TB]**; Provenance's position is that a verdict log is a Trillium profile, not a spec requirement (section 13) |
 
 **The inputs point the same way, but nothing here is agreed.** KSA, Weft and USF Provenance each supplied
 readings that are consistent with this strawman; none has signed off on the combined design, and the
@@ -157,14 +188,15 @@ in Weft to reuse). **[core]** suite 1 (Ed25519) is software only; **[proposed]**
 
 **Separate keys per role.** A key that is online and can sign grants is a high-value target, so
 each function uses its own key with a short lease: the owner device keys, the **onboarding service
-key** (guests only), the **unit audit key** (signs log heads), the **time-signing** role of the owner
+key** (guests only), the **unit audit key** (signs log heads; KSA notes that section 13 has the unit key sign the
+heads instead, so which key signs is to be aligned), the **time-signing** role of the owner
 device, and each agent. No key is reused across protocols or roles (SPEC-0002 §13.2 discourages
 cross-protocol key reuse).
 
-**Suites.** **[shipped]** Weft signs with Ed25519 (KSA suite 1). The KSA interop vectors it passes
-(44 positive and 13 negative) are **Ed25519** vectors. The app's Secure Enclave keys are P-256 and
+**Suites.** **[shipped]** Weft signs with Ed25519 (KSA suite 1). The published KSA core vectors (`spec/vectors/ksa-core/vectors.json` at mofn `2756ca8`,
+SHA-256 `b1c899ccc3621a7cbad011b0771e31fcb37d6a66374f8e563b322292089509cc`; section 15.1) are **Ed25519** vectors. The app's Secure Enclave keys are P-256 and
 verify only Weft-to-Weft. The Secure Enclave only produces P-256 ECDSA, so hardware-bound device
-identity needs KSA suite 2 (`p256-cbor-sha256`). **[core]** mofn reserves code 2 but has not
+identity needs KSA suite 2 (`ksa-p256-sha256`). **[core]** mofn reserves code 2 but has not
 specified it.
 
 | Suite | Code | State |
@@ -178,8 +210,11 @@ specified it.
 **No code is assigned without the owner's sign-off, and "provisional" is not approval.** An
 unknown suite is a deny, never an allow. Until suite 2 exists, a P-256 key cannot get a KSA
 kid; the interim identifier for a Secure Enclave or passkey public key is the **SHA-256 of its
-SubjectPublicKeyInfo (SPKI), carried as a digest value**, which is not a kid. Weft's draft: raw 64-byte r‖s signatures, SEC1 compressed 33-byte public keys,
-`kid = SHA-256(point)`; whether low-S is required or normalised is an open mofn question
+SubjectPublicKeyInfo (SPKI), carried as a digest value**, which is not a kid. **[KSA proposal]**
+it is not the eventual kid either: keep such leases short and re-issue to `[1, kid]` once suite 2
+exists. Weft's draft: raw 64-byte r‖s signatures, SEC1 compressed 33-byte public keys,
+`kid` = SHA-256 of the suite's public-key encoding (SPEC-0002 §4.5), which suite 2 has not
+fixed; whether low-S is required or normalised is an open mofn question
 (section 16), and low-S handling is not verified in Weft's code (its suite 2 support sits behind an
 `allowP256` switch); until suite 2 vectors exist Weft treats suite-2
 statements as "verify-pending", never as allow. Trillium Base does the same: **an unverifiable
@@ -218,7 +253,14 @@ V8, `key-publish` and `self` must name the speaker's own key.
 (enum: operator, guest, maintenance, hub-unit) and `console-action` (enum: read-status, play, routing,
 settings-write, read-logs, service-switch, pair-device). The owner is not a role: the owner is the
 anchor. The role-to-action expansion is a **local table on the unit**, because KSA definitions carry
-no code. This strawman extends the action list for what the console actually does **[TB]**:
+no code. **[KSA proposal]** instead: one `define` `console` v1, pinned by DefinitionId in the
+unit image, with `console-role` and `console-action` as types of that one definition (which is
+why the examples cite one console definition id); presenter-supplied definitions are ignored
+(unattributed definitions are not used for authorization, SPEC-0004 §9); `console-action` is an
+enum with delegation 2; **action is the only authority**, and roles are expanded into several
+`has` attributes when the grant is issued, not by a unit-side table, because a table could exceed
+an admin's action scope. A profile is not a third MD-1 domain. Lease caps could use a template
+with `max-validity` (SPEC-0003 §7), but a statement that names no template escapes it. This strawman extends the action list for what the console actually does **[TB]**:
 
 | Action | Covers (route families in `api.rs`) | Step-up |
 | --- | --- | --- |
@@ -240,10 +282,14 @@ no code. This strawman extends the action list for what the console actually doe
 
 "Step-up" means the request must carry a **fresh user-presence signature** (Face ID or Touch ID on
 the Secure Enclave key, or a second owner device) in addition to the session. This matches the
-existing rule that firmware writes need a typed confirmation, and requirement G6.
+existing rule that firmware writes need a typed confirmation, and requirement G6. **[KSA
+proposal]** a fresh Face ID signature is invisible to a suite-2 verifier, so the unit cannot
+enforce it as such; the verifiable form is a k-of-n threshold in which k distinct members each
+attest the same target, type and value (SPEC-0004 §6.4), for example target `[2, sha-256,
+request-digest]`, attribute `step-up-approved`, valid for 60 seconds. Only `attestation` counts.
 
 Use **scalar attributes** (enum or integer values) for console-role and console-action, not
-record types: a record type (SPEC-0003 §6, kind 9) cannot be range-scoped, and cannot be
+record types: a type of base kind record (SPEC-0003 §6, base kind 9, not statement kind 9) cannot be range-scoped, and cannot be
 delegated (SPEC-0003 §5.4, SPEC-0004 §6.3 item 4).
 
 ### 5.2 Roles are bundles
@@ -254,7 +300,7 @@ it is reproducible). The owner can also attest individual actions, as in the age
 | Role | Intended holder | Actions |
 | --- | --- | --- |
 | **owner** | The anchor: owner device keys | All, including `pair-device` and `recovery`. Not a statement |
-| **admin** | A key the owner has delegated *grant authority* to (a `trust` with `may-delegate`), not a role value | All except ownership transfer and anchor changes; may grant any role below, depth bounded |
+| **admin** | A key the owner has given *grant authority* to with a `trust` over the grantable actions (one hop is enough to grant; `may-delegate` only to appoint further granters), not a role value | All except ownership transfer and anchor changes; may grant any role below, depth bounded |
 | **operator** (performer) | A performer or house operator | read-status, silence, play, level, routing, scene-write, record, library-write |
 | **listener** (guest) | A visitor | read-status, silence, play; `level` only if granted |
 | **maintenance** | A technician, short lease | read-status, read-logs, settings-write; no `play`, no recording access, no `service-switch` |
@@ -264,8 +310,12 @@ it is reproducible). The owner can also attest individual actions, as in the age
 ### 5.3 Views are derived from granted capabilities
 
 The server exposes **`GET /api/v1/session/capabilities`**: the evaluated set of actions for the
-current session, the earliest expiry among the supporting statements, and, for each denied action
-asked about, the reason (for example `no-path`, `not-valid-at-time`, `widening`). The browser console
+current session, the earliest expiry among the supporting statements (a Trillium output,
+**[proposed]**: the KSA answer has no expiry field, and the path's `cap` is internal,
+SPEC-0004 §6.1), and, for each denied action
+asked about, the reason (for example `no-path`, `not-valid-at-time`, `widening`). **[KSA
+proposal]** reasons can leak policy and anchor detail, so send them only to authenticated
+principals and abbreviate them. The browser console
 and the native app render **the same view manifest** from it: each view lists the actions it needs,
 and the client shows the view, shows it read-only, or hides it. The manifest lives in the codebase
 (a typed Rust table, served to clients), so the two clients cannot drift.
@@ -292,6 +342,25 @@ granted gets 403 from the same check point.
 "created on this unit") is drawn from an evaluation against the unit's anchors and shows **who
 said it, not that it is true** (SPEC-0004 §10.4). Badges never claim more than the verdict.
 
+### 5.4 What the statement model can express
+
+**[Provenance proposal]** position on expressiveness, not a decision:
+
+| Covered by the drafts | Not covered |
+| --- | --- |
+| Per-statement `not-before`, `not-on-or-after` and `issued` (SPEC-0002 §7.3) | Recurring schedules (for example "weekdays 9 to 5") |
+| Path expiry at the earliest hop (SPEC-0004 §6.3, `cap`) | Use counts |
+| Typed range algebra: enum, integer, text, dns-name, ip-prefix, digest, key, boolean, time, email, name, member (SPEC-0003 §6) | Relative time-to-live from first use |
+| Threshold subjects and communities (SPEC-0004 §5.4, §6.4) | Environment conditions |
+| | Negative statements |
+| | An audience inside a statement (audience is a presentation field, SPEC-0001 §8.1) |
+| | Ranges over types of base kind record (SPEC-0003 §6, base kind 9) |
+| | A time-source field (the evaluation depends on the clock, SPEC-0004 §8, §11.6) |
+
+This is enough for the console vocabulary in this document. Whether it meets the owner's broader
+ask for time-limited assertions and a richer vocabulary is **open**, and is tied to the reopened
+ADR-0002.
+
 ## 6. The check point
 
 **One function decides every request.** In `tbased` it replaces the `auth` layer in `api.rs` and
@@ -312,10 +381,15 @@ request ──▶ TLS (pinned) ──▶ Host/Origin guard ──▶ authn: sess
   manifest and the documentation of the API.
 - **Decision type.** `Allow` or `Deny`, with reasons from the **closed reason-code registry**
   (SPEC-0004 §14.2: `revoked`, `no-path`, `widening`, `depth`, `threshold-not-met`, `work-bound` and the
-  rest), plus the earliest expiry. Where the evaluator could not evaluate a statement (for
-  example a suite-2 statement the build cannot yet verify, or a missing definition) the draft
-  specs give the neutral unknown **"not evaluated"** (SPEC-0004 §10.4). The unit treats
-  not-evaluated as a deny for access and records it with that wording. Fail closed. No new reason
+  rest), plus the earliest expiry (**[proposed]** Trillium output, not a field of the KSA answer;
+  section 5.3). A KSA answer is **yes or no only** (SPEC-0004 §10.2, §10.3);
+  **"not evaluated"** is a state of one line of the six-line verdict, used when that line has
+  nothing to examine (§10.4), not a third answer. A statement this build cannot verify (for
+  example a suite-2 statement, or one whose key is unknown) is *unverifiable*: it is reported in
+  the reasons but contributes nothing (§5.1; SPEC-0002 §13.5). The existing codes `unverifiable`
+  and `not-verified` cover it, and a missing definition is `definition-unobtainable` (§14.2). The
+  unit treats a no, including a no that rests on unverifiable statements or on a not-evaluated
+  verdict line, as a deny for access, and records which case applied. Fail closed. No new reason
   code is introduced; adding one would need a specification change.
 - **Evaluator behind a trait.** The decision calls an `Evaluator`. Phase 0 is a local per-device table;
   Phase 2 is the KSA evaluator. Handlers and clients do not change between them.
@@ -332,6 +406,18 @@ request ──▶ TLS (pinned) ──▶ Host/Origin guard ──▶ authn: sess
 - **Cost bounds.** Cheap checks first (size limits, known kid, per-source lockout reusing the enrollment
   limiter), expensive signature work only afterwards; the KSA work bound (at most 256 derived
   community members, `work-bound` means no) applies. A request that exceeds a bound is denied.
+- **Threshold cost on a Pi 5 [Provenance proposal], benchmark required.** Provenance's estimate
+  (not in the specifications): a community k-of-n check costs about 3k + s + 1 signature
+  verifications, where s is the number of stewards, worst case about 770 at n = 256 (§6.5
+  bound); a listed-key threshold costs about k + 1. ML-DSA-65 has the same counts, with
+  1952-byte keys and 3309-byte signatures (SPEC-0002 §6.5). The time estimate is untested: low
+  milliseconds for 3-of-5 Ed25519, hundreds of milliseconds in the worst case, so a **benchmark on
+  the Pi 5 is required** before relying on it. Cache the Ed25519 subgroup check per key
+  (SPEC-0002 §6.3). The community and threshold engine work (T-095) is done (mofn #199, wallet
+  0.12.0, vectors G-1 to G-9); nested thresholds are excluded (§6.4), and revocation is still
+  unread on paths. Memoise answers until the earliest expiry or a new revocation; evaluate at
+  login and at step-up, not on every request. Per-request session signatures (8.2) are a separate
+  cost.
 - **Callers.** The browser, the app, `tbasectl`, other units and agents all use the same HTTP API and
   the same check point. The command line on the unit itself uses a loopback or Unix-socket path with
   the unit-local owner credential (the break-glass in section 7.6), still through `decide`.
@@ -358,11 +444,18 @@ Two rules from the KSA specifications shape every ceremony below.
   `attestation` about it, targeting a description or a digest value (the SHA-256 of the SPKI for a
   P-256 or X.509 key), and that statement is evidence, never a new identity. Acceptance of such a
   mapping, like acceptance of an anchor, needs a person or organisation, or a recorded policy
-  (SPEC-0004 §4.4). A device or agent persona cannot accept anchors by default (W-15).
+  (SPEC-0004 §4.4). A persona whose controller is an AI agent, a service, software or a device
+  cannot accept an anchor unless the wallet's policy explicitly permits it, and any such
+  permission is recorded and shown wherever the anchor is shown; the default is forbidden
+  (SPEC-0004 §4.4, §9; ADR-0003 D3). W-15 says only that an agent persona cannot be a trust
+  anchor's root of authority by default.
 - **Delegate a scoped, short-lived role; do not hand over the key.** The owner key gives a unit or
   device key a role (or an action set) with a validity window and **no `may-delegate`**. A stolen key's
   damage is then bounded by the delegation's remaining validity. **[opinion, Weft]** (Weft has shipped
-  no delegation; its trust statements are still test data.)
+  no delegation; its trust statements are still test data.) Granting a role or an action set
+  takes only a **one-hop** trust: without `may-delegate`, the trusted key may attest within the
+  trust's ranges, but trust statements it issues are not followed (SPEC-0002 §8.6). `may-delegate`
+  is needed only to pass trust on to further keys, as for an admin.
 
 ### 7.1 Claiming a unit (first ownership)
 
@@ -381,12 +474,24 @@ use), so it is made physical:
 4. The unit shows the **owner kid fingerprint** on the HDMI display for a visual compare (or a short
    authentication string shown on both). The owner confirms physically (a key press or the local
    command).
-5. The unit writes the owner kid as its **anchor**: a local, unsigned act of acceptance by a
-   human-controlled persona (KSA: anchors are local decisions; a signed trust becomes an anchor only
-   by a local act, ADR-0003 D3; acceptance needs a person or organisation, or a recorded policy,
-   SPEC-0004 §4.4; a device or agent persona cannot accept by default, W-15). The physical
-   confirmation is that human act. The claim endpoint closes permanently. The shared token is retired
-   (section 7.6).
+5. The owner kid becomes the unit's **anchor**. Anchors are local decisions: a signed trust
+   becomes an anchor only by acceptance (ADR-0003 D3), and acceptance is an explicit confirmation
+   by an owned persona whose controller is a person or organisation, or, for a non-human persona, a
+   policy permission that is recorded and shown wherever the anchor is shown (SPEC-0004 §4.4; §9
+   default forbidden). The anchor record carries `accepted-by` (the accepting persona's kid) and
+   `accepted-at` (§4.2). **A physical button press alone does not meet this**: it proves presence
+   at the unit, not what kind of controller the accepting persona has, and controller kind is
+   itself a claim (§4.5). **[Provenance proposal]** the owner's app persona, an owned persona
+   controlled by a person, accepts the anchor with Face ID or Touch ID; the unit button press (or
+   local command) is the presence step, recorded as a `bootstrap-claim` local-policy line that the
+   verdict shows. If the unit itself recorded the anchor with no person-controlled persona, that
+   would rest on a recorded policy permission for a device persona. The earlier text of this
+   strawman treated the physical confirmation as the human acceptance; it is not sufficient on its
+   own. **[KSA proposal]** the alternative: the confirming persona must be a wallet-owned person
+   or organisation, and the unit is a hardware controller, so a claim confirmed on the unit works
+   only as a **recorded policy permission shown with the anchor** (SPEC-0004 §4.4, last
+   paragraph). Both views reject the old wording; they differ on what the button contributes
+   (owner decision 4). The claim endpoint closes permanently. The shared token is retired (section 7.6).
 
 The unit's anchor list is its *context* in KSA terms. It is small, human-reviewable and shown in the
 console under Devices and access.
@@ -401,8 +506,23 @@ Options for who the anchor is. **[proposed]**; recommendation first.
 | B. Owner community as the anchor | The anchor is a KSA community key; devices enroll and accept (ADR-0009, default membership 30 days); anchor is "1 of the community" | Fits the model and gives threshold options (for example 2 of n for step-up). The community key needs a custodian; more moving parts |
 | C. Offline owner identity key delegating to device keys | ARCH-0003 identity and operational keys | Strongest recovery story; needs an offline key ceremony most owners will not run |
 
+**[KSA proposal]** correction to every option: an anchor starts a path with `deleg` =
+its own `may-delegate` (none if absent), and a trust statement is followed only if `deleg` is
+present with depth of at least 1 (SPEC-0004 §6.2, §6.3 items 3 and 6). An owner anchor that is
+meant to let the owner appoint admins, the onboarding key or operators who then grant must
+therefore carry `may-delegate` with depth of at least 1; otherwise every owner-to-granter edge
+fails. A grant made directly by an owner anchor to the key that uses it needs no `may-delegate`.
+Each type that is delegated also needs `delegation` other than 0 (SPEC-0003 §5.4).
+
 Option A can be upgraded to B without changing handlers, because the anchor list sits behind the
 evaluator trait.
+
+Whichever option is chosen, each anchor entry records **who accepted it and when** (`accepted-by`,
+`accepted-at`, SPEC-0004 §4.2), and how: confirmation by a person-controlled owned persona, or a
+recorded policy permission for a non-human persona (§4.4). **[Provenance proposal]** for option A,
+the accepting persona is the owner's app persona (Face ID or Touch ID) and the unit button is the
+presence step (section 7.1). Option B adds a question: who accepts the community anchor, and with
+what persona. Owner decision 4 covers both the shape and the acceptance.
 
 ### 7.3 Adding another owner device (phone, tablet, Mac)
 
@@ -418,8 +538,10 @@ channel to the unit, never through a server.
    and optionally a unit scope.
 2. The unit mints an **offer**: a QR carrying the unit kid, certificate hash, an offer id and a
    one-time code, **valid 5 minutes**; the owner approves it before it is used.
-3. The guest's browser or app generates a key, signs its own `key-publish` and a membership
-   acceptance, and proves possession of the code. A browser guest is on the weaker browser profile
+3. The guest's browser or app generates a key, signs its own `key-publish`, and proves possession
+   of the code. (The earlier text also had the guest sign a "membership acceptance", which
+   belongs to communities, SPEC-0004 §5.4; the guest flow grants a role attestation, so it is
+   dropped. If guests are later modelled as a community, acceptance returns as a community step.) A browser guest is on the weaker browser profile
    (section 8.4).
 4. The unit's **onboarding service key**, which the owner trusts only about `console-role ∈ {guest}`,
    one hop, no onward delegation **[proposed]**, signs the guest role with an 8 hour lease. It cannot
@@ -461,8 +583,13 @@ version, which Weft could then adopt.
    record (section 11.3).
 2. The client sends a **presentation**: the statements that support its claim (its role or action
    attestations and any delegation chain), an `audience` equal to the unit kid (audience is a
-   presentation field, SPEC-0001 §8.1; statements have none), the unit's nonce, its
-   own nonce, and the public key of a **session key**, all signed by the client's device key.
+   presentation field, SPEC-0001 §8.1; statements have none), and the unit's nonce, signed by the
+   client's device key. A presentation is the closed map `{statements, definitions?, audience?,
+   nonce?, created?}` (SPEC-0001 §8.1), with one nonce. Carrying the client's own nonce or a
+   session-key field in the presentation would be a **[proposed]** byte change, not part of KSA's
+   presentation. **[KSA proposal]** bind the session key with a KSA attestation by the device key
+   about the session kid, carried inside `statements`, and have the unit return a `presented`
+   proof for the client's nonce first; `presented` carries no suite hint, which KSA calls a gap.
 3. The unit evaluates **locally**: `{context: console, subject: [1, kid], has: [console-action=…], at: now}`
    and gets yes or no with the path and verdict lines. It also signs the client's nonce so the client
    knows it is talking to the unit it paired with (not an mDNS impostor).
@@ -483,8 +610,13 @@ version, which Weft could then adopt.
 
 ### 8.3 Transport
 
-TLS is mandatory off loopback in C1 and above (N1, N3). The unit's TLS key is its identity key (or
-is certified by it), so **pinning the certificate hash is pinning the kid**; the QR carries both.
+TLS is mandatory off loopback in C1 and above (N1, N3). **[KSA proposal]** the unit's TLS key is a
+**separate key**, not the identity key: section 4 says no key is reused across protocols, and
+SPEC-0001 §5.3 says a wallet SHOULD use a separate key per protocol and MUST record any use
+outside KSA (`self.uses` 2 = tls). The unit identity key attests the TLS certificate's SPKI
+digest (a digest target `[2, sha-256, …]`), and the claim QR carries the unit kid and that TLS
+SPKI digest, so **pinning the certificate is pinning a key the unit key vouches for**, not the
+unit kid itself. The earlier text made the TLS key the identity key.
 
 - **Native app and command line: pin.** The app compares the presented key with the one from the
   claim QR on every connection. A network attacker who cannot present that key sees only TLS errors.
@@ -537,9 +669,19 @@ grants.**
   agent's key: individual `console-action` values (for example `read-logs`) with a validity window
   (`valid.not-on-or-after`). Statements carry no audience, so the unit binding is the unit's own
   anchor and local policy, and the presentation names the unit as audience (section 8.1).
-- **An agent is never a root and never holds `may-delegate`** (ARCH-0003 W-15; SPEC-0004 §9). Even
-  if its self-claim says "person", the unit does not rely on a controller self-claim (SPEC-0004
-  §4.5); the owner simply never issues delegation to an agent key, and a widening path would fail anyway.
+- **An agent is never a root**: an agent persona cannot be a trust anchor's root of authority by
+  default, and its authority must reduce to a person or organisation (ARCH-0003 W-15; SPEC-0004
+  §9 forbids an anchor whose trusted key is evidenced as an AI agent). **[TB] local policy**: an
+  agent on a Trillium Base unit never holds `may-delegate`. This is not a spec rule. SPEC-0004 §9
+  forbids only such an anchor, and ARCH-0003 §3.2 expects an agent's authority to reduce *through
+  delegation* to a person or organisation, so agents can receive delegations in the model.
+- **Not issuing delegation to an agent key is neither sufficient nor necessary.** Controller kind
+  is a self-claim (SPEC-0004 §4.5), so a key that says "person" may be an agent and the reverse.
+  **[Provenance proposal]** bound agent authority structurally instead: narrow scope, depth,
+  `allow-keys` and a short `not-on-or-after` cap on any delegation (§6.3; SPEC-0002 §8.6); a
+  separate step-up action type whose definition has `delegation: 0`, so it can never be passed on
+  (SPEC-0003 §5.4); fresh presence for every step-up; and anchors accepted only as in §4.4. Every
+  path then reduces to an anchor a person accepted, whatever the key claims to be.
 - **Own key per agent and per task.** Each agent has its own key; a key is not shared between
   agents or reused for another role.
 - **Lease: 2 hours** [proposed], one task. Renewal needs the owner (or a renewer, if the owner
@@ -588,13 +730,18 @@ body:
       value: hub-unit
 signed: {value: '<sig>'}
 ---
-# The owner delegates grant authority for one action to an operator, one hop (a range).
+# The owner gives an operator grant authority for one action (a range). depth: 1 allows one
+# further hop, so the operator may appoint one more granter. Without may-delegate the trust
+# would be one hop: the operator could grant read-logs but not pass the authority on.
 kind: trust
+suite: ksa-ed25519-sha256
 says: '0x<owner-kid>'
 this: {key: '0x<operator-kid>'}
-about: [{type: console-action, range: [read-logs]}]
-may-delegate: {depth: 1, ranges: [{type: console-action, range: [read-logs]}]}
-valid: {not on or after: "2027-01-14T00:00:00Z"}
+about: [{type: {definition: '0x<console-definition-id>', label: console-action}, range: [read-logs]}]
+may-delegate: {depth: 1, ranges: [{type: {definition: '0x<console-definition-id>', label: console-action}, range: [read-logs]}]}
+valid:
+  not on or after: "2027-01-14T00:00:00Z"
+  issued: "2026-12-15T01:00:00Z"
 ```
 
 ## 11. Expiry, revocation and time
@@ -608,7 +755,7 @@ valid: {not on or after: "2027-01-14T00:00:00Z"}
 | Guest | 8 hours | The onboarding key, after owner approval |
 | Operator, maintenance | 7 days (maintenance: the visit) | Owner or admin |
 | Hub or remote unit | 7 days | Owner device or a delegated renewer |
-| Admin (grant authority) | 30 days | Owner |
+| Admin (grant authority) | 30 days (Provenance proposes at most 7 days, renewed at half-life, until revocation is enforced; 11.2) | Owner |
 | Owner anchors | No expiry (local entries), reviewable | Owner |
 | Pairing or offer code | 5 minutes, single use | New code |
 
@@ -622,11 +769,37 @@ valid: {not on or after: "2027-01-14T00:00:00Z"}
 - **No supersede for attestations.** The draft specs have no way to replace an attestation in
   place. A corrected or changed grant is **the speaker's `revoke` of its own statement plus a new
   attestation**, or simply a short `valid` window. This shapes the renewal question in section 16.
-- **[core, gap]** The reference engine currently applies revocation only to name bindings. For
-  delegation paths and attestations it considers none and reports "0 revocations considered", so
-  **short validity is the only enforced control** (mofn PLAN-0002 §4.1.2, LIMITATIONS). The model
-  above therefore relies on leases and the local deny list. Trillium Base needs delegation revocation
-  enforced **[TB]** and states that dependency.
+- **[core, gap]** The specification requires revocation on delegation paths: a trust statement is
+  followed only if it is not revoked (SPEC-0004 §6.3 item 2; §7.1; ADR-0003 D5). The reference
+  engine applies revocation only to name bindings and community membership; for delegation paths,
+  thresholds and attestations it considers none and reports "0 revocations considered", so
+  **short validity is the only enforced control** (mofn PLAN-0002 §4.1.2, LIMITATIONS). PLAN-0002
+  §4.1.2 says this is "tracked as a GitHub issue", but no such issue exists in m-of-n/mofn (issues
+  and pull requests checked 2026-12-14). The model above therefore relies on leases and the local
+  deny list. Trillium Base needs delegation revocation enforced **[TB]** and states that dependency.
+- **Where the gap is.** Provenance frames it from the specification: §7.1 defines revocation for
+  any statement and §6.3 item 2 requires it on paths. KSA frames it from the implementation: the
+  gap is in the Python engine, not the spec, and cites `prototype/wallet/README.md` (revocation
+  on paths and thresholds not implemented; applied to name bindings only). Both hold. At
+  `2756ca8` the engine does read revokes for community membership as well (`communities.py`).
+  KSA also cites PLAN-0004 §5.3, but PLAN-0004 has no §5.3 at `2756ca8`; its revocation status
+  ("not met", `revocations considered` hard-coded to 0) is in §7.1 and §7.2, which are dated
+  status notes.
+- **Interim position [Provenance proposal]**, until the engine reads revokes on paths:
+  - a path expires at the **earliest** hop's `not-on-or-after` (the `cap` of SPEC-0004 §6.3);
+  - admin (grant authority) leases of at most 7 days, renewed at half-life. The lease table in
+    11.1 still says 30 days; owner decision 5 covers the choice;
+  - agent and step-up hops measured in hours. SPEC-0002 §4.4 encodes times to the second, so
+    hour-long windows are expressible, although the wallet's CLI flag is `--valid-days`;
+  - a local deny-kid list, reported as non-default policy (SPEC-0004 §9, §10.3);
+  - no online check: evaluation is offline and deterministic (§3). The owner's device pushes
+    revocations to the unit; a revocation offered by the presenter is never accepted as current;
+  - no revoke-and-reissue as a revocation mechanism until the engine reads revokes, because a
+    reissued grant would not cancel the old one on a path;
+  - verdict freshness is the answer's `at` plus "revocations considered: N" (§8, §10.3); the age
+    of the unit's revocation view is shown as a local-policy line.
+  **[Provenance proposal]** open the missing mofn issue and set a date; the Trillium Rust evaluator
+  may implement §7.1 for paths now, with vectors added (owner decisions 13).
 - **Local deny list** (local state, not a statement): the owner or admin can deny a kid at once from
   any enrolled device; entries are signed by the owner device for audit and expire only when removed.
   This is the fast path for a lost phone.
@@ -679,11 +852,21 @@ and must test them itself (section 15).
 - **Multi-unit.** Each unit evaluates for itself against its own anchor. An owner of several units
   attests each unit's key; a hub holds only the roles it was given, and a user's request carries the
   user's statements across the hop.
+  **[KSA proposal]** if units share an owner anchor, a grant is valid on every such unit unless it
+  is bound to one unit (section 16, KSA answer Q6).
 
 ## 13. Audit log
 
 **[TB]** KSA specifies verdicts (each answer has verdict lines and reasons and reports the evaluation
-time and revocation count) but **no audit log**. Proposed:
+time and revocation count) but **no audit log**. **[Provenance proposal]** a verdict log is a
+Trillium **profile**, not a specification requirement. Evaluation is deterministic (§3), so a log
+record needs to keep only what replay needs to re-derive the answer: the ask, `at`, the digests of
+the statements, the anchors, the definitions and the number of revocations considered. The
+answer's `because` (§10.3) is the minimum record. Asks are local queries and are never signed or
+transmitted (§10.1; SPEC-0001 §8 and §12 on privacy). A receipt (a transparency-log receipt or a
+timestamp) is evidence that a statement existed, never authority (SPEC-0001 §11). Provenance
+proposes that mofn publish a non-normative decision-record field list, while the hash chain and
+the unit's signing stay Trillium's (owner decision 14). Proposed:
 
 - **What is logged:** logins and failures; every state-changing action (kid, action, route class,
   result); every Deny, and every not-evaluated case, with reasons; pairing, claim, add-device, invite; role and
@@ -693,10 +876,11 @@ time and revocation count) but **no audit log**. Proposed:
   with source and uncertainty (11.3), principal kid, action, verdict, reasons, the digests of the
   statements relied on (statement digests: SHA-256 of each signed TBS), and the number of revocations considered; each record contains the hash of
   the previous one.
-- **Signed:** the unit key signs the chain head at intervals (for example every 60 seconds and at
+- **Signed:** the unit key signs the chain head at intervals (section 4 lists a separate unit
+  audit key; **[KSA proposal]** align the two) (for example every 60 seconds and at
   every step-up action), so removal or edit of records is detectable. The log may later be expressed as
-  KSA attestations by the unit key about each decision, if KSA defines a type for it. Note that a
-  KSA **record type** (SPEC-0003 §6, kind 9) has delegation 0, so only keys an anchor trusts
+  KSA attestations by the unit key about each decision, if KSA defines a type for it. Note that a KSA type of
+  **base kind record** (SPEC-0003 §6, base kind 9, not statement kind 9) has delegation 0, so only keys an anchor trusts
   directly can speak it, and it cannot be range-scoped. Where a trust range must scope something,
   prefer scalar attributes.
 - **Bounded:** rotation keeps the last signed head as the new chain anchor; export with
@@ -762,6 +946,34 @@ In parallel and independent of this document: the sandboxing of `tbased` and the
 gap H3) is what keeps an authorization bug from being a root compromise. Authorization does not
 replace it.
 
+### 15.1 Test vectors
+
+The mofn core vectors at `2756ca8` (`spec/vectors/ksa-core/vectors.json`, SHA-256
+`b1c899ccc3621a7cbad011b0771e31fcb37d6a66374f8e563b322292089509cc`), recounted for this revision:
+
+| Set in `vectors.json` | Count |
+| --- | --- |
+| `positive` (TV-n) | 69 |
+| `negative` (N-n) | 16 |
+| `evaluations` (delegation, E-1 to E-7 and E-20 to E-25) | 13 |
+| `resolutions` (name resolution, R-n) | 10 |
+| `name_evaluations` (E-8 to E-10) | 3 |
+| `threshold_evaluations` (E-11 to E-19) | 9 |
+| `community_evaluations` (G-1 to G-9) | 9 |
+
+**[KSA proposal]** agrees: console-profile evaluation vectors (valid, expired, widening, depth,
+agent root forbidden, 2-of-3 step-up) belong in trillium-base, generated with mofn tooling and
+cross-checked on the Python prototype, while presentation and proof-of-possession vectors belong
+in mofn. Neither mofn vectors nor the prototype implements proof of possession today.
+
+**[Provenance proposal]** vector ownership: Trillium owns console-profile vectors in this
+repository, in the ksa-core JSON shape: `console-*` definitions, asks, expected answers and
+reason codes, with keys named by role (owner, operator, guest, agent), never by personal name.
+mofn keeps the core vectors. Each profile file pins the mofn commit and the SHA-256 of
+`vectors.json`; CI runs both sets; a profile can never override a core result; a disagreement
+between the two becomes an issue in mofn (owner decision 15). The `console-*` vocabulary is
+Trillium's to publish, using scalar types only (section 5.1). CI on `main` (added separately) does not yet run any vectors; a vector job would join it.
+
 Test plan (all Rust, in CI): route-classification test; published KSA vectors through the evaluator;
 negative vectors for widening, depth, expiry and bad signatures; replay and wrong-audience tests;
 time-source and uncertainty edge tests; a fuzz target for the presentation parser; WebSocket
@@ -775,8 +987,16 @@ lease-expiry test; a test that no handler reads a token from a URL.
 2. **Software fallback for device keys** until suite 2 exists: accept Ed25519 in the Keychain on iOS
    for an interim, or block the app role until Secure Enclave keys work?
 3. **Passkeys for browsers** need a WebAuthn suite: approve the work?
-4. **Anchor shape** (7.2): option A, B or C?
+4. **Anchor shape and anchor acceptance** (7.1, 7.2): option A, B or C, and how an anchor is
+   accepted. **[Provenance proposal]** the owner's app persona accepts with Face ID or Touch ID, and
+   the unit button press is the presence step, recorded as a `bootstrap-claim` policy line.
+   **[KSA proposal]** a claim by physical presence at the unit (whose controller is a device) counts
+   only as a recorded policy permission shown wherever the anchor is shown (SPEC-0004 §4.4).
+   The two views differ on whether the button is acceptance or only presence; see 16, "Where the
+   reviews differ". KSA lists this among its decisions for the owner.
 5. **Lease lengths** (11.1) and whether any role must be longer for events without owner contact.
+   **[Provenance proposal]** admin leases of at most 7 days, renewed at half-life, until revocation
+   is enforced (11.1 says 30 days).
 6. **Which actions require a present human** (step-up) and whether two owner devices are ever required.
 7. **Is the shared token ever acceptable** outside C0 after claim?
 8. **Remote access**: is any remote exposure wanted at all, and over what?
@@ -790,10 +1010,37 @@ lease-expiry test; a test that no handler reads a token from a URL.
     attested by the owner (Weft's opinion and the default here)?
 12. **Keychain probe packaging**: split Weft's Keychain health probe out of `WeftCrypto` into a
     reusable package, or copy the idea here?
+13. **Delegation revocation** (11.2). **[Provenance proposal]** open the mofn issue that PLAN-0002
+    §4.1.2 says tracks it (none exists today) and set a date; allow the Trillium Rust evaluator to
+    implement SPEC-0004 §7.1 on paths now, with vectors added; adopt the interim rules in 11.2.
+14. **Verdict log as a Trillium profile** (13). **[Provenance proposal]** treat the verdict log as
+    a Trillium profile, not a spec requirement, recording what replay needs; ask mofn for a
+    non-normative decision-record field list; keep the hash chain and signing with Trillium. KSA's
+    answer to its Q11 instead sketches each entry as a KSA attestation by the unit key chained by
+    `this = [3, previous-statement-digest]`; both are [proposed].
+15. **Vector ownership** (15.1). **[Provenance proposal]** Trillium owns console-profile vectors in
+    this repository, pinned to the mofn commit and `vectors.json` SHA-256; mofn keeps core vectors.
+    KSA's answer to its Q12 agrees for console-profile evaluation vectors and adds that
+    presentation and proof-of-possession vectors belong in mofn.
+16. **Suite 2 and WebAuthn.** From KSA's list for the owner: specify suite 2 (`ksa-p256-sha256`;
+    KSA proposes SEC1 compressed keys, raw R‖S, low-S required) and decide whether a WebAuthn
+    suite is wanted at all. KSA's view: suite 2 first, which also covers non-extractable WebCrypto
+    P-256 in browsers; passkeys, if used, only for login or step-up proof of possession, never to
+    sign grants; defer a WebAuthn suite. No code is assigned without the owner's sign-off. Overlaps
+    decisions 2 and 3.
+17. **SPEC-0001 §8.1 changes and the proposed vocabularies.** From KSA's list for the owner:
+    approve changes to the presentation and proof of possession (a suite hint in `presented`,
+    session-key binding, vectors) and the [proposed] console, grant-subject, audit and time
+    vocabularies as a Trillium profile. KSA recommends binding a grant to a unit with a description
+    target `[6, console-grant, {holder, unit}]`, with a combined text value as fallback (its Q6);
+    both are [proposed].
 
-### For KSA (Key-centric Semantic Assertions)
+Decisions 13 to 17 come from the Provenance and KSA reviews of this pull request. The list may change
+again after any further review; nothing above is decided.
 
-1. **Suite 2** (`p256-cbor-sha256`): specify it. Is **low-S required** (Secure Enclave returns either; the
+### For KSA (Key-centric Semantic Attestations)
+
+1. **Suite 2** (`ksa-p256-sha256`, reserved, SPEC-0002 §6.2): specify it. Is **low-S required** (Secure Enclave returns either; the
    verifier must reject or normalise)? Is **deterministic signing a MUST**, or are hedged signatures
    allowed (the Secure Enclave cannot do deterministic)? Which wins in **V3 when both a stored key and
    a `pub` field are present**?
@@ -823,6 +1070,10 @@ lease-expiry test; a test that no handler reads a token from a URL.
 10. **Verdict shape**: the unit needs admit, deny, or an unknown for verify-pending. Is the neutral
     "not evaluated" (SPEC-0004 §10.4) the right answer for that case, mapped to deny for access,
     and which reason code from the closed registry (§14.2) accompanies it?
+    *Corrected after the Provenance and KSA reviews:* the question rests on a misreading.
+    "Not evaluated" is a verdict-line state (§10.4), and the answer is yes or no only. An
+    unverifiable statement contributes nothing, and the no carries `unverifiable`,
+    `not-verified` or `definition-unobtainable` (section 6).
 11. **Audit record type** (13): is a hash-chained log of decisions in scope as KSA attestations?
 12. **Presentation and login protocol** (8.1): proof-of-possession binding to the unit kid and nonce,
     a session-key presentation, and request-signing (8.2) need a specification and vectors.
@@ -830,6 +1081,89 @@ lease-expiry test; a test that no handler reads a token from a URL.
     claim (R-I-05) imported into the key store (SPEC-0002 §10 item 2), never a principal, and that
     a trusted key's `attestation` about it is evidence. For a P-256 key with no suite 2, is the
     SPKI SHA-256 as a digest value the right interim identifier?
+
+KSA reviewed this document at 124aac3. Its answers are recorded below as KSA proposals, not
+decisions. The questions are kept for the record.
+
+**Answers received from KSA (proposals)**
+
+- **Q1, suite 2.** Public key: SEC1 compressed, 33 octets, the only valid encoding (reject the
+  65-octet form, infinity, off-curve points and x ≥ p; cofactor 1, so no subgroup rule; never
+  re-encode before hashing, SPEC-0002 §13.4). Signature: raw 64-octet R‖S with R and S in
+  1..n−1; ECDSA with SHA-256 over `DS ‖ TBS`. **Low-S MUST**: signers normalise s to n−s without
+  the key, and SPEC-0002 §13.3 makes strict rules required. The nonce is not verifiable and does
+  not matter. Statements are identified by TBS digest, so hedged signing is fine; vectors would
+  use RFC 6979 for reproducibility. V3 has no conflict case: the store is looked up by (suite,
+  kid), and `kid(pub)` must match. Status: reserved; needs the owner's sign-off before any text
+  or code (owner decision 16).
+- **Q2, WebAuthn.** The signature covers authData ‖ SHA-256(clientDataJSON), so it needs its own
+  suite (SPEC-0002 §6.1 lets a suite define the signature input and encoding). No envelope
+  change: `sig` is a byte string, so it can carry CBOR `[authData, clientDataJSON, R‖S]`. The
+  challenge is SHA-256(`DS ‖ TBS`), or the proof-of-possession label for a presentation. The
+  verifier checks ECDSA first, then strictly parses clientDataJSON (type `webauthn.get`,
+  challenge equal); rpIdHash and origin are local policy at the unit. A suite sharing key
+  algorithm 2 shares kids. Least invasive: suite 2 first, which already covers Secure Enclave and
+  non-extractable WebCrypto P-256 in browsers. Passkeys, if at all, only for login or step-up
+  proof of possession, imported out of band at registration (SPEC-0002 §10 item 2), never to
+  sign grants. Defer the WebAuthn suite and fix the missing suite hint in `presented` first.
+- **Q3, console vocabulary.** One `define` `console` v1 pinned in the unit image; action is the
+  only authority; roles expanded at issue time (section 5.1).
+- **Q4, admin.** A trust, as proposed, but corrected: the power to grant is the `trust`
+  statement, scoped to the grantable actions; `may-delegate` only to appoint sub-granters. A
+  `console-role` value is display only.
+- **Q5, community anchor.** Possible today: anchor `{community: C, threshold: k}` (SPEC-0004 §4.2,
+  §6.4). Step-up: k distinct members each attest the same target, type and value (§6.4). Only
+  `attestation` counts, not `approve`. A lost device: the steward revokes its own enrollment
+  (§5.4). Enrollments SHOULD expire in 30 days (§11.9), so budget renewals. Two devices of one
+  person count twice (§11.5). C should be offline.
+- **Q6, unit binding.** (a) Presentation audience only does not bind a grant: the holder can
+  present it to any unit sharing the owner anchor. (b) Separate attributes (action plus a
+  key-kind unit) leak, because §10.2 covers each attribute by any statement, so cross-products
+  pass. (c) A combined text value `"<unit-kid>:<action>"` is safe, delegable and narrowable, but
+  opaque and needs pre-enumeration. (d) A description target `[6, console-grant, {holder, unit}]`
+  is exact, because the ask subject must equal `this`, but it bounds the grant, not the
+  granter's authority, and needs a record type. KSA recommends (d), with (c) as fallback. Both
+  are [proposed] (owner decision 17).
+- **Q7, renewal.** A new lease has a new digest, the old one expires, and any valid one satisfies
+  the ask. Revoke only if rights shrink (revocation is permanent and speaker-only, §7.1). A
+  renewer needs no revoke right: give it a one-hop `trust` over the narrow range and let it
+  attest fresh leases; revoking that `trust` kills all its leases.
+- **Q8, time.** Do not add a statement kind. Keep `{t, source, uncertainty}` in the local audit
+  entry. For floor movement, accept only an anchor-signed statement's `valid.issued` or an owner
+  time attestation (record field `t` plus unit nonce), with a bounded forward step. Pass `at`
+  explicitly (§8) and re-evaluate at `cap`. See "Where the reviews differ".
+- **Q11, audit.** [proposed] Each entry is an attestation by the unit key with `this = [3,
+  previous-statement-digest]`, so the chain uses the core statement digest and needs no new
+  object or label. A record attribute (delegation 0, so only an anchor-trusted unit key may speak
+  it) holds sequence, principal kid, action, verdict and reason codes; check that a record field
+  can hold a digest list. Signing every decision is costly, so attest the head periodically.
+  Kids and times are linkable: keep the log local, export only to owners, never log bodies or
+  addresses. Auditors must ignore a `revoke` of an entry (owner decision 14).
+- **Q12, login.** Client to unit: `Nc`. Unit to client: `presented` {statements: [unit
+  key-publish], audience: client, nonce: `Nc`}, proof of possession by the unit key, plus a fresh
+  `Nu`. Client to unit: `presented` {grants and chain, audience: unit, nonce: `Nu`, created},
+  proof of possession by the device key (`KSA-POP-SIG-v1\0 ‖ presentation`, SPEC-0001 §8.1). A
+  15 minute session-key binding is a KSA attestation by the device key about the session kid,
+  inside `statements`. The unit stores each `Nu` once and rejects replays. Vectors needed, none
+  of which exist: positive (suite 1), wrong audience, wrong or missing nonce, tampered
+  presentation, proof of possession by a non-presenter, statement-signature versus
+  proof-of-possession label confusion, unknown map key (section 15.1).
+
+**Other KSA notes:** the interim SPKI digest is not the eventual kid (section 4); step-up by Face
+ID is not verifiable by the unit (section 5.1); reasons sent to clients can leak (section 5.3);
+coverage is per attribute (section 0); which key signs the audit head (sections 4 and 13); in a
+multi-unit system a shared owner anchor makes grants valid on every unit unless bound (Q6).
+
+### Where the reviews differ
+
+Recorded as both views, not resolved here.
+
+| Topic | Provenance | KSA | Owner decision |
+| --- | --- | --- | --- |
+| Claim at the unit | The owner's app persona accepts the anchor with Face ID or Touch ID; the unit button is the presence step, recorded as a `bootstrap-claim` policy line | A claim confirmed on the unit, a device controller, counts only as a recorded policy permission shown with the anchor (SPEC-0004 §4.4) | 4 |
+| Audit log | A Trillium profile; replay needs ask, `at`, digests, anchors, definitions and revocation count; hash chain and signing stay with Trillium; mofn may publish a non-normative field list | Each entry a KSA attestation by the unit key chained by `this = [3, previous-statement-digest]`, with a record attribute | 14 |
+| Time floor | The rule that the floor never moves on a statement's `issued` matches SPEC-0004 §7.2 | For floor movement, accept only an anchor-signed statement's `valid.issued` or an owner time attestation | none yet; raise with the owner if it stays open |
+| Revocation gap | Spec requires revocation on paths (§6.3 item 2, §7.1); engine does not read it there | The gap is in the Python engine, not the spec | 13; both hold (11.2) |
 
 ### For Weft (implements KSA; ships the Apple app)
 
@@ -877,6 +1211,9 @@ are listed after them.
 
 ### For USF Provenance (the mofn research project)
 
+Provenance reviewed this document at 124aac3. Its answers are folded into the sections named
+below as proposals, not decisions. The questions are kept for the record.
+
 1. **Delegation revocation**: when is revocation enforced on delegation paths and attestations (the
    tracked requirement), and what is the interim recommendation for relying parties?
 2. **Audit log**: a signed, append-only log of verdicts is not specified. Would the project take it as
@@ -898,6 +1235,28 @@ are listed after them.
    (SPEC-0004 §4.4).
 8. **Test vectors** for a console profile: will the project publish vectors we can run in CI (a profile
    is not a third target domain), or should this project own them?
+
+**Answers received from Provenance (proposals)**
+
+- **a. Delegation revocation** (question 1): the spec requires it (SPEC-0004 §6.3 item 2, §7.1;
+  ADR-0003 D5), but the engine reads revokes only for name bindings and community membership.
+  Interim rules and the proposal to open the mofn issue are in section 11.2 (owner decision 13).
+- **b. Verdict log** (question 2): a Trillium profile, not a spec requirement; replay re-derives the
+  answer from the ask, `at`, statement digests, anchors, definitions and revocation count
+  (section 13; owner decision 14).
+- **c. Anchors** (question 3): a physical claim alone is not enough; see sections 7.1 and 7.2
+  (owner decision 4).
+- **d. Agents** (question 4): "never delegate to an agent key" is neither sufficient nor necessary;
+  bound authority structurally (section 10).
+- **e. Expressiveness** (question 5): see section 5.4. Enough for the console; the owner's broader
+  ask stays open and is tied to the reopened ADR-0002.
+- **f. Threshold cost** (question 6): see section 6, "Threshold cost on a Pi 5"; benchmark required.
+- **g. Vectors** (question 8): Trillium owns console-profile vectors (section 15.1; owner
+  decision 15).
+- **Other:** the `console-*` vocabulary is Trillium's to publish, with scalar types only; the
+  time-floor rule in section 11.3 matches SPEC-0004 §7.2.
+- Question 7 (foreign objects as evidence only) was not answered separately in the review as
+  relayed; it stays open.
 
 ### Internal (Trillium Base)
 
