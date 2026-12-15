@@ -7,6 +7,8 @@ description: Use when checking how Trillium Base application updates and board f
 
 # Update integrity
 
+> **Hostile-network baseline:** this file was written for a trusted LAN and is kept as the area procedure. The target is an active attacker on the LAN or Wi-Fi; see [threat-model.md](threat-model.md) and [requirements.md](requirements.md) for the stricter requirements and re-scored claims.
+
 ## Purpose
 
 State what a unit checks before it installs an update or writes board firmware, and the status of
@@ -16,7 +18,7 @@ the signing key. Details: [updates](../updates.md), [firmware](../firmware.md), 
 
 - The key in `keys/update-signing.pub` is an **early development key**. The owner decided on 8 December 2026 that early signing keys have low security value and may be used in any manner for now. Treat everything signed with it as a test build.
 - **Pre-launch (scheduled):** generate a strong production key with a passphrase, keep its secret half offline, and rotate the root so no field unit trusts the development key. Rotation ships a release signed with the old key that trusts both keys.
-- **Only the latest pre-release stays published.** Older pre-releases were deleted on 8 December 2026; their tags remain.
+- **Only the latest pre-release stays published.** Older pre-releases were deleted on 8 December 2026; their tags remain. On 14 December 2026 two pre-releases are listed: the application release `v0.4.0-beta.4` and the image release `v0.3.0-beta.1`. Decide whether an image release counts separately.
 
 ## Assurances
 
@@ -68,3 +70,5 @@ trillium-base update check
 - Image and OS updates are not signed or delivered by the update client; the image is single-slot with no A/B rollback ([robustness](../robustness.md) R2).
 - The firmware tool itself has not written a board yet (dry runs only, status 2026-12-01).
 - No staged rollout; channels are the only control.
+- **Freshness (hostile network):** a validly signed old manifest can be replayed or a new one withheld; downgrades are refused but a stale channel is not reported (H4, U3).
+- **Firmware release download:** no signature, no `--proto`, no size cap (H4; [inventory](internet-fetch-inventory.md) I2, I3).
