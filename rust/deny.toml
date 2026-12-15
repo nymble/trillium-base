@@ -1,0 +1,49 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+#
+# cargo-deny policy for the Rust workspace, run in CI (.github/workflows/ci.yml).
+# Locally: cd rust && cargo deny check
+
+[advisories]
+# Known, not yet fixed. Remove an entry as soon as the dependency is updated.
+ignore = [
+  # Bundled SQLite before 3.54.0 (CVE-2026-119375): a crafted database and -wal pair can
+  # expose stale process memory. The fix is in libsqlite3-sys 0.39 (rusqlite 0.41), which
+  # needs Rust 1.89; this workspace declares MSRV 1.82. Local attack vector only.
+  { id = "RUSTSEC-2026-0459", reason = "fix needs rusqlite 0.41 (Rust 1.89); MSRV is 1.82" },
+]
+
+[licenses]
+# Licences found in the dependency tree that are compatible with
+# GPL-3.0-or-later. Add a licence here only after checking compatibility.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "0BSD",
+  "Unlicense",
+  "BSL-1.0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "GPL-3.0-or-later",
+]
+confidence-threshold = 0.8
+
+[licenses.private]
+# Workspace crates carry "GPL-3.0-or-later OR LicenseRef-Commercial".
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# ZPOD shared crates, pinned by revision in Cargo.toml.
+allow-git = ["https://github.com/nymble/zpod"]

@@ -10,6 +10,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+tbase-priv.workspace = true
 tbase-spoken-model.workspace = true
 serde.workspace = true
 serde_json.workspace = true

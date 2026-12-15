@@ -144,20 +144,15 @@ pub fn of_device(board: &Board, dev: &UsbDevice) -> Option<Drive> {
 pub struct Mounted {
     pub dir: PathBuf,
     ours: bool,
-    sudo: bool,
+    /// Mounted by tbase-privd (the console runs unprivileged); otherwise mounted directly as root.
+    via_privd: bool,
 }
 
-fn run(sudo: bool, args: &[&str]) -> Result<(), String> {
-    let mut c = if sudo {
-        let mut c = Command::new("sudo");
-        c.arg("-n").args(args);
-        c
-    } else {
-        let mut c = Command::new(args[0]);
-        c.args(&args[1..]);
-        c
-    };
-    let o = c.output().map_err(|e| format!("{}: {e}", args[0]))?;
+fn run(args: &[&str]) -> Result<(), String> {
+    let o = Command::new(args[0])
+        .args(&args[1..])
+        .output()
+        .map_err(|e| format!("{}: {e}", args[0]))?;
     if o.status.success() {
         Ok(())
     } else {
@@ -169,9 +164,21 @@ fn run(sudo: bool, args: &[&str]) -> Result<(), String> {
     }
 }
 
+fn privd(req: tbase_priv::Request) -> Result<serde_json::Value, String> {
+    tbase_priv::client::call(
+        "service/firmware",
+        req,
+        None,
+        std::time::Duration::from_secs(60),
+    )
+    .map_err(|e| e.error)
+}
+
 impl Mounted {
-    /// Mount `d` privately under `runtime` (read-only unless `write`), or reuse an existing
-    /// mount. Refuses anything that is not small enough to be a bootloader drive.
+    /// Mount d privately (read-only unless write), or reuse an existing mount. Refuses
+    /// anything that is not small enough to be a bootloader drive. As root it mounts under
+    /// runtime itself; otherwise tbase-privd mounts it below /run/tbase-uf2 for this
+    /// account (no sudo).
     pub fn open(d: &Drive, runtime: &Path, write: bool) -> Result<Mounted, String> {
         if d.bytes == 0 || d.bytes > MAX_DRIVE_BYTES {
             return Err(format!(
@@ -183,7 +190,28 @@ impl Mounted {
             return Ok(Mounted {
                 dir: PathBuf::from(m),
                 ours: false,
-                sudo: false,
+                via_privd: false,
+            });
+        }
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            if !tbase_priv::client::available() {
+                return Err(
+                    "mounting a bootloader drive needs root or the privileged helper (tbase-privd)"
+                        .into(),
+                );
+            }
+            let v = privd(tbase_priv::Request::Uf2Mount {
+                device: d.device.clone(),
+                write,
+            })?;
+            let dir = v["dir"]
+                .as_str()
+                .ok_or("tbase-privd returned no mount directory")?;
+            return Ok(Mounted {
+                dir: PathBuf::from(dir),
+                ours: true,
+                via_privd: true,
             });
         }
         std::fs::create_dir_all(runtime).map_err(|e| format!("{}: {e}", runtime.display()))?;
@@ -193,7 +221,6 @@ impl Mounted {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
             .map_err(|e| e.to_string())?;
         let meta = std::fs::metadata(&dir).map_err(|e| e.to_string())?;
-        let sudo = meta.uid() != 0;
         let opts = format!(
             "uid={},gid={},umask=077,nosuid,nodev,noexec,sync{}",
             meta.uid(),
@@ -201,17 +228,14 @@ impl Mounted {
             if write { "" } else { ",ro" }
         );
         let dirs = dir.to_string_lossy().to_string();
-        if let Err(e) = run(
-            sudo,
-            &["mount", "-t", "vfat", "-o", &opts, &d.device, &dirs],
-        ) {
+        if let Err(e) = run(&["mount", "-t", "vfat", "-o", &opts, &d.device, &dirs]) {
             let _ = std::fs::remove_dir(&dir);
             return Err(e);
         }
         Ok(Mounted {
             dir,
             ours: true,
-            sudo,
+            via_privd: false,
         })
     }
 
@@ -256,8 +280,19 @@ impl Mounted {
         if self.ours {
             self.ours = false;
             let d = self.dir.to_string_lossy().to_string();
-            if run(self.sudo, &["umount", &d]).is_err() {
-                let _ = run(self.sudo, &["umount", "-l", &d]);
+            if self.via_privd {
+                if privd(tbase_priv::Request::Uf2Unmount {
+                    dir: d.clone(),
+                    lazy: false,
+                })
+                .is_err()
+                {
+                    let _ = privd(tbase_priv::Request::Uf2Unmount { dir: d, lazy: true });
+                }
+                return;
+            }
+            if run(&["umount", &d]).is_err() {
+                let _ = run(&["umount", "-l", &d]);
             }
             let _ = std::fs::remove_dir(&self.dir);
         }

@@ -1,0 +1,223 @@
+{
+  "reviewed": "2026-12-14",
+  "rule": "A gap moves to 'closed' only through a merged pull request that carries a test or check, and the page then shows that PR as merged. 'in progress' means code exists on a branch; it is not on main. Dates are in the owner's time zone (America/Los_Angeles).",
+  "extra_prs": [
+    28
+  ],
+  "status_labels": [
+    "planned",
+    "design draft",
+    "in progress",
+    "partly closed",
+    "closed"
+  ],
+  "gaps": [
+    {
+      "id": "H1",
+      "severity": "Critical",
+      "title": "Plain-HTTP console, WebSocket and pairing",
+      "status": "planned",
+      "detail": "The bearer token and the pairing result can be sniffed or altered on the LAN; the WebSocket sends the token in the URL (S1).",
+      "requirements": "N1, N2, N3",
+      "prs": [
+        26,
+        29
+      ],
+      "docs": [
+        {
+          "path": "docs/security.md",
+          "label": "security.md (S1)"
+        },
+        {
+          "path": "docs/assurance/network-exposure.md",
+          "label": "network-exposure.md"
+        },
+        {
+          "path": "docs/assurance/hardening-plan.md",
+          "label": "hardening-plan.md, phase 5"
+        }
+      ],
+      "next": "Phase 5: a rustls listener in tbased with a per-unit key, plain HTTP on loopback only, token out of URLs. The plan assumes TLS from the home configuration (C1); the owner's answer to that question is still open on PR #26. Browser trust (a per-unit local CA or ACME) is undecided."
+    },
+    {
+      "id": "H2",
+      "severity": "Critical",
+      "title": "Clients trust the mDNS name",
+      "status": "design draft",
+      "detail": "A spoofed tbase-xxxx.local would receive the bearer token; mDNS announces the device id and version.",
+      "requirements": "N5, N8",
+      "prs": [
+        26,
+        29
+      ],
+      "docs": [
+        {
+          "path": "docs/architecture/identity-and-access.md",
+          "label": "identity-and-access.md (key-centric identity)"
+        },
+        {
+          "path": "docs/assurance/hardening-plan.md",
+          "label": "hardening-plan.md, phase 4"
+        }
+      ],
+      "next": "Phase 4: pin the unit key at first pair (QR carries the key id and certificate hash) in tbasectl and the apps; shrink the mDNS records. The identity design (PR #29) is a draft that builds on the KSA protocol; every KSA spec it relies on is still a draft."
+    },
+    {
+      "id": "H3",
+      "severity": "High",
+      "title": "Console is effectively root",
+      "status": "in progress",
+      "detail": "Passwordless sudo in the image and an unsandboxed tbased: a bug in the web process is root on the unit (S3).",
+      "requirements": "A6, A7, P1",
+      "prs": [
+        26
+      ],
+      "branches": [
+        "security/privsep-console"
+      ],
+      "docs": [
+        {
+          "path": "docs/assurance/privilege-separation.md",
+          "label": "privilege-separation.md"
+        },
+        {
+          "path": "docs/assurance/hardening-plan.md",
+          "label": "hardening-plan.md"
+        }
+      ],
+      "next": "Review and merge the privilege-separation work (a dedicated tbase account, a hardened unit, and the tbase-privd helper with typed, audited operations). Still open after it: lab keeps NOPASSWD sudo for the lab configuration, the two shell helpers are not yet ported into tbase-privd, and the unit lacks MemoryDenyWriteExecute and device and address allow-lists."
+    },
+    {
+      "id": "H4",
+      "severity": "High",
+      "title": "Replayable update manifests, unsigned firmware",
+      "status": "planned",
+      "detail": "A valid old manifest can be replayed or frozen; the firmware image download has no signature, protocol restriction or size cap.",
+      "requirements": "U3, U5, F2, F4",
+      "prs": [
+        26
+      ],
+      "docs": [
+        {
+          "path": "docs/assurance/update-integrity.md",
+          "label": "update-integrity.md"
+        },
+        {
+          "path": "docs/updates.md",
+          "label": "updates.md"
+        },
+        {
+          "path": "docs/firmware.md",
+          "label": "firmware.md"
+        },
+        {
+          "path": "docs/assurance/hardening-plan.md",
+          "label": "hardening-plan.md, phase 2"
+        }
+      ],
+      "next": "Phase 2: manifest sequence number and expiry stored by the client, firmware images listed by hash in the signed manifest, HTTPS-only downloads with caps, and signed image releases."
+    },
+    {
+      "id": "H5",
+      "severity": "High",
+      "title": "Unauthenticated NTP; expiries use the wall clock",
+      "status": "planned",
+      "detail": "A network attacker can move the clock and with it every expiry.",
+      "requirements": "N13, F8",
+      "prs": [
+        26
+      ],
+      "docs": [
+        {
+          "path": "docs/assurance/network-exposure.md",
+          "label": "network-exposure.md"
+        },
+        {
+          "path": "docs/assurance/hardening-plan.md",
+          "label": "hardening-plan.md, phase 3"
+        }
+      ],
+      "next": "Phase 3: monotonic expiries, wall-clock sanity bounds, and a time-source setting (NTS, a local server, or manual) applied by tbase-privd."
+    },
+    {
+      "id": "H6",
+      "severity": "High",
+      "title": "AirPlay without a password; AES67, PTP and SAP unauthenticated",
+      "status": "planned",
+      "detail": "The receiver is open on the lab unit and the local audio protocols do not enforce their scope.",
+      "requirements": "N6, N9, N10",
+      "prs": [
+        26
+      ],
+      "docs": [
+        {
+          "path": "docs/airplay.md",
+          "label": "airplay.md"
+        },
+        {
+          "path": "docs/network-audio.md",
+          "label": "network-audio.md"
+        },
+        {
+          "path": "docs/assurance/network-exposure.md",
+          "label": "network-exposure.md"
+        },
+        {
+          "path": "docs/assurance/hardening-plan.md",
+          "label": "hardening-plan.md, phase 6"
+        }
+      ],
+      "next": "Phase 6: receiver off by default with an auto-off timer, a per-unit password where the mode allows it, pinned speaker ids, allow-listed AES67 and SAP sources, a pinned PTP domain."
+    },
+    {
+      "id": "H7",
+      "severity": "High",
+      "title": "main unprotected, no CI, no dependency policy",
+      "status": "partly closed",
+      "detail": "Closed by PR #28: CI (fmt, clippy, tests, aarch64 build, cargo-deny) and a ruleset on main that needs a pull request and the five checks. The numbers on this page confirm it live.",
+      "requirements": "U7, U10 to U12, G2 to G5",
+      "prs": [
+        26,
+        28
+      ],
+      "docs": [
+        {
+          "path": "docs/assurance/supply-chain-and-ai.md",
+          "label": "supply-chain-and-ai.md"
+        },
+        {
+          "path": "docs/assurance/build-and-supply-chain.md",
+          "label": "build-and-supply-chain.md"
+        },
+        {
+          "path": "rust/deny.toml",
+          "label": "deny.toml (one advisory ignored)"
+        }
+      ],
+      "next": "Still open: signed commits (see the signing metric), cargo-vet, policy checks as a Rust xtask, a release key that is not a development key, task-scoped access for agents, and the ignored SQLite advisory (needs rusqlite 0.41, which needs a newer Rust than the declared MSRV)."
+    },
+    {
+      "id": "H8",
+      "severity": "Medium",
+      "title": "Untrusted media reaches C decoders; udisks2; no Wi-Fi profile",
+      "status": "design draft",
+      "detail": "MPD loads about 20 C decoder plugins including ffmpeg, unsandboxed; udisks2 and unknown USB classes are accepted; there is no Wi-Fi security profile.",
+      "requirements": "D1, D3, N11, P3",
+      "prs": [
+        26,
+        27
+      ],
+      "docs": [
+        {
+          "path": "docs/assurance/media-trust-and-c2pa.md",
+          "label": "media-trust-and-c2pa.md"
+        },
+        {
+          "path": "docs/assurance/hardening-plan.md",
+          "label": "hardening-plan.md, phases 1 and 7"
+        }
+      ],
+      "next": "Phase 1: a rendered mpd.conf that enables only the formats needed and a sandboxed unit (it also moves the sandboxed-surface metric). Phase 7: a no-network decoder worker, quarantine and inspection of new media, no udisks2, a USB class allow-list, and a Wi-Fi profile."
+    }
+  ]
+}

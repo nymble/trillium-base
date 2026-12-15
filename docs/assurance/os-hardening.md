@@ -7,6 +7,8 @@ description: Use when checking how a Trillium Base unit (Raspberry Pi 5, Debian 
 
 # OS hardening
 
+> **Hostile-network baseline:** this file was written for a trusted LAN and is kept as the area procedure. The target is an active attacker on the LAN or Wi-Fi; see [threat-model.md](threat-model.md) and [requirements.md](requirements.md) for the stricter requirements and re-scored claims.
+
 ## Purpose
 
 State which OS hardening settings the repository ships and how to confirm them on a unit.
@@ -20,7 +22,7 @@ Threat model and ranked gaps: [security](../security.md). IT Department owns har
 4. The journal is persistent (survives reboots), capped at 200 MB, keeps 2 GB free, and is kept for one month.
 5. Real-time audio is allowed by limits: `@audio` gets rtprio 95, unlimited memlock and nice −19 (`etc/security/limits.d/95-audio.conf`).
 6. System services default to CPUs 0-2 (`etc/systemd/system.conf.d/10-cpu-affinity.conf`), keeping CPU 3 for audio.
-7. The image does not install the lab unit's unneeded desktop services (cups, ModemManager, lightdm, udisks2 auto-mount).
+7. The image does not install the lab unit's desktop services (cups, ModemManager, lightdm). It does install `udisks2`, `curl`, `nano`, `stress-ng`, `cloud-init` and Python (`image/layer/trillium-base.yaml`); whether each is needed is open (S14).
 
 ## Procedure
 
@@ -68,4 +70,5 @@ systemctl --failed
 - **Lab unit differs from the image:** the lab unit runs cups, ModemManager, lightdm, udisks2 auto-mount, wide-area mDNS, and has Bluetooth powered (S12). These are IT Department items.
 - **SSH extras:** `X11Forwarding yes` and TCP forwarding are on; one authorized key although two are advised. IT Department.
 - **No host firewall (S11):** IT Department.
-- **Wi-Fi:** the unit is Ethernet-first. A boot-partition setup file with `[wifi]` is described in [first-run](../first-run.md), and the proposal there is "radio on only after the owner presses the button". Nothing in the repository disables the Wi-Fi radio; not verified.
+- **Wi-Fi:** the lab unit has Wi-Fi disabled in software (owner statement; not evidenced in the repository). Configurations with Wi-Fi must be treated as hostile ([requirements N11](requirements.md)).
+- **Wi-Fi (repository):** the unit is Ethernet-first. A boot-partition setup file with `[wifi]` is described in [first-run](../first-run.md), and the proposal there is "radio on only after the owner presses the button". Nothing in the repository disables the Wi-Fi radio; not verified.

@@ -464,7 +464,7 @@ pub fn build(dump: &Value, ctx: &Ctx) -> Fabric {
                 ctx.targets.get(key).is_some_and(|t| t.contains(&d)) || to_chain
             }
             "synth" => d == ctx.dac || to_chain,
-            "airplay_rx" => ctx.owners.get(&d).is_none(),
+            "airplay_rx" => !ctx.owners.contains_key(&d),
             "aes67_rx" | "input" => true,
             _ => false,
         } && !o.starts_with("spoken:");

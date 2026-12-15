@@ -56,3 +56,6 @@ rust/.cargo/config.toml
 
 # Container build output (build/linux-arm64/build.sh)
 rust/dist-arm64/
+
+# Site build output (site/build.py)
+_site/
