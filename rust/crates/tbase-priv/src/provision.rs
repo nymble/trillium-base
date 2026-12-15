@@ -645,7 +645,8 @@ pub fn apply(o: &Options) -> Result<Vec<String>, String> {
         return Ok(steps);
     }
 
-    // 6. move the audio session: stop the old account's console and session, mask its PipeWire
+    // 6. move the audio session: stop and disable the old account's console (its unit file is
+    // in that home, so it cannot be masked there) and session; mask its PipeWire
     let from = &record.from_user;
     let _ = user_ctl(from, &["stop", OLD_CONSOLE_UNIT]);
     let _ = user_ctl(from, &["disable", OLD_CONSOLE_UNIT]);
@@ -669,7 +670,6 @@ pub fn apply(o: &Options) -> Result<Vec<String>, String> {
         "pipewire-pulse.service",
         "wireplumber.service",
         "filter-chain.service",
-        OLD_CONSOLE_UNIT,
     ];
     let mut a = vec!["mask"];
     a.extend(to_mask.iter().copied());
