@@ -46,7 +46,7 @@ supply-chain and AI adversaries in [supply-chain-and-ai.md](supply-chain-and-ai.
 | TB4 | `tbased` (user `lab`) to root | `sudo` (`NOPASSWD: ALL` on the reference build; narrow rules for the library and storage helpers) |
 | TB5 | Removable media and USB devices to unit | Drive mounts (`nosuid,nodev,noexec`), MIDI/serial, firmware UF2 |
 | TB6 | Untrusted content to parsers | Station metadata, tags, art, soundfonts, samples, calibration files |
-| TB7 | Developer or agent to repository and release | PRs as `nymble`, release machine key, container build |
+| TB7 | Developer or agent to repository and release | PRs from the maintainer's GitHub account, release machine key, container build |
 
 ## Adversaries
 
