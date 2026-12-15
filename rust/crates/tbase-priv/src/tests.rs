@@ -193,3 +193,52 @@ impl Request {
         }
     }
 }
+
+#[test]
+fn drive_policy_keeps_the_console_off_system_disks() {
+    use crate::drives::{decide, Facts};
+    use std::collections::BTreeSet;
+    let sys: BTreeSet<String> = ["mmcblk0".to_string()].into();
+    let f = |disk: Option<&str>, mounts: &[&str], fstab: &[&str]| Facts {
+        disk: disk.map(String::from),
+        mounts: mounts.iter().map(|s| s.to_string()).collect(),
+        fstab_targets: fstab.iter().map(|s| s.to_string()).collect(),
+    };
+    // a data drive, managed mount point: fine
+    assert!(decide(&f(Some("sda"), &["/data/tbase"], &["/data/tbase"]), &sys).is_ok());
+    assert!(decide(&f(Some("sda"), &[], &[]), &sys).is_ok());
+    // not connected, no fstab line: nothing to refuse
+    assert!(decide(&f(None, &[], &[]), &sys).is_ok());
+    // the boot disk's partitions, whatever their mounts
+    assert!(decide(&f(Some("mmcblk0"), &[], &[]), &sys).is_err());
+    assert!(decide(
+        &f(Some("mmcblk0"), &["/boot/firmware"], &["/boot/firmware"]),
+        &sys
+    )
+    .is_err());
+    // mounted somewhere unmanaged, or an fstab line for a system path
+    assert!(decide(&f(Some("sdb"), &["/"], &[]), &sys).is_err());
+    assert!(decide(&f(Some("sdb"), &["/home"], &[]), &sys).is_err());
+    assert!(decide(&f(None, &[], &["/"]), &sys).is_err());
+    assert!(decide(&f(None, &[], &["/media/tbase/../../etc"]), &sys).is_err());
+}
+
+#[test]
+fn storage_commands_name_their_uuids() {
+    let c = StorageCmd::UdisksRules {
+        uuids: vec!["AAAA-AAAA".into(), "BBBB-BBBB".into()],
+    };
+    assert_eq!(c.uuids(), vec!["AAAA-AAAA", "BBBB-BBBB"]);
+    assert!(StorageCmd::Busy {
+        path: "/data/tbase".into()
+    }
+    .uuids()
+    .is_empty());
+    assert_eq!(
+        StorageCmd::FstabRelease {
+            uuid: "AAAA-AAAA".into()
+        }
+        .uuids(),
+        vec!["AAAA-AAAA"]
+    );
+}

@@ -16,6 +16,7 @@
 //! principal (for the audit record only; the policy here is per peer account).
 
 pub mod client;
+pub mod drives;
 pub mod provision;
 pub mod server;
 
@@ -388,6 +389,22 @@ impl Request {
 }
 
 impl StorageCmd {
+    /// Every filesystem UUID the command names.
+    pub fn uuids(&self) -> Vec<&str> {
+        use StorageCmd::*;
+        match self {
+            Check { uuid }
+            | Repair { uuid }
+            | Mount { uuid, .. }
+            | Unmount { uuid }
+            | PowerOff { uuid }
+            | Smart { uuid }
+            | FstabRelease { uuid } => vec![uuid.as_str()],
+            UdisksRules { uuids } => uuids.iter().map(|u| u.as_str()).collect(),
+            UnmountStale { .. } | Busy { .. } => Vec::new(),
+        }
+    }
+
     /// argv for tbase-storage-helper (after validation).
     pub fn helper_args(&self) -> Vec<String> {
         use StorageCmd::*;

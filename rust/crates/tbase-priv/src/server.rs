@@ -302,13 +302,23 @@ pub fn dispatch(peer: &Peer, env: &Envelope) -> Value {
         Request::Ping => {
             json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "peer_uid": peer.uid })
         }
-        Request::Storage { cmd } => helper(
-            STORAGE_HELPER,
-            cmd.helper_args(),
-            peer,
-            None,
-            Duration::from_secs(cmd.timeout_secs()),
-        ),
+        Request::Storage { cmd } => {
+            // The helper acts on any connected filesystem; the daemon keeps it off the system's.
+            if let Some(e) = cmd
+                .uuids()
+                .into_iter()
+                .find_map(|u| crate::drives::check_uuid(u).err())
+            {
+                return deny("denied", &e);
+            }
+            helper(
+                STORAGE_HELPER,
+                cmd.helper_args(),
+                peer,
+                None,
+                Duration::from_secs(cmd.timeout_secs()),
+            )
+        }
         Request::Library { cmd } => {
             let stdin = if cmd.uses_secret() {
                 Some(env.secret.as_deref().unwrap_or(""))
