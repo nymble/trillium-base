@@ -60,6 +60,16 @@ pub const COPY_PATHS: &[&str] = &[
     ".local/state/trillium-base",
     ".local/share/trillium-base",
     ".local/lib/tbase-pw-modules",
+    ".cache/trillium-base/music-art",
+];
+
+/// Shared directories the console writes to or lists (library credentials are listed, never
+/// read; proposal bundles); their group moves to the service account.
+pub const SHARED_DIRS: &[&str] = &[
+    "/etc/trillium-base",
+    "/etc/trillium-base/credentials",
+    "/var/lib/trillium-base",
+    "/var/lib/trillium-base/outbox",
 ];
 
 /// Binaries the console installs and updates in ~/.local/bin.
@@ -394,12 +404,21 @@ pub fn apply(o: &Options) -> Result<Vec<String>, String> {
         return Err("run as root: sudo tbase-privd provision --apply".into());
     }
     let from_home = home_of(&o.from_user).ok_or_else(|| format!("no account {}", o.from_user))?;
+    // New binaries: --bin-dir, else the old account's ~/.local/bin, else /usr/local/bin (image).
     let bin_dir = o
         .bin_dir
         .clone()
         .unwrap_or_else(|| Path::new(&from_home).join(".local/bin"));
-    if !bin_dir.join("tbased").is_file() {
-        return Err(format!("no tbased in {}", bin_dir.display()));
+    let bin_of = |b: &str| -> Option<PathBuf> {
+        [bin_dir.join(b), Path::new("/usr/local/bin").join(b)]
+            .into_iter()
+            .find(|p| p.is_file())
+    };
+    if bin_of("tbased").is_none() {
+        return Err(format!(
+            "no tbased in {} or /usr/local/bin",
+            bin_dir.display()
+        ));
     }
 
     // 1. account
@@ -546,9 +565,9 @@ pub fn apply(o: &Options) -> Result<Vec<String>, String> {
         }
     }
     for b in BINARIES {
-        let src = bin_dir.join(b);
+        let Some(src) = bin_of(b) else { continue };
         let dst = home.join(".local/bin").join(b);
-        if src.is_file() && std::fs::read(&src).ok() != std::fs::read(&dst).ok() {
+        if std::fs::read(&src).ok() != std::fs::read(&dst).ok() {
             steps.push(format!("install {} -> {}", src.display(), dst.display()));
             if o.apply {
                 std::fs::create_dir_all(dst.parent().unwrap()).map_err(|e| e.to_string())?;
@@ -586,6 +605,9 @@ pub fn apply(o: &Options) -> Result<Vec<String>, String> {
             ],
         )?;
         run("/usr/bin/chmod", &["0750", SERVICE_HOME])?;
+        for d in SHARED_DIRS.iter().filter(|d| Path::new(d).is_dir()) {
+            run("/usr/bin/chgrp", &[SERVICE_USER, d])?;
+        }
     }
 
     // 5. console unit (needs the uid)
