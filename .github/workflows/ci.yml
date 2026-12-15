@@ -110,6 +110,9 @@ jobs:
         working-directory: .
         run: |
           sudo dpkg --add-architecture arm64
+          # arm64 packages are on ports.ubuntu.com; the amd64 archive and security mirrors have no arm64 indexes.
+          sudo sed -i -E 's/^Types: deb$/Types: deb\nArchitectures: amd64/' /etc/apt/sources.list.d/ubuntu.sources
+          printf 'Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports/\nSuites: noble noble-updates noble-security\nComponents: main universe\nArchitectures: arm64\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/ubuntu-ports-arm64.sources >/dev/null
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libjack-jackd2-dev:arm64 libasound2-dev:arm64
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
