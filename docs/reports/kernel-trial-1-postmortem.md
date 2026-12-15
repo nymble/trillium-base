@@ -6,7 +6,7 @@ Status: post-mortem only. Nothing on the Pi's /boot was changed after the failed
 - 14:37 PT: installed linux-image-6.18.60-trillium-rt+ (sha256 f9e984e2...19c3), copied vmlinuz/initrd to
   /boot/firmware/kernel8_trillium.img + initramfs8_trillium, wrote cmdline-trillium.txt, appended a
   `[tryboot]` block to config.txt, ran `reboot "0 tryboot"`.
-- No ping/SSH/mDNS for 9+ minutes. Paul power-cycled at ~15:05; Pi came back on the stock kernel.
+- No ping/SSH/mDNS for 9+ minutes. The owner power-cycled at ~15:05; Pi came back on the stock kernel.
 - journald has NO boot between 14:37:57 (shutdown) and 15:05:45 -> the trial never reached userspace.
   pstore empty (no panic record). Bootloader DT: tryboot=0, rsts=0x1000 (power-on reset).
 
@@ -28,10 +28,10 @@ attached fits a silent boot loop. Not proven; the kernel itself was not ruled in
 - nohz_full=3 excludes boot CPU 0; raspberrypi/linux carries the 2024 housekeeping boot-crash fixes.
   Still untested on this build -> keep it out of trial 1.
 
-## Next trial plan (needs Paul's OK; do not reboot before)
+## Next trial plan (needs the owner's OK; do not reboot before)
 0. Stage 0 (optional, safest): tryboot.txt that boots the STOCK kernel with a marker cmdline.
 1. Stage 1: tryboot.txt = full copy of config.txt with kernel/initramfs/cmdline overridden, cmdline = stock
-   cmdline + `panic=10 softlockup_panic=1 oops=panic` (NO nohz_full/rcu_nocbs). HDMI monitor on, Paul at the Pi.
+   cmdline + `panic=10 softlockup_panic=1 oops=panic` (NO nohz_full/rcu_nocbs). HDMI monitor on, the owner at the Pi.
 2. Stage 2: add nohz_full=3 rcu_nocbs=3.
 3. Commit only after Stage 2 passes; then run the before/after measurements (before data is in ~/kmeasure/before).
 
