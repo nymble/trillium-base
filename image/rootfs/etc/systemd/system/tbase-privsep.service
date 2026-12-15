@@ -1,0 +1,19 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# First boot: run the console as the unprivileged account tbase (privilege separation,
+# docs/assurance/privilege-separation.md). Runs once; the routine is idempotent and
+# records what it did in /var/lib/tbase-priv/provision.json.
+[Unit]
+Description=Trillium Base: run the console unprivileged (privilege separation)
+After=multi-user.target user@1000.service
+Wants=user@1000.service
+ConditionPathExists=!/var/lib/tbase-priv/provision.json
+ConditionPathExists=/usr/local/libexec/trillium-base/tbase-privd
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/trillium-base/tbase-privd provision --apply --from-user lab
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

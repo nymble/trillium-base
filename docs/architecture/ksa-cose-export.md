@@ -190,7 +190,7 @@ Evidence from this spike:
    with the Python cryptography package and OpenSSL 4.1.1).
 2. Mutation `mldsa-ksa-ctx`: a COSE signature over the correct Sig_structure, made with
    the KSA context, is **rejected** by cryptography (OpenSSL), scitt-cose 0.6.0, and the
-   crate (fips204 0.4.6). Mutation `mldsa-native-as-cose` (the native signature placed as
+   crate (fips204 0.5.1). Mutation `mldsa-native-as-cose` (the native signature placed as
    the COSE signature) is rejected by the same three.
 3. The export, re-signed with the empty context, is accepted by all three, for all 69
    re-keyed vectors.
@@ -272,7 +272,7 @@ own unit tests use only RFC 8032 test key 1 and locally derived test keys.
 
 | Implementation | Version | Role |
 |---|---|---|
-| ksa-cose (this crate), on coset | coset 0.4.2, ed25519-dalek 2.2.0, curve25519-dalek 4.1.3, p256 0.13.2, fips204 0.4.6 | exporter; KSA-aware verifier |
+| ksa-cose (this crate), on coset | coset 0.4.2, ed25519-dalek 2.2.0, curve25519-dalek 4.1.3, p256 0.13.2, fips204 0.5.1 | exporter; KSA-aware verifier |
 | pycose | 1.1.0 (with cbor2 5.9.0; pycose 1.1.0 cannot decode cbor2 6 arrays) | independent COSE verifier |
 | veraison/go-cose | v1.3.0 (fxamacker/cbor v2.5.0), Go 1.27.3 | independent COSE verifier |
 | cryptography (OpenSSL) | 51.0.1, OpenSSL 4.1.1 | ML-DSA-65 over a Sig_structure built with cbor2; native suite 2 and 8 checks |
@@ -482,6 +482,10 @@ a shared one, not to this crate, so the core API stays plain Rust.
     0.5 timing; RUSTSEC-2026-0620, curve25519-dalek 4.1 AVX-512 on nightly) are
     ignored in `rust/deny.toml` with reasons, because the fixes need Rust 1.85 to 1.87
     and the workspace MSRV is 1.82. Raising the MSRV to 1.87 would remove both ignores.
+    A third advisory (RUSTSEC-2026-0682, fips204 before 0.5.1, a possible 32-bit overflow in
+    ML-DSA verification) is fixed by upgrading to fips204 0.5.1, which needs Rust 1.85. The
+    ksa-cose crate therefore declares rust-version 1.85 itself; no binary links it, and
+    the workspace MSRV stays 1.82.
 11. **Licence** (D7): the crate is marked `Apache-2.0 OR MIT` pending the owner's decision.
 
 ## 12. Reproduce

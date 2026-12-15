@@ -94,7 +94,8 @@ mmdebstrap:
     - |-
       set -eu
       U="$IGconf_device_user1"
-      # tbased runs as a user service of lab, started at boot (linger).
+      # tbased is installed as a user service of lab and moved on first boot to the
+      # unprivileged account tbase (tbase-privsep.service, docs/assurance/privilege-separation.md).
       mkdir -p "$1/var/lib/systemd/linger"
       touch "$1/var/lib/systemd/linger/$U"
       mkdir -p "$1/home/$U/.config/systemd/user/default.target.wants"
@@ -110,7 +111,7 @@ mmdebstrap:
         printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/%s\n' "$U" "$h" > "$1/etc/sudoers.d/$h"
         chmod 0440 "$1/etc/sudoers.d/$h"
       done
-    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation irq-affinity tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth
+    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation irq-affinity tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth tbase-privsep
     - |-
       set -eu
       # Bluetooth stays off until asked for (trillium-ble-midi powers it on).

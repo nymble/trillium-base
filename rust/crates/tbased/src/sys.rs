@@ -245,7 +245,7 @@ enum Probe {
 
 const SERVICES: &[Def] = &[
     Def { id: "tbase-synth", name: "Trillium Synth", kind: "audio", ports: "none (PipeWire node)", risk: "Plays through the DAC, including its headphone output. Starts at -18 dBFS with a fade-in and is capped at -6 dBFS.", severity: "info", control: "console", how: "", probe: Probe::Engine },
-    Def { id: "tbase-console", name: "Console", kind: "control", ports: "TCP 8410 (LAN)", risk: "Anyone on this network who has the pairing token can change the sound. Plain HTTP on the LAN, so the token is not encrypted in transit. It is a remote access path, so it cannot be switched off from here.", severity: "caution", control: "read-only", how: "on the Pi: systemctl --user stop tbased", probe: Probe::Console },
+    Def { id: "tbase-console", name: "Console", kind: "control", ports: "TCP 8410 (LAN)", risk: "Anyone on this network who has the pairing token can change the sound. Plain HTTP on the LAN, so the token is not encrypted in transit. It is a remote access path, so it cannot be switched off from here.", severity: "caution", control: "read-only", how: "on the Pi: sudo systemctl stop tbased", probe: Probe::Console },
     Def { id: "airplay-rx", name: "AirPlay receiver", kind: "audio", ports: "TCP 7000, UDP 319-320", risk: "Anyone on this network can play audio to the DAC unless a password is set.", severity: "caution", control: "console", how: "tbase-airplay receiver on|off", probe: Probe::UserUnit("shairport-sync.service") },
     Def { id: "airplay-tx", name: "AirPlay sender", kind: "audio", ports: "outbound only", risk: "Sends audio to AirPlay speakers on this network.", severity: "info", control: "console", how: "tbase-airplay sender on|off", probe: Probe::UserUnit("tbase-airplay-sender.service") },
     Def { id: "faust-gui", name: "Faust web controls", kind: "audio", ports: "TCP 5510, UDP 5510-5512", risk: "Anyone on this network can change the sound (no login). Often the point at an installation.", severity: "info", control: "console", how: "faust-gui --no-qt ~/faust/synth.dsp (systemd-run unit tbase-faust-gui)", probe: Probe::Process("synth-gui") },
@@ -351,14 +351,14 @@ pub fn service_switch(id: &str, on: bool, confirm: &str) -> Result<String, Strin
             let _ = Command::new("pkill").args(["-x", "scsynth"]).status();
             Ok("scsynth stopped".into())
         }
-        ("ssh", true) => run_status("sudo", &["-n", "systemctl", "enable", "--now", "ssh.service"], 20).map(|_| "SSH on".into()),
+        ("ssh", true) => crate::privops::unit("ssh.service", tbase_priv::UnitAction::EnableNow).map(|_| "SSH on".into()),
         ("ssh", false) => {
             if confirm.trim().to_lowercase() != SSH_OFF_CONFIRM {
                 return Err(format!("type \"{SSH_OFF_CONFIRM}\" to confirm"));
             }
-            run_status("sudo", &["-n", "systemctl", "disable", "--now", "ssh.service"], 20).map(|_| "SSH off; the console is now the only remote way in".into())
+            crate::privops::unit("ssh.service", tbase_priv::UnitAction::DisableNow).map(|_| "SSH off; the console is now the only remote way in".into())
         }
-        ("tbase-console", _) => Err("the console is an access path and is not switched from the console (on the Pi: systemctl --user stop tbased)".into()),
+        ("tbase-console", _) => Err("the console is an access path and is not switched from the console (on the Pi: sudo systemctl stop tbased)".into()),
         _ => Err("this service is shown read-only".into()),
     }
 }
