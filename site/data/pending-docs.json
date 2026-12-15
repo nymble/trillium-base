@@ -1,0 +1,68 @@
+{
+  "note": "Documents that exist only in an open pull request. Each entry disappears from this list by itself when its file reaches main.",
+  "docs": [
+    {
+      "path": "docs/assurance/threat-model.md",
+      "ref": "docs/assurance-hostile-network",
+      "pr": 26,
+      "title": "Threat model",
+      "what": "Assets, trust boundaries, adversaries and STRIDE attack paths for a hostile LAN and Wi-Fi"
+    },
+    {
+      "path": "docs/assurance/requirements.md",
+      "ref": "docs/assurance-hostile-network",
+      "pr": 26,
+      "title": "Requirements and configuration matrix",
+      "what": "66 numbered requirements, configurations C0 to C4, status and what closes each"
+    },
+    {
+      "path": "docs/assurance/internet-fetch-inventory.md",
+      "ref": "docs/assurance-hostile-network",
+      "pr": 26,
+      "title": "Internet fetch inventory",
+      "what": "Every fetch from the internet: endpoint, transport, integrity, pinning, off switch"
+    },
+    {
+      "path": "docs/assurance/supply-chain-and-ai.md",
+      "ref": "docs/assurance-hostile-network",
+      "pr": 26,
+      "title": "Supply chain and AI adversaries",
+      "what": "Third-party code, media and build infrastructure; our own and others' AI as adversaries"
+    },
+    {
+      "path": "docs/assurance/tamper-resilience.md",
+      "ref": "docs/assurance-hostile-network",
+      "pr": 26,
+      "title": "Tamper resilience",
+      "what": "Secure boot, encrypted data, sealed keys, port lockdown (roadmap only)"
+    },
+    {
+      "path": "docs/assurance/media-trust-and-c2pa.md",
+      "ref": "docs/media-trust-and-c2pa",
+      "pr": 27,
+      "title": "Trust in audio files and where C2PA fits",
+      "what": "Position paper (draft): safety, integrity, provenance and rights of audio files"
+    },
+    {
+      "path": "docs/architecture/identity-and-access.md",
+      "ref": "docs/identity-and-access",
+      "pr": 29,
+      "title": "Identity, access control and delegation",
+      "what": "Strawman (draft): key-centric identity on the KSA protocol, with one authorization check point"
+    },
+    {
+      "path": "docs/assurance/privilege-separation.md",
+      "ref": "security/privsep-console",
+      "pr": null,
+      "title": "Privilege separation",
+      "what": "The console is not root: the tbase account, the tbase-privd helper and an inventory of privileged operations (branch, no PR yet)"
+    },
+    {
+      "path": "docs/assurance/hardening-plan.md",
+      "ref": "security/privsep-console",
+      "pr": null,
+      "title": "Hardening plan",
+      "what": "Seven phases that close H1, H2, H4, H5, H6 and H8 (branch, no PR yet)"
+    }
+  ]
+}
