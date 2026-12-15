@@ -1,0 +1,40 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+[package]
+name = "ksa-cose"
+description = "Spike: export native KSA statements as COSE_Sign1 (RFC 9052) signed statements for SCITT (RFC 9943), and verify them"
+version.workspace = true
+edition.workspace = true
+# TODO(D7): licence pending the owner's D7 decision (IP and licensing). Apache-2.0 OR MIT
+# keeps the crate reusable outside trillium-base (for example in the Weft Apple app).
+license = "Apache-2.0 OR MIT"
+repository.workspace = true
+# fips204 0.5.1 (RUSTSEC-2026-0682 fix) needs Rust 1.85; no binary links this spike, so the workspace MSRV stays 1.82.
+rust-version = "1.85"
+publish = false
+
+# Reuse rule: no dependencies on other trillium-base crates, no async runtime, no I/O.
+[dependencies]
+# COSE structures (Apache-2.0). 0.4.2 declares MSRV 1.81.
+coset = "=0.4.2"
+# Suite 1 (Ed25519). curve25519-dalek gives the point checks the KSA strict key rules need.
+ed25519-dalek = "2"
+curve25519-dalek = "4"
+# Suite 2 (ECDSA P-256). 0.13 is the last line with MSRV below 1.85.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+# Suite 8 (ML-DSA-65, FIPS 204). 0.5.1 is the first release patched for RUSTSEC-2026-0682; it needs Rust 1.85.
+fips204 = { version = "0.5.1", default-features = false, features = ["ml-dsa-65", "default-rng"] }
+sha2 = "0.10"
+# Only for the ksa-cose command-line front end (feature "cli"); the library has no I/O.
+serde_json = { workspace = true, optional = true }
+
+[features]
+default = ["cli"]
+cli = ["dep:serde_json"]
+
+[[bin]]
+name = "ksa-cose"
+required-features = ["cli"]
+
+[lints]
+workspace = true
