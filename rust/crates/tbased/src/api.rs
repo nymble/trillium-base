@@ -642,7 +642,9 @@ async fn system(State(app): S) -> R {
 
 /// SD card wear: bytes written since boot, GB/day, fill, and the longevity settings.
 async fn system_flash() -> R {
-    ok(tokio::task::spawn_blocking(crate::flash::status).await.unwrap_or_default())
+    ok(tokio::task::spawn_blocking(crate::flash::status)
+        .await
+        .unwrap_or_default())
 }
 
 #[derive(Deserialize, Default)]

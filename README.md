@@ -22,7 +22,7 @@ The first domain is **audio**: audiophile playback and professional-grade, low-l
 
 | Area | Today | Docs |
 | --- | --- | --- |
-| Real-time kernel | PREEMPT_RT 6.18 kernel; CPU 3 isolated for audio (IRQs, workqueues and kernel threads moved off it), performance governor, RT limits | [kernel/](./kernel/README.md), [docs/latency.md](./docs/latency.md) |
+| Real-time kernel | PREEMPT_RT 6.18 kernel; CPU 3 isolated for audio (IRQs, workqueues and kernel threads moved off it), performance governor, RT limits. The Trillium RT kernel is the image default, with `nohz_full=3 rcu_nocbs=3` on the audio core; the stock RT kernel stays as rollback | [kernel/](./kernel/README.md), [docs/latency.md](./docs/latency.md) |
 | Measured latency | PipeWire at 48 kHz, quantum 64 (1.33 ms). Worst-case scheduling latency stays under 100 µs on all cores under load (cyclictest) | [bench/](./bench/) |
 | Audio | HiFi DAC (ES9038Q2M, up to 384 kHz / 32-bit), bit-perfect check, per-speaker EQ and delay chain, speaker measurement | [docs/eq.md](./docs/eq.md), [docs/network-audio.md](./docs/network-audio.md) |
 | Synth and instruments | Trillium Synth, sampler and wavetables; SuperCollider, Pure Data, Csound, Faust; BLE MIDI and a MIDI router | [docs/console.md](./docs/console.md), [docs/midi-router.md](./docs/midi-router.md) |
@@ -42,8 +42,7 @@ The first domain is **audio**: audiophile playback and professional-grade, low-l
 | Signed OS images and a production release key | Beta builds are signed with a development key today |
 | Secure boot | Signed boot image and OTP key hash, once the image and update path are stable |
 | Reproducible builds | Verifiable from source to image, extending today's SBOMs |
-| NVMe SSD as the reference boot device | Prepared on a branch; the SD card is the reference today |
-| `nohz_full` / `rcu_nocbs` on the audio core | Needs the Trillium RT kernel build (`kernel/trillium-rt.fragment`) |
+| NVMe SSD as the reference boot device | Preparation merged (#12): `tbase-nvme` detect-and-provision tool, NVMe IRQ steering and install docs. Not yet tested on a real NVMe drive; the SD card is the reference today |
 | Open hardware files | BOM, DIN MIDI board, front panel and enclosure under [hardware/](./hardware/README.md) |
 | Multi-unit systems | Leaf, hub and grandmaster units over AES67 and PTP ([docs/architecture/multi-unit-hub.md](./docs/architecture/multi-unit-hub.md)) |
 | Knowledge and data modules | Local catalogue, signed playlists and sharing, agentic data pipelines |

@@ -44,12 +44,12 @@ mod enroll;
 mod eq_cli;
 #[path = "../firstrun_cli.rs"]
 mod firstrun_cli;
+#[path = "../flash.rs"]
+mod flash;
 #[path = "../music_cli.rs"]
 mod music_cli;
 #[path = "../net.rs"]
 mod net;
-#[path = "../flash.rs"]
-mod flash;
 #[path = "../storage_cli.rs"]
 mod storage_cli;
 #[path = "../update_cli.rs"]
