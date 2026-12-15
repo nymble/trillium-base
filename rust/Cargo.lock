@@ -1255,8 +1255,10 @@ dependencies = [
 name = "tbase-firmware"
 version = "0.4.0-beta.4"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
+ "tbase-priv",
  "toml",
 ]
 
@@ -1271,9 +1273,19 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha2",
+ "tbase-priv",
  "tbase-spoken-model",
  "toml",
  "uuid",
+]
+
+[[package]]
+name = "tbase-priv"
+version = "0.4.0-beta.4"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1319,6 +1331,7 @@ dependencies = [
  "tbase-core",
  "tbase-firmware",
  "tbase-music",
+ "tbase-priv",
  "tbase-spoken",
  "tbase-synth",
  "tokio",

@@ -7,6 +7,8 @@ description: Use when checking real-time audio performance on a Trillium Base un
 
 # Performance and real time
 
+> **Hostile-network baseline:** this file was written for a trusted LAN and is kept as the area procedure. The target is an active attacker on the LAN or Wi-Fi; see [threat-model.md](threat-model.md) and [requirements.md](requirements.md) for the stricter requirements and re-scored claims.
+
 ## Purpose
 
 State the real-time targets, the measured results, and how to repeat the measurements.

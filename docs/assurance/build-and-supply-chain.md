@@ -7,6 +7,8 @@ description: Use when checking how a Trillium Base build or SD image is produced
 
 # Build and supply chain
 
+> **Hostile-network baseline:** this file was written for a trusted LAN and is kept as the area procedure. The target is an active attacker on the LAN or Wi-Fi; see [threat-model.md](threat-model.md) and [requirements.md](requirements.md) for the stricter requirements and re-scored claims.
+
 ## Purpose
 
 Show what goes into a Trillium Base build, how to check it, and where the chain is still open.
@@ -68,6 +70,7 @@ Only regenerate SBOMs for a release, and never change `tools/sbom.sh` or `sbom/`
 - **Release authenticity (S8):** the SHA-256 sits beside the download, so it proves integrity, not origin. Plan: sign the image, SBOM and checksum with an offline minisign key.
 - **Image not boot-tested on hardware (R9):** the published image was checked by mounting it only.
 - **No CI (S10):** no workflow runs `tools/sbom.sh`, `cargo deny` or `reuse lint`. A proposed job is sketched in [sbom/README.md](../../sbom/README.md).
+- **Container build (PR #23):** `build/linux-arm64/Dockerfile` pins the base image by digest, but `build.sh` does not pass `--locked` and `apt-get install` inside the build is unpinned. Fetch details: [internet-fetch-inventory.md](internet-fetch-inventory.md).
 - **Scan age:** the Rust OSV scan is from 2026-11-24 and the image scan from 2026-11-25; there is no image SBOM for 0.4.0-beta.x yet.
 - **Source builds** (shairport-sync, nqptp, Cabbage) are built from pinned tags without a checksum or signature check of the tarballs.
 - **Reproducibility limits:** inputs are pinned, but bit-for-bit identical images are not claimed or tested; Debian packages come from the archive at build time, and the Trillium kernel's source commit is not pinned ([kernel/README.md](../../kernel/README.md)).
