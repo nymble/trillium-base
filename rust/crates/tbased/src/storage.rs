@@ -99,13 +99,23 @@ fn helper(args: &[&str]) -> Result<Value, String> {
     let cmd = match args.first().copied() {
         Some("check") => C::Check { uuid: a(1) },
         Some("repair") => C::Repair { uuid: a(1) },
-        Some("mount") => C::Mount { uuid: a(1), path: a(2), mode: if a(3) == "rw" { MountMode::Rw } else { MountMode::Ro } },
+        Some("mount") => C::Mount {
+            uuid: a(1),
+            path: a(2),
+            mode: if a(3) == "rw" {
+                MountMode::Rw
+            } else {
+                MountMode::Ro
+            },
+        },
         Some("unmount") => C::Unmount { uuid: a(1) },
         Some("unmount-stale") => C::UnmountStale { path: a(1) },
         Some("power-off") => C::PowerOff { uuid: a(1) },
         Some("busy") => C::Busy { path: a(1) },
         Some("smart") => C::Smart { uuid: a(1) },
-        Some("udisks-rules") => C::UdisksRules { uuids: args[1..].iter().map(|x| x.to_string()).collect() },
+        Some("udisks-rules") => C::UdisksRules {
+            uuids: args[1..].iter().map(|x| x.to_string()).collect(),
+        },
         Some("fstab-release") => C::FstabRelease { uuid: a(1) },
         _ => return Err("unknown drive operation".into()),
     };

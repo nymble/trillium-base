@@ -7,7 +7,6 @@
 //! tbased bench [--voices 32] [--seconds 10]
 //! ```
 
-mod privops;
 mod aoip;
 mod api;
 mod assets;
@@ -38,6 +37,7 @@ mod music_trash;
 mod net;
 mod paths;
 mod playback;
+mod privops;
 mod pwgraph;
 mod radio;
 mod radio_state;

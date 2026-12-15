@@ -1245,9 +1245,7 @@ pub fn apply_profile_changed(app: &App, profile_changed: bool) {
                 Err(e) => notes.push(format!("EEE: {e}")),
             }
         }
-    } else if marker.exists()
-        && eee_set(true).is_ok()
-    {
+    } else if marker.exists() && eee_set(true).is_ok() {
         std::fs::remove_file(&marker).ok();
         notes.push("EEE back on for eth0".into());
     }

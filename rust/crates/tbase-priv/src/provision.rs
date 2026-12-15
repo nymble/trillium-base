@@ -52,6 +52,9 @@ pub const SESSION_UNITS: &[&str] = &[
 /// Engines the console starts on demand. Their units are ordered After=tbased.service, so
 /// starting them in the same transaction as the old account's console deadlocks its start
 /// (the console waits for them, they wait for it). They are never started here.
+/// Seconds PipeWire gets to publish its devices before the console connects.
+pub const AUDIO_SETTLE_SECS: u64 = 4;
+
 pub const ON_DEMAND: &[&str] = &["tbase-zynaddsubfx.service", "tbase-fluidsynth.service"];
 
 /// The console's own user unit under the old account.
@@ -782,6 +785,8 @@ pub fn rollback() -> Result<Vec<String>, String> {
     if r.console_enabled {
         let _ = user_ctl(from, &["enable", OLD_CONSOLE_UNIT]);
     }
+    // Audio first, console second: a console that connects while PipeWire is still coming up
+    // blocks in its JACK client until the start timeout (observed: 90 s, then a clean retry).
     let mut a = vec!["start"];
     a.extend(
         r.active
@@ -789,11 +794,20 @@ pub fn rollback() -> Result<Vec<String>, String> {
             .map(|s| s.as_str())
             .filter(|u| !ON_DEMAND.contains(u)),
     );
-    if r.console_active || r.console_enabled {
-        a.push(OLD_CONSOLE_UNIT);
-    }
     if a.len() > 1 {
         user_ctl(from, &a)?;
+    }
+    if let Some((uid, _)) = lookup_user(from) {
+        let sock = format!("/run/user/{uid}/pipewire-0");
+        wait_for(|| Path::new(&sock).exists(), 30);
+        wait_for(
+            || user_ctl(from, &["is-active", "wireplumber.service"]).is_ok(),
+            30,
+        );
+        std::thread::sleep(Duration::from_secs(AUDIO_SETTLE_SECS));
+    }
+    if r.console_active || r.console_enabled {
+        user_ctl(from, &["start", OLD_CONSOLE_UNIT])?;
     }
     steps.push(format!(
         "restored {from}'s session: enabled {:?}, started {:?}",

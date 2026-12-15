@@ -372,7 +372,11 @@ async fn gate(token: &str, req: Request, next: Next) -> Response {
 fn client_kind(req: &Request) -> tbase_core::authz::Client {
     use tbase_core::authz::Client;
     let bearer = req.headers().get(header::AUTHORIZATION).is_some();
-    let app = req.headers().get("x-tbase-client").and_then(|h| h.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("app"));
+    let app = req
+        .headers()
+        .get("x-tbase-client")
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("app"));
     match (bearer, app) {
         (_, true) => Client::NativeApp,
         (true, false) => Client::Cli,

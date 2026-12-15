@@ -209,15 +209,35 @@ pub fn run_helper(args: &[&str], stdin_text: Option<&str>) -> Result<Value, Stri
     let cmd = match args.first().copied() {
         Some("write-cred") => C::WriteCred { id: a(1) },
         Some("remove-cred") => C::RemoveCred { id: a(1) },
-        Some("test-mount") => C::TestMount { id: a(1), host: a(2), share: a(3), subpath: a(4) },
-        Some("install-mount") => C::InstallMount { id: a(1), host: a(2), share: a(3), subpath: a(4) },
-        Some("mount-now") => C::MountNow { id: a(1), host: a(2), share: a(3), subpath: a(4) },
+        Some("test-mount") => C::TestMount {
+            id: a(1),
+            host: a(2),
+            share: a(3),
+            subpath: a(4),
+        },
+        Some("install-mount") => C::InstallMount {
+            id: a(1),
+            host: a(2),
+            share: a(3),
+            subpath: a(4),
+        },
+        Some("mount-now") => C::MountNow {
+            id: a(1),
+            host: a(2),
+            share: a(3),
+            subpath: a(4),
+        },
         Some("unmount") => C::Unmount { id: a(1) },
         Some("remove-mount") => C::RemoveMount { id: a(1) },
         Some("status") => C::Status { id: a(1) },
         _ => return Err("other:unknown library operation".into()),
     };
-    match tbase_priv::client::call("service/library", tbase_priv::Request::Library { cmd }, stdin_text, std::time::Duration::from_secs(240)) {
+    match tbase_priv::client::call(
+        "service/library",
+        tbase_priv::Request::Library { cmd },
+        stdin_text,
+        std::time::Duration::from_secs(240),
+    ) {
         Ok(v) => Ok(v),
         Err(e) => {
             let class = match e.class.as_str() {
