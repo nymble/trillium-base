@@ -1667,6 +1667,27 @@ fn load_source_catalogs(sources: &[SourceCfg]) -> librarian::AlbumCatalog {
     acc
 }
 
+/// A path relative to the library root, which is how `_meta/albums.tsv` writes its paths
+/// ("Music/Artist/Title"). A holding's stored path is absolute, so an absolute path never
+/// matched a catalog row and only albums whose tags carry the catalog id were joined.
+fn under_root(path: &str, root: &Path) -> String {
+    let p = Path::new(path);
+    if let Ok(rel) = p.strip_prefix(root) {
+        if !rel.as_os_str().is_empty() {
+            return rel.to_string_lossy().into_owned();
+        }
+    }
+    // A root that is the Music folder: the catalog paths start with its name.
+    if let (Some(parent), Some(name)) = (root.parent(), root.file_name()) {
+        if let Ok(rel) = p.strip_prefix(parent) {
+            if rel.starts_with(name) {
+                return rel.to_string_lossy().into_owned();
+            }
+        }
+    }
+    path.to_string()
+}
+
 fn fill_album_group(
     meta: &mut Meta,
     album_id: &mut String,
@@ -1705,8 +1726,8 @@ fn fill_album_group(
         } else {
             None
         }
-        .or_else(|| catalog.get_by_path(path))
-        .or_else(|| catalog.get_by_path(&album_dir.to_string_lossy()));
+        .or_else(|| catalog.get_by_path(&under_root(path, root)))
+        .or_else(|| catalog.get_by_path(&under_root(&album_dir.to_string_lossy(), root)));
         if let Some(row) = row {
             meta.album_group = row.album_group.clone();
             if meta.catalog_edition.is_empty() {
@@ -1732,4 +1753,45 @@ fn assign_group_ids(mut merged: BTreeMap<i64, Rel>) -> BTreeMap<i64, Rel> {
         }
     }
     merged
+}
+
+#[cfg(test)]
+mod catalog_join_tests {
+    use super::*;
+
+    #[test]
+    fn absolute_holding_paths_join_the_catalog_by_path() {
+        let rows = librarian::parse_albums_tsv(
+            "album_id\talbum_group\tpath\nabc\tgroup-1\tMusic/Some Artist/Some Title (1999)\n",
+        )
+        .unwrap();
+        let catalog = librarian::AlbumCatalog::from_rows(rows);
+        let root = Path::new("/mnt/net/share/Music");
+        let file = "/mnt/net/share/Music/Some Artist/Some Title (1999)/01 - One.mp3";
+        let dir = Path::new("/mnt/net/share/Music/Some Artist/Some Title (1999)");
+        let mut meta = Meta::default();
+        let mut album_id = String::new();
+        let identity = crate::identity::IdentityMap::builtin();
+        fill_album_group(
+            &mut meta,
+            &mut album_id,
+            file,
+            dir,
+            root,
+            &identity,
+            &catalog,
+        );
+        assert_eq!(meta.album_group, "group-1");
+        assert_eq!(album_id, "abc");
+        assert_eq!(meta.catalog_album_id, "abc");
+    }
+
+    #[test]
+    fn under_root_handles_share_and_music_roots() {
+        let share = Path::new("/mnt/n/Media");
+        assert_eq!(under_root("/mnt/n/Media/Music/A/B", share), "Music/A/B");
+        let music = Path::new("/mnt/n/Media/Music");
+        assert_eq!(under_root("/mnt/n/Media/Music/A/B", music), "A/B");
+        assert_eq!(under_root("/elsewhere/A/B", music), "/elsewhere/A/B");
+    }
 }
