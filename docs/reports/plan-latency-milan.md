@@ -1,7 +1,7 @@
 # Trillium Base: plan, low-latency status and Milan-AVB
 
 Page: https://cursor.com/canvas/store-9ae9841c-6c82-4d2a-9c4b-21d9f8ac94e0/7030fb72-6357-473f-b85b-2931a4f40f40
-Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The settings and path rows are read-only checks from about 12:00 PM PT. Later that day, with the owner's approval and him at the Pi, the Trillium kernel was installed (three one-time tryboot stages, then committed as the default) and the Pi was measured before and after. Network and switch changes are IT requests only.
+Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The settings and path rows are read-only checks from about 12:00 PM PT. Later that day, with the owner's approval and someone at the Pi, the Trillium kernel was installed (three one-time tryboot stages, then committed as the default) and the Pi was measured before and after. Network and switch changes are IT requests only.
 
 ## Bottom line
 
