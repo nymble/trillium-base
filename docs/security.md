@@ -49,7 +49,8 @@ Listening sockets on the lab unit (`ss -tulpn`) and in the SD image:
 Not listening but present on the lab unit and unnecessary for a music server: `cups.socket`,
 `ModemManager`, `nfs-blkmap`, `lightdm`, `udisks2` (auto-mount), `avahi` wide-area DNS-SD
 (`enable-wide-area=yes`), and a desktop with `webkit2gtk`, `ghostscript` and `ffmpeg` that
-make up most of the vulnerability list in `sbom/`. The image has none of these.
+make up most of the vulnerability list in `sbom/`. The image has none of these except `udisks2`,
+which it installs for drive management (see below).
 There is no host firewall on either.
 
 ## Threats, mitigations and what is left
@@ -94,8 +95,9 @@ the same request with the page's own origin returns 200; a WebSocket upgrade wit
   `confirm: true`, writes the device's RAM only, and reads back to verify. Nothing writes to a
   device on plug-in. The Zero's diagnostics port is not opened.
 - A hostile USB device (BadUSB, a keyboard that types) is not stopped by the console. The lab unit
-  auto-mounts storage through `udisks2`; the image does not run a desktop. Keep USB ports to
-  devices you own.
+  auto-mounts storage through `udisks2`. The image installs `udisks2` too, for drive management
+  (filesystem checks, SMART health, power-off after eject; `docs/storage.md`), and does not run a
+  desktop. Keep USB ports to devices you own.
 - MIDI bytes from any source go to the synth through the routing map. SysEx reaches only devices
   that a route or a profile names.
 
@@ -129,9 +131,9 @@ decision from the owner; **IT** goes to IT Department.
 | S9 | Service switches run `systemd-run` and `sudo` from the web process | Medium | folded into S3 |
 | S10 | No dependency policy in CI | Low | **next**: run `tools/sbom.sh` and `cargo deny check` in CI (see `sbom/README.md`) |
 | S11 | No host firewall | Medium on a shared LAN | **IT**: nftables baseline allowing 22, 8410, 5353 (and 7000, 319, 320 only if AirPlay is on) from the LAN only |
-| S12 | Unneeded services and packages on the lab unit (cups, ModemManager, nfs-blkmap, lightdm, udisks2, wide-area mDNS, X11 forwarding) | Medium | **IT**: disable or remove; the image does not have them |
+| S12 | Unneeded services and packages on the lab unit (cups, ModemManager, nfs-blkmap, lightdm, udisks2 auto-mount, wide-area mDNS, X11 forwarding) | Medium | **IT**: disable or remove. The image has none of them except `udisks2`, which `image/layer/trillium-base.yaml` installs for drive management; its auto-mount behaviour on an image without a desktop still needs checking |
 | S13 | The pair-code failure counter was global, so a LAN attacker could keep a code from being used | Low | **fixed**: per-address limit (5, then 10-minute lockout) with the per-code limit (20) as backstop; [enrollment.md](enrollment.md) |
-| S14 | The image carries tools a music server does not need (`binutils`, `curl`, `wget`, `flashrom`, `stress-ng`, `nano`, `net-tools`, cloud-init and Python 3) | Low | **next**: drop `flashrom`, `binutils`, `net-tools`; keep `curl` only if a feature needs it; confirm cloud-init and Python are needed after first boot |
+| S14 | Tools a music server may not need. The image recipe (`image/layer/trillium-base.yaml`) installs `curl`, `stress-ng`, `nano`, cloud-init and Python 3; `binutils`, `wget`, `flashrom` and `net-tools` are not named in the recipe but were in the 0.3.0-beta.1 image SBOM (`sbom/`), pulled in by the base layers or as dependencies. `curl` is needed: `tbased` makes every internet request through it (`net.rs`). cloud-init reads Raspberry Pi Imager or `user-data` customisation and grows the root filesystem on first boot | Low | **next**: find what pulls in `flashrom`, `binutils` and `net-tools` and drop them where possible; decide whether `stress-ng` (benchmarks) and `nano` stay in the image; confirm whether cloud-init and Python are still needed after first boot |
 
 ## Fixed in this change
 
