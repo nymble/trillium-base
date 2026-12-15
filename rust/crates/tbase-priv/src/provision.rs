@@ -49,6 +49,11 @@ pub const SESSION_UNITS: &[&str] = &[
     "tbase-update.timer",
 ];
 
+/// Engines the console starts on demand. Their units are ordered After=tbased.service, so
+/// starting them in the same transaction as the old account's console deadlocks its start
+/// (the console waits for them, they wait for it). They are never started here.
+pub const ON_DEMAND: &[&str] = &["tbase-zynaddsubfx.service", "tbase-fluidsynth.service"];
+
 /// The console's own user unit under the old account.
 const OLD_CONSOLE_UNIT: &str = "tbased.service";
 
@@ -711,13 +716,9 @@ pub fn apply(o: &Options) -> Result<Vec<String>, String> {
         "wireplumber.service",
         "pipewire-pulse.socket",
     ];
-    st.extend(
-        record
-            .active
-            .iter()
-            .map(|s| s.as_str())
-            .filter(|u| !u.starts_with("pipewire") && *u != "wireplumber.service"),
-    );
+    st.extend(record.active.iter().map(|s| s.as_str()).filter(|u| {
+        !u.starts_with("pipewire") && *u != "wireplumber.service" && !ON_DEMAND.contains(u)
+    }));
     if let Err(e) = user_ctl(SERVICE_USER, &st) {
         steps.push(format!("note: some session units did not start: {e}"));
     }
@@ -782,7 +783,12 @@ pub fn rollback() -> Result<Vec<String>, String> {
         let _ = user_ctl(from, &["enable", OLD_CONSOLE_UNIT]);
     }
     let mut a = vec!["start"];
-    a.extend(r.active.iter().map(|s| s.as_str()));
+    a.extend(
+        r.active
+            .iter()
+            .map(|s| s.as_str())
+            .filter(|u| !ON_DEMAND.contains(u)),
+    );
     if r.console_active || r.console_enabled {
         a.push(OLD_CONSOLE_UNIT);
     }
