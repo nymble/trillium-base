@@ -1,0 +1,35 @@
+{
+  "topics": [
+    {
+      "slug": "security-assurance",
+      "title": "Security assurance",
+      "status": "live",
+      "module": "security_assurance",
+      "summary": "Goals, gap status for a hostile network, the code trust metrics and where every audit and assurance document lives."
+    },
+    {
+      "slug": "identity-and-access",
+      "title": "Identity and access",
+      "status": "planned",
+      "summary": "Key-centric identity, roles, delegation and third-party interoperability of signatures and attestations. Source: PR #29 (draft)."
+    },
+    {
+      "slug": "media-trust",
+      "title": "Media trust",
+      "status": "planned",
+      "summary": "How audio files are inspected, sandboxed and given provenance. Source: PR #27 (draft)."
+    },
+    {
+      "slug": "update-integrity",
+      "title": "Updates and releases",
+      "status": "planned",
+      "summary": "Signed updates, freshness, firmware and image signing."
+    },
+    {
+      "slug": "real-time-performance",
+      "title": "Real-time performance",
+      "status": "planned",
+      "summary": "Latency, xruns and the Trillium RT kernel, with measured results."
+    }
+  ]
+}

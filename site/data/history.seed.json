@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "points": [
+    {
+      "date": "2026-12-15",
+      "generated_at": "2026-12-15T01:26:44Z",
+      "commit": "e61c32213ce8",
+      "composite": 52.0,
+      "components": {
+        "rust_share": 82.8,
+        "unsafe_hygiene": 23.1,
+        "dep_advisories": 97.2,
+        "dep_vetted": 0.0,
+        "sandboxed_surface": 0.0,
+        "requirement_evidence": 62.5,
+        "signing": 45.0,
+        "process_controls": 100.0
+      },
+      "weights": {
+        "rust_share": 15,
+        "unsafe_hygiene": 5,
+        "dep_advisories": 15,
+        "dep_vetted": 10,
+        "sandboxed_surface": 20,
+        "requirement_evidence": 15,
+        "signing": 10,
+        "process_controls": 10
+      },
+      "tests": 490,
+      "unsafe_sites": 39
+    }
+  ],
+  "note": "First snapshot, produced by site/build.py before the workflow existed. Replaced by the published history.json once the site is live."
+}

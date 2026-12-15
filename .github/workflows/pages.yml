@@ -1,0 +1,73 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+#
+# Builds the topic site (site/) and publishes it to GitHub Pages from main only.
+# Pull requests build and test the site but never deploy. Needs one repository setting:
+# Settings > Pages > Build and deployment > Source: GitHub Actions.
+name: Site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  schedule:
+    - cron: "17 6 * * 1" # weekly, so the trend moves even when nothing is pushed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-24.04
+    # Read-only: the metrics read branch rules, commit signatures, releases, CI runs and pull request state.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the generator
+        run: python3 -m unittest discover -s site/tests -v
+      # cargo-deny output for the dependency-advisory metric. A failing check does not fail
+      # the site; the number is what is published (the CI workflow is the gate).
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny@0.22.3
+      - name: cargo-deny advisories (JSON)
+        working-directory: rust
+        run: cargo deny --locked --format json check advisories 2> "$RUNNER_TEMP/deny.json" || true
+      - name: Build site and metrics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 site/build.py --out _site --deny-json "$RUNNER_TEMP/deny.json"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

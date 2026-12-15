@@ -391,6 +391,48 @@ pub fn find_albums_tsv(root: &Path) -> Option<std::path::PathBuf> {
         .find(|p| !p.as_os_str().is_empty() && p.is_file())
 }
 
+/// Modification time (Unix seconds) of the library catalog (`_meta/albums.tsv`) under a
+/// walk root, or 0 when there is none. The catalog is rewritten when the librarian publishes
+/// a filing run, so a change means the shelf has new albums and the index is stale.
+pub fn catalog_stamp(root: &Path) -> i64 {
+    find_albums_tsv(root)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .and_then(|md| md.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Watches a catalog stamp and says when a rescan is due: once the stamp has changed from
+/// the one last scanned and then held still for one more check, so a catalog that is still
+/// being written does not start a scan mid-publish.
+#[derive(Debug, Default)]
+pub struct CatalogWatch {
+    scanned: i64,
+    seen: i64,
+}
+
+impl CatalogWatch {
+    /// Record the stamp the running or finished scan used.
+    pub fn mark_scanned(&mut self, stamp: i64) {
+        self.scanned = stamp;
+        self.seen = stamp;
+    }
+    /// Feed the current stamp; true when a rescan should start now.
+    pub fn check(&mut self, stamp: i64) -> bool {
+        if stamp == 0 || stamp == self.scanned {
+            self.seen = stamp;
+            return false;
+        }
+        if stamp == self.seen {
+            self.scanned = stamp;
+            return true;
+        }
+        self.seen = stamp;
+        false
+    }
+}
+
 /// Index catalog rows by album_id and by a few path shapes so a holding can find its group.
 #[derive(Clone, Debug, Default)]
 pub struct AlbumCatalog {
@@ -533,5 +575,30 @@ mod tests {
             a,
             album_id_for("other-lib", "miles-davis-all-stars-walkin-1957")
         );
+    }
+
+    #[test]
+    fn catalog_stamp_reads_albums_tsv_mtime() {
+        let tmp = std::env::temp_dir().join(format!("tbase-catstamp-{}", std::process::id()));
+        let meta = tmp.join("Music/_meta");
+        std::fs::create_dir_all(&meta).unwrap();
+        assert_eq!(catalog_stamp(&tmp.join("Music")), 0);
+        std::fs::write(meta.join("albums.tsv"), "album_id\talbum_group\n").unwrap();
+        assert!(catalog_stamp(&tmp.join("Music")) > 0);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn catalog_watch_waits_for_a_settled_change() {
+        let mut w = CatalogWatch::default();
+        w.mark_scanned(100);
+        assert!(!w.check(100));
+        assert!(!w.check(0));
+        // New catalog appears: not yet, it may still be written.
+        assert!(!w.check(200));
+        assert!(!w.check(250));
+        // Held still across two checks: rescan once, then quiet.
+        assert!(w.check(250));
+        assert!(!w.check(250));
     }
 }

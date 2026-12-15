@@ -208,10 +208,22 @@ pub fn init(app: Arc<App>) {
         .name("music-watch".into())
         .spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(15));
+            let mut cat = tbase_music::librarian::CatalogWatch::default();
+            cat.mark_scanned(catalog_stamp(&m));
             start_scan(&m);
             let mut last_rec = recordings_mtime(&m);
+            let mut tick = 0u32;
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(20));
+                tick = tick.wrapping_add(1);
+                // The shelf's catalog is rewritten when a filing run publishes; nothing else
+                // tells the index that albums were added, so rescan when it changes (checked
+                // once a minute, and only after the change has held still for a check).
+                if tick % 3 == 0 && cat.check(catalog_stamp(&m)) {
+                    m.app
+                        .event("info", "music: library catalog changed, rescanning");
+                    start_scan(&m);
+                }
                 // A new take shows up in Recordings without a manual rescan.
                 let r = recordings_mtime(&m);
                 if r != last_rec && !m.app.recorder.is_recording() {
@@ -230,6 +242,19 @@ pub fn init(app: Arc<App>) {
             }
         })
         .ok();
+}
+
+/// Newest catalog stamp across the enabled library sources that are reachable. A share that
+/// is not mounted is skipped, so checking never triggers a mount or waits on a dead network.
+fn catalog_stamp(m: &Music) -> i64 {
+    let Ok(srcs) = m.sources() else { return 0 };
+    srcs.source
+        .iter()
+        .filter(|c| c.enabled && c.is_library_kind())
+        .filter(|c| c.kind != "smb" || smb::is_mounted(&c.abs_path()))
+        .map(|c| tbase_music::librarian::catalog_stamp(&c.library_root()))
+        .max()
+        .unwrap_or(0)
 }
 
 fn recordings_mtime(m: &Music) -> i64 {
