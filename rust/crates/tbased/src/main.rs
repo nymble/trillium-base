@@ -7,6 +7,7 @@
 //! tbased bench [--voices 32] [--seconds 10]
 //! ```
 
+mod privops;
 mod aoip;
 mod api;
 mod assets;

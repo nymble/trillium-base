@@ -1211,13 +1211,13 @@ pub fn apply_profile_changed(app: &App, profile_changed: bool) {
     for u in active.lines().filter_map(|l| l.split_whitespace().next()) {
         // Always stop phc2sys: it would set the system clock on a follower.
         if Some(u) != want.as_deref() {
-            let _ = run("sudo", &["-n", "systemctl", "stop", u], 10);
+            let _ = crate::privops::unit(u, tbase_priv::UnitAction::Stop);
             notes.push(format!("stopped {u}"));
         }
     }
     if let Some(u) = &want {
         if !active.contains(u.as_str()) {
-            match run("sudo", &["-n", "systemctl", "start", u], 15) {
+            match crate::privops::unit(u, tbase_priv::UnitAction::Start) {
                 Ok(_) => notes.push(format!("started {u}")),
                 Err(e) => notes.push(format!("PTP did not start: {e}")),
             }
@@ -1237,11 +1237,7 @@ pub fn apply_profile_changed(app: &App, profile_changed: bool) {
     let marker = eee_marker();
     if plan.eee_off {
         if !marker.exists() && eee_state().map(|v| v.0).unwrap_or(false) {
-            match run(
-                "sudo",
-                &["-n", "/usr/sbin/ethtool", "--set-eee", "eth0", "eee", "off"],
-                5,
-            ) {
+            match eee_set(false) {
                 Ok(_) => {
                     std::fs::write(&marker, b"1").ok();
                     notes.push("EEE off on eth0".into());
@@ -1250,12 +1246,7 @@ pub fn apply_profile_changed(app: &App, profile_changed: bool) {
             }
         }
     } else if marker.exists()
-        && run(
-            "sudo",
-            &["-n", "/usr/sbin/ethtool", "--set-eee", "eth0", "eee", "on"],
-            5,
-        )
-        .is_ok()
+        && eee_set(true).is_ok()
     {
         std::fs::remove_file(&marker).ok();
         notes.push("EEE back on for eth0".into());
@@ -1268,14 +1259,27 @@ pub fn apply_profile_changed(app: &App, profile_changed: bool) {
     }
 }
 
+/// Energy-Efficient Ethernet on eth0, through tbase-privd.
+fn eee_set(on: bool) -> Result<serde_json::Value, String> {
+    crate::privops::call(
+        tbase_core::authz::Capability::ManageServices,
+        tbase_priv::Request::EeeSet { on },
+        None,
+        std::time::Duration::from_secs(10),
+    )
+}
+
 /// (enabled, active) for eth0.
 fn eee_state() -> Option<(bool, bool)> {
-    let o = run(
-        "sudo",
-        &["-n", "/usr/sbin/ethtool", "--show-eee", "eth0"],
-        3,
+    let o = crate::privops::call(
+        tbase_core::authz::Capability::View,
+        tbase_priv::Request::EeeShow,
+        None,
+        std::time::Duration::from_secs(5),
     )
-    .ok()?;
+    .ok()?["output"]
+        .as_str()?
+        .to_string();
     let l = o.lines().find(|l| l.contains("EEE status"))?;
     Some((l.contains("enabled"), l.contains("- active")))
 }

@@ -10,9 +10,7 @@
 //! and mounts at `/mnt/net/<source-id>` with a systemd automount.
 
 use serde_json::Value;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 pub const CREDENTIALS_DIR: &str = "/etc/trillium-base/credentials";
 pub const CIFS_VERS: &str = "3.0";
@@ -198,49 +196,40 @@ pub fn is_mounted(dest: &Path) -> bool {
 }
 
 pub fn helper_available() -> bool {
-    Path::new(HELPER).is_file()
+    Path::new(HELPER).is_file() && tbase_priv::client::available()
 }
 
-/// Run the privileged helper via `sudo -n`. `stdin_text` is used only for
-/// `write-cred` / `test-mount` (username + password). It is never logged or
-/// placed on argv. On failure the helper's JSON `{class, error}` is returned.
+/// Run the library helper through tbase-privd (no sudo). stdin_text is used only for
+/// write-cred / test-mount (username + password): it travels as the request's secret, goes
+/// only to the helper's stdin, and is never logged or placed on argv. On failure the
+/// helper's class is kept: "class:message".
 pub fn run_helper(args: &[&str], stdin_text: Option<&str>) -> Result<Value, String> {
-    let mut cmd = Command::new("sudo");
-    cmd.arg("-n")
-        .arg(HELPER)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("library helper: {e}"))?;
-    if let Some(input) = stdin_text {
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(input.as_bytes());
+    use tbase_priv::LibraryCmd as C;
+    let a = |i: usize| args.get(i).map(|x| x.to_string()).unwrap_or_default();
+    let cmd = match args.first().copied() {
+        Some("write-cred") => C::WriteCred { id: a(1) },
+        Some("remove-cred") => C::RemoveCred { id: a(1) },
+        Some("test-mount") => C::TestMount { id: a(1), host: a(2), share: a(3), subpath: a(4) },
+        Some("install-mount") => C::InstallMount { id: a(1), host: a(2), share: a(3), subpath: a(4) },
+        Some("mount-now") => C::MountNow { id: a(1), host: a(2), share: a(3), subpath: a(4) },
+        Some("unmount") => C::Unmount { id: a(1) },
+        Some("remove-mount") => C::RemoveMount { id: a(1) },
+        Some("status") => C::Status { id: a(1) },
+        _ => return Err("other:unknown library operation".into()),
+    };
+    match tbase_priv::client::call("service/library", tbase_priv::Request::Library { cmd }, stdin_text, std::time::Duration::from_secs(240)) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            let class = match e.class.as_str() {
+                "auth" => "auth",
+                "share" => "share",
+                "host" => "host",
+                "smbver" => "smbver",
+                _ => "other",
+            };
+            Err(format!("{class}:{}", class_message(class, &e.error)))
         }
-    } else if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(b"");
     }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("library helper: {e}"))?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let parsed = serde_json::from_str::<Value>(stdout.trim());
-    if out.status.success() {
-        return parsed.map_err(|e| format!("library helper: bad status JSON: {e}"));
-    }
-    if let Ok(v) = parsed {
-        let class = v["class"].as_str().unwrap_or("other");
-        let err = v["error"].as_str().unwrap_or("Connection failed.");
-        let msg = class_message(class, err);
-        // Surface the class for the console without leaking stderr secrets.
-        if !msg.is_empty() {
-            return Err(format!("{class}:{msg}"));
-        }
-        let _ = msg;
-    }
-    let class = classify_mount_error(&stderr);
-    Err(format!("{class}:{}", class_message(class, stderr.trim())))
 }
 
 /// Parse a helper error of the form `class:message` into JSON the console can show.
@@ -258,7 +247,7 @@ pub fn error_json(err: &str) -> Value {
 }
 
 /// Mount read-only if a credentials file exists and the path is not already mounted.
-/// Prefers the privileged helper. Never prompts for a password (`sudo -n`).
+/// Through the privileged helper (tbase-privd); never sudo.
 pub fn try_mount(source_id: &str, host: &str, share: &str) -> Result<PathBuf, String> {
     try_mount_ex(source_id, host, share, "")
 }
@@ -299,26 +288,7 @@ pub fn try_mount_ex(
         run_helper(&["mount-now", source_id, host, share, subpath], None)?;
         return Ok(dest);
     }
-    if !credentials_exist(source_id) {
-        return Err(format!(
-            "no credentials file {} (add the library in the console; credentials are never stored in sources.toml)",
-            credentials_path(source_id).display()
-        ));
-    }
-    std::fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-    let args = mount_command_ex(source_id, host, share, subpath, &dest);
-    let out = Command::new("sudo")
-        .arg("-n")
-        .args(&args)
-        .output()
-        .or_else(|_| Command::new(&args[0]).args(&args[1..]).output())
-        .map_err(|e| format!("mount cifs: {e}"))?;
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        let class = classify_mount_error(&stderr);
-        return Err(format!("{class}:{}", class_message(class, stderr.trim())));
-    }
-    Ok(dest)
+    Err("other:the library helper (tbase-privd) is not available on this unit. Update the unit's software.".into())
 }
 
 pub fn try_unmount(source_id: &str) -> Result<(), String> {
@@ -326,21 +296,8 @@ pub fn try_unmount(source_id: &str) -> Result<(), String> {
         let _ = run_helper(&["unmount", source_id], None);
         return Ok(());
     }
-    let dest = mount_point(source_id);
-    if !is_mounted(&dest) {
-        return Ok(());
-    }
-    let out = Command::new("sudo")
-        .args(["-n", "umount", &dest.to_string_lossy()])
-        .output()
-        .or_else(|_| Command::new("umount").arg(&dest).output())
-        .map_err(|e| format!("umount: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "umount {}: {}",
-            dest.display(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+    if is_mounted(&mount_point(source_id)) {
+        return Err("the library helper (tbase-privd) is not available on this unit".into());
     }
     Ok(())
 }
