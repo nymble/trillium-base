@@ -153,7 +153,7 @@ DAC sink `RUNNING`); drive eject (unmounted, "Safe to unplug") then attach (moun
 writable by `tbase`), twice, before and after the drive policy above. Every call showed in the audit log
 as `service/internal` or `service/library` with `peer_uid` 999.
 
-Negative tests against `tbase-privd` (the script sends raw requests over the socket; 71 requests):
+Negative tests against `tbase-privd` (`scripts/privd-negative-test.py` sends raw requests over the socket; 71 requests):
 
 | Class | Cases | Outcome |
 |---|---|---|
