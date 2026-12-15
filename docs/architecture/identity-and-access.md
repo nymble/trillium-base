@@ -150,7 +150,8 @@ identity key: each owner device key can be an anchor (section 7.2).
 | **Unit** | Unit identity key generated on first boot; kid shown in the claim QR and used to pin TLS. Software, mode 0600 today; sealed to the device at C4 (requirement T3) | The unit signs its audit log and its login challenge answers |
 | **Owner** (and admin) device | **iPhone or iPad: Secure Enclave P-256 key, non-exportable**. Mac: Secure Enclave key too, or a software key in the Keychain. Command line: software key, encrypted at rest | One key per device; Secure Enclave keys cannot be copied, so each of an owner's devices enrolls separately. A lost phone is one revocation |
 | **Operator, guest, maintenance** | App as above, or a browser key (below) | |
-| **Browser** | A non-exportable WebCrypto key in IndexedDB. **[core]** suite 1 (Ed25519) is software only; **[proposed]** passkey (WebAuthn, P-256) needs a new suite | Script running in the page can still *use* the key, so the console's Content-Security-Policy (A8, gap S6) is a hard prerequisite |
+| **Browser** | A non-exportable WebCrypto key in IndexedDB (no browser client or browser key exists
+in Weft to reuse). **[core]** suite 1 (Ed25519) is software only; **[proposed]** passkey (WebAuthn, P-256) needs a new suite | Script running in the page can still *use* the key, so the console's Content-Security-Policy (A8, gap S6) is a hard prerequisite |
 | **Hub or remote unit** | Its own unit identity key | Enrolled as a peer: the owner key delegates a scoped, short-lived role to it, with no `may-delegate` (section 7.5); never by mDNS name |
 | **Automation and AI agent** | Its own key, `controller` self-claim "AI agent" (only a claim) | Authority comes only from owner attestations; see section 10 |
 
@@ -160,8 +161,9 @@ key** (guests only), the **unit audit key** (signs log heads), the **time-signin
 device, and each agent. No key is reused across protocols or roles (SPEC-0002 §13.2 discourages
 cross-protocol key reuse).
 
-**Suites.** **[shipped]** Weft signs with Ed25519 (KSA suite 1) and passes the mofn vectors (44
-positive and 13 negative). The Secure Enclave only produces P-256 ECDSA, so hardware-bound device
+**Suites.** **[shipped]** Weft signs with Ed25519 (KSA suite 1). The KSA interop vectors it passes
+(44 positive and 13 negative) are **Ed25519** vectors. The app's Secure Enclave keys are P-256 and
+verify only Weft-to-Weft. The Secure Enclave only produces P-256 ECDSA, so hardware-bound device
 identity needs KSA suite 2 (`p256-cbor-sha256`). **[core]** mofn reserves code 2 but has not
 specified it.
 
@@ -177,7 +179,9 @@ specified it.
 unknown suite is a deny, never an allow. Until suite 2 exists, a P-256 key cannot get a KSA
 kid; the interim identifier for a Secure Enclave or passkey public key is the **SHA-256 of its
 SubjectPublicKeyInfo (SPKI), carried as a digest value**, which is not a kid. Weft's draft: raw 64-byte r‖s signatures, SEC1 compressed 33-byte public keys,
-`kid = SHA-256(point)`, low-S normalised; until suite 2 vectors exist Weft treats suite-2
+`kid = SHA-256(point)`; whether low-S is required or normalised is an open mofn question
+(section 16), and low-S handling is not verified in Weft's code (its suite 2 support sits behind an
+`allowP256` switch); until suite 2 vectors exist Weft treats suite-2
 statements as "verify-pending", never as allow. Trillium Base does the same: **an unverifiable
 statement is never an allow.**
 
@@ -315,6 +319,11 @@ request ──▶ TLS (pinned) ──▶ Host/Origin guard ──▶ authn: sess
   code is introduced; adding one would need a specification change.
 - **Evaluator behind a trait.** The decision calls an `Evaluator`. Phase 0 is a local per-device table;
   Phase 2 is the KSA evaluator. Handlers and clients do not change between them.
+- **Evaluator output.** Weft's `weft-eval` returns per-check reasons plus a `decision_digest`.
+  Weft's ADR-0012 specifies admit, deny or indeterminate, but the shape of the current result is
+  unverified. The console's capability manifest (section 5.3) should carry the **verdict, the
+  reasons and the decision digest**, and anything from `weft-eval` is treated as the old byte
+  profile until the port.
 - **WebSocket.** Authorized at upgrade (no token in the URL; the first frame authenticates), then
   each inbound message class is classified (a `midi` frame needs `play`; a meters subscription needs
   `read-status`). The connection is closed when the supporting lease expires.
@@ -329,8 +338,13 @@ request ──▶ TLS (pinned) ──▶ Host/Origin guard ──▶ authn: sess
 
 ## 7. Enrollment and pairing ceremonies
 
-Every ceremony ends in signed statements held by the parties; none ends in a shared secret. The
-existing one-time pairing code and its state machine (`enroll.rs`: 5 minute expiry, single use,
+Every ceremony ends in signed statements held by the parties; none ends in a shared secret.
+
+Weft's current key card is a Weft-specific `weft://` URL read with the platform's barcode scanner,
+not yet a KSA `self` statement. Once it is one, one ceremony can serve both apps. Weft's
+fingerprint compare is not verified, so this document does not cite it as shipped.
+
+The existing one-time pairing code and its state machine (`enroll.rs`: 5 minute expiry, single use,
 per-address lockout, at least 40 bits of entropy) are **kept as the out-of-band proof of presence**
 and no longer redeem a token.
 
@@ -347,7 +361,8 @@ Two rules from the KSA specifications shape every ceremony below.
   (SPEC-0004 §4.4). A device or agent persona cannot accept anchors by default (W-15).
 - **Delegate a scoped, short-lived role; do not hand over the key.** The owner key gives a unit or
   device key a role (or an action set) with a validity window and **no `may-delegate`**. A stolen key's
-  damage is then bounded by the delegation's remaining validity. **[shipped pattern, Weft]**
+  damage is then bounded by the delegation's remaining validity. **[opinion, Weft]** (Weft has shipped
+  no delegation; its trust statements are still test data.)
 
 ### 7.1 Claiming a unit (first ownership)
 
@@ -420,7 +435,9 @@ API needs, **7 day lease, no `may-delegate`**), plus the reverse. Peer connectio
 pinned to the kid, never the mDNS name (requirement N5; N8). A hub acts only with its own role; it
 can never act as a user. Where a hub forwards a user's request, the user's own statements and
 signature travel with it (so the hub is not a confused deputy). Relay-node enrollment, where a Pi
-or a Mac mini joins as a relay, is an existing KSA use case flow **[spec'd, Weft UC-0001]**.
+or a Mac mini joins as a relay, is an existing KSA use case flow **[spec'd, Weft UC-0001]**, but
+Weft has no worked flow (one outline row, F-OPS-01). This section would be the first worked
+version, which Weft could then adopt.
 
 ### 7.6 Break-glass and recovery
 
@@ -506,8 +523,8 @@ key; the browser is the secondary client. The model is client-agnostic: **one AP
 | Views | The app renders the same view manifest as the browser (section 5.3). New views are added by data and by the app's release, never by guessing from the role name |
 | Offline and remote | The app keeps its statements and the unit's anchor evidence; it can connect to a unit on any link with no internet (section 12). When the owner's device is not reachable, leases already held keep working until they expire |
 | Background | No capability is exercised in the background except explicitly granted automation; background refresh of statements is allowed, signing is not (no key use without a foreground user gesture, except the already-open session key) |
-| Diagnostics | A **Keychain health probe** and a visible, non-silent display of authentication failures **[shipped lessons, Weft]**. One `LAContext` per operation |
-| Shared key with other apps | An owner's wallet (the owner identity and all device roles) may live in one app and be shared with Trillium apps through a Keychain access group, or be re-created per app. Open question to Weft |
+| Diagnostics | A **Keychain health probe** and a visible, non-silent display of authentication failures **[shipped lessons, Weft]**. One `LAContext` per operation. The probe lives in Weft's `WeftCrypto` Swift library; it is not packaged separately today, and splitting it out is an owner decision |
+| Shared key with other apps | Secure Enclave keys never leave the device, and a Keychain access group shares references only between apps from the same developer team. Weft's advice is not to embed its whole WeftKit framework; the reusable pieces are its `WeftKSA`, `WeftCBOR` and `WeftCrypto` Swift packages, which are self-contained. **[opinion, Weft]** each app gets its own Secure Enclave device key, which the owner attests as a device of the owner's key. A shared wallet is the owner's choice, not a default |
 | App integrity | Optional Apple App Attest as *evidence* (an attestation by the unit's anchor about the key: "genuine app instance"), never as authority |
 | Lost or stolen phone | The owner revokes that device's statements from another device and the unit adds a local deny-kid at once; the remaining lease is the worst case. Secure Enclave non-exportability means the key cannot be moved to another device |
 
@@ -638,6 +655,11 @@ Validity needs a trustworthy clock, and a hostile LAN can spoof NTP (gap H5, req
   a bounded step. **[proposed; the time-source field is not in KSA today]**
 - A skewed or reset clock causes leases to look expired (a denial), not extended.
 
+**No field results to borrow.** Weft reports that leases, clock skew, partitions, split-brain
+administration and kid truncation are not handled in its shipped app; its only expiry is a
+server-side time-to-live on the delivery store. Trillium Base cannot take these from experience
+and must test them itself (section 15).
+
 ## 12. Offline operation and remote access
 
 - **Offline by construction.** The unit decides from its anchors, definitions and the statements the
@@ -711,11 +733,19 @@ keys and leases; **C2** adds the browser reduction, remote opt-in discipline, an
 **BLOCKER: there is no Rust verifier for the KSA statement bytes.** The only mofn verifier is the
 Python prototype. Weft's port to the mofn byte format (its ADR-0014) is accepted but not done: its
 wire dependency is still on the older profile and its own tests still check the old signing label.
-Trillium Base needs a Rust verifier and evaluator (and, for Secure Enclave keys, suite 2). Options:
-wait for the Weft port and depend on its crates (licence compatibility with this project's
-GPL-3.0-or-later or commercial terms to be confirmed); fund a shared crate with the KSA owners;
-or implement a minimal verifier here against the published vectors, which risks divergence and is not
-recommended. Until then, **phases 0 and 1 do not need it.**
+Trillium Base needs a Rust verifier and evaluator (and, for Secure Enclave keys, suite 2).
+
+**What Weft reports (review of this pull request).** ADR-0014 was accepted on 2026-11-18, but the
+port has **no schedule**; when it happens is the owner's call. `crates/weft-eval` (`verify.rs`,
+`attr.rs`, `bundle.rs`, `forms.rs`, `schema.rs`) runs on the old `fksa-wire` profile. Its siblings
+are `weft-core`, `weft-keystore`, `weft-forms`, `weft-link`, `weft-transport` and `weft-cli`. The
+natural boundary is a **verify-and-evaluate crate that depends only on KSA-CBOR and the crypto
+libraries**, which `tbased` would then depend on. The Weft licence is still open
+(`LicenseRef-Weft-TBD`), so **do not assume it is compatible with this project's
+GPL-3.0-or-later or commercial terms**. Options: wait for the Weft port and depend on that crate;
+fund a shared crate with the KSA owners; or implement a minimal verifier here against the published
+vectors, which risks divergence and is not recommended. Until then, **phases 0 and 1 do not need
+it.**
 
 Each phase is a set of repeatable Rust routines with tests, never a shell script on a unit.
 
@@ -752,6 +782,14 @@ lease-expiry test; a test that no handler reads a token from a URL.
 8. **Remote access**: is any remote exposure wanted at all, and over what?
 9. The agent-governance items of the assurance document that become tooling here and which stay
    process.
+10. **Rust verifier source and schedule**: wait for the Weft port (no schedule today), fund a shared
+    crate, or build a minimal verifier here. The Weft licence is open (`LicenseRef-Weft-TBD`), so
+    compatibility with this project's GPL-3.0-or-later or commercial terms must be confirmed before
+    `tbased` depends on it.
+11. **Shared wallet on iOS**: a shared wallet across apps, or one Secure Enclave device key per app
+    attested by the owner (Weft's opinion and the default here)?
+12. **Keychain probe packaging**: split Weft's Keychain health probe out of `WeftCrypto` into a
+    reusable package, or copy the idea here?
 
 ### For KSA (Key-centric Semantic Assertions)
 
@@ -795,22 +833,47 @@ lease-expiry test; a test that no handler reads a token from a URL.
 
 ### For Weft (implements KSA; ships the Apple app)
 
-1. **Rust verifier and evaluator**: schedule and crate boundary for the ADR-0014 port; can `tbased`
-   depend on it; licence terms.
-2. **Shared wallet**: should the Trillium app embed WeftKit or share a Keychain access group so an
-   owner's identity and device roles are one wallet? How are Secure Enclave keys referenced across apps?
-3. **Pairing and QR first-contact**: can Trillium use Weft's QR first-contact format and fingerprint
-   compare, so there is one ceremony?
-4. **iOS lessons**: the Keychain health probe and the one-context-per-operation rule: will they be in
-   a reusable package?
-5. **Experience with leases**: is there any field result for short leases, clock skew, partition
-   (revocation not yet seen), split-brain administration and kid truncation? Which of those did the
-   shipped app handle and which only the outline covers?
-6. **Is there a browser client** and which key does it use? Do passkeys attested as a credential of
-   the device key ([opinion]) fit the mapping rule above?
-7. **API shape**: does `weft-eval` return admit, deny or indeterminate with an explanation, and is
-   that the shape the console manifest should consume?
-8. **Relay-node enrollment** (UC-0001): is there a worked flow for a Pi that Trillium can follow in 7.5?
+Weft reviewed this document at 124aac3. Its answers are recorded below; the questions that remain
+are listed after them.
+
+**Answers received**
+
+1. **Rust verifier and evaluator.** ADR-0014 was accepted on 2026-11-18, but the port has no
+   schedule (the owner's call). @crates/weft-eval@ (@verify.rs@, @attr.rs@, @bundle.rs@, @forms.rs@,
+   @schema.rs@) runs on the old @fksa-wire@ profile; siblings are @weft-core@, @weft-keystore@,
+   @weft-forms@, @weft-link@, @weft-transport@ and @weft-cli@. Natural boundary: a
+   verify-and-evaluate crate depending only on KSA-CBOR and the crypto libraries, which @tbased@
+   would depend on. The licence is open (@LicenseRef-Weft-TBD@), so GPL-3.0-or-later compatibility
+   must not be assumed (owner decision 10).
+2. **iOS.** Do not embed WeftKit as a whole; the reusable libraries are @WeftKSA@, @WeftCBOR@ and
+   @WeftCrypto@ (SwiftPM, self-contained). Secure Enclave keys never leave the device, and a
+   Keychain access group shares references only between apps from the same team. Weft's opinion:
+   each app gets its own Secure Enclave device key, attested by the owner with device-of; a shared
+   wallet is the owner's choice, not a default.
+3. **QR.** The current key card is a Weft-specific @weft://@ URL read with VisionKit, not yet a KSA
+   @self@ statement. Once it is, one ceremony can serve both apps. Fingerprint compare is not
+   verified, so it is not cited as shipped.
+4. **Keychain probe.** It lives in @WeftCrypto@. It is not packaged today; splitting it out is the
+   owner's call.
+5. **Leases, clock skew, partitions, split-brain and kid truncation.** None are handled in the
+   shipped app; the only expiry is server-side Firestore TTL.
+6. **Browser.** There is no browser client or browser key.
+7. **API shape.** @weft-eval@ returns per-check reasons plus a @decision_digest@. ADR-0012 specifies
+   admit, deny or indeterminate, and the current struct is unverified. The console should consume
+   verdict, reasons and decision digest, treated as the old profile until the port.
+8. **Relay-node enrollment.** There is no worked flow (F-OPS-01 is one outline row). Section 7.5
+   would be the first worked version, which Weft could then adopt.
+
+**Remaining questions**
+
+1. When the key card becomes a KSA @self@ statement, will Weft publish its format so Trillium can
+   share the ceremony (7.1 to 7.4)?
+2. Will the verify-and-evaluate crate be published as a separate crate, and what licence will it
+   carry?
+3. Does the current @weft-eval@ result carry the same reason codes as the mofn closed registry
+   (SPEC-0004 §14.2), or does it need a mapping?
+4. For the iOS app: how does a device key attest to the owner's key (device-of) in a form the unit
+   evaluates, and what does the unit check?
 
 ### For USF Provenance (the mofn research project)
 
