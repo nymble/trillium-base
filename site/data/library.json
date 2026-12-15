@@ -1,0 +1,43 @@
+{
+  "groups": [
+    {
+      "title": "Assurance (areas and claims)",
+      "glob": [
+        "docs/assurance/*.md"
+      ]
+    },
+    {
+      "title": "Architecture",
+      "glob": [
+        "docs/architecture/*.md"
+      ]
+    },
+    {
+      "title": "Security and robustness reviews",
+      "files": [
+        "docs/security.md",
+        "docs/robustness.md",
+        "docs/NETWORK.md",
+        "docs/updates.md",
+        "docs/firmware.md",
+        "docs/enrollment.md",
+        "docs/first-run.md",
+        "docs/console-resilience.md",
+        "docs/latency.md",
+        "docs/proposals/egress-allowlist.md",
+        "docs/console-test-plan.md",
+        "docs/drivetest.md"
+      ]
+    },
+    {
+      "title": "Supply chain evidence",
+      "files": [
+        "rust/deny.toml",
+        "keys/README.md",
+        "REUSE.toml",
+        "docs/README.md",
+        ".github/workflows/ci.yml"
+      ]
+    }
+  ]
+}
