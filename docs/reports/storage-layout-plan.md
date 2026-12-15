@@ -278,7 +278,7 @@ Items 1-3 alone free about **7.1 GiB** (root free goes from 1.0 GiB to about 8.1
 
 1. Deleting the SD copy of `~/Music` after it is copied to the 1 TB drive (and any move of recordings,
    rescue dumps or source trees).
-2. Removing `/var/swap` and cleaning the debug build output, if he wants to approve even low-risk cleanup.
+2. Removing `/var/swap` and cleaning the debug build output, if the owner wants to approve even low-risk cleanup.
 3. Buying an NVMe Base (or M.2 HAT+) and an SSD, and fitting it (power off, handling the Katana stack).
 4. Partitioning a new NVMe drive, and any image build or flash.
 5. Changing the bootloader boot order to NVMe first.

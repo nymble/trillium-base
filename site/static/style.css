@@ -1,0 +1,37 @@
+/* Copyright (C) 2026 Paul Lambert */
+/* SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial */
+:root{--bg:#fbfbfa;--fg:#1c1f24;--mut:#5b6470;--line:#dcdfe4;--card:#fff;--acc:#1b5fb3;--ok:#1d7a46;--warn:#9a6a00;--bad:#a8261f}
+@media (prefers-color-scheme:dark){:root{--bg:#14171b;--fg:#e8eaed;--mut:#9aa3ae;--line:#2d333b;--card:#1b1f24;--acc:#6aa9f5;--ok:#59c389;--warn:#e0b44c;--bad:#ef7b73}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.top{border-bottom:1px solid var(--line);background:var(--card)}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+.brand{font-weight:700;color:var(--fg);text-decoration:none}.brand span{color:var(--mut);font-weight:400}
+nav a{margin-right:16px;color:var(--acc);text-decoration:none}
+a{color:var(--acc)}
+h1{font-size:2rem;margin:28px 0 6px}h2{margin:38px 0 10px;padding-top:10px;border-top:1px solid var(--line)}h3{margin:22px 0 8px}
+.lead{font-size:1.1rem;color:var(--mut)}.meta,.small{font-size:.85rem;color:var(--mut)}
+.toc{margin:14px 0;display:flex;flex-wrap:wrap;gap:6px 14px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.92rem;background:var(--card)}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{background:rgba(127,127,127,.1)}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{background:rgba(127,127,127,.08)}
+.hero{display:flex;gap:20px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:12px 0}
+.big{font-size:3rem;font-weight:700;color:var(--acc);min-width:150px}
+.note{border-left:4px solid var(--warn);padding:8px 14px;background:rgba(224,180,76,.12)}
+.chip,.tag,.status,.sev{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.78rem;border:1px solid var(--line);text-decoration:none;white-space:nowrap;margin:1px 0}
+.chip.merged,.tag.ok,.status.s-closed{border-color:var(--ok);color:var(--ok)}
+.chip.open,.chip.draft,.chip.branch,.tag.pend,.status.s-in-progress,.status.s-partly-closed,.status.s-design-draft{border-color:var(--warn);color:var(--warn)}
+.status.s-planned{color:var(--mut)}.sev.critical{border-color:var(--bad);color:var(--bad)}.sev.high{border-color:var(--warn);color:var(--warn)}
+.chips{min-width:130px}.gaps td:nth-child(1){min-width:250px}
+.formulas dt{font-weight:600;margin-top:8px}.formulas dd{margin:0 0 0 18px;color:var(--mut)}
+.loop li{margin:8px 0}.docs li{margin:5px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin:18px 0}
+.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;color:var(--fg);text-decoration:none}
+.card.planned{opacity:.75}.card.live:hover{border-color:var(--acc)}.card h3{margin:0 0 6px}.card p{margin:0 0 10px;color:var(--mut);font-size:.92rem}
+details{margin:10px 0}summary{cursor:pointer;font-weight:600}
+.chart{width:100%;max-width:720px;height:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+.chart .grid{stroke:var(--line)}.chart .axis{fill:var(--mut);font-size:11px}.chart .line{fill:none;stroke:var(--acc);stroke-width:2}.chart .dot{fill:var(--acc)}
+.foot{color:var(--mut);font-size:.82rem;padding-top:30px;padding-bottom:40px}
+code{font-size:.88em}

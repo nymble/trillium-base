@@ -20,12 +20,14 @@ pub const WARN_GB_PER_DAY: f64 = 0.5;
 pub const WARN_FILL_PCT: f64 = 80.0;
 
 pub const SYSCTL_PATH: &str = "/etc/sysctl.d/90-tbase-flash.conf";
-pub const SYSCTL_CONF: &str = "# Trillium Base: start writeback early and cap dirty data, so a large write\n\
+pub const SYSCTL_CONF: &str =
+    "# Trillium Base: start writeback early and cap dirty data, so a large write\n\
 # cannot stall a small fsync for seconds (SD card wear and latency).\n\
 vm.dirty_background_bytes = 33554432\n\
 vm.dirty_bytes = 134217728\n";
 pub const JOURNALD_PATH: &str = "/etc/systemd/journald.conf.d/90-tbase-flash.conf";
-pub const JOURNALD_CONF: &str = "# Trillium Base: a small persistent journal, synced every 5 min, rate limited.\n\
+pub const JOURNALD_CONF: &str =
+    "# Trillium Base: a small persistent journal, synced every 5 min, rate limited.\n\
 [Journal]\n\
 Storage=persistent\n\
 SystemMaxUse=32M\n\
@@ -150,7 +152,8 @@ pub fn base_device(part: &str) -> String {
             _ => dev.to_string(),
         }
     } else {
-        dev.trim_end_matches(|c: char| c.is_ascii_digit()).to_string()
+        dev.trim_end_matches(|c: char| c.is_ascii_digit())
+            .to_string()
     }
 }
 
@@ -237,7 +240,10 @@ fn timer_enabled(name: &str) -> bool {
 
 /// systemctl is-enabled output that means the unit can still start.
 pub fn unit_file_on(state: &str) -> bool {
-    !matches!(state, "" | "masked" | "masked-runtime" | "disabled" | "not-found")
+    !matches!(
+        state,
+        "" | "masked" | "masked-runtime" | "disabled" | "not-found"
+    )
 }
 
 fn zram_bd_stat(field: usize) -> u64 {
@@ -257,7 +263,12 @@ pub fn status() -> Value {
     let rate = gb_per_day(bytes, up);
     let (fill, used, avail) = statvfs_pct("/").unwrap_or((0.0, 0, 0));
     let mem = read("/proc/meminfo");
-    let vm = |k: &str| read(&format!("/proc/sys/vm/{k}")).trim().parse::<u64>().unwrap_or(0);
+    let vm = |k: &str| {
+        read(&format!("/proc/sys/vm/{k}"))
+            .trim()
+            .parse::<u64>()
+            .unwrap_or(0)
+    };
     let opts = root_mount_options(&read("/proc/mounts")).unwrap_or_default();
     let journal = journal_bytes();
     let mut warnings = vec![];
@@ -365,91 +376,136 @@ type StepFn = Box<dyn Fn(bool) -> Result<(bool, String), String>>;
 
 fn steps() -> Vec<(&'static str, StepFn)> {
     vec![
-        ("sysctl dirty limits", Box::new(|really| {
-            let ch = ensure_file(SYSCTL_PATH, SYSCTL_CONF, really)?;
-            let live = read("/proc/sys/vm/dirty_bytes").trim() == "134217728"
-                && read("/proc/sys/vm/dirty_background_bytes").trim() == "33554432";
-            if really && (ch || !live) {
-                sudo(&["/usr/sbin/sysctl", "-q", "-p", SYSCTL_PATH])?;
-            }
-            Ok((ch || !live, format!("{SYSCTL_PATH}: dirty_background_bytes 32 MiB, dirty_bytes 128 MiB")))
-        })),
-        ("journald cap", Box::new(|really| {
-            let ch = ensure_file(JOURNALD_PATH, JOURNALD_CONF, really)?;
-            // The active files cannot be vacuumed, so only a journal well past the cap counts.
-            let big = journal_bytes() > 64 * 1024 * 1024;
-            if really && ch {
-                sudo(&["systemctl", "restart", "systemd-journald"])?;
-            }
-            if really && (ch || big) {
-                sudo(&["journalctl", "--vacuum-size=32M"])?;
-            }
-            Ok((ch || big, format!("{JOURNALD_PATH}: SystemMaxUse=32M, SyncIntervalSec=5min, 200 lines/30 s")))
-        })),
-        ("avahi log level", Box::new(|really| {
-            let ch = ensure_file(AVAHI_PATH, AVAHI_CONF, really)?;
-            if really && ch {
-                sudo(&["systemctl", "daemon-reload"])?;
-                sudo(&["systemctl", "try-restart", "avahi-daemon.service"])?;
-            }
-            Ok((ch, format!("{AVAHI_PATH}: LogLevelMax=err (mDNS unchanged)")))
-        })),
-        ("zram writeback timer", Box::new(|really| {
-            let on = timer_enabled(ZRAM_TIMER);
-            if really && on {
-                sudo(&["systemctl", "mask", "--now", ZRAM_TIMER])?;
-            }
-            Ok((on, format!("{ZRAM_TIMER} masked (idle swap pages stay in RAM)")))
-        })),
-        ("deleted loop files", Box::new(|really| {
-            let loops = deleted_loops();
-            if really && !loops.is_empty() {
-                let pages = zram_bd_stat(0);
-                if pages > 0 {
-                    return Err(format!("zram keeps {pages} pages on its backing device; not detaching"));
+        (
+            "sysctl dirty limits",
+            Box::new(|really| {
+                let ch = ensure_file(SYSCTL_PATH, SYSCTL_CONF, really)?;
+                let live = read("/proc/sys/vm/dirty_bytes").trim() == "134217728"
+                    && read("/proc/sys/vm/dirty_background_bytes").trim() == "33554432";
+                if really && (ch || !live) {
+                    sudo(&["/usr/sbin/sysctl", "-q", "-p", SYSCTL_PATH])?;
                 }
-                for (n, _) in &loops {
-                    // A loop still held by zram is marked autoclear and goes at the next reboot.
-                    sudo(&["losetup", "-d", &format!("/dev/{n}")])?;
+                Ok((
+                    ch || !live,
+                    format!("{SYSCTL_PATH}: dirty_background_bytes 32 MiB, dirty_bytes 128 MiB"),
+                ))
+            }),
+        ),
+        (
+            "journald cap",
+            Box::new(|really| {
+                let ch = ensure_file(JOURNALD_PATH, JOURNALD_CONF, really)?;
+                // The active files cannot be vacuumed, so only a journal well past the cap counts.
+                let big = journal_bytes() > 64 * 1024 * 1024;
+                if really && ch {
+                    sudo(&["systemctl", "restart", "systemd-journald"])?;
                 }
-            }
-            let what = if loops.is_empty() {
-                "no loop device holds a deleted file".to_string()
-            } else {
-                loops.iter().map(|l| format!("detach {} ({})", l.0, l.1)).collect::<Vec<_>>().join(", ")
-            };
-            Ok((!loops.is_empty(), what))
-        })),
-        ("ext4 commit=60", Box::new(|really| {
-            let fstab = read("/etc/fstab");
-            let new = fstab_with_commit(&fstab, COMMIT_SECS);
-            let live = root_mount_options(&read("/proc/mounts"))
-                .unwrap_or_default()
-                .split(',')
-                .any(|o| o == "commit=60");
-            let has = fstab.lines().any(|l| {
-                let f: Vec<&str> = l.split_whitespace().collect();
-                !l.trim_start().starts_with('#') && f.len() >= 4 && f[1] == "/"
-                    && f[3].split(',').any(|o| o == "commit=60")
-            });
-            if !has && new.is_none() {
-                return Err("/etc/fstab root line is not the expected ext4 noatime form; left unchanged".into());
-            }
-            if really {
-                if let Some(ref n) = new {
-                    sudo(&["cp", "-p", "/etc/fstab", "/etc/fstab.tbase-flash.bak"])?;
-                    sudo_write("/etc/fstab", n)?;
-                    if read("/etc/fstab") != *n {
-                        sudo(&["cp", "-p", "/etc/fstab.tbase-flash.bak", "/etc/fstab"])?;
-                        return Err("fstab did not verify after writing; restored the backup".into());
+                if really && (ch || big) {
+                    sudo(&["journalctl", "--vacuum-size=32M"])?;
+                }
+                Ok((
+                    ch || big,
+                    format!(
+                        "{JOURNALD_PATH}: SystemMaxUse=32M, SyncIntervalSec=5min, 200 lines/30 s"
+                    ),
+                ))
+            }),
+        ),
+        (
+            "avahi log level",
+            Box::new(|really| {
+                let ch = ensure_file(AVAHI_PATH, AVAHI_CONF, really)?;
+                if really && ch {
+                    sudo(&["systemctl", "daemon-reload"])?;
+                    sudo(&["systemctl", "try-restart", "avahi-daemon.service"])?;
+                }
+                Ok((
+                    ch,
+                    format!("{AVAHI_PATH}: LogLevelMax=err (mDNS unchanged)"),
+                ))
+            }),
+        ),
+        (
+            "zram writeback timer",
+            Box::new(|really| {
+                let on = timer_enabled(ZRAM_TIMER);
+                if really && on {
+                    sudo(&["systemctl", "mask", "--now", ZRAM_TIMER])?;
+                }
+                Ok((
+                    on,
+                    format!("{ZRAM_TIMER} masked (idle swap pages stay in RAM)"),
+                ))
+            }),
+        ),
+        (
+            "deleted loop files",
+            Box::new(|really| {
+                let loops = deleted_loops();
+                if really && !loops.is_empty() {
+                    let pages = zram_bd_stat(0);
+                    if pages > 0 {
+                        return Err(format!(
+                            "zram keeps {pages} pages on its backing device; not detaching"
+                        ));
+                    }
+                    for (n, _) in &loops {
+                        // A loop still held by zram is marked autoclear and goes at the next reboot.
+                        sudo(&["losetup", "-d", &format!("/dev/{n}")])?;
                     }
                 }
-                if !live {
-                    sudo(&["mount", "-o", "remount,commit=60", "/"])?;
+                let what = if loops.is_empty() {
+                    "no loop device holds a deleted file".to_string()
+                } else {
+                    loops
+                        .iter()
+                        .map(|l| format!("detach {} ({})", l.0, l.1))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                Ok((!loops.is_empty(), what))
+            }),
+        ),
+        (
+            "ext4 commit=60",
+            Box::new(|really| {
+                let fstab = read("/etc/fstab");
+                let new = fstab_with_commit(&fstab, COMMIT_SECS);
+                let live = root_mount_options(&read("/proc/mounts"))
+                    .unwrap_or_default()
+                    .split(',')
+                    .any(|o| o == "commit=60");
+                let has = fstab.lines().any(|l| {
+                    let f: Vec<&str> = l.split_whitespace().collect();
+                    !l.trim_start().starts_with('#')
+                        && f.len() >= 4
+                        && f[1] == "/"
+                        && f[3].split(',').any(|o| o == "commit=60")
+                });
+                if !has && new.is_none() {
+                    return Err("/etc/fstab root line is not the expected ext4 noatime form; left unchanged".into());
                 }
-            }
-            Ok((new.is_some() || !live, "root ext4 noatime,commit=60 (fstab and live mount)".into()))
-        })),
+                if really {
+                    if let Some(ref n) = new {
+                        sudo(&["cp", "-p", "/etc/fstab", "/etc/fstab.tbase-flash.bak"])?;
+                        sudo_write("/etc/fstab", n)?;
+                        if read("/etc/fstab") != *n {
+                            sudo(&["cp", "-p", "/etc/fstab.tbase-flash.bak", "/etc/fstab"])?;
+                            return Err(
+                                "fstab did not verify after writing; restored the backup".into()
+                            );
+                        }
+                    }
+                    if !live {
+                        sudo(&["mount", "-o", "remount,commit=60", "/"])?;
+                    }
+                }
+                Ok((
+                    new.is_some() || !live,
+                    "root ext4 noatime,commit=60 (fstab and live mount)".into(),
+                ))
+            }),
+        ),
     ]
 }
 
@@ -459,7 +515,11 @@ pub fn apply(really: bool) -> Vec<Result<Step, String>> {
         .into_iter()
         .map(|(name, f)| {
             f(really)
-                .map(|(changed, detail)| Step { name, done: !changed, detail })
+                .map(|(changed, detail)| Step {
+                    name,
+                    done: !changed,
+                    detail,
+                })
                 .map_err(|e| format!("{name}: {e}"))
         })
         .collect()
@@ -483,7 +543,13 @@ pub fn cli(args: &[&str]) -> i32 {
                     Ok(s) => println!(
                         "{:<22} {:<13} {}",
                         s.name,
-                        if s.done { "ok" } else if really { "applied" } else { "would change" },
+                        if s.done {
+                            "ok"
+                        } else if really {
+                            "applied"
+                        } else {
+                            "would change"
+                        },
                         s.detail
                     ),
                     Err(e) => {
@@ -550,8 +616,14 @@ PARTUUID=2471e4de-02  /               ext4    defaults,noatime  0       1\n\
 
     #[test]
     fn fstab_refuses_unexpected_forms() {
-        assert_eq!(fstab_with_commit("/dev/root / ext4 defaults 0 1\n", 60), None);
-        assert_eq!(fstab_with_commit("/dev/root / btrfs noatime 0 1\n", 60), None);
+        assert_eq!(
+            fstab_with_commit("/dev/root / ext4 defaults 0 1\n", 60),
+            None
+        );
+        assert_eq!(
+            fstab_with_commit("/dev/root / btrfs noatime 0 1\n", 60),
+            None
+        );
         assert_eq!(
             fstab_with_commit("/dev/a / ext4 noatime 0 1\n/dev/b / ext4 noatime 0 1\n", 60),
             None
@@ -568,8 +640,12 @@ PARTUUID=2471e4de-02  /               ext4    defaults,noatime  0       1\n\
 
     #[test]
     fn settings_text_is_exact() {
-        assert!(SYSCTL_CONF.lines().any(|l| l == "vm.dirty_background_bytes = 33554432"));
-        assert!(SYSCTL_CONF.lines().any(|l| l == "vm.dirty_bytes = 134217728"));
+        assert!(SYSCTL_CONF
+            .lines()
+            .any(|l| l == "vm.dirty_background_bytes = 33554432"));
+        assert!(SYSCTL_CONF
+            .lines()
+            .any(|l| l == "vm.dirty_bytes = 134217728"));
         for k in [
             "Storage=persistent",
             "SystemMaxUse=32M",

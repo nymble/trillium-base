@@ -7,6 +7,8 @@ description: Use when checking what a Trillium Base unit exposes on the LAN (con
 
 # Network exposure
 
+> **Hostile-network baseline:** this file was written for a trusted LAN and is kept as the area procedure. The target is an active attacker on the LAN or Wi-Fi; see [threat-model.md](threat-model.md) and [requirements.md](requirements.md) for the stricter requirements and re-scored claims.
+
 ## Purpose
 
 List what a unit listens on and what it calls out, and how each is controlled.
@@ -76,6 +78,8 @@ sed -n '/## First-start questions/,/## Success/p' docs/first-run.md
 
 - **S1:** plain HTTP carries the token; the WebSocket puts it in the URL. TLS with a pinned device certificate is planned.
 - **S2:** the AirPlay receiver is enabled on the lab unit with no password. Plan: password option, off by default everywhere (the image already has no AirPlay).
+- **S13** (global pairing counter) is closed by PR #19: lockout is per source address ([enrollment.md](../enrollment.md)).
+- **Hostile network:** plain-HTTP pairing and name-based trust (H1, H2), unauthenticated AES67/PTP/SAP scope (H6) and time (H5) are in [threat-model.md](threat-model.md).
 - **S6:** no Content-Security-Policy; `innerHTML` used in the console page.
 - **S7:** one shared token, never expires, no per-device revoke.
 - **S11:** no host firewall. IT Department sets the baseline (22, 8410, 5353 from the LAN only).

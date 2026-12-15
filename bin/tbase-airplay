@@ -14,7 +14,8 @@
 #                                       remove links made by "send"
 #   tbase-airplay status                services, listening ports, speakers
 #
-# Run as the audio user (not root); it uses sudo only for the nqptp system unit.
+# Run as the audio user (not root). The nqptp system unit is switched through tbase-privd for the
+# console account, or with sudo for a developer account.
 # Every subcommand is idempotent.
 set -euo pipefail
 
@@ -90,10 +91,25 @@ out_ports() {      # output ports of the first node whose name/description match
     pw-link -o 2>/dev/null | grep -F "$1:" | grep -viE "monitor" || true
 }
 
+# The console's account has no sudo: system units go through the privileged helper
+# (tbase-privd, allow-listed units only). A developer account keeps using sudo.
+PRIVD=/usr/local/libexec/trillium-base/tbase-privd
+sys_unit() {       # sys_unit enable_now|disable_now <unit>
+    if [ -S /run/tbase-priv/priv.sock ] && [ -x "$PRIVD" ] && [ "$(id -un)" = tbase ]; then
+        "$PRIVD" call "{\"op\":\"unit\",\"unit\":\"$2\",\"action\":\"$1\"}"
+    else
+        case "$1" in enable_now) sudo -n systemctl enable --now "$2" ;; disable_now) sudo -n systemctl disable --now "$2" ;; esac
+    fi
+}
+
 make_test_wav() {
     [ -f "$TEST_WAV" ] && return 0
-    sudo mkdir -p "$(dirname "$TEST_WAV")"
-    python3 - <<'PY' | sudo tee "$TEST_WAV" >/dev/null
+    if ! mkdir -p "$(dirname "$TEST_WAV")" 2>/dev/null || ! [ -w "$(dirname "$TEST_WAV")" ]; then
+        TEST_WAV="${XDG_CACHE_HOME:-$HOME/.cache}/trillium-base/airplay-test.wav"
+        [ -f "$TEST_WAV" ] && return 0
+        mkdir -p "$(dirname "$TEST_WAV")"
+    fi
+    python3 - <<'PY' > "$TEST_WAV"
 import io, math, struct, sys, wave
 sr, secs, amp = 48000, 6, 10 ** (-20 / 20)    # 440 Hz, -20 dBFS, 6 s with fades
 n = sr * secs; buf = io.BytesIO(); w = wave.open(buf, "wb")
@@ -106,7 +122,7 @@ PY
 receiver() {
     case "${1:-}" in
         on)
-            sudo systemctl enable --now "$NQPTP_UNIT" >/dev/null 2>&1 || die "nqptp failed: journalctl -u $NQPTP_UNIT"
+            sys_unit enable_now "$NQPTP_UNIT" >/dev/null 2>&1 || die "nqptp failed: journalctl -u $NQPTP_UNIT"
             systemctl --user reset-failed "$RECEIVER_UNIT" >/dev/null 2>&1 || true
             systemctl --user enable --now "$RECEIVER_UNIT" >/dev/null 2>&1 || true
             sleep 2
@@ -114,7 +130,7 @@ receiver() {
             echo "receiver: on (advertised as 'pilab', plays into the default PipeWire sink)";;
         off)
             systemctl --user disable --now "$RECEIVER_UNIT" >/dev/null 2>&1 || true
-            sudo systemctl disable --now "$NQPTP_UNIT" >/dev/null 2>&1 || true
+            sys_unit disable_now "$NQPTP_UNIT" >/dev/null 2>&1 || true
             echo "receiver: off";;
         *) die "usage: tbase-airplay receiver on|off";;
     esac
@@ -202,7 +218,7 @@ status() {
     printf '%-26s %-10s %s\n' "sender (raop-discover)"    "$(ustate $SENDER_UNIT)"   "$(uen $SENDER_UNIT)"
     echo
     echo "LISTENING (AirPlay processes):"
-    sudo ss -H -tulpn 2>/dev/null | grep -E '"(shairport-sync|nqptp)"' \
+    ss -H -tulpn 2>/dev/null | grep -E '"(shairport-sync|nqptp)"' \
         | awk '{split($5,a,":"); printf "  %-4s %-28s %s\n", $1, $5, $7}' || true
     if [ "$(ustate $SENDER_UNIT)" = active ]; then
         echo "  sender: outbound only (TCP 7000/RTSP to speakers, UDP RTP/timing while sending)"
