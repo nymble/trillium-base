@@ -8,7 +8,8 @@ It answers three questions: how do we get "trust" in audio files, what are we
 looking for, and where does C2PA fit? It also explains the gap "untrusted media
 files go straight into the C audio libraries" (H8 in the hostile-network
 assurance draft, PR #26). Revised the same day to fold in the KSA
-position on audio-file trust (section 6.5). No code changes are proposed in this pull request;
+position on audio-file trust (section 6.5), and again to apply the Weft
+review (section 6.6). No code changes are proposed in this pull request;
 the plan in section 8 is for later, separately reviewed work.
 
 Related: [library](../library.md), [music](../music.md),
@@ -45,7 +46,8 @@ Short answers:
   accepted, and attestations about our own captures, are better expressed as
   KSA signed statements, with C2PA signers mapped into a local context rather
   than trusted through the official C2PA trust list by default.
-  The KSA, Weft and USF Provenance inputs agree on this split (section 6.5).
+  The KSA, Weft and USF Provenance inputs point the same way, not yet
+  decided (sections 6.4 to 6.6).
 
 
 ## 2. "Data is not separate from code?": why media files are an attack surface
@@ -281,18 +283,20 @@ The unit creates audio itself, and that is where provenance can start:
 | Recordings from the measurement mic (UMIK-1) or the USB mic (Blue Yeti Nano) | `c2pa.created`, `digitalCapture` | Statement by the unit's capture key: file hash, input device (by USB vendor/product and device key if any), sample rate and format, start and end time, unit identity |
 | Synth output rendered to a file | `c2pa.created`, `digitalCreation` | Statement: output hash, preset or scene hash, synth version |
 | Canonical copies from transcode-on-ingest | `c2pa.transcoded`, ingredient = original with its hash | Statement: original hash, derived hash, tool and version |
-| Exports to other systems | Keep existing manifests as ingredients and add our own | KSA statement over the exported file hash and its C2PA manifest hash |
+| Exports to other systems | Keep existing manifests as ingredients and add our own | Detached KSA statement covering both the exported asset hash and its C2PA manifest hash (Weft proposal, section 6.6) |
 
 Design points:
 
-- Sign with a **unit key** held on the unit, or better an owner key that
-  delegates a capture role to the unit. Do not put personal names in manifests.
+- Keys: see the Weft proposal in section 6.6 (an owner key delegates a scoped,
+  short-lived capture role to a unit key). Do not put personal names in
+  manifests.
 - Timestamps depend on the clock. On a hostile network NTP is unauthenticated
   (gap H5), so a timestamp is only as good as the time source; record the time
-  source with it.
-- Embedding a manifest changes the file, so our own SHA-256 record is taken
-  after signing, and a sidecar manifest is an option when the original bytes
-  must stay untouched (for example bit-perfect masters).
+  source with it. See the Weft time proposal in section 6.6.
+- Embedding a manifest changes the file, so for captures our own SHA-256
+  record, and the KSA capture statement, are taken after embedding (Weft
+  proposal). A sidecar manifest is an option when the original bytes must stay
+  untouched (for example bit-perfect masters).
 - Recordings are masters until filed ([library](../library.md)); their
   provenance record should travel with them to the archive.
 
@@ -375,6 +379,9 @@ A library is a key and signs holdings.
    the signer's certificate to a `key-publish` and record "this manifest
    verified, signer chain X, trust list Y, at time T" as an attestation by the
    ingesting library's key, so trust stays a KSA policy decision.
+   *(Corrected by the Weft review, section 6.6: a library cannot
+   `key-publish` someone else's key. The mapping is an `attestation` by the
+   library's key about the signer's key.)*
 2. Keep KSA statements detached, in sidecars or the store, targeting the file
    digest.
 3. Add an optional `audio-essence` description target, a digest of the decoded
@@ -422,13 +429,78 @@ and M4A but not Ogg Vorbis or Opus today, and needs Rust 1.96 (section 6.1).
   lossless container changes and tag edits, but not resampling, gain changes,
   trimming or lossy encoding. It identifies; it does not authenticate.
 
-#### Where the three inputs agree
+#### Where the three inputs point
 
-KSA, Weft and USF Provenance all point the same way: **KSA inside, C2PA at the
-boundary.** C2PA is verified and carried for interoperability, especially on
+KSA, Weft and USF Provenance point the same way, not yet decided: **KSA
+inside, C2PA at the boundary.** Weft's input is an opinion, and no decision
+has been made. C2PA is verified and carried for interoperability, especially on
 export. Authority over what is accepted, and statements about our own captures
 and holdings, are KSA statements judged against local anchors. A C2PA signer
 is imported evidence mapped into a context, not a trust anchor by itself.
+
+### 6.6 Weft review: corrections and proposals
+
+Weft reviewed this paper at cbe07ea. Its items are marked **Weft proposal** or
+**Weft correction**. They are review input, not decisions.
+
+#### Signer mapping (Weft correction)
+
+A library cannot `key-publish` someone else's key. Under mofn V8, a
+`key-publish` or `self` statement whose `this` names a different key fails the
+kind rule, and Weft's `ksa-parity-vectors.json` follows this. Only the C2PA
+signer itself could publish its key. So the earlier wording in KSA's
+recommendation ("map the signer's certificate to a `key-publish`", section 6.5)
+and in section 11.1 is corrected as follows.
+
+**Weft proposal.** The mapping is an `attestation` by the library's key about
+the signer's key, carrying:
+
+- the certificate digest;
+- the extracted public key, with its suite;
+- the certificate chain;
+- which trust list it was checked against;
+- when it was checked.
+
+Trust is then a context decision on that attestation. `key-publish` applies
+only when we are the signer, as with our own exports.
+
+#### Binding (Weft proposal)
+
+- **Exports.** The detached KSA statement covers both the asset hash and the
+  C2PA manifest hash, so if one is stripped the other still checks.
+- **Captures.** Take the hash after embedding the manifest, because embedding
+  changes the file bytes.
+
+#### Keys (Weft proposal, open question 4)
+
+- An owner key delegates a scoped, short-lived capture role to a unit key. The
+  unit key gets only the capture and library-manifest domains, with no admin
+  authority and no `may-delegate`.
+- Bound the damage with validity, not storage: the delegation expires after N
+  weeks and the owner re-issues it.
+- Storage, in order of preference:
+  1. a TPM 2.0 or ATECC608 HAT;
+  2. an encrypted keystore with a boot passphrase (no unattended reboot);
+  3. a plaintext key on the SD card, only with a very short delegation.
+- Rotation: create a new key, the owner delegates to it, then revoke the old
+  key with an effective time. Earlier captures stay valid.
+- Dependencies: if the owner key lives on an iPhone or Mac Secure Enclave, this
+  needs KSA suite 2 to be specified. Owner approvals need one LAContext
+  (local user authentication) per operation.
+
+#### Time (Weft proposal, open question 8)
+
+The time floor KSA proposes stops only rollback. Add:
+
+- NTS through chrony as the main time source.
+- Every statement records its time source and uncertainty: `nts`, `ntp`,
+  `rtc` or `none`.
+- The Pi 5 battery-backed RTC as the fallback.
+- An on-unit hash chain of captures, anchored now and then by an owner-signed
+  statement, or by an RFC 3161 timestamp when online. C2PA supports RFC 3161
+  timestamps natively.
+- Verifiers should prefer the time they first saw a statement over its claimed
+  `issued` time when deciding revocation.
 
 ## 7. Rights and licensing
 
@@ -454,7 +526,8 @@ unknown-licence items keeps the existing warning.
 7. Provenance: look for an embedded or sidecar C2PA manifest and any KSA
    statement or publisher signature for this hash; validate in the sandbox;
    map signers into the current context. If a C2PA manifest verifies, the
-   library key records the result as its own attestation [proposed, KSA].
+   library key records the result as its own attestation about the signer's
+   key [proposed, KSA; corrected by the Weft review, section 6.6].
 8. Optional fingerprint (Chromaprint) for identification and duplicate hints,
    and, for lossless files, the optional `audio-essence` digest [proposed].
    Both are computed in the sandbox.
@@ -489,7 +562,7 @@ change.
 | `c2pa_state` | `none`, `valid-mapped`, `valid-unmapped`, `invalid`, `unsupported-format` |
 | `c2pa_signer`, `c2pa_manifest_sha256`, `c2pa_actions` | Imported evidence |
 | `ksa_statements` | References to detached KSA statements about this file digest, with signer, scope, audience, expiry |
-| `c2pa_ingest_attestation` | Reference to the library key's attestation recording the C2PA verification result [proposed, KSA] |
+| `c2pa_ingest_attestation` | Reference to the library key's `attestation` about the C2PA signer's key: certificate digest, extracted public key and suite, chain, trust list checked, time, verification result [proposed, KSA; corrected by the Weft review] |
 | `audio_essence_sha256` | Optional digest of the decoded PCM in a fixed form, lossless files only [proposed, KSA] |
 | `fingerprint` | Chromaprint, optional |
 | `musicbrainz_ids` | From tags, marked as unsigned |
@@ -514,43 +587,47 @@ quarantine (for a role allowed to do so), verify.
 
 ## 11. Open questions for KSA, Weft and USF Provenance
 
-### 11.1 Answered or narrowed by the KSA position
+### 11.1 Answered or narrowed
 
-| # | Question | KSA answer | Status |
+| # | Question | Answer so far | Status |
 | --- | --- | --- | --- |
-| 1 | How is a C2PA signer mapped into a KSA context? | **[proposed]** Map the signer's certificate to a `key-publish`; the ingesting library's key attests the verification result (manifest verified, signer chain, trust list, time). Trust is then a KSA policy decision. This combines both bindings Weft suggested | Answered as a proposal; needs acceptance, and Weft and USF Provenance to agree |
-| 2 | Is the C2PA trust list ever a default anchor? | X.509 stays an interchange target, never the native model. The trust list appears only as recorded evidence ("trust list Y") in the library's attestation | Answered in direction, consistent with USF Provenance R-I-02; confirm with Weft and USF Provenance |
-| 3 | Which statement types, and what targets? | **[core]** Detached `attestation` statements target the file digest `[2, sha-256, bytes]` or an edition description. **[proposed]** An `audio-essence` description target | Partly answered. The attribute vocabulary for capture, render, derivation and approval is still open (11.2, question 3) |
+| 1 | How is a C2PA signer mapped into a KSA context? | KSA **[proposed]**: the ingesting library's key attests the verification result, so trust stays a KSA policy decision. **Weft correction:** not by `key-publish`. A library cannot `key-publish` someone else's key (mofn V8 kind rule). **Weft proposal:** an `attestation` by the library's key about the signer's key, carrying the certificate digest, the extracted public key with its suite, the chain, which trust list it was checked against, and when. `key-publish` applies only when we are the signer | Answered as proposals; needs acceptance and agreement between KSA, Weft and USF Provenance |
+| 2 | Is the C2PA trust list ever a default anchor? | X.509 stays an interchange target, never the native model. The trust list appears only as recorded evidence ("which trust list it was checked against") in the library's attestation | Answered in direction, consistent with USF Provenance R-I-02; still to be confirmed |
+| 3 | Which statement types, and what targets? | **[core]** Detached `attestation` statements target the file digest `[2, sha-256, bytes]` or an edition description. **[proposed]** An `audio-essence` description target. **Weft proposal:** for exports the statement covers both the asset hash and the C2PA manifest hash; for captures the hash is taken after embedding | Partly answered. The attribute vocabulary is still open (11.2, question 3) |
+| 4 | Keys | **Weft proposal:** owner key delegates a scoped, short-lived capture role to a unit key (capture and library-manifest domains only, no admin, no `may-delegate`); expiry after N weeks; storage preference TPM 2.0 or ATECC608 HAT, then encrypted keystore with boot passphrase, then plaintext on SD only with a very short delegation; rotation by new key, delegation, then revocation of the old key with an effective time | Proposed; see 11.2, question 4 for what is left |
 | 6 | What happens to C2PA assertions we do not map? | KSA statements stay detached and C2PA is kept as evidence; an embedded KSA reference in C2PA is optional and later | Narrowed: keep the raw manifest as evidence. Whether unknown assertions get a KSA representation is still open |
+| 8 | Time on a hostile network | KSA: a time floor, which stops only rollback. **Weft proposal:** NTS through chrony as the main source; record time source and uncertainty (`nts`, `ntp`, `rtc`, `none`); Pi 5 battery-backed RTC as fallback; on-unit hash chain of captures anchored by an owner-signed statement or an RFC 3161 timestamp when online; verifiers prefer first-seen time over claimed `issued` for revocation | Proposed; see 11.2, question 8 |
 | 9 | Are fingerprints or watermarks in scope? | They are for recovery, not trust | Answered for trust decisions. Whether to use them for recovery of stripped manifests stays optional and low priority |
 
 ### 11.2 Still open
 
-1. **Signer mapping details.** How exactly is an X.509 certificate turned into
-   a `key-publish` (which key bytes, which suite for RSA, ECDSA and ML-DSA
-   keys), and who leads, given Weft's suggestion that USF Provenance lead?
-2. **Trust list import.** May a context import the official C2PA trust list as
-   a named, versioned input it chooses to accept, and how is that recorded?
+1. **Signer mapping details.** Which KSA suites represent the public keys
+   extracted from C2PA certificates (RSA, ECDSA P-256/P-384, Ed25519,
+   ML-DSA)? Which attribute definitions carry the certificate digest, chain
+   and trust list in the library's attestation? Who leads, given Weft's
+   suggestion that USF Provenance lead?
+2. **Trust list import.** May a context ever accept the official C2PA trust
+   list as a named, versioned input, and how is that recorded?
 3. **Vocabulary.** Which attribute definitions cover capture attestation,
    render attestation, transcode derivation, ingest approval, the C2PA
-   verification result and manifest signing? What expiry, scope and audience
-   fields do they carry? Is `audio-essence` accepted, and with which canonical
-   PCM form?
-4. **Keys.** Which key signs library manifests and unit captures: a unit key,
-   an owner key, or an owner key delegating a capture role to the unit? How is
-   it stored on a unit with no secure element (the KSA media notes say the
-   keystore needs a passphrase at start), and how is it rotated?
+   verification result, the signer mapping and manifest signing? What expiry,
+   scope and audience fields do they carry? Is `audio-essence` accepted, and
+   with which canonical PCM form?
+4. **Keys.** Decide on the Weft key proposal. What is N, the delegation
+   length? Which secure-element HAT, if any, is fitted? Is KSA suite 2 going
+   to be specified for Secure Enclave owner keys, and how does one LAContext
+   per owner approval map to the iPhone console app?
 5. **Console authority.** Once there are several console users and groups,
    which roles may add roots, release quarantined files, accept a signer into
    a context, or export signed audio?
 6. **Unknown assertions.** Is there a KSA way to carry C2PA assertions outside
    our mapping without losing them?
 7. **Export profile.** When audio leaves the unit, what goes in the C2PA
-   manifest (actions, device, no personal data), and do detached KSA
-   statements travel as sidecars?
-8. **Time.** How should attestations handle an unauthenticated clock on a
-   hostile network? KSA proposes a time floor (never evaluate earlier than the
-   latest `issued` or log time seen) and NTS where possible; is that enough?
+   manifest (actions, device, no personal data), and how does the detached KSA
+   statement covering the asset hash and manifest hash travel with it?
+8. **Time.** Decide on the Weft time proposal. Which NTS servers, how often is
+   the capture hash chain anchored, and what uncertainty values are acceptable
+   for each time source?
 9. **Re-encodes.** When a file is re-encoded, how are the new file's KSA
    statements linked to the old file's: a derivation attestation naming both
    digests, and does the essence digest help for lossless cases only?
@@ -571,3 +648,4 @@ quarantine (for a role allowed to do so), verify.
 - USF Provenance drafts: https://github.com/m-of-n/mofn
 - KSA position on console access control and audio-file trust (Part B), draft for review, received 2026-12-14
 - KSA reply on the media catalog (holdings, digest targets): draft, 2026-12-13
+- Weft review of PR #27 at cbe07ea: opinion and proposals, received 2026-12-14
