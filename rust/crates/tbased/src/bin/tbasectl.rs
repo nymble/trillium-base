@@ -36,6 +36,8 @@ use std::time::Duration;
 
 #[path = "../apps_cli.rs"]
 mod apps_cli;
+#[path = "../console_account.rs"]
+mod console_account;
 #[path = "../drivetest_cli.rs"]
 mod drivetest_cli;
 #[path = "../enroll.rs"]
@@ -68,6 +70,10 @@ fn config_dir() -> PathBuf {
 }
 
 fn token() -> String {
+    static LIVE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    if let Some(t) = LIVE.get_or_init(console_account::token) {
+        return t.clone();
+    }
     std::fs::read_to_string(config_dir().join("console-token"))
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| {
@@ -236,6 +242,7 @@ fn main() {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
+    console_account::run_there_if_needed(&args);
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     match a.as_slice() {
         ["pair", rest @ ..] if rest.contains(&"--qr") => pair_qr(),
