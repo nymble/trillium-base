@@ -60,7 +60,7 @@ v0 is software only: the hardware is built yourself from off-the-shelf parts. Op
 
 ## Getting started
 
-- **Flash a unit:** [docs/image.md](./docs/image.md), then [docs/first-run.md](./docs/first-run.md).
+- **Install it:** [INSTALL.md](./INSTALL.md), five steps from download to the console. Image details: [docs/image.md](./docs/image.md).
 - **Build by hand from a blank card:** [BUILD.md](./BUILD.md).
 - **Open the console:** `http://<unit>.local:8410/` on your LAN. New units are named `tbase-xxxx`. Pair with `trillium-base pair --qr` on the unit.
 - **Build the software:** the Rust workspace is in [rust/](./rust/) (`cargo test --workspace`); deploy with `scripts/deploy-console.sh`.
