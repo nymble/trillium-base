@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 use crate::server::lookup_user;
 use crate::{PRIVD_BIN, SERVICE_HOME, SERVICE_USER, SOCKET};
 
-const STATE: &str = "/var/lib/tbase-priv/provision.json";
+/// Present while the console runs as the service account; rollback renames it.
+pub const STATE: &str = "/var/lib/tbase-priv/provision.json";
 const UNIT_DIR: &str = "/etc/systemd/system";
 const CONSOLE_PORT: u16 = 8410;
 
