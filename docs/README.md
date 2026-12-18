@@ -61,6 +61,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 
 | Document | What it covers |
 |---|---|
+| [../AGENTS.md](../AGENTS.md) | Instructions for coding agents: approvals, where to build, running units, conventions |
 | [../INSTALL.md](../INSTALL.md) | **Install Trillium Base**: five steps from download to the console |
 | [../BUILD.md](../BUILD.md) | Rebuilding from a blank card |
 | [first-run.md](first-run.md) | First boot to first sound |
