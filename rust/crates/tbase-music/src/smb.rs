@@ -404,9 +404,9 @@ mod tests {
         assert!(!valid_source_id("id;rm"));
         assert!(!valid_source_id(""));
         assert!(valid_host("fileserver.local"));
-        assert!(valid_host("NAS-4x12"));
+        assert!(valid_host("nas-1"));
         assert!(!valid_host("host;id"));
-        assert!(!valid_host("10.10.1.190;rm"));
+        assert!(!valid_host("192.168.1.10;rm"));
         assert!(valid_share("Media"));
         assert!(valid_subpath("Music"));
         assert!(!valid_subpath("../etc"));

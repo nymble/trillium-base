@@ -488,7 +488,7 @@ pub fn run(args: &[&str], http: Http) {
             let sn: String = serial.chars().filter(|c| !matches!(c, '-' | ' ')).collect();
             if sn.len() != 7 || !sn.bytes().all(|b| b.is_ascii_digit()) {
                 die(format!(
-                    "a UMIK-1 serial number is 7 digits, like 722-1506 (got \"{serial}\")"
+                    "a UMIK-1 serial number is 7 digits, like 700-1234 (got \"{serial}\")"
                 ));
             }
             println!(

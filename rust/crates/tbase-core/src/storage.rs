@@ -7,12 +7,12 @@
 //!
 //! ```toml
 //! [[drive]]
-//! uuid = "6B0F-5BBD"          # filesystem UUID: the identity of a drive
-//! name = "4_1TB"              # shown in the console; also the default mount folder
+//! uuid = "1A2B-3C4D"          # filesystem UUID: the identity of a drive
+//! name = "music_1TB"              # shown in the console; also the default mount folder
 //! role = "library"            # library | staging | archive | capture
 //! access = "rw"               # ro | rw
 //! mount = "/data/tbase"       # default /media/tbase/<name>
-//! ignored = ["5892-1EDC"]     # (top level) unknown drives the user chose to ignore
+//! ignored = ["5E6F-7A8B"]     # (top level) unknown drives the user chose to ignore
 //! ```
 
 use serde::{Deserialize, Serialize};
@@ -362,8 +362,8 @@ mod tests {
 
     fn cfg(rw: bool) -> DriveCfg {
         DriveCfg {
-            uuid: "6B0F-5BBD".into(),
-            name: "4_1TB".into(),
+            uuid: "1A2B-3C4D".into(),
+            name: "music_1TB".into(),
             role: "library".into(),
             access: if rw { "rw" } else { "ro" }.into(),
             mount: LEGACY_MOUNT.into(),
@@ -455,7 +455,12 @@ mod tests {
     #[test]
     fn foreign_mount() {
         assert_eq!(
-            step(&Offline, &obs(true, "/media/lab/4_1TB", false), &cfg(true)).0,
+            step(
+                &Offline,
+                &obs(true, "/media/lab/music_1TB", false),
+                &cfg(true)
+            )
+            .0,
             Foreign
         );
         assert_eq!(
@@ -483,7 +488,7 @@ mod tests {
     #[test]
     fn registry_rules() {
         let mut r = Registry::default();
-        r.ignored.push("6B0F-5BBD".into());
+        r.ignored.push("1A2B-3C4D".into());
         r.upsert(cfg(true)).unwrap();
         assert!(r.ignored.is_empty());
         let mut b = cfg(true);
@@ -512,13 +517,13 @@ mod tests {
     fn lsblk_parsing_skips_system_disks() {
         let j = r#"{"blockdevices":[
           {"name":"sda","path":"/dev/sda","uuid":null,"fstype":null,"size":1000204886016,"tran":"usb","model":"ST1000LM024 HN-M101MBB","children":[
-            {"name":"sda1","path":"/dev/sda1","uuid":"6B0F-5BBD","label":"4_1TB","fstype":"exfat","size":1000203837440,"fsavail":"800000000000","fssize":"1000202788864","mountpoint":"/data/tbase"}]},
+            {"name":"sda1","path":"/dev/sda1","uuid":"1A2B-3C4D","label":"music_1TB","fstype":"exfat","size":1000203837440,"fsavail":"800000000000","fssize":"1000202788864","mountpoint":"/data/tbase"}]},
           {"name":"mmcblk0","path":"/dev/mmcblk0","children":[{"name":"mmcblk0p2","path":"/dev/mmcblk0p2","uuid":"02f6","fstype":"ext4","mountpoint":"/"}]},
-          {"name":"sdb","path":"/dev/sdb","children":[{"name":"sdb1","path":"/dev/sdb1","uuid":"5F66-17ED","label":"EFI","fstype":"vfat"}]},
+          {"name":"sdb","path":"/dev/sdb","children":[{"name":"sdb1","path":"/dev/sdb1","uuid":"9C0D-1E2F","label":"EFI","fstype":"vfat"}]},
           {"name":"zram0","path":"/dev/zram0","uuid":"x","fstype":"swap"}]}"#;
         let v = parse_lsblk(j);
         assert_eq!(v.len(), 1);
-        assert_eq!(v[0].uuid, "6B0F-5BBD");
+        assert_eq!(v[0].uuid, "1A2B-3C4D");
         assert_eq!(v[0].disk, "/dev/sda");
         assert_eq!(v[0].fsavail, Some(800000000000));
         assert_eq!(v[0].mountpoint, "/data/tbase");

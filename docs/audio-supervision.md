@@ -19,17 +19,17 @@ Trillium Base keeps music playing without anyone opening a shell. This page desc
 
 GET /api/v1/audio/pipewire shows the state of all of these units, the running PipeWire nodes and every AirPlay session, and the Music page's Speakers sheet has a collapsible *PipeWire & AirPlay sessions* panel with the same data.
 
-## The stall of 2026-12-12 (Office)
+## The stall of 2026-12-12
 
-What was seen: the player was playing and linked to raop_sink.Office.local.10.10.1.141.7000, the sink was running in PipeWire (with 29 errors in pw-top), the speaker answered ping and its TCP port 7000, and **no socket at all** existed from pilab to 10.10.1.141 or 10.10.1.136. Nothing played.
+What was seen: the player was playing and linked to raop_sink.Office.local.192.168.1.21.7000, the sink was running in PipeWire (with 29 errors in pw-top), the speaker answered ping and its TCP port 7000, and **no socket at all** existed from the unit to 192.168.1.21 or 192.168.1.22. Nothing played.
 
 Root cause: PipeWire 1.4.2's raop-sink opens its RTSP session only when the sink's format is set, that is when the sink goes from suspended to running (stream_param_changed, SPA_PARAM_Format). When the speaker closes the session (another AirPlay source such as a phone takes the HomePod over, the HomePod restarts or drops off Wi-Fi briefly), rtsp_disconnected() frees all sockets and sets connected = false, and nothing reconnects while the sink stays running. The player keeps feeding a sink that sends nothing. The sender ran with log.level = 0, so even PipeWire's own log was silent.
 
-Proof: suspending and resuming only that sink (format cleared and set again) opened a fresh session at once: one TCP connection to 10.10.1.141:7000 and two connected UDP sockets, with the player still linked and no volume touched.
+Proof: suspending and resuming only that sink (format cleared and set again) opened a fresh session at once: one TCP connection to 192.168.1.21:7000 and two connected UDP sockets, with the player still linked and no volume touched.
 
 ## What Office and Office (2) are
 
-Both are first-generation HomePods (model AudioAccessory1,1, AirPlay 2 software 27.2.1, encryption types 0,3,5, so classic unencrypted RAOP is accepted). They are an **Apple stereo pair** named "Office" in Home: both advertise the same tight-sync id (tsid). Office (10.10.1.141) is the **pair leader** (igl=1); Office (2) (10.10.1.136) is the **follower** (igl=0, parent group pgid). Play to the leader, Office: the pair plays as one stereo target. Choosing the follower as well sends the stream twice. The console now labels them *Stereo pair · leader* and *Stereo pair · follower*.
+Both are first-generation HomePods (model AudioAccessory1,1, AirPlay 2 software 27.2.1, encryption types 0,3,5, so classic unencrypted RAOP is accepted). They are an **Apple stereo pair** named "Office" in Home: both advertise the same tight-sync id (tsid). Office (192.168.1.21) is the **pair leader** (igl=1); Office (2) (192.168.1.22) is the **follower** (igl=0, parent group pgid). Play to the leader, Office: the pair plays as one stereo target. Choosing the follower as well sends the stream twice. The console now labels them *Stereo pair · leader* and *Stereo pair · follower*.
 
 ## Session states
 

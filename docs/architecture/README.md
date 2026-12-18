@@ -140,7 +140,7 @@ that, separate from "every unit has its own disk."
 
 | Tree | Today on the lab unit | Between units |
 | --- | --- | --- |
-| Music library | Local `/data/tbase` (exFAT, UUID-specific fstab) and a read-only CIFS mount `//NAS-4x12.local/Media/Music`. Album identity and dedup belong to the Librarian | A unit can *publish* a library, *consume* a remote one (NAS or another unit), or both. Identity stays with the Librarian, not with a second indexer on each leaf |
+| Music library | Local `/data/tbase` (exFAT, UUID-specific fstab) and a read-only CIFS mount `//nas.local/Media/Music`. Album identity and dedup belong to the Librarian | A unit can *publish* a library, *consume* a remote one (NAS or another unit), or both. Identity stays with the Librarian, not with a second indexer on each leaf |
 | Recordings | `~/.local/share/trillium-base/recordings`. NAS archive is configured but off, and no NAS writes happen without approval | A unit may offer a recordings tree to others read-only, or send finished takes to a designated archive. Who may write, and when, is an owner decision |
 | Samples / AKWF / synth assets | `/usr/share/trillium-base/library` (image) and `~/.local/share/trillium-base` | Shared read-only is enough; leaves should not each keep a divergent copy of the same pack |
 | Spoken libraries | `~/.config/trillium-base/spoken/` plus media under share | Same pattern as music: one publisher, many consumers, or a NAS |
@@ -175,7 +175,7 @@ is the work list, not a promise that every lab extra ships in v0.
 | Feature | In the image recipe? | In the repo (script or doc)? | Only on the lab unit today? | Gap |
 | --- | --- | --- | --- | --- |
 | Console + synth (`tbased`) | yes | `scripts/install-console.sh` | scenes and `settings.toml` are unit-local | Image path is good; per-unit state belongs in the backup discussion, not a tool yet |
-| Pairing, `tbase-xxxx` hostname, mDNS | yes | yes | lab hostname is still `pilab` | Fine for testers |
+| Pairing, `tbase-xxxx` hostname, mDNS | yes | yes | the lab unit still has an older hostname | Fine for testers |
 | CPU isolation, RT limits, PipeWire quantum | yes, except IRQ pinning | `kernel/cpu-isolation.sh`, limits, `10-lowlatency.conf` | `irq-affinity.service` (USB → CPU 2, network → CPU 1) is on the lab unit only | Add irq-affinity to the image layer |
 | Katana overlay | yes | `boot/config.txt`, image layer | WirePlumber DAC pin (`51-tbase-dac.conf`) comes from `scripts/install-dac-pin.sh`, not the image | Add the DAC pin to the image |
 | Music (tbase-mpd, album grid, covers) | no | `scripts/install-music.sh`, `docs/music.md` | library content, NAS mount, credentials, `mpd.conf` | Suite `music`: packages, unit, and a settings-driven library mount |

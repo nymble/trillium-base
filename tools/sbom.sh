@@ -5,7 +5,7 @@
 # Generate the software bill of materials for Trillium Base and scan it for known
 # vulnerabilities. Repeatable; run it for every release and attach the results.
 #
-#   tools/sbom.sh --unit lab@pilab.local                  # Rust + the packages on a running unit
+#   tools/sbom.sh --unit lab@tbase.local                  # Rust + the packages on a running unit
 #   tools/sbom.sh --rootfs /mnt/rootfs                    # Rust + an unpacked image rootfs
 #   tools/sbom.sh --image-sbom build-meta/filesystem-*.sbom.zst   # + the SBOM rpi-image-gen wrote
 #   tools/sbom.sh --no-scan ...                           # skip the vulnerability scan

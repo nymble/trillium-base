@@ -8,7 +8,7 @@
 # `trillium-base firmware flash latest --yes`).
 #   sh scripts/fetch-firmware.sh [lab@host.local]
 set -eu
-HOST=${1:-${TBASE_HOST:-lab@pilab.local}}
+HOST=${1:-${TBASE_HOST:-lab@tbase.local}}
 REPO=nymble/trillium
 ARTIFACT=xiao-sense-fw-unvalidated-on-hardware
 FILE=xiao-sense-fw.uf2

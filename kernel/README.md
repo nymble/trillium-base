@@ -8,7 +8,7 @@ and installed as the default on the lab unit on 2026-12-08, with `nohz_full=3 rc
 | File | What |
 | --- | --- |
 | `configs/6.18.60+rpt-rpi-v8-rt.config` | Full config of the running kernel (`/boot/config-6.18.60+rpt-rpi-v8-rt`), unmodified |
-| `snapshots/2026-11-20-tbase.txt` | Boot and RT tuning snapshot (`scripts/capture-tuning.sh`, MAC scrubbed) |
+| `snapshots/2026-11-20-lab-unit.txt` | Boot and RT tuning snapshot (`scripts/capture-tuning.sh`, MAC scrubbed) |
 | `trillium-rt.fragment` | Proposed config deltas, each with its reason |
 | `cmdline-proposed.txt` | Kernel command-line additions for CPU 3 isolation (reference) |
 | `irq-affinity.sh` | Steers USB, network, NVMe and PCIe interrupts to CPUs 0-2 at boot (`irq-affinity.service`); never CPU 3 |

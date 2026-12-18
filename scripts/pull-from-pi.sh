@@ -4,11 +4,11 @@
 # Re-sync live files from the Pi into this repo. Read-only on the Pi.
 # Usage (from anywhere):
 #   scripts/pull-from-pi.sh
-# Override the SSH target with TBASE_HOST (default: lab@pilab.local).
+# Override the SSH target with TBASE_HOST (default: lab@tbase.local).
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-HOST="${TBASE_HOST:-lab@pilab.local}"
+HOST="${TBASE_HOST:-lab@tbase.local}"
 export LC_ALL=C
 
 ssh -o BatchMode=yes -o ConnectTimeout=8 "$HOST" 'true' >/dev/null

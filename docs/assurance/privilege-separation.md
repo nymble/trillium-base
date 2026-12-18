@@ -140,7 +140,7 @@ later moves to NVMe, that disk's other partitions are treated as system too; giv
 
 Audit records clip the request text to 512 characters so that one request is one bounded journal line.
 
-## Test record (pilab, 2026-12-14)
+## Test record (lab unit, 2026-12-14)
 
 Timings are wall-clock for `provision` on the Pi 5, from the command to "console answers on :8410":
 

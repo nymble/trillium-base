@@ -192,7 +192,7 @@ pub struct Archive {
     pub enabled: bool,
     /// "manual" or "after-each".
     pub mode: String,
-    /// SMB share for recordings (the dedicated PilabRecordings share).
+    /// SMB share for recordings (a dedicated share).
     pub target: String,
     /// NAS account that may write only to that share.
     pub account: String,

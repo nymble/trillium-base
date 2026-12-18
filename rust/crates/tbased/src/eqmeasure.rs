@@ -33,7 +33,7 @@ use tbase_core::netpolicy::Feature;
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/eq/mic", "Measurement microphones found (the UMIK-1 is recognised) and the imported calibration files"),
     ("POST", "/api/v1/eq/calibration", "Import a microphone calibration file: {\"text\":\"...\",\"orientation\":\"0deg\"|\"90deg\"}"),
-    ("POST", "/api/v1/eq/calibration/fetch", "Download a UMIK-1's 0 and 90 degree calibration files from miniDSP by serial and import them: {\"serial\":\"722-1506\"} (the owner's request; refused in offline mode)"),
+    ("POST", "/api/v1/eq/calibration/fetch", "Download a UMIK-1's 0 and 90 degree calibration files from miniDSP by serial and import them: {\"serial\":\"700-1234\"} (the owner's request; refused in offline mode)"),
     ("GET", "/api/v1/eq/calibration/{id}", "One calibration file for review: serial, angle, sensitivity_db, point_count, min/max Hz, min/max dB, header lines and points [[hz, db], ...]"),
     ("DELETE", "/api/v1/eq/calibration/{id}", "Delete an imported calibration file"),
     ("POST", "/api/v1/eq/measure", "Measure one speaker with a sweep: {\"output\":\"<chain id or sink>\",\"mic\":\"<source>\",\"channel\":\"left|right|both\",\"calibration\":\"<id>\",\"confirm\":true}"),
@@ -285,7 +285,7 @@ const MINIDSP_0: &str = "https://www.minidsp.com/scripts/umikcal/umik.php/";
 const MINIDSP_90: &str = "https://www.minidsp.com/scripts/umikcal/umik90.php/";
 const FETCH_UA: &str = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-/// A UMIK-1 serial as the 7 digits miniDSP uses: "722-1506", "7221506" and "722 1506" are the same.
+/// A UMIK-1 serial as the 7 digits miniDSP uses: "700-1234", "7001234" and "700 1234" are the same.
 pub fn normalize_serial(s: &str) -> Result<String, String> {
     let d: String = s
         .chars()
@@ -295,7 +295,7 @@ pub fn normalize_serial(s: &str) -> Result<String, String> {
         Ok(d)
     } else {
         Err(format!(
-            "a UMIK-1 serial number is 7 digits, like 722-1506 (got \"{}\")",
+            "a UMIK-1 serial number is 7 digits, like 700-1234 (got \"{}\")",
             s.trim()
         ))
     }
@@ -1245,39 +1245,39 @@ mod cal_review_tests {
 
     #[test]
     fn serial_normalisation() {
-        assert_eq!(normalize_serial("722-1506").unwrap(), "7221506");
-        assert_eq!(normalize_serial("7221506").unwrap(), "7221506");
-        assert_eq!(normalize_serial(" 722 1506 ").unwrap(), "7221506");
-        for bad in ["", "72-1506", "722-15066", "722-150a", "abc"] {
+        assert_eq!(normalize_serial("700-1234").unwrap(), "7001234");
+        assert_eq!(normalize_serial("7001234").unwrap(), "7001234");
+        assert_eq!(normalize_serial(" 700 1234 ").unwrap(), "7001234");
+        for bad in ["", "70-1234", "700-12346", "700-123a", "abc"] {
             assert!(
                 normalize_serial(bad).unwrap_err().contains("7 digits"),
                 "{bad}"
             );
         }
-        let u = cal_urls("7221506");
+        let u = cal_urls("7001234");
         assert_eq!(
             u[0],
             (
                 "0deg",
-                "https://www.minidsp.com/scripts/umikcal/umik.php/7221506.txt".to_string()
+                "https://www.minidsp.com/scripts/umikcal/umik.php/7001234.txt".to_string()
             )
         );
         assert_eq!(
             u[1],
             (
                 "90deg",
-                "https://www.minidsp.com/scripts/umikcal/umik90.php/7221506_90deg.txt".to_string()
+                "https://www.minidsp.com/scripts/umikcal/umik90.php/7001234_90deg.txt".to_string()
             )
         );
     }
 
     #[test]
     fn sensitivity_factor_and_detail() {
-        let text = umik("7221506");
+        let text = umik("7001234");
         let c = parse_cal(&text, "90deg").unwrap();
         assert_eq!(c.sens_db, Some(-0.914));
         assert_eq!(c.again_db, Some(18.0));
-        assert_eq!(c.id, "7221506-90deg");
+        assert_eq!(c.id, "7001234-90deg");
         let d = cal_detail(&c, &text);
         assert_eq!(d["angle"], 90);
         assert_eq!(d["sensitivity_db"].as_f64(), Some(-0.914));
@@ -1288,7 +1288,7 @@ mod cal_review_tests {
         assert_eq!(d["max_db"].as_f64(), Some(4.2));
         assert_eq!(d["points"][0][0].as_f64(), Some(10.0));
         assert_eq!(d["header"].as_array().unwrap().len(), 1);
-        assert!(d["header"][0].as_str().unwrap().contains("SERNO: 7221506"));
+        assert!(d["header"][0].as_str().unwrap().contains("SERNO: 7001234"));
     }
 
     #[test]
@@ -1303,14 +1303,14 @@ mod cal_review_tests {
                 .contains("no 90\u{b0}")
         );
         assert!(check_download("", "7000000", "0deg").is_err());
-        assert!(check_download(&umik("7111111"), "7221506", "0deg")
+        assert!(check_download(&umik("7111111"), "7001234", "0deg")
             .unwrap_err()
-            .contains("not 722-1506"));
-        assert!(check_download("hello\nworld\n", "7221506", "0deg")
+            .contains("not 700-1234"));
+        assert!(check_download("hello\nworld\n", "7001234", "0deg")
             .unwrap_err()
             .contains("not a calibration file"));
         assert_eq!(
-            check_download(&umik("7221506"), "7221506", "0deg")
+            check_download(&umik("7001234"), "7001234", "0deg")
                 .unwrap()
                 .points
                 .len(),

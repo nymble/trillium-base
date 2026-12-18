@@ -215,14 +215,14 @@ mod tests {
     fn parse_resolved_browse_lines() {
         let text = "\
 +;eth0;IPv4;Office\\032Base;_tbase-library._tcp;local\n\
-=;eth0;IPv4;Office\\032Base;_tbase-library._tcp;local;office.local;10.10.1.20;8410;\"id=office-music\" \"role=branch\"\n\
-=;eth0;IPv4;fileserver;_smb._tcp;local;fileserver.local;10.10.1.5;445;\n";
+=;eth0;IPv4;Office\\032Base;_tbase-library._tcp;local;office.local;192.168.1.20;8410;\"id=office-music\" \"role=branch\"\n\
+=;eth0;IPv4;fileserver;_smb._tcp;local;fileserver.local;192.168.1.5;445;\n";
         let v = parse_avahi_browse(text);
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].name, "Office Base");
         assert_eq!(v[0].library_id, "office-music");
         assert_eq!(v[0].role, "branch");
-        assert_eq!(v[0].address, "10.10.1.20");
+        assert_eq!(v[0].address, "192.168.1.20");
         assert_eq!(v[0].service, LIBRARY_TYPE);
         assert_eq!(v[1].service, SMB_TYPE);
         assert_eq!(v[1].host, "fileserver.local");

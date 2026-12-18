@@ -197,14 +197,14 @@ sha256_of_files_tsv: "<hex>"
 catalog_record: ""                          # external catalog record id, if any
 canonical: nas://nas.local/Media/Sounds/freepats/upright-piano-kw-small   # the master; empty only for unfiled recordings
 holdings:                                   # other verified copies (Trillium Base copies are never backups)
-  - tbase://pilab.local/base/samples/freepats/upright-piano-kw-small
+  - tbase://tbase.local/base/samples/freepats/upright-piano-kw-small
 dc:
   title: Upright Piano KW (small)
   type: Collection                          # DCMI Type
   format: audio/flac
   rights: CC0-1.0                           # optional; SPDX id, LicenseRef-proprietary, LicenseRef-unknown; never guessed
   source: https://freepats.zenvoid.org/
-  identifier: tbase://pilab.local/base/samples/freepats/upright-piano-kw-small
+  identifier: tbase://tbase.local/base/samples/freepats/upright-piano-kw-small
   date: "2019"
   subject: [sound, redownloadable, media]   # catalog subject terms
 topics: [tbase]                             # catalog topic

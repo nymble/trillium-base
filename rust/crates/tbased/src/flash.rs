@@ -600,7 +600,7 @@ mod tests {
     const FSTAB: &str = "proc            /proc           proc    defaults          0       0\n\
 PARTUUID=2471e4de-01  /boot/firmware  vfat    defaults          0       2\n\
 PARTUUID=2471e4de-02  /               ext4    defaults,noatime  0       1\n\
-# moved: UUID=6B0F-5BBD /data/tbase exfat defaults,nofail,noatime 0 0\n";
+# moved: UUID=1A2B-3C4D /data/tbase exfat defaults,nofail,noatime 0 0\n";
 
     #[test]
     fn fstab_adds_commit_only_to_root_and_keeps_the_rest() {

@@ -1,7 +1,7 @@
-# Read-only capture from the lab unit (hostname pilab), 2026-11-20, by scripts/capture-tuning.sh.
+# Read-only capture from the lab unit, 2026-11-20, by scripts/capture-tuning.sh.
 # MAC address scrubbed; /boot/firmware file listing omitted (stock files plus kernel8_rt.img, initramfs8_rt, config.txt.pre-rt).
 ## uname
-Linux pilab 6.18.60+rpt-rpi-v8-rt #1 SMP PREEMPT_RT Debian 1:6.18.60-1+rpt1 (2026-11-03) aarch64 GNU/Linux
+Linux tbase 6.18.60+rpt-rpi-v8-rt #1 SMP PREEMPT_RT Debian 1:6.18.60-1+rpt1 (2026-11-03) aarch64 GNU/Linux
 ## cmdline
 reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32  numa=fake=8 system_heap.max_order=0 smsc95xx.macaddr=<scrubbed> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000  console=ttyAMA10,115200 console=tty1 root=PARTUUID=<scrubbed> rootfstype=ext4 fsck.repair=yes rootwait
 ## cmdline.txt

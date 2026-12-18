@@ -25,9 +25,9 @@ flush table inet tbase-egress
 table inet tbase-egress {
   # --- example values from one lab unit; substitute per lease ---
   define lan_if    = "eth0"
-  define lan_v4    = 10.10.1.0/24
-  define router_v4 = 10.10.1.1
-  define lan_v6    = fd72:803e:ea64:4a23::/64
+  define lan_v4    = 192.168.1.0/24
+  define router_v4 = 192.168.1.1
+  define lan_v6    = fd00:1111:2222:3333::/64
 
   # Apt mirrors allowed only when the update-window set is populated.
   # Resolve the then-current A/AAAA records in the approved window and add

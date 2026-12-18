@@ -6,7 +6,7 @@
 #   sh scripts/deploy-console.sh [zpod-checkout-or-bundle]
 # The ZPOD source is a local zpod clone (bundled at the pinned commit) or a ready bundle.
 set -eu
-HOST=${TBASE_HOST:-${PILAB_HOST:-lab@pilab.local}}   # PILAB_HOST: old name, still read
+HOST=${TBASE_HOST:-${PILAB_HOST:-lab@tbase.local}}   # PILAB_HOST: old name, still read
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 ZPOD=${1:-${ZPOD_SRC:-$HOME/cb/tmp/zpod-pin.bundle}}
 REV=$(sed -n 's/.*rev = "\([0-9a-f]*\)".*/\1/p' "$REPO/rust/Cargo.toml" | head -1)
