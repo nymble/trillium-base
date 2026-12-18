@@ -47,7 +47,7 @@ What can be checked without a sender (all done on 2026-11-19):
 tbase-airplay status                         # receiver active, TCP 7000 listening
 avahi-browse -rt _airplay._tcp | grep -A3 pilab
 dns-sd -B _airplay._tcp                      # on the Mac: "pilab" is listed
-nc -z pilab.local 7000                       # on the Mac: port reachable
+nc -z tbase.local 7000                       # on the Mac: port reachable
 # GET /info over RTSP/1.0 on port 7000 returns 200 and a ~1.3 kB capability plist
 ```
 

@@ -780,7 +780,7 @@ fn plan_rec_tap(g: &Graph, heard: bool) -> Vec<(u32, u32)> {
 // source never changes the speakers or the levels.
 
 /// The key a speaker's level is kept under: an AirPlay sink's name without its network
-/// address (`raop_sink.Kitchen.local.10.10.1.127.7000` -> `raop_sink.Kitchen.local`), so the
+/// address (`raop_sink.Kitchen.local.192.168.1.25.7000` -> `raop_sink.Kitchen.local`), so the
 /// level survives the speaker getting a new address; other sinks by name.
 pub fn level_key(name: &str) -> String {
     if let Some(r) = name.strip_prefix("raop_sink.") {
@@ -1729,11 +1729,11 @@ mod tests {
 
     #[test]
     fn raop_models_come_from_the_service_name_and_am() {
-        let t = "=;eth0;IPv4;365242D7F8E4\\064M1;AirTunes Remote Audio;local;M1.local;10.10.1.120;7000;\"vv=0\" \"am=MacBookAir10,1\" \"md=0,1,2\"\n\
-=;eth0;IPv4;00F76FD7E6B9\\064Dining\\032Speakers;AirTunes Remote Audio;local;Dining.local;169.254.153.38;7000;\"vs=366.0\" \"am=AirPort10,115\" \"md=2\"\n\
+        let t = "=;eth0;IPv4;020000000006\\064Laptop;AirTunes Remote Audio;local;Laptop.local;192.168.1.24;7000;\"vv=0\" \"am=MacBookAir10,1\" \"md=0,1,2\"\n\
+=;eth0;IPv4;020000000007\\064Dining\\032Speakers;AirTunes Remote Audio;local;Dining.local;169.254.10.7;7000;\"vs=366.0\" \"am=AirPort10,115\" \"md=2\"\n\
 +;eth0;IPv4;ignored;AirTunes Remote Audio;local\n";
         let m = parse_raop_models(t);
-        assert_eq!(m.get("M1").map(String::as_str), Some("MacBookAir10,1"));
+        assert_eq!(m.get("Laptop").map(String::as_str), Some("MacBookAir10,1"));
         assert_eq!(
             m.get("Dining Speakers").map(String::as_str),
             Some("AirPort10,115")
@@ -1745,15 +1745,17 @@ mod tests {
     fn mac_sinks_are_dropped_from_the_picker_but_speakers_stay() {
         let v = json!([
             {"id": 96, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Sink", "node.name": DAC, "node.description": "Built-in Audio Stereo", "device.api": "alsa", "alsa.card_name": "Allo Katana"}}},
-            {"id": 300, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.Kitchen.local.10.10.1.127.7000", "node.description": "Kitchen"}}},
-            {"id": 301, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.M1.local.10.10.1.120.7000", "node.description": "M1"}}}
+            {"id": 300, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.Kitchen.local.192.168.1.25.7000", "node.description": "Kitchen"}}},
+            {"id": 301, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {"media.class": "Audio/Sink", "node.name": "raop_sink.Laptop.local.192.168.1.24.7000", "node.description": "Laptop"}}}
         ]);
         let mut g = parse(&v, DAC);
-        let models: BTreeMap<String, String> =
-            [("M1", "MacBookAir10,1"), ("Kitchen", "AudioAccessory5,1")]
-                .iter()
-                .map(|(a, b)| (a.to_string(), b.to_string()))
-                .collect();
+        let models: BTreeMap<String, String> = [
+            ("Laptop", "MacBookAir10,1"),
+            ("Kitchen", "AudioAccessory5,1"),
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
         drop_non_speakers(&mut g, &models);
         let names: Vec<&str> = g.sinks.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(names, vec!["Allo Katana", "Kitchen"]);
@@ -1761,7 +1763,7 @@ mod tests {
         assert_eq!(
             effective(
                 &g,
-                &["raop_sink.M1.local.10.10.1.120.7000".to_string()],
+                &["raop_sink.Laptop.local.192.168.1.24.7000".to_string()],
                 DAC
             ),
             vec![DAC.to_string()]
@@ -1771,11 +1773,11 @@ mod tests {
     #[test]
     fn level_keys_drop_the_address() {
         assert_eq!(
-            level_key("raop_sink.Kitchen.local.10.10.1.127.7000"),
+            level_key("raop_sink.Kitchen.local.192.168.1.25.7000"),
             "raop_sink.Kitchen.local"
         );
         assert_eq!(
-            level_key("raop_sink.Kitchen.local.10.10.1.99.7000"),
+            level_key("raop_sink.Kitchen.local.192.168.1.26.7000"),
             "raop_sink.Kitchen.local"
         );
         assert_eq!(

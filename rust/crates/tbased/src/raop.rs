@@ -829,27 +829,27 @@ pub fn snapshot() -> Value {
 mod tests {
     use super::*;
 
-    const RAOP: &str = r#"=;eth0;IPv4;5E7ABB116C00\064Office\032\0402\041;AirTunes Remote Audio;local;Office-2.local;10.10.1.136;7000;"vv=1" "tp=UDP" "am=AudioAccessory1,1" "sf=0xb8c04" "et=0,3,5" "cn=0,1,2,3"
-=;eth0;IPv4;1AAA7B44F32E\064Office;AirTunes Remote Audio;local;Office.local;10.10.1.141;7000;"vv=1" "tp=UDP" "am=AudioAccessory1,1" "sf=0x29a404" "et=0,3,5"
-=;eth0;IPv4;00F76FD7E7DC\064Bathroom;AirTunes Remote Audio;local;MBath.local;169.254.33.214;7000;"tp=UDP" "sf=0x4" "am=AirPort10,115" "et=0,4"
-=;lo;IPv4;88A29E851A2B\064pilab;AirTunes Remote Audio;local;pilab.local;127.0.0.1;7000;"am=ShairportSync" "et=0,1""#;
-    const AIRPLAY: &str = r#"=;eth0;IPv4;Office;AirPlay Remote Video;local;Office.local;10.10.1.141;7000;"model=AudioAccessory1,1" "tsid=3289AF28" "gpn=Office" "gcgl=1" "igl=1" "gid=3289AF28+0+32F3"
-=;eth0;IPv4;Office\032\0402\041;AirPlay Remote Video;local;Office-2.local;10.10.1.136;7000;"model=AudioAccessory1,1" "tsid=3289AF28" "pgcgl=1" "pgid=3289AF28+0+32F3" "gpn=Office" "gcgl=1" "igl=0" "gid=3289AF28+0+32F3"
-=;eth0;IPv4;Yurt;AirPlay Remote Video;local;Yurt.local;10.10.1.174;7000;"model=AudioAccessory5,1" "gcgl=1" "igl=1" "gid=0460+583E""#;
+    const RAOP: &str = r#"=;eth0;IPv4;020000000002\064Office\032\0402\041;AirTunes Remote Audio;local;Office-2.local;192.168.1.22;7000;"vv=1" "tp=UDP" "am=AudioAccessory1,1" "sf=0xb8c04" "et=0,3,5" "cn=0,1,2,3"
+=;eth0;IPv4;020000000001\064Office;AirTunes Remote Audio;local;Office.local;192.168.1.21;7000;"vv=1" "tp=UDP" "am=AudioAccessory1,1" "sf=0x29a404" "et=0,3,5"
+=;eth0;IPv4;020000000003\064Hall;AirTunes Remote Audio;local;Hall.local;169.254.10.3;7000;"tp=UDP" "sf=0x4" "am=AirPort10,115" "et=0,4"
+=;lo;IPv4;020000000004\064tbase;AirTunes Remote Audio;local;tbase.local;127.0.0.1;7000;"am=ShairportSync" "et=0,1""#;
+    const AIRPLAY: &str = r#"=;eth0;IPv4;Office;AirPlay Remote Video;local;Office.local;192.168.1.21;7000;"model=AudioAccessory1,1" "tsid=11112222" "gpn=Office" "gcgl=1" "igl=1" "gid=11112222+0+0001"
+=;eth0;IPv4;Office\032\0402\041;AirPlay Remote Video;local;Office-2.local;192.168.1.22;7000;"model=AudioAccessory1,1" "tsid=11112222" "pgcgl=1" "pgid=11112222+0+0001" "gpn=Office" "gcgl=1" "igl=0" "gid=11112222+0+0001"
+=;eth0;IPv4;Patio;AirPlay Remote Video;local;Patio.local;192.168.1.23;7000;"model=AudioAccessory5,1" "gcgl=1" "igl=1" "gid=0002+0003""#;
 
     #[test]
     fn sink_names() {
-        let t = parse_sink_name("raop_sink.Office.local.10.10.1.141.7000").unwrap();
+        let t = parse_sink_name("raop_sink.Office.local.192.168.1.21.7000").unwrap();
         assert_eq!(
             (t.host.as_str(), t.ip.as_str(), t.port),
-            ("Office", "10.10.1.141", 7000)
+            ("Office", "192.168.1.21", 7000)
         );
         let t =
-            parse_sink_name("raop_sink.Kitchen.local.fd72:803e:ea64:4a23:1021:710f:190d:7588.7000")
+            parse_sink_name("raop_sink.Kitchen.local.fd00:1111:2222:3333:4444:5555:6666:7777.7000")
                 .unwrap();
-        assert_eq!(t.ip, "fd72:803e:ea64:4a23:1021:710f:190d:7588");
+        assert_eq!(t.ip, "fd00:1111:2222:3333:4444:5555:6666:7777");
         assert_eq!(
-            parse_sink_name("raop_sink.Office-2.local.10.10.1.136.7000")
+            parse_sink_name("raop_sink.Office-2.local.192.168.1.22.7000")
                 .unwrap()
                 .host,
             "Office-2"
@@ -873,56 +873,56 @@ mod tests {
         assert_eq!(lead.status_flags, 0x29a404);
         assert_eq!(pair_leader_of(&m, &fol).unwrap().name, "Office");
         assert!(pair_leader_of(&m, &lead).is_none());
-        let bath = get("Bathroom");
+        let bath = get("Hall");
         assert_eq!(bath.role, "solo");
         assert!(!bath.airplay2);
         // Loopback records (the unit's own receiver) are ignored.
-        assert!(m.iter().all(|x| x.name != "pilab"));
-        let t = parse_sink_name("raop_sink.Office-2.local.10.10.1.136.7000").unwrap();
+        assert!(m.iter().all(|x| x.name != "tbase"));
+        let t = parse_sink_name("raop_sink.Office-2.local.192.168.1.22.7000").unwrap();
         assert_eq!(meta_for(&m, &t).unwrap().name, "Office (2)");
     }
 
     #[test]
     fn single_speaker_group_is_solo() {
-        let ar = r#"=;eth0;IPv4;Yurt;AirPlay Remote Video;local;Yurt.local;10.10.1.174;7000;"model=AudioAccessory5,1" "gcgl=1" "igl=1" "gid=0460+583E""#;
-        let rr = r#"=;eth0;IPv4;CAF7BA6687CD\064Yurt;AirTunes Remote Audio;local;Yurt.local;10.10.1.174;7000;"am=AudioAccessory5,1" "et=0,3,5""#;
+        let ar = r#"=;eth0;IPv4;Patio;AirPlay Remote Video;local;Patio.local;192.168.1.23;7000;"model=AudioAccessory5,1" "gcgl=1" "igl=1" "gid=0002+0003""#;
+        let rr = r#"=;eth0;IPv4;020000000005\064Patio;AirTunes Remote Audio;local;Patio.local;192.168.1.23;7000;"am=AudioAccessory5,1" "et=0,3,5""#;
         assert_eq!(parse_meta(rr, ar)[0].role, "solo");
     }
 
     const TCP: &str = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
-   0: BE010A0A:CFF8 8D010A0A:1B58 01 00000000:00000000 00:00000000 00000000  1000        0 1 1 0 20 4 30 10 -1
+   0: 0A01A8C0:CFF8 1501A8C0:1B58 01 00000000:00000000 00:00000000 00000000  1000        0 1 1 0 20 4 30 10 -1
    1: 00000000:1B58 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 2 1 0 100 0 0 10 0
-   2: BE010A0A:D000 88010A0A:1B58 06 00000000:00000000 00:00000000 00000000  1000        0 3 1 0 100 0 0 10 0";
+   2: 0A01A8C0:D000 1601A8C0:1B58 06 00000000:00000000 00:00000000 00000000  1000        0 3 1 0 100 0 0 10 0";
     const UDP: &str = "   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops
-  10: BE010A0A:1771 8D010A0A:C316 01 00000000:00000000 00:00000000 00000000  1000        0 4 2 0 0
-  11: BE010A0A:87F7 8D010A0A:DE2D 01 00000000:00000000 00:00000000 00000000  1000        0 5 2 0 0
+  10: 0A01A8C0:1771 1501A8C0:C316 01 00000000:00000000 00:00000000 00000000  1000        0 4 2 0 0
+  11: 0A01A8C0:87F7 1501A8C0:DE2D 01 00000000:00000000 00:00000000 00000000  1000        0 5 2 0 0
   12: 00000000:1772 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 6 2 0 0";
 
     #[test]
     fn proc_net_sockets() {
         let mut s = parse_proc_net(TCP, false);
         s.extend(parse_proc_net(UDP, true));
-        assert_eq!(s[0].remote, "10.10.1.141".parse::<IpAddr>().unwrap());
+        assert_eq!(s[0].remote, "192.168.1.21".parse::<IpAddr>().unwrap());
         assert_eq!(s[0].rport, 7000);
-        let l = peer_link(&s, "10.10.1.141", 7000);
+        let l = peer_link(&s, "192.168.1.21", 7000);
         assert_eq!(l, PeerLink { rtsp: true, udp: 2 });
-        // TIME_WAIT (06) to .136 is not a session.
-        assert_eq!(peer_link(&s, "10.10.1.136", 7000), PeerLink::default());
+        // TIME_WAIT (06) to .22 is not a session.
+        assert_eq!(peer_link(&s, "192.168.1.22", 7000), PeerLink::default());
         assert_eq!(peer_link(&s, "garbage", 7000), PeerLink::default());
     }
 
     #[test]
     fn proc_net_v6_mapped() {
-        let t = "  sl local rem st\n   0: 0000000000000000FFFF0000BE010A0A:CFF8 0000000000000000FFFF00008D010A0A:1B58 01 0";
+        let t = "  sl local rem st\n   0: 0000000000000000FFFF00000A01A8C0:CFF8 0000000000000000FFFF00001501A8C0:1B58 01 0";
         let s = parse_proc_net(t, false);
-        assert_eq!(s[0].remote, "10.10.1.141".parse::<IpAddr>().unwrap());
+        assert_eq!(s[0].remote, "192.168.1.21".parse::<IpAddr>().unwrap());
     }
 
     #[test]
     fn classification() {
         let up = PeerLink { rtsp: true, udp: 2 };
         let none = PeerLink::default();
-        let ip = "10.10.1.141";
+        let ip = "192.168.1.21";
         assert_eq!(classify("running", true, &up, None, ip).0, State::Streaming);
         assert_eq!(classify("suspended", true, &none, None, ip).0, State::Idle);
         assert_eq!(classify("idle", true, &none, None, ip).0, State::Idle);
@@ -934,7 +934,7 @@ mod tests {
         );
         let (st, why) = classify("running", true, &none, Some(Duration::from_secs(7)), ip);
         assert_eq!(st, State::Stalled);
-        assert!(why.contains("no active stream to 10.10.1.141"));
+        assert!(why.contains("no active stream to 192.168.1.21"));
         let (st, why) = classify(
             "running",
             true,
@@ -949,8 +949,8 @@ mod tests {
     #[test]
     fn supervisor_stall_and_bounded_recovery() {
         let mut s = Supervisor::default();
-        let n = "raop_sink.Office.local.10.10.1.141.7000";
-        let ip = "10.10.1.141";
+        let n = "raop_sink.Office.local.192.168.1.21.7000";
+        let ip = "192.168.1.21";
         let none = PeerLink::default();
         let t0 = Instant::now();
         let at = |secs: u64| t0 + Duration::from_secs(secs);
@@ -1019,7 +1019,7 @@ mod tests {
     #[test]
     fn streaming_or_paused_never_reconnects() {
         let mut s = Supervisor::default();
-        let n = "raop_sink.Office.local.10.10.1.141.7000";
+        let n = "raop_sink.Office.local.192.168.1.21.7000";
         let t0 = Instant::now();
         let up = PeerLink { rtsp: true, udp: 2 };
         for k in 0..60u64 {
@@ -1029,7 +1029,7 @@ mod tests {
                     "running",
                     true,
                     &up,
-                    "10.10.1.141",
+                    "192.168.1.21",
                     t0 + Duration::from_secs(k)
                 )
                 .2,
@@ -1041,7 +1041,7 @@ mod tests {
                     "suspended",
                     true,
                     &PeerLink::default(),
-                    "10.10.1.141",
+                    "192.168.1.21",
                     t0 + Duration::from_secs(k)
                 )
                 .2,
@@ -1057,10 +1057,10 @@ mod tests {
     #[test]
     fn pw_top_rows() {
         let t = "S   ID  QUANT   RATE    WAIT    BUSY   W/Q   B/Q  ERR FORMAT           NAME \n\
-S  146      0      0    ---     ---   ---   ---     0                  raop_sink.Mini.local.10.10.1.10.7000\n\
-R  172  10944  44100   8.0us  23.9us  0.01  0.02   29    S16LE 2 44100  + raop_sink.Office.local.10.10.1.141.7000\n\
+S  146      0      0    ---     ---   ---   ---     0                  raop_sink.Mini.local.192.168.1.27.7000\n\
+R  172  10944  44100   8.0us  23.9us  0.01  0.02   29    S16LE 2 44100  + raop_sink.Office.local.192.168.1.21.7000\n\
 R  131      0  48000  10.6us   3.8us  0.01  0.00    0    F32LE 2 48000  + mpd.Trillium Base player\n\
-R  172  10944  44100   8.0us  23.9us  0.01  0.02   31    S16LE 2 44100  + raop_sink.Office.local.10.10.1.141.7000\n";
+R  172  10944  44100   8.0us  23.9us  0.01  0.02   31    S16LE 2 44100  + raop_sink.Office.local.192.168.1.21.7000\n";
         let n = parse_pw_top(t);
         assert_eq!(n.len(), 3);
         let o = n.iter().find(|x| x.id == 172).unwrap();

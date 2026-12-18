@@ -2140,7 +2140,7 @@ async function renderSettingsBase() {
       <div class="kv" style="margin-top:10px">
         <span class="k">Account</span><span class="v">${esc(st.archive.account)} (write-only to that share)</span>
         <span class="k">Credentials</span><span class="v">${esc(st.archive.credentials_file)} (root-only, never shown)</span>
-        <span class="k">Files land in</span><span class="v">PilabRecordings → Archive/topics/pilab/recordings/{record-id}/</span>
+        <span class="k">Files land in</span><span class="v">the target share, one folder per recording</span>
       </div>
       <div class="muted small" style="margin-top:8px">Nothing is mounted or copied until the NAS account exists and a test login passes. Archive copies never delete the local master automatically.</div>
     </div>

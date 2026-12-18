@@ -56,7 +56,7 @@ release; an image build is a separate, approved step.
 tbase-net help
 tbase-net tools          # what is installed
 tbase-net status         # addresses, routes, neighbours, sockets
-tbase-net capture 30 host 10.10.1.1 or port 5353
+tbase-net capture 30 host 192.168.1.1 or port 5353
 ```
 
 `tbase-net capture` writes a pcap under `/var/tmp/tbase-net/`. Prefer a

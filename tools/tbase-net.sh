@@ -32,7 +32,7 @@ Commands:
   status                        addresses, routes, neighbours, and current sockets
   capture [SECONDS] [filter...] short tcpdump on the default interface (default 30s).
                                 Always pass a filter if you can (for example
-                                'host 10.10.1.1 or port 5353'). Capture is written
+                                'host 192.168.1.1 or port 5353'). Capture is written
                                 under /var/tmp/tbase-net/.
 
 Packet crafting (scapy, hping3, arping, nmap, iperf3) is installed but not

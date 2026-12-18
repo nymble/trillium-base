@@ -1,7 +1,7 @@
 # Parametric EQ, room correction and audio processing for Trillium Base (PL-35)
 
 Research and design only, 2026-12-07. No code, settings or Pi state was changed. The repo
-`nymble/trillium-base` was read on the Mac mini at `~/cb/projects/pilab` (read-only). Vendor facts
+`nymble/trillium-base` was only read. Vendor facts
 come from the vendor pages listed in Sources. Licence notes are a technical screening, **not legal
 advice**.
 
@@ -37,7 +37,7 @@ Decisions.
   clock. AirPlay speakers stay outside alignment groups, as the hub plan already says.
 - **Ethernet test now:** yes, on one Pi, with the existing multicast loopback (send → loopback →
   receive → bus). It proves levels, EQ shape and sample-exact delay. A second device (a second Pi,
-  or the Mac mini with an AES67 virtual sound card) is only needed for two-unit and cross-device
+  or a Mac with an AES67 virtual sound card) is only needed for two-unit and cross-device
   clock tests.
 - **Decisions (owner, 2026-12-07):** recording tap selectable, default before Program EQ; UMIK-1 is
   the measurement mic (Yeti Nano for timing only); presets for EQ and correction sets are a
@@ -173,7 +173,7 @@ headphone_profile_lookup = false   # online AutoEq lookup; only runs when the us
 | Mic | Fit | Notes |
 |---|---|---|
 | Blue Yeti Nano (attached) | Relative timing and a rough first pass only | USB mic, not a calibrated measurement mic, no individual calibration file; fine for arrival-time differences between speakers, not for absolute response |
-| **miniDSP UMIK-1 (bought by the owner)** | Measurement mic for EQ and correction | Per-unit calibration file (frequency / dB pairs, plus a 90° file for pointing at the ceiling); serial number in the file header |
+| **miniDSP UMIK-1** | Measurement mic for EQ and correction | Per-unit calibration file (frequency / dB pairs, plus a 90° file for pointing at the ceiling); serial number in the file header |
 | Phone mic (Apple app later) | Convenience | Eversolo and Sonos offer phone-mic measurement; quality varies by phone |
 
 ### Guided calibration with the UMIK-1
@@ -345,7 +345,7 @@ A second device is needed for two-unit clock tests, cross-device sync, and a rea
 |---|---|---|
 | Pi loopback (exists) | Levels, EQ response, delay exactness, CPU | Nothing new |
 | Second Pi 5 + DAC | Two-unit PTP, fixed playout, zone alignment | Hardware (hub plan phase 2) |
-| Mac mini (M4, macOS 26.6.2) with Merging VAD or Lawo VSC | Independent AES67 receiver; record and analyse on the Mac | Driver install on the Mac (approval); IT notice for multicast |
+| A Mac with Merging VAD or Lawo VSC | Independent AES67 receiver; record and analyse on the Mac | Driver install on the Mac (approval); tell the network's admin about multicast |
 | Loopback cable DAC out → mic in (Yeti) | Acoustic check, end-to-end latency | Cable / placement |
 
 Test plan (lab, no level changes beyond the test tone; restore afterwards):
@@ -441,7 +441,7 @@ Latency budget (estimate, to measure):
 | # | Decision | Applied in |
 |---|---|---|
 | 1 | Recording tap point is selectable; default before Program EQ (clean source); option after it (what you hear) | §6 graph and notes; roadmap E1 |
-| 2 | The owner bought a miniDSP UMIK-1. Measurement is planned around it: per-unit calibration file import, guided calibration (placement, sweeps, multi-position averaging, per-speaker results, verification). Yeti Nano for timing only. Preset selection (save and recall EQ and correction sets) is a first-class use case | §5; §6 Presets; roadmap E2, E5 |
+| 2 | Measurement is planned around the miniDSP UMIK-1: per-unit calibration file import, guided calibration (placement, sweeps, multi-position averaging, per-speaker results, verification). Yeti Nano for timing only. Preset selection (save and recall EQ and correction sets) is a first-class use case | §5; §6 Presets; roadmap E2, E5 |
 | 3 | Headphones are separate from speakers: own path, calibration and profiles. Lookup by model fetches one profile from AutoEq only when the user asks, behind a new network setting (offline-first). File import too. No bundled AutoEq data | §4; §6 graph; roadmap E4 |
 | 4 | Names "Program EQ" and "Output chain" kept | Throughout |
 

@@ -133,7 +133,7 @@ that adds a radio transmitter.
 **Captured and checked in** (this commit):
 
 - `kernel/configs/6.18.60+rpt-rpi-v8-rt.config`, the running config;
-- `kernel/snapshots/2026-11-20-tbase.txt`, with uname, `/proc/cmdline`, `config.txt`, IRQ
+- `kernel/snapshots/2026-11-20-lab-unit.txt`, with uname, `/proc/cmdline`, `config.txt`, IRQ
   affinity, governor, limits, PipeWire clock and RT threads;
 - `scripts/capture-tuning.sh` to repeat the snapshot read-only;
 - `kernel/trillium-rt.fragment`: `NO_HZ_FULL`, `RCU_NOCB_CPU`, performance governor

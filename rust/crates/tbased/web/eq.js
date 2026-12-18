@@ -305,11 +305,11 @@ function eqPaintMeas() {
     <div class="card-head"><h3>Measure a speaker</h3><span class="spacer"></span><span class="badge ${um ? "ok" : "off"}">${um ? "UMIK-1 found" : "no UMIK-1"}</span></div>
     <div class="muted small">${um ? esc(um.label) : "Plug in the miniDSP UMIK-1 and it shows up here. Until then you can set everything else up."} ${esc(m.note || "")}</div>
     <div class="lbl" style="margin:14px 0 4px">Microphone calibration</div>
-    <div class="muted small">Each UMIK-1 has its own correction file, made by miniDSP for its serial number (printed on the mic and its box, like 722-1506). Fetch it by serial, or import a file you already have. The 0° file is for the mic pointing at a speaker, the 90° file for the mic pointing at the ceiling.</div>
+    <div class="muted small">Each UMIK-1 has its own correction file, made by miniDSP for its serial number (printed on the mic and its box, like 700-1234). Fetch it by serial, or import a file you already have. The 0° file is for the mic pointing at a speaker, the 90° file for the mic pointing at the ceiling.</div>
     <div class="eq-cal-get">
       <div class="eq-cal-box">
         <div class="lbl">Fetch a UMIK-1 file by serial</div>
-        <div class="row tight"><input class="input mono" id="em-serial" inputmode="numeric" maxlength="9" placeholder="722-1506" aria-label="UMIK-1 serial number" value="${esc(EQ.calSerial)}"><button class="btn small" id="em-fetch" ${EQ.calFetching ? "disabled" : ""}>${EQ.calFetching ? "Fetching…" : "Fetch"}</button></div>
+        <div class="row tight"><input class="input mono" id="em-serial" inputmode="numeric" maxlength="9" placeholder="700-1234" aria-label="UMIK-1 serial number" value="${esc(EQ.calSerial)}"><button class="btn small" id="em-fetch" ${EQ.calFetching ? "disabled" : ""}>${EQ.calFetching ? "Fetching…" : "Fetch"}</button></div>
         <div class="small eq-cal-msg ${EQ.calFetchMsg && !EQ.calFetchMsg.ok ? "bad" : "muted"}" role="status">${EQ.calFetchMsg ? (EQ.calFetchMsg.ok ? "" : "<b>!</b> ") + esc(EQ.calFetchMsg.text) : "Downloads the 0° and 90° files from miniDSP. Needs the internet; not used in offline mode."}</div>
       </div>
       <div class="eq-cal-box">
@@ -390,7 +390,7 @@ function eqHz(f) { return f >= 1000 ? `${+(f / 1000).toFixed(f % 1000 ? 1 : 0)} 
 async function eqCalLoad(id) { if (!EQ.calData[id]) EQ.calData[id] = await get(`/eq/calibration/${encodeURIComponent(id)}`); return EQ.calData[id]; }
 async function eqCalFetch() {
   const d = (EQ.calSerial || "").replace(/[\s-]/g, "");
-  if (!/^\d{7}$/.test(d)) { EQ.calFetchMsg = { ok: false, text: "A UMIK-1 serial number is 7 digits, like 722-1506 (printed on the mic and its box)." }; eqBlur(); eqPaintMeas(); return; }
+  if (!/^\d{7}$/.test(d)) { EQ.calFetchMsg = { ok: false, text: "A UMIK-1 serial number is 7 digits, like 700-1234 (printed on the mic and its box)." }; eqBlur(); eqPaintMeas(); return; }
   EQ.calFetching = true; EQ.calFetchMsg = { ok: true, text: `Downloading the files for ${eqSerial(d)} from miniDSP…` }; eqBlur(); eqPaintMeas();
   try {
     const r = await post("/eq/calibration/fetch", { serial: d });

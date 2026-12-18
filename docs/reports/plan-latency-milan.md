@@ -1,6 +1,5 @@
 # Trillium Base: plan, low-latency status and Milan-AVB
 
-Page: https://cursor.com/canvas/store-9ae9841c-6c82-4d2a-9c4b-21d9f8ac94e0/7030fb72-6357-473f-b85b-2931a4f40f40
 Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The settings and path rows are read-only checks from about 12:00 PM PT. Later that day, with the owner's approval and someone at the Pi, the Trillium kernel was installed (three one-time tryboot stages, then committed as the default) and the Pi was measured before and after. Network and switch changes are IT requests only.
 
 ## Bottom line
@@ -8,7 +7,7 @@ Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The se
 - **Low latency:** solid for a Pi 5 on PREEMPT_RT. Since 8 Dec the Pi runs Trillium kernel 6.18.60-trillium-rt+ with nohz_full=3 rcu_nocbs=3. Synth to speakers 4.1 to 5.4 ms (rehearsal MIDI to synth 2.1 ms). Real mix (synth + AES67 loopback): worst cyclictest on CPU 3 18 µs, was 28 µs; 0 new xruns. CPU 3 interrupts 3,218 to about 2,135 per second. Open: each boot has a start-up burst of 100 to 160 DAC xruns until the tbased watchdog resets the DAC (also seen on the stock kernel); live strike path and mic to DAC not measured yet. The Zero mic configuration-port hang was a tbased bug (not Zero firmware), fixed and deployed on 8 Dec (PR #7).
 - **Milan-AVB:** No Milan hardware: AES67 only (too expensive; owner, 8 Dec). Not a fit for the Pi 5 as a stream sender today. Ethernet has hardware PTP timestamps, but the kernel has no CBS, ETF or TAPRIO, and the port has one TX queue and no TC offload. Keep AES67; borrow Milan's stream-health counters and clock-status ideas.
 - **Plan:** 13 features tracked (section B1).
-- **Decisions and open items:** section B2. Closed 8 Dec: signing keys, releases, network defaults, ssh alias, Milan. Drive tests are scheduled. EQ is active (the measurement microphone is on order).
+- **Decisions and open items:** section B2. Closed 8 Dec: signing keys, releases, network defaults, Milan. Drive tests are scheduled. EQ is active (the measurement microphone is on order).
 
 ## A1. Settings measured on the Pi
 
@@ -57,7 +56,7 @@ Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The se
 | Updates and signing | Shipped | Production key, A/B boot, staged rollout, delta; fix stale docs | None now. Pre-launch: strong production key and root rotation |
 | Network policy (PL-36) | Shipped | Defaults today: offline=false, radio_art=true, artwork_lookup=false, radio_directory=true, firmware_release=true, web_links=true | None: stay on by default; first start asks about each of the five network features |
 | Synth and Listen | Shipped | Listen output chip; live strike measurement (needs a tap); boot-time DAC xruns. nohz_full kernel done 8 Dec | A 60 s window to tap the Zero |
-| Security | In progress | TLS (S1), per-device tokens (S7), sudoers (S3); IT: firewall, 21 pending updates, service cleanup | S8 key; sudoers OK |
+| Security | In progress | TLS (S1), per-device tokens (S7), sudoers (S3); firewall, pending updates, service cleanup | S8 key; sudoers OK |
 | Trillium Zero | Shipped | Configuration-port hang fixed 8 Dec in tbased (PR #7), retest pending; SysEx writes from console; production USB PID (1209:0003 is a dev PID) | Plug the Zero back in for the retest |
 | Image, OS, Apple app | Designed | Boot-test image, A/B boot, RT kernel, BT off by default; Apple app phase 5 | Flashing; Pi RAM size; ZPOD tooling |
 
@@ -68,9 +67,9 @@ Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The se
 3. **Scheduled. In-person drive tests** (unplug without Eject, failed check, repair, exFAT/ext4/NTFS): `trillium-base drivetest` and Settings > Drive tests prompt the person step by step and record a report. It never formats or writes to a drive and never uses 5TB_01. Needs spare drives; checklist in docs/drivetest.md.
 4. **Closed. Network defaults.** `radio_directory` and `firmware_release` stay on by default, and first start now asks the user to approve each of the five network features one by one (PR #8).
 5. **Open.** Scenes vs Presets naming; Synth slider to Play/Sounds; 40 % AirPlay default max; hold on external pushes.
-6. **Done / open.** Done: Trillium RT kernel, ssh alias with HostKeyAlias (Mac mini and box), Zero configuration-port fix (PR #7). Open: plug the Zero back in for the mic retest; a 60 s window for the strike measurement.
+6. **Done / open.** Done: Trillium RT kernel, Zero configuration-port fix (PR #7). Open: plug the Zero back in for the mic retest; a 60 s window for the strike measurement.
 7. **Closed. Milan hardware.** No Milan hardware: AES67 only (too expensive).
-8. **Open. The main drive and storage layout.** Most data should be on an attached drive or remote, not the SD card. Consider how zpod uses partitioning and whether to upgrade the pilab machine. The knowledge graph should always be on SSD or local storage; knowledge points can be remote or on cold storage.
+8. **Open. The main drive and storage layout.** Most data should be on an attached drive or remote, not the SD card. Consider how zpod uses partitioning and whether to upgrade the unit. The knowledge graph should always be on SSD or local storage; knowledge points can be remote or on cold storage.
 
 ## C1. Milan summary: claims checked
 
@@ -111,7 +110,7 @@ Status as of 8 Dec 2026, about 6 PM PT (after the owner's answers on B2). The se
 ## C4. Adopt now, later, never
 
 - **Now:** stream health counters (media locked/unlocked, late/early timestamps, sequence gaps); clock status per stream and unit (grandmaster id, offset, lock; `GET /api/v1/net/ptp` has the data); a unit description (streams in/out, clock source, counters) in the API.
-- **Later:** Milan listener test on a spare Pi (stock kernel, PipeWire 1.6+ on a spare image, Hive on the Mac mini); sender test with PCIe i226 + CBS/ETF/TAPRIO kernel + AVB switch, only if Milan gear enters the plan.
+- **Later:** Milan listener test on a spare Pi (stock kernel, PipeWire 1.6+ on a spare image, Hive on a Mac); sender test with PCIe i226 + CBS/ETF/TAPRIO kernel + AVB switch, only if Milan gear enters the plan.
 - **Never:** our own AVB/MSRP stack; OpenAvnu daemons beside PipeWire's; the Pi 5 built-in port as a Milan sender; claiming Milan or Avnu compliance; AVB on the production Pi.
 
 ## C5. Experiment kit, IT requests, licences

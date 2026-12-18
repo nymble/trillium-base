@@ -568,7 +568,7 @@ API needs, **7 day lease, no `may-delegate`**), plus the reverse. Peer connectio
 pinned to the kid, never the mDNS name (requirement N5; N8). A hub acts only with its own role; it
 can never act as a user. Where a hub forwards a user's request, the user's own statements and
 signature travel with it (so the hub is not a confused deputy). Relay-node enrollment, where a Pi
-or a Mac mini joins as a relay, is an existing KSA use case flow **[spec'd, Weft UC-0001]**, but
+or a Mac joins as a relay, is an existing KSA use case flow **[spec'd, Weft UC-0001]**, but
 Weft has no worked flow (one outline row, F-OPS-01). This section would be the first worked
 version, which Weft could then adopt.
 

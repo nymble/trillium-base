@@ -68,8 +68,8 @@ fn library_requests_are_validated() {
             subpath: sub.into(),
         },
     };
-    assert!(ok(t("NAS-4x12.local", "Media", "Music/Albums")));
-    assert!(ok(t("10.10.1.20", "Media", "")));
+    assert!(ok(t("nas-1.local", "Media", "Music/Albums")));
+    assert!(ok(t("192.168.1.20", "Media", "")));
     assert!(!ok(t("-oexec", "Media", "")));
     assert!(!ok(t("nas", "Media;id", "")));
     assert!(!ok(t("nas", "Media", "../x")));

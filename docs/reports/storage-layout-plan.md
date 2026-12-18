@@ -1,13 +1,13 @@
 <!-- Copyright (C) 2026 Paul Lambert -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
-# Trillium Base storage layout plan (pilab)
+# Trillium Base storage layout plan (lab unit)
 
 > **Update 2026-12-11.** Quick wins 1-3 of section 6 are done on the lab unit (apt cache, the unused swap file and the Rust debug build output: root went from 0.9 GiB to 7.1 GiB free). The NVMe Base and a 500 GB drive are ordered. Built since: the IRQ steering for NVMe/PCIe (kernel/irq-affinity.sh), the provisioning tool (bin/tbase-nvme, stages 4-6) and the guides [hardware](../hardware.md), [install-and-first-boot](../install-and-first-boot.md) and [sd-lifecycle](../sd-lifecycle.md). The tool's default layout uses the sizes from section 2.2 (boot 512 MiB, slots 12 GiB), configurable with --boot-size and --root-size. The rest of this report is the 2026-12-08 plan as written.
 
 2026-12-08. Plan only. Every check on the Pi was read-only (`lsblk`, `df`, `du`, `dpkg-query`,
 `apt-get -s`, `smartctl`, reading config files). Nothing on the Pi, the drives or the NAS was changed,
 nothing was flashed or imaged, and nothing was bought. Sizes are MiB as reported by `du -xB1M` and
-`df -BM`, measured on pilab at about 17:15-17:40 PT on 2026-12-08.
+`df -BM`, measured on the lab unit at about 17:15-17:40 PT on 2026-12-08.
 
 ## Summary
 
@@ -21,7 +21,7 @@ nothing was flashed or imaged, and nothing was bought. Sizes are MiB as reported
   leaves the GPIO header, and so the Katana DAC stack, untouched.
 - **The 1 TB drive at `/data/tbase` is a 5,400 rpm hard disk** (Seagate/Samsung SpinPoint M8, USB 3), not an
   SSD, and it is **exFAT mounted `noexec`**. It suits media, but not SQLite indexes or build output.
-- **RAM is not a constraint:** pilab is a Pi 5 with 16 GB (the largest model), 14 GiB available, and swap
+- **RAM is not a constraint:** the lab unit is a Pi 5 with 16 GB (the largest model), 14 GiB available, and swap
   is unused.
 
 ## 1. What uses root space now
@@ -30,11 +30,10 @@ nothing was flashed or imaged, and nothing was bought. Sizes are MiB as reported
 |---|---|---|---|---|---|---|
 | `mmcblk0p1` | SD card, FAT32 `bootfs` | `/boot/firmware` | 512 MiB | 164 MiB | 341 MiB | 33 % |
 | `mmcblk0p2` | SD card, ext4 `rootfs` | `/` | 29.3 GiB | 27,204 MiB | 1,026 MiB | 97 % |
-| `sdb1` | 1 TB 2.5" HDD, USB 3, exFAT label `4_1TB`, UUID `6B0F-5BBD` | `/data/tbase` | 931.5 GiB | 5,974 MiB | 947,864 MiB | 1 % |
-| NAS `Media` share | CIFS, read-only (`tbase-ro`) | `/mnt/net/nas-music` | 22 TB | 9.9 TB | 13 TB | 45 % |
+| `sdb1` | 1 TB 2.5" HDD, USB 3, exFAT label `music_1TB`, UUID `1A2B-3C4D` | `/data/tbase` | 931.5 GiB | 5,974 MiB | 947,864 MiB | 1 % |
 
 The SD card uses an MBR (dos) partition table with two partitions: 512 MiB boot and the rest root. The
-1 TB drive passed its SMART health check (12,512 power-on hours, 0 reallocated sectors).
+1 TB drive passed its SMART health check.
 
 ### Breakdown of the 27,204 MiB on root
 
@@ -116,9 +115,9 @@ Trillium Base's existing `~/.local/...` layout):
   logs/               optional: persistent journal (117 MiB today, already small)
 ```
 
-The tbased drive registry (`storage.toml`) keeps drives by **filesystem UUID** (today `6B0F-5BBD` for the
+The tbased drive registry (`storage.toml`) keeps drives by **filesystem UUID** (today `1A2B-3C4D` for the
 1 TB drive). The Librarian's `library.yaml` gives each volume a stable **volume id**, `tier: hot|cold` and a
-role (master/mirror/staging). The two stay separate, as agreed in `shared-library-comics-plan.md`: tbased
+role (master/mirror/staging). The two stay separate: tbased
 binds a registered drive to a volume id but does not merge the keys. The knowledge graph in `/data/kg`
 stores volume id + relative path for each item, so it does not depend on where a volume is mounted and keeps
 working when the volume is unplugged or cold.
@@ -146,17 +145,17 @@ working when the volume is unplugged or cold.
 
 ## 3. How this matches ZPOD
 
-Sources on the Mac mini: `~/cb/projects/zpod/docs/STORAGE.md` (Pi OS image, M5 layout),
-`~/cb/projects/zpod/docs/AB-UPDATES.md` and `~/cb/projects/zpod/buildroot/board/zpod/genimage.cfg.in`
+Sources in the ZPOD repository: `docs/STORAGE.md` (Pi OS image, M5 layout),
+`docs/AB-UPDATES.md` and `buildroot/board/zpod/genimage.cfg.in`
 (Buildroot A/B image, branch `test8`).
 
-| | ZPOD Pi OS (M5) | ZPOD Buildroot A/B | Trillium Base pilab today | Trillium Base target |
+| | ZPOD Pi OS (M5) | ZPOD Buildroot A/B | Trillium Base lab unit today | Trillium Base target |
 |---|---|---|---|---|
 | Table | MBR, 3 partitions | MBR, 4 partitions | MBR, 2 partitions | MBR, 4 partitions on NVMe |
 | Boot | FAT32 512 MiB | FAT32 64 MB | FAT32 512 MiB | FAT32 512 MiB |
 | System | ext4, fixed (rootfs + 30 % + 512 MiB, at least 3 GiB) | squashfs A and B, 256 MB each, read-only | ext4, whole card, read-write | ext4 A and B, 12 GiB each |
 | Data | ext4 `zpoddata`, grown to the end of the card at first boot | ext4 `zpoddata` p4, rest of card, never written by an update | none (data sits in `/home/lab` on root; drives under `/data/tbase`) | ext4 `/data`, rest of the SSD |
-| Why ZPOD changed | on a 128 GB card the old layout put 120 GB of music on root | update the system without touching `/data` | pilab has the same problem: 8.4 GiB of music on root | same fix |
+| Why ZPOD changed | on a 128 GB card the old layout put 120 GB of music on root | update the system without touching `/data` | the lab unit has the same problem: 8.4 GiB of music on root | same fix |
 
 What to take from ZPOD:
 1. **Fixed small root, data on its own partition.** A full data partition cannot fill root, and the system
@@ -170,7 +169,7 @@ What to take from ZPOD:
    image. The 4-partition layout above leaves room for it without another repartition.
 
 Differences: ZPOD's squashfs systems are about 256 MB; Trillium Base runs Raspberry Pi OS with audio
-engines, so each system slot needs about 12 GiB. ZPOD's `/data` is on the SD card; for pilab it should be on
+engines, so each system slot needs about 12 GiB. ZPOD's `/data` is on the SD card; for the lab unit it should be on
 an SSD.
 
 ## 4. Upgrade options
@@ -184,7 +183,7 @@ before buying. Nothing was bought.
 | Raspberry Pi M.2 HAT+ (top) + NVMe 2230/2242 | HAT+ $12 list (Compact $15) | https://www.raspberrypi.com/products/m2-hat-plus/ | Possible but awkward. The HAT+ has a pass-through 40-pin header and uses only the ID pins (GPIO 0/1) plus power, but the Katana would have to stack above it, with a longer stacking header. The Katana is itself a stack of boards | One forum report of a DAC + M.2 HAT stack not starting turned out to be the power supply. The HAT+ ID EEPROM can clash with another HAT's EEPROM |
 | USB 3 SSD (ext4) | Samsung T7 500 GB about $110 | retailer listings | No effect on GPIO | No opening the stack. USB boot depends on the enclosure; some adapters (RTL9210, JMicron) are known to be unreliable. Shares a USB 3 controller with the 1 TB drive |
 | Official Raspberry Pi SSD 256/512 GB | $145 / $165 at PiShop US (Nov 2026), out of stock | https://www.raspberrypi.com/products/ssd/ | needs an adapter | Not recommended at current price and stock |
-| More RAM | Pi 5 16 GB board $385 (raised 2026-11-02) | https://www.raspberrypi.com/news/price-rises-for-some-16gb-raspberry-pi-products/ | n/a | **Not needed.** RAM is soldered; pilab already has 16 GB, 14 GiB available, zram swap unused |
+| More RAM | Pi 5 16 GB board $385 (raised 2026-11-02) | https://www.raspberrypi.com/news/price-rises-for-some-16gb-raspberry-pi-products/ | n/a | **Not needed.** RAM is soldered; the lab unit already has 16 GB, 14 GiB available, zram swap unused |
 | No purchase | $0 | | | Cleanup and moving data (section 6) frees about 15 GiB on root |
 
 ### RT kernel and NVMe boot
@@ -209,7 +208,7 @@ before buying. Nothing was bought.
 Each stage is separate and can be rolled back on its own. Stages 1-2 need no new hardware.
 
 **Stage 0. Baseline (read-only).** Save `df -BM`, `lsblk -f`, `du` of the paths in section 1 and a copy of
-`storage.toml`, `sources.toml` and `config.txt` to the Mac mini. Done for this plan.
+`storage.toml`, `sources.toml` and `config.txt` to another computer. Done for this plan.
 
 **Stage 1. Quick wins and moving bulk data (proposals in section 6).**
 1. Copy, do not move: `rsync -a "/home/lab/Music/" /data/tbase/media/music/`
@@ -286,11 +285,10 @@ Items 1-3 alone free about **7.1 GiB** (root free goes from 1.0 GiB to about 8.1
 
 ## Sources
 
-- ZPOD layouts: `~/cb/projects/zpod/docs/STORAGE.md`, `docs/AB-UPDATES.md`,
-  `buildroot/board/zpod/genimage.cfg.in` (Mac mini).
+- ZPOD repository: `docs/STORAGE.md`, `docs/AB-UPDATES.md`,
+  `buildroot/board/zpod/genimage.cfg.in`.
 - Trillium Base: `docs/storage.md`, `docs/library.md`, `docs/roadmap-base.md`, `docs/robustness.md`,
-  `rust/crates/tbase-core/src/storage.rs` (Mac mini checkout `~/cb/projects/pilab`).
-- Shared library and Comics: `/workspace/research/trillium-base/shared-library-comics-plan.md`.
+  `rust/crates/tbase-core/src/storage.rs`.
 - Hardware: Raspberry Pi M.2 HAT+ product page and brief (https://www.raspberrypi.com/products/m2-hat-plus/);
   Pimoroni NVMe Base (https://shop.pimoroni.com/products/nvme-base); Allo Katana manual pin table
   (https://www.manuallib.com/download/named/2f/allo-katana-user-manual.pdf); Raspberry Pi forum threads on

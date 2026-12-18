@@ -774,7 +774,7 @@ mod tests {
             assert!(is_protected(&[n], &[]), "{n}");
         }
         assert!(is_protected(&["spare", "5TB_01"], &[]), "any of the names");
-        assert!(!is_protected(&["4_1TB", "5TB_02", ""], &[]));
+        assert!(!is_protected(&["music_1TB", "5TB_02", ""], &[]));
         assert!(
             is_protected(&["Backup1"], &["backup1".to_string()]),
             "extra list"
