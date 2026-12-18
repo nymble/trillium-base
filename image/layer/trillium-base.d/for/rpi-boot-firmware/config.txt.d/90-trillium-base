@@ -3,6 +3,10 @@
 dtoverlay=allo-katana-dac-audio
 
 [pi5]
+# Trillium Base: turn the PCIe connector on. Only HAT+ boards are detected by themselves; NVMe
+# adapters without an ID EEPROM stay invisible without this line.
+dtparam=pciex1
+
 # Trillium Base: Trillium RT kernel 6.18.60-trillium-rt+ (kernel8_trillium.img, installed by the
 # layer from the staged .deb), beside the stock RT kernel (kernel8_rt.img, the rollback).
 # Rollback: kernel=kernel8_rt.img and delete the initramfs line (auto_initramfs loads

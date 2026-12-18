@@ -13,6 +13,7 @@ and installed as the default on the lab unit on 2026-12-08, with `nohz_full=3 rc
 | `cmdline-proposed.txt` | Kernel command-line additions for CPU 3 isolation (reference) |
 | `irq-affinity.sh` | Steers USB, network, NVMe and PCIe interrupts to CPUs 0-2 at boot (`irq-affinity.service`); never CPU 3 |
 | `cpu-isolation.sh` | Applies/reverts CPU 3 isolation: `cmdline.txt` (with backups) + boot service for IRQs, workqueues, kthreads |
+| `kernel-deb.sha256` | Checksum of the kernel package that goes into the image |
 | `build-deb.sh` | Build recipe: stock config + fragment → `.deb` packages (built 2026-12-08) |
 
 ## Running before 2026-12-08 (captured 2026-11-20; stock kernel)
@@ -64,9 +65,16 @@ sudo sh kernel/cpu-isolation.sh revert && sudo reboot   # undo
 
 The running kernel is a Debian package, so "reproduce" today means: pin
 `linux-image-rpi-v8-rt=1:6.18.60-1+rpt1` and keep `configs/` as the record. Building it
-from source means fetching the matching `raspberrypi/linux` commit. The package source
-(`apt source` from archive.raspberrypi.com) names it; that commit is **not yet pinned**
-here.
+from source means fetching the matching `raspberrypi/linux` commit, which the package source
+names in `debian/changelog`:
+
+    0b41724521c9adf5399409d02aece6c1df0a4432   (6.18.60, 2026-11-02)
+
+`build-deb.sh` fetches exactly that commit. The kernel on the reference unit was built from the same one:
+its package version is `6.18.60-g0b41724521c9-1`. Two builds of it do not give identical files, because the
+kernel build makes a new module signing key each time. The image therefore pins the package itself:
+`kernel-deb.sha256` holds the checksum of the `.deb` built on 2026-12-08, the one the reference unit runs, and
+`image/build.sh` refuses any other. After a rebuild, test the new package and update that file.
 
 ## Installing the Trillium kernel
 

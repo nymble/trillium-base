@@ -10,7 +10,7 @@
 #  mDNS discovery, first-boot tbase-xxxx hostname and pairing QR, BLE MIDI tool
 #  (Bluetooth off by default). Reproduces the core of BUILD.md without the
 #  desktop, AirPlay, music-library or lab extras (see docs/architecture).
-# X-Env-Layer-Version: 0.3.0
+# X-Env-Layer-Version: 0.4.0
 # X-Env-Layer-Requires: device-user-admin,openssh-server,systemd-net-min,rpi-boot-firmware,linux-base
 #
 # X-Env-VarPrefix: tbase

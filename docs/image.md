@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Trillium Base SD card image
 
-Version **0.3.0-beta.1** (beta recipe on `main`). One image for the reference build:
+Version **0.4.0-beta.5** (beta recipe). One image for the reference build:
 Raspberry Pi 5 with the Allo Katana DAC HAT (ES9038Q2M), booting from an SD card. Software
 is the product; the hardware is do-it-yourself (see `hardware/`).
 
@@ -11,9 +11,8 @@ The image is built from this repository with Raspberry Pi's
 contains no SSH keys, passwords, pairing tokens, Wi-Fi credentials or network details:
 every unit creates its own on first boot.
 
-**This tree has not had an image built from it.** Building, tagging, flashing or releasing
-an image still needs a separate owner approval. The version string stays `0.3.0-beta.1`
-until that approval. The recipe was merged from branch `image/v0.3.0-beta.1` and updated
+**Beta: not yet started on a Raspberry Pi.** Use a spare card. Building, tagging, flashing or releasing
+an image needs a separate owner approval each time. The recipe was merged from branch `image/v0.3.0-beta.1` and updated
 to current names (`tbased`, `tbasectl`, `tbase-bench`, `~/.config/trillium-base`,
 `/usr/share/trillium-base`, `/etc/avahi/services/tbase-console.service`).
 
@@ -26,7 +25,7 @@ lab unit; see the feature gap list in [architecture/README.md](./architecture/RE
 | --- | --- |
 | Base | Debian 13 trixie arm64 with the Raspberry Pi archive (rpi-image-gen `trixie-minbase`), systemd-networkd (DHCP on Ethernet), OpenSSH, avahi (mDNS) |
 | Kernel | Trillium RT kernel `6.18.60-trillium-rt+` (PREEMPT_RT, `NO_HZ_FULL`, NVMe built in) from the .deb of `kernel/build-deb.sh`, selected with `kernel=kernel8_trillium.img` and `initramfs initramfs8_trillium followkernel` under `[pi5]`. The stock RT kernel `linux-image-rpi-v8-rt` (`kernel8_rt.img`) stays installed as the rollback; `TBASE_KERNEL=stock` builds a stock-kernel variant |
-| Boot config | `dtparam=audio=off`, `dtoverlay=allo-katana-dac-audio` |
+| Boot config | `dtparam=audio=off`, `dtoverlay=allo-katana-dac-audio`, `dtparam=pciex1` (PCIe connector on, for NVMe adapters without a HAT+ ID EEPROM) |
 | CPU isolation | `isolcpus=managed_irq,domain,3 irqaffinity=0-2 nohz_full=3 rcu_nocbs=3 panic=10` on the kernel command line, `trillium-cpu-isolation.service` (moves IRQs, workqueues and kernel threads off CPU 3 at boot), `irq-affinity.service` (USB on CPU 2, network on CPU 1, NVMe and PCIe on CPU 0-2), `cpu-performance.service`, systemd `CPUAffinity=0-2`. Same as `kernel/cpu-isolation.sh apply`; `sudo trillium-cpu-isolation status` / `revert` work as on the lab unit |
 | Audio | PipeWire + WirePlumber + pipewire-jack/-pulse, 48 kHz, quantum 64 (min 32, max 1024); `audio` group rtprio 95 / memlock unlimited |
 | Trillium | `tbased` (Trillium Console on TCP 8410 + Trillium Synth) as a user service of `lab` started at boot (linger); `tbasectl` and its alias `trillium-base`; legacy aliases `pilabd` / `pilabctl`; AKWF wavetables (CC0) in `/usr/share/trillium-base/library/akwf`; `tbase-bench` (cyclictest per core) |
@@ -42,11 +41,11 @@ the WirePlumber DAC pin, network tools.
 
 ## Flash
 
-Do not flash a card until the owner has approved a build of this image.
+For the short version see [INSTALL.md](../INSTALL.md). Writing the card erases it.
 
-1. Download `trillium-base-0.3.0-beta.1.img.xz` and its `.sha256`, then check it:
+1. Download `trillium-base-0.4.0-beta.5.img.xz` and its `.sha256`, then check it:
 
-       shasum -a 256 -c trillium-base-0.3.0-beta.1.img.xz.sha256
+       shasum -a 256 -c trillium-base-0.4.0-beta.5.img.xz.sha256
 
 2. Write it with **Raspberry Pi Imager**: *Choose OS → Use custom* → the `.img.xz` file
    → your SD card (16 GB or larger). Imager may offer OS customisation: if you use it, set
@@ -135,17 +134,15 @@ overlay in `image/stage/`, runs rpi-image-gen (pinned in the script) with
 
 ## Known gaps in this beta
 
-- Not yet boot-tested on hardware: the earlier build was checked by mounting the image and
-  running the console without audio, not on a Pi 5 with the Katana. That check used the
-  pre-rename binaries; this merged recipe has not been built.
+- Not yet started on a Raspberry Pi 5. A build is checked by mounting the image: files, services, boot
+  settings, and that no keys or passwords are in it.
 - Single boot slot; no A/B updates, no signed images, no secure boot (roadmap).
 - Wi-Fi provisioning is not supported yet (Ethernet only).
 - The pairing QR is shown on HDMI and in the terminal only; the console Settings page QR is
   still planned.
-- The Trillium kernel .deb is not in the repository: build it with `kernel/build-deb.sh` (the
-  source commit is not yet pinned) and pass it as `TBASE_KERNEL_DEB`. The kernel install
-  step in the layer (`dpkg -i` in the image chroot, then copy to `kernel8_trillium.img` and
-  `initramfs8_trillium`) is **untested**: no image has been built with it.
+- The Trillium kernel .deb is not in the repository: build it with `kernel/build-deb.sh` (source
+  commit pinned; the package is pinned in `kernel/kernel-deb.sha256`) and pass it as `TBASE_KERNEL_DEB`. The same
+  kernel package runs on the lab unit; it has not been started from this image.
 - Features the lab unit has that this image does not: Music, Spoken, Radio, AirPlay,
   FluidSynth, the synth-lab tools, desktop/VNC, library drive and NAS mounts, DAC pin,
   network tools. Full list: [architecture/README.md](./architecture/README.md).
