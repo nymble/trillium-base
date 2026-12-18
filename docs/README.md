@@ -62,11 +62,13 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | Document | What it covers |
 |---|---|
 | [../AGENTS.md](../AGENTS.md) | Instructions for coding agents: approvals, where to build, running units, conventions |
+| [../INSTALL.md](../INSTALL.md) | **Install Trillium Base**: five steps from download to the console |
 | [../BUILD.md](../BUILD.md) | Rebuilding from a blank card |
 | [first-run.md](first-run.md) | First boot to first sound |
 | [image.md](image.md) | SD card image recipe |
 | [hardware.md](hardware.md) | Hardware and bill of materials: base and NVMe configurations, parts, stack, one image with hardware detection |
 | [install-and-first-boot.md](install-and-first-boot.md) | Install and first boot: image, SD card, first start, optional NVMe (`tbase-nvme`), verification, rollback |
+| [test/nvme-bench-bringup.md](test/nvme-bench-bringup.md) | Bring-up test plan for the headless NVMe bench (configuration C) |
 | [sd-lifecycle.md](sd-lifecycle.md) | SD card lifecycle: wear reduction, SD as rescue medium, health checks, backups, replacement |
 | [discovery.md](discovery.md) | mDNS records, audit, failure modes and fallbacks |
 | [library.md](library.md) | Library sources, tiers, roots and manifests |

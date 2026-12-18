@@ -35,7 +35,7 @@ clears source lockouts but not the per-code count, which is stored with the code
 | Settings › **New code** (`POST /api/v1/pair/code {"new": true}`) | Rotate | The old code stops working |
 | Settings › **Withdraw** (`DELETE /api/v1/pair/code`), `trillium-base pair --cancel` | Cancel | |
 | `GET /api/v1/pair/code`, `trillium-base pair --status` | Status | State, time left, failed attempts; never the code |
-| `trillium-base pair --qr`, HDMI at boot | Rotate | A fresh code each time |
+| `trillium-base pair --qr`, HDMI at boot | Rotate | A fresh code each time. Runs as the console's account, see [privilege separation](assurance/privilege-separation.md#command-line) |
 | New device: QR link `#pair=XXXX-XXXX` or the pairing box (`POST /api/v1/pair/redeem`) | Redeem | No token needed; 401 on a miss (after 0.7 s), 429 with `retry_after` when the address is locked out |
 
 ## Keys and secrets

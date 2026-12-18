@@ -64,6 +64,17 @@ These developer command-line paths are not reachable from the console. They are 
 * `scripts/install-console.sh`
 * `bin/tbase-nvme`
 
+## Command line
+
+`trillium-base pair` and `trillium-base update` work on the console's own files. When the console has been
+moved to `tbase`, they run again as `tbase` (`tbased/src/console_account.rs`): through `sudo -u tbase` for a login
+account, through `runuser` for root. They use `tbase`'s copy of the program, which is never run as root.
+An account without sudo rights gets an error and no code. The other commands use the HTTP API with the
+console's current token, read the same way. After a rollback everything runs as `lab` again.
+
+The boot QR service runs as `lab`, so it needs `lab`'s passwordless sudo. If that rule is
+removed (see below), give `lab` a rule for this one command or change the service first.
+
 ## Hardened console unit
 
 `tbase-privd provision` renders the unit as Rust code (`provision::console_unit`), so it is
