@@ -3,6 +3,11 @@
 # First boot: run the console as the unprivileged account tbase (privilege separation,
 # docs/assurance/privilege-separation.md). Runs once; the routine is idempotent and
 # records what it did in /var/lib/tbase-priv/provision.json.
+#
+# It runs after multi-user.target, so its "Finished" line is often the last boot message on
+# HDMI, written over the pairing QR shown earlier. ExecStartPost shows the QR again (from the
+# console's new account) so the screen ends on it. --no-block: the QR service must not be
+# ordered after this one (that would be an ordering cycle through multi-user.target).
 [Unit]
 Description=Trillium Base: run the console unprivileged (privilege separation)
 After=multi-user.target user@1000.service
@@ -13,7 +18,10 @@ ConditionPathExists=/usr/local/libexec/trillium-base/tbase-privd
 [Service]
 Type=oneshot
 ExecStart=/usr/local/libexec/trillium-base/tbase-privd provision --apply --from-user lab
+ExecStartPost=-/usr/bin/systemctl --no-block restart trillium-pair-qr.service
 RemainAfterExit=yes
+# Never block the end of boot: apply waits at most about 3 minutes for the console.
+TimeoutStartSec=5min
 
 [Install]
 WantedBy=multi-user.target
