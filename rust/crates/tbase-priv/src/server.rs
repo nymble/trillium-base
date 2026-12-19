@@ -376,6 +376,14 @@ pub fn dispatch(peer: &Peer, env: &Envelope) -> Value {
         Request::InstallStatus => crate::install::status(),
         Request::InstallCancel => crate::install::cancel(),
         Request::InstallRestart => crate::install::restart(),
+        Request::SystemUpdateCheck { allow_downgrade } => crate::sysupdate::check(*allow_downgrade),
+        Request::SystemUpdateApply {
+            version,
+            sha256,
+            allow_downgrade,
+        } => crate::sysupdate::apply(version, sha256, *allow_downgrade),
+        Request::SystemUpdateStatus => crate::sysupdate::status(),
+        Request::SystemUpdateTry => crate::sysupdate::try_now(),
     }
 }
 

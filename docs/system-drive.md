@@ -42,7 +42,7 @@ requests name a drive by this id, never by a `/dev` path. The serial number itse
 | Health warning | Any critical warning bit except read-only, 90 % or more of rated life used, media errors, 70 °C or hotter, or no SMART report |
 | Not usable | SMART says failing, the drive is read-only, the link is down, it is mounted, or it is smaller than the layout |
 
-The layout used for the size check is the A/B layout: 64 MiB config, two 256 MiB boot partitions, two
+The layout used for the size check is the A/B layout: 64 MiB config, two 512 MiB boot partitions (the size of the release image's own boot partition), two
 10 GiB system slots and at least 4 GiB of `/data`, so a drive needs about 25 GiB.
 
 When an NVMe drive could be installed on, the report also lists the bootloader changes an install would
@@ -98,7 +98,7 @@ deadline (an hour for the copy, five minutes for the rest).
 | Partition | Label | Size | For |
 | --- | --- | --- | --- |
 | p1 | TBCONFIG (FAT) | 64 MiB | `autoboot.txt`: which slot starts |
-| p2, p3 | TBBOOTA, TBBOOTB (FAT) | 256 MiB each | kernel, `config.txt`, `cmdline.txt` per slot |
+| p2, p3 | TBBOOTA, TBBOOTB (FAT) | 512 MiB each | kernel, `config.txt`, `cmdline.txt` per slot |
 | p4, p5 | tbase-rootA, tbase-rootB (ext4) | 10 GiB each | the system, slot A and slot B |
 | p6 | tbase-data (ext4) | the rest | `/data`: what the unit writes |
 

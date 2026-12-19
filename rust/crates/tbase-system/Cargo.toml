@@ -13,6 +13,9 @@ rust-version.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
+# Signed system releases (src/release.rs), the same check as the app updater.
+minisign-verify = "0.2"
+semver = "1"
 
 [lints]
 workspace = true
