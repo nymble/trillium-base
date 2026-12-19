@@ -29,6 +29,7 @@ pub mod record;
 pub mod scan;
 pub mod tables;
 pub mod time;
+pub mod view;
 
 pub use copies::{CopyEvent, CopyLedger, CopyState, HoldingRow};
 pub use library::{LibraryRecord, LibraryRole};
@@ -38,3 +39,6 @@ pub use scan::{scan_pods, FoundPod, PodScan};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod view_tests;
