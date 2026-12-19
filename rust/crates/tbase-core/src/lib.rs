@@ -4,10 +4,12 @@
 
 pub mod apps;
 pub mod authz;
+pub mod cve_gate;
 pub mod devices;
 pub mod drivetest;
 pub mod firstrun;
 pub mod glob;
+pub mod hardening;
 pub mod input;
 pub mod legacy;
 pub mod midi_router;

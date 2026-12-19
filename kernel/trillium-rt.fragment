@@ -26,3 +26,54 @@ CONFIG_MODULE_SIG_SHA512=y
 # Keep the config readable from the running kernel (stock has it as a module).
 CONFIG_IKCONFIG=y
 CONFIG_IKCONFIG_PROC=y
+
+# ---- Hardening deltas (phase 1, proposed 2026-12-18; not built or booted yet) ----
+# Low or no runtime cost: compile-time checks or allocator metadata. Each still goes
+# through the real-time acceptance gate below before it becomes the default kernel.
+
+# Bounds-check common fortified library functions (memcpy, strcpy, ...) at compile time
+# and run time.
+CONFIG_FORTIFY_SOURCE=y
+# Check copy_to_user/copy_from_user sizes against the object sizes.
+CONFIG_HARDENED_USERCOPY=y
+# Randomize and protect slab freelists, which makes heap exploitation harder.
+CONFIG_SLAB_FREELIST_RANDOM=y
+CONFIG_SLAB_FREELIST_HARDENED=y
+# Randomize the page allocator freelists.
+CONFIG_SHUFFLE_PAGE_ALLOCATOR=y
+# Detect list corruption.
+CONFIG_LIST_HARDENED=y
+CONFIG_BUG_ON_DATA_CORRUPTION=y
+# Restrict /dev/mem to memory-mapped I/O ranges only.
+CONFIG_STRICT_DEVMEM=y
+
+# Unprivileged sandboxing for services and pods (used through systemd or directly).
+CONFIG_SECURITY_LANDLOCK=y
+# ptrace restrictions (kernel.yama.ptrace_scope).
+CONFIG_SECURITY_YAMA=y
+# AppArmor is built in the stock config but not enabled. Enable Landlock, Yama and
+# AppArmor at boot with this kernel command line addition:
+#   lsm=landlock,yama,apparmor,capability
+
+# No 32-bit user space on the appliance.
+# CONFIG_COMPAT is not set
+
+# Kept on purpose (do not disable in hardening passes):
+#   CONFIG_PREEMPT_RT=y        real-time audio
+#   CONFIG_IP_MULTICAST=y      mDNS, AirPlay, AES67/SAP discovery
+#   CONFIG_SND_USB_AUDIO=m     USB audio interfaces and measurement microphones
+#   CONFIG_VFAT_FS, CONFIG_EXFAT_FS   boot partition and external drives
+#   CONFIG_CIFS=m              read-only NAS music share
+#   Bluetooth and Wi-Fi stay modules; Bluetooth is blacklisted at run time unless
+#   BLE MIDI is enabled (see tbase_core::hardening).
+
+# Benchmark first, not enabled here:
+#   CONFIG_INIT_ON_ALLOC_DEFAULT_ON / CONFIG_INIT_ON_FREE_DEFAULT_ON
+#     zero every allocation and free; measure cyclictest, xruns and CPU load first.
+#   CONFIG_SHADOW_CALL_STACK   small cost on arm64; measure before enabling.
+#   CONFIG_CFI_CLANG           needs a Clang build of the kernel; a later change.
+#
+# Real-time acceptance gate for any kernel candidate, same unit and same quantum (64):
+#   cyclictest max on CPU 3, xruns, DAC ring fill, MIDI-to-synth latency and AES67
+#   round trip must stay within the targets in docs/assurance/performance-realtime.md.
+#   Keep the stock RT kernel as rollback (kernel=kernel8_rt.img).

@@ -25,6 +25,7 @@
 //! tbasectl net [status | show | ptp | mode [airplay|multi-device] | discover | off | set FILE|-]   network audio and unit mode
 //! tbasectl storage [list | add | eject | attach | check | repair | rename | set | forget | ignore]   drives (docs/storage.md)
 //! tbasectl update [status | check | apply | rollback | auto] [--source URL [--allow-http]]   signed app updates (docs/updates.md)
+//! tbasectl security [status | dry-run | render | updates | gate] [--json] [--ble-midi on|off]   hardening drift, pending security updates, CVE gate files (read-only)
 //! tbasectl eq [status | show ID | setup SPEAKER | on|off ID | band ID add|set|rm ... | delay|invert|trim ID V | import|export ID | check ID | tap | mic | cal | measure ... | measurements]   Output chain and speaker measurement (docs/eq.md)
 //! tbasectl music [status | scan | sources | albums | search TEXT | play KIND ID | queue | pause | next | vol N ...]
 //! ```
@@ -52,6 +53,8 @@ mod flash;
 mod music_cli;
 #[path = "../net.rs"]
 mod net;
+#[path = "../security_cli.rs"]
+mod security_cli;
 #[path = "../storage_cli.rs"]
 mod storage_cli;
 #[path = "../update_cli.rs"]
@@ -406,6 +409,14 @@ fn main() {
                 Some(format!("{{\"timeout_s\":60,\"rehearse\":{rehearse}}}")),
                 75,
             ))
+        }
+        ["security", rest @ ..] => {
+            if let Err(e) =
+                security_cli::run(&rest.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+            {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
         }
         ["apps", rest @ ..] => {
             if let Err(e) = apps_cli::run(rest) {
