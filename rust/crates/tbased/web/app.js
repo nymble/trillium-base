@@ -2264,7 +2264,7 @@ async function renderSettingsBase() {
       <details class="zraw"><summary class="muted small">What the verdicts mean</summary>
         <div class="muted small">
           <p><b>Ready to install</b>: big enough for two system slots and /data, healthy, PCIe link at full speed. <b>Works, slow link</b>: usable, but the link runs below 5 GT/s; check the ribbon cable. <b>Health warning</b>: SMART reports wear, errors or heat, or gave no answer. <b>Not usable</b>: failing, read-only, too small, link down, or in use.</p>
-          <p>Installing the system on a drive is not available yet; this card shows what the installer will check. Command line: <code>trillium-base system drives [--json]</code>. Help: docs/system-drive.md.</p>
+          <p><b>Install the system here…</b> appears under a drive that can take the system. It shows the plan, asks you to type ERASE, then to press the power button once. Command line: <code>trillium-base system drives [--json]</code> and <code>trillium-base system install DRIVE_ID</code>. Help: docs/system-drive.md.</p>
         </div>
       </details>
     </div>
