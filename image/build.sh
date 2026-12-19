@@ -42,7 +42,10 @@ KERNEL=${TBASE_KERNEL:-trillium}
 case "$KERNEL" in
     trillium)
         KDEB=${TBASE_KERNEL_DEB:?set TBASE_KERNEL_DEB to the trillium linux-image .deb (kernel/build-deb.sh), or TBASE_KERNEL=stock}
-        [ -f "$KDEB" ] || { echo "build.sh: no such file: $KDEB" >&2; exit 1; } ;;
+        [ -f "$KDEB" ] || { echo "build.sh: no such file: $KDEB" >&2; exit 1; }
+        # Only the kernel package pinned in kernel/kernel-deb.sha256 goes into an image.
+        KSUM=$(sha256sum "$KDEB" | cut -d' ' -f1)
+        grep -q "^$KSUM  " "$REPO/kernel/kernel-deb.sha256" || { echo "build.sh: $KDEB is not the pinned kernel ($KSUM); see kernel/README.md" >&2; exit 1; } ;;
     stock) ;;
     *) echo "build.sh: TBASE_KERNEL must be trillium or stock" >&2; exit 1 ;;
 esac
