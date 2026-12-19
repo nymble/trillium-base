@@ -22,6 +22,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
   standard 4-module quiet zone when the screen has room (1080p), falling back to the compact form
   on small screens. The compact form with a 2-module margin was not read by an iPhone (2026-12-19).
   Not yet tested on the Pi.
+- **Record no longer starts a silent take by itself.** With the player stopped and no input armed,
+  Record now asks first ("Nothing to record") and offers *Record the synth anyway*; the API refuses
+  `from: auto` in that case unless `allow_missing` or `from: synth` is given. On the first hardware
+  run a take recorded silence until stopped. Tested with unit tests only.
 - The music watchdog no longer restarts a player that is not installed (it failed every 2 minutes
   on images without MPD).
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is

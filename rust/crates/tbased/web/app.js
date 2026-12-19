@@ -500,6 +500,10 @@ async function recPost(on) {
   try { return await post("/record", { on }); }
   catch (e) {
     const msg = String((e && e.message) || e);
+    if (/nothing to record/.test(msg)) {
+      if (!(await ask("Nothing to record", "The player is stopped and no input is armed, so the take would hold only the synth (silence unless you play it). Start playback or arm an input on Signals first, or record the synth anyway.", "Record the synth anyway"))) return null;
+      return post("/record", { on, from: "synth" });
+    }
     if (!/not attached to/.test(msg)) throw e;
     if (!(await ask("Armed input not attached", esc(msg), "Record anyway"))) return null;
     return post("/record", { on, allow_missing: true });
