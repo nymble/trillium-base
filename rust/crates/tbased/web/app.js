@@ -2257,6 +2257,17 @@ async function renderSettingsBase() {
         </div>
       </details>
     </div>
+    <div class="card" id="sysd-card">
+      <div class="card-head"><h3>System drive</h3><span class="spacer"></span><button class="btn small ghost" id="sysd-refresh">Check again</button></div>
+      <div class="muted small">Where this unit started from, how its bootloader is set up, and whether an attached NVMe drive is fit to hold the system. Read-only: nothing here changes a drive.</div>
+      <div id="sysd-body" style="margin-top:12px"><div class="muted small">Loading…</div></div>
+      <details class="zraw"><summary class="muted small">What the verdicts mean</summary>
+        <div class="muted small">
+          <p><b>Ready to install</b>: big enough for two system slots and /data, healthy, PCIe link at full speed. <b>Works, slow link</b>: usable, but the link runs below 5 GT/s; check the ribbon cable. <b>Health warning</b>: SMART reports wear, errors or heat, or gave no answer. <b>Not usable</b>: failing, read-only, too small, link down, or in use.</p>
+          <p>Installing the system on a drive is not available yet; this card shows what the installer will check. Command line: <code>trillium-base system drives [--json]</code>. Help: docs/system-drive.md.</p>
+        </div>
+      </details>
+    </div>
     <div class="card" id="drv-card">
       <div class="card-head"><h3>Drives</h3><span class="spacer"></span><label class="row tight muted small" title="After Eject, power the drive's USB port off so it spins down"><input type="checkbox" id="drv-poweroff" checked> power off after Eject</label></div>
       <div class="muted small">USB drives for the library, staging, archives and recordings. A registered drive is checked and mounted when you plug it in. Use <b>Eject</b> before unplugging; its library items stay listed (marked offline) until it is back.</div>
@@ -2286,6 +2297,8 @@ async function renderSettingsBase() {
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
   renderNetAudio();
   renderUpdates();
+  renderSystemDrive();
+  $("#sysd-refresh").addEventListener("click", renderSystemDrive);
   renderDrives();
   renderDriveTest();
   const modeHelp = () => { const el = $("#sys-profile-help"); if (el) el.textContent = $("#sys-profile").value === "multi-device" ? "Multi-device: units share a clock over PTP, AirPlay 2 receive stops, and Energy-Efficient Ethernet is switched off on eth0. That can drop the network link for a few seconds." : "AirPlay (default): phones and Macs can play to this unit; the shared clock is off; Energy-Efficient Ethernet is left as negotiated (or turned back on if this unit switched it off)."; };
@@ -2320,6 +2333,43 @@ async function renderSettingsBase() {
 }
 
 // ------------------------------------------------------------------ drives (Settings card)
+const SYSD_MEDIUM = { sd: "SD card", nvme: "NVMe drive", usb: "USB drive", other: "Disk" };
+const SYSD_VERDICT = { ready: ["ok", "ready to install"], slow_link: ["caution", "works, slow link"], health_warning: ["caution", "health warning"], not_usable: ["clip", "not usable"], system: ["ok", "running system"] };
+const sysdGiB = (b) => b == null ? "—" : (b >= 1024 ** 4 ? (b / 1024 ** 4).toFixed(1) + " TiB" : (b / 1024 ** 3).toFixed(b >= 10 * 1024 ** 3 ? 0 : 1) + " GiB");
+async function renderSystemDrive() {
+  const box = $("#sysd-body"); if (!box) return;
+  const btn = $("#sysd-refresh"); if (btn) btn.disabled = true;
+  let r;
+  try { r = await get("/system/drives"); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message || e)}</div>`; if (btn) btn.disabled = false; return; }
+  if (btn) btn.disabled = false;
+  if (!$("#sysd-body")) return;
+  const b = r.boot || {}, bl = r.bootloader || {};
+  const started = b.disk ? `${SYSD_MEDIUM[b.medium] || "Disk"} (${b.disk})${b.partition ? `, boot partition ${b.partition}` : ""}${b.tryboot ? ", trial boot" : ""}` : "unknown";
+  const order = bl.boot_order ? `${bl.boot_order} (${(bl.boot_order_sources || []).map((x) => SYSD_MEDIUM[x] || x).join(", ")})` : "unknown";
+  const drive = (d) => {
+    const v = SYSD_VERDICT[(d.verdict || {}).state];
+    const h = d.health;
+    const health = h ? [h.passed === false ? "FAILING" : h.passed ? "passed" : null, h.temperature_c != null ? `${h.temperature_c} °C` : null, h.percentage_used != null ? `${h.percentage_used}% of rated life used` : null, `${h.media_errors} media errors`].filter(Boolean).join(" · ") : (d.medium === "nvme" ? "no report" : "");
+    const parts = (d.partitions || []).map((p) => `${esc(p.name)} ${sysdGiB(p.size_bytes)} ${esc(p.fstype || "")} ${esc(p.label || "")}${(p.mounts || []).length ? ` on <span class="mono">${esc(p.mounts.join(", "))}</span>` : ""}`).join("<br>");
+    return `<div class="sysd-drive" style="border-top:1px solid var(--line,#333);padding:10px 0">
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(SYSD_MEDIUM[d.medium] || "Disk")}</b><span class="muted small">${esc(d.model || d.name)} · ${sysdGiB(d.size_bytes)}</span>${v ? `<span class="badge ${v[0]}">${v[1]}</span>` : ""}<span class="spacer"></span><span class="muted small mono">${esc(d.name)}</span></div>
+      ${(d.verdict && d.verdict.reasons || []).length ? `<ul class="small" style="margin:6px 0 0 18px;padding:0">${d.verdict.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <div class="kv" style="margin-top:6px">
+        ${d.link ? `<span class="k">PCIe link</span><span class="v small">${d.link.speed_gts} GT/s x${d.link.width}${d.link.max_speed_gts ? ` (up to ${d.link.max_speed_gts} GT/s x${d.link.max_width || "?"})` : ""}</span>` : ""}
+        ${health ? `<span class="k">Health</span><span class="v small">${esc(health)}</span>` : ""}
+        ${h && h.written_bytes != null ? `<span class="k">Written</span><span class="v small">${sysdGiB(h.written_bytes)}${h.power_on_hours != null ? ` · ${h.power_on_hours} hours on` : ""}</span>` : ""}
+        <span class="k">Partitions</span><span class="v small">${parts || "none"}</span>
+      </div></div>`;
+  };
+  box.innerHTML = `<div class="kv">
+      <span class="k">Started from</span><span class="v small">${esc(started)}</span>
+      <span class="k">Bootloader</span><span class="v small">${esc(bl.version || "version unknown")}</span>
+      <span class="k">Start-up order</span><span class="v small">${esc(order)}</span>
+      <span class="k">PCIE_PROBE</span><span class="v small">${bl.pcie_probe === true ? "on" : bl.pcie_probe === false ? "off" : "not set"}</span>
+    </div>
+    ${(r.drives || []).map(drive).join("") || `<div class="muted small">No drives found.</div>`}
+    ${(r.setup_needs || []).length ? `<div class="lbl" style="margin-top:12px">Installing on NVMe would also</div><ul class="small" style="margin:4px 0 0 18px;padding:0">${r.setup_needs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`;
+}
 const drvGB = (b) => b == null ? "—" : (b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(1) + " GB");
 const drvCls = (st) => ({ online: "ok", "read-only-fallback": "caution", checking: "caution", ejecting: "caution", ejected: "off", offline: "off", removed: "err", error: "err", foreign: "caution", idle: "off" }[st] || "off");
 let drvTimer;

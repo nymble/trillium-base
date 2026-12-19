@@ -8,6 +8,7 @@
 //! tbasectl pair --qr            one-time pairing code (5 min, single use) as a QR code + URL
 //! tbasectl pair --status | --cancel   pairing-code state (never the code) | withdraw it
 //! tbasectl status               engine and machine status
+//! tbasectl system drives [--json]   system disks: boot source, bootloader, NVMe link and health (docs/system-drive.md)
 //! tbasectl note NOTE [VEL] [SECONDS]   play a test note through the console port
 //! tbasectl gain DB              set the master level (capped at -6 dBFS)
 //! tbasectl run on|off           fade the synth in or out
@@ -236,6 +237,29 @@ fn out(r: Result<String, String>) {
     }
 }
 
+/// `trillium-base system drives`: the read-only system drive report. SMART can take a few
+/// seconds per drive, so this waits longer than other calls.
+fn system_drives(as_json: bool) {
+    let body = match http_timeout("GET", "/system/drives", None, 90) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+    if as_json {
+        println!("{body}");
+        return;
+    }
+    match serde_json::from_str::<tbase_system::SystemReport>(&body) {
+        Ok(r) => print!("{}", tbase_system::text::summary(&r)),
+        Err(e) => {
+            eprintln!("unexpected answer from the console ({e}): {body}");
+            std::process::exit(1);
+        }
+    }
+}
+
 fn main() {
     // Exit quietly when piped into head and the like, instead of panicking on EPIPE.
     unsafe {
@@ -273,6 +297,7 @@ fn main() {
         }
         ["status"] => out(http("GET", "/status", None)),
         ["system"] => out(http("GET", "/system", None)),
+        ["system", "drives", rest @ ..] => system_drives(rest.contains(&"--json")),
         ["note", n, rest @ ..] => {
             let note: u8 = n.parse().unwrap_or(69).min(127);
             let vel: u8 = rest
@@ -525,7 +550,7 @@ fn main() {
         )),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | system drives [--json] | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
             std::process::exit(2);
         }
     }
