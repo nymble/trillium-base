@@ -75,6 +75,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [library.md](library.md) | Library sources, tiers, roots and manifests |
 | [storage.md](storage.md) | Drives |
 | [system-drive.md](system-drive.md) | System drive report: boot source, bootloader, NVMe link and health, install verdict |
+| [system-updates.md](system-updates.md) | A/B system updates: signed release, write the idle slot, trial start, commit |
 | [drivetest.md](drivetest.md) | Drive tests with human prompts (unplug, failed check, repair, file systems) |
 | [updates.md](updates.md) | Application updates |
 | [release-notes.md](release-notes.md) | Release notes |

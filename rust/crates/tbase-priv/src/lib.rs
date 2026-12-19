@@ -21,6 +21,7 @@ pub mod install;
 pub mod presence;
 pub mod provision;
 pub mod server;
+pub mod sysupdate;
 
 use serde::{Deserialize, Serialize};
 
@@ -96,6 +97,24 @@ pub enum Request {
     InstallCancel,
     /// Restart the unit after a finished install (onto the NVMe drive).
     InstallRestart,
+    /// Verify the system release placed in the update inbox (signature, image, version, A/B
+    /// layout) and say what an update would do. Writes no slot.
+    SystemUpdateCheck {
+        #[serde(default)]
+        allow_downgrade: bool,
+    },
+    /// Write the checked release (named by version and image sha256) into the idle slot.
+    SystemUpdateApply {
+        version: String,
+        sha256: String,
+        #[serde(default)]
+        allow_downgrade: bool,
+    },
+    /// The update's progress, the running version and slot.
+    SystemUpdateStatus,
+    /// Restart once into the slot just written; it becomes the normal start only if the
+    /// console comes up there.
+    SystemUpdateTry,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -325,7 +344,26 @@ impl Request {
             | Request::SystemInspect
             | Request::InstallStatus
             | Request::InstallCancel
-            | Request::InstallRestart => Ok(()),
+            | Request::InstallRestart
+            | Request::SystemUpdateCheck { .. }
+            | Request::SystemUpdateStatus
+            | Request::SystemUpdateTry => Ok(()),
+            Request::SystemUpdateApply {
+                version, sha256, ..
+            } => {
+                let version_ok = !version.is_empty()
+                    && version.len() <= 64
+                    && version
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b));
+                if !version_ok {
+                    bad("version")
+                } else if !valid_plan_hash(sha256) {
+                    bad("image sha256")
+                } else {
+                    Ok(())
+                }
+            }
             Request::InstallPlan { drive_id } => {
                 if valid_drive_id(drive_id) {
                     Ok(())

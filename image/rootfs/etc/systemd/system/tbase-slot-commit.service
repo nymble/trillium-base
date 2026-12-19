@@ -1,0 +1,17 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Trillium Base image: after a trial start of a new system slot, make it the normal start once
+# the console answers with the new version; otherwise restart into the old slot. Does nothing
+# on an ordinary start or on a system without A/B slots (docs/system-updates.md).
+[Unit]
+Description=Trillium Base: commit a healthy trial system slot
+After=multi-user.target tbased.service
+ConditionPathExists=/usr/local/libexec/trillium-base/tbase-privd
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/trillium-base/tbase-privd slot-commit
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

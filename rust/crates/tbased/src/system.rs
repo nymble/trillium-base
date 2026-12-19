@@ -50,6 +50,26 @@ pub const ENDPOINTS: &[(&str, &str, &str)] = &[
         "/api/v1/system/install/restart",
         "Restart onto the NVMe drive after a finished install",
     ),
+    (
+        "GET",
+        "/api/v1/system/update/status",
+        "A/B system update: running version and slot, and the progress of an update",
+    ),
+    (
+        "POST",
+        "/api/v1/system/update/check",
+        "Verify the signed system release in the update inbox {allow_downgrade}; writes no slot",
+    ),
+    (
+        "POST",
+        "/api/v1/system/update/apply",
+        "Write the checked release {version, sha256} into the idle slot",
+    ),
+    (
+        "POST",
+        "/api/v1/system/update/try",
+        "Restart once into the slot just written; it becomes the normal start only if the console comes up there",
+    ),
 ];
 
 type R = Result<Json<Value>, (StatusCode, Json<Value>)>;
@@ -153,6 +173,50 @@ async fn install_restart() -> R {
     install(Capability::Update, Request::InstallRestart).await
 }
 
+#[derive(Deserialize)]
+struct CheckBody {
+    #[serde(default)]
+    allow_downgrade: bool,
+}
+
+#[derive(Deserialize)]
+struct ApplyBody {
+    version: String,
+    sha256: String,
+    #[serde(default)]
+    allow_downgrade: bool,
+}
+
+async fn update_status() -> R {
+    install(Capability::View, Request::SystemUpdateStatus).await
+}
+
+async fn update_check(Json(b): Json<CheckBody>) -> R {
+    install(
+        Capability::Update,
+        Request::SystemUpdateCheck {
+            allow_downgrade: b.allow_downgrade,
+        },
+    )
+    .await
+}
+
+async fn update_apply(Json(b): Json<ApplyBody>) -> R {
+    install(
+        Capability::Update,
+        Request::SystemUpdateApply {
+            version: b.version,
+            sha256: b.sha256,
+            allow_downgrade: b.allow_downgrade,
+        },
+    )
+    .await
+}
+
+async fn update_try() -> R {
+    install(Capability::Update, Request::SystemUpdateTry).await
+}
+
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/system/drives", get(drives))
@@ -161,4 +225,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/system/install/status", get(install_status))
         .route("/system/install/cancel", post(install_cancel))
         .route("/system/install/restart", post(install_restart))
+        .route("/system/update/status", get(update_status))
+        .route("/system/update/check", post(update_check))
+        .route("/system/update/apply", post(update_apply))
+        .route("/system/update/try", post(update_try))
 }
