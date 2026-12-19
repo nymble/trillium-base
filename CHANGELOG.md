@@ -18,6 +18,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
   percent bar every 2 s; the install shows "step N of 10", minutes so far and an overall bar.
   Tested with unit tests only. The install and update panels keep asking while the console restarts
   for the final copy, instead of freezing before *Restart now* (seen on the first hardware install).
+- **Boot pairing QR easier to scan.** The HDMI code now uses square two-cell modules and the
+  standard 4-module quiet zone when the screen has room (1080p), falling back to the compact form
+  on small screens. The compact form with a 2-module margin was not read by an iPhone (2026-12-19).
+  Not yet tested on the Pi.
 - The music watchdog no longer restarts a player that is not installed (it failed every 2 minutes
   on images without MPD).
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is
