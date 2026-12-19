@@ -26,6 +26,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
   Record now asks first ("Nothing to record") and offers *Record the synth anyway*; the API refuses
   `from: auto` in that case unless `allow_missing` or `from: synth` is given. On the first hardware
   run a take recorded silence until stopped. Tested with unit tests only.
+- **Services that are not in the image say so.** AirPlay, Faust web controls, SuperCollider and VNC
+  are add-ons the slim image leaves out; their switches could only fail. The Services card now
+  shows "not installed" for a service whose programs are missing, and the API refuses to start it
+  with that reason. Tested with unit tests only.
 - The music watchdog no longer restarts a player that is not installed (it failed every 2 minutes
   on images without MPD).
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is

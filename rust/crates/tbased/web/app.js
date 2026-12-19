@@ -745,7 +745,9 @@ function renderOverview() {
       <td><span class="dot ${x.active ? "ok" : ""}" style="display:inline-block;margin-right:8px"></span>${esc(x.name)}</td>
       <td class="muted small">${esc(x.ports)}</td>
       <td><span class="badge ${x.severity}" title="${esc(x.risk)}">${x.severity}</span></td>
-      <td style="text-align:right">${x.control === "console"
+      <td style="text-align:right">${x.installed === false
+        ? `<span class="muted small" title="${esc(x.how)}">not installed</span>`
+        : x.control === "console"
         ? `<label class="switch" title="${esc(x.risk)}"><input type="checkbox" data-svc="${x.id}" ${x.active ? "checked" : ""}><span></span></label>`
         : x.id === "tbase-console" ? `<span class="muted small" title="${esc(x.how)}">on · access path</span>`
         : `<span class="muted small mono" title="${esc(x.how)}">${x.active ? "on" : "off"}</span>`}</td>
