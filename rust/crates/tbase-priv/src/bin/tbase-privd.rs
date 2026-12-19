@@ -7,6 +7,9 @@
 //!   tbase-privd provision [--apply|--rollback|--status] [--from-user NAME] [--bin-dir DIR]
 //!   tbase-privd units                       print the unit files provisioning writes
 //!   tbase-privd install-job PLAN            run an armed NVMe install (only as tbase-install.service)
+//!   tbase-privd system-update-job           write a checked system release into the idle slot
+//!   tbase-privd system-update-stage DIR     (root) put a system release from DIR into the update inbox
+//!   tbase-privd slot-commit                 at start: commit a healthy trial slot (tbase-slot-commit.service)
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -14,7 +17,7 @@ use std::time::Duration;
 use tbase_priv::{client, provision, server, Request};
 
 fn usage() -> ! {
-    eprintln!("usage: tbase-privd serve | call '<request json>' [--principal P] | provision [--apply|--rollback|--status] [--from-user NAME] [--bin-dir DIR] | units | install-job PLAN");
+    eprintln!("usage: tbase-privd serve | call '<request json>' [--principal P] | provision [--apply|--rollback|--status] [--from-user NAME] [--bin-dir DIR] | units | install-job PLAN | system-update-job | system-update-stage DIR | slot-commit");
     std::process::exit(2)
 }
 
@@ -34,6 +37,18 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("system-update-job") => std::process::exit(tbase_priv::sysupdate::job_main()),
+        Some("system-update-stage") => {
+            let Some(d) = args.get(1) else { usage() };
+            match tbase_priv::sysupdate::stage_from(d) {
+                Ok(m) => println!("{m}"),
+                Err(e) => {
+                    eprintln!("tbase-privd: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("slot-commit") => std::process::exit(tbase_priv::sysupdate::commit_at_boot()),
         Some("install-job") => {
             let Some(p) = args.get(1) else { usage() };
             std::process::exit(tbase_priv::install::job_main(p));

@@ -64,6 +64,8 @@ mmdebstrap:
     # tbase-nvme (bin/tbase-nvme): partition, copy the system, switch the boot order
     - rsync
     - fdisk
+    # A/B system updates: decompress a signed release image into the idle slot
+    - xz-utils
     - rpi-eeprom
     # Bluetooth (BLE MIDI); off by default
     - bluez
@@ -111,7 +113,7 @@ mmdebstrap:
         printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/%s\n' "$U" "$h" > "$1/etc/sudoers.d/$h"
         chmod 0440 "$1/etc/sudoers.d/$h"
       done
-    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation irq-affinity tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth tbase-privsep
+    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation irq-affinity tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth tbase-privsep tbase-slot-commit
     - |-
       set -eu
       # Bluetooth stays off until asked for (trillium-ble-midi powers it on).
@@ -135,6 +137,9 @@ mmdebstrap:
         test -s "$1/boot/firmware/initramfs8_trillium"
       fi
       test -x "$1/usr/local/bin/tbase-nvme"
+      # A/B updates: the trial-commit unit is enabled.
+      test -L "$1/etc/systemd/system/multi-user.target.wants/tbase-slot-commit.service"
+      test -x "$1/usr/bin/xz"
       test -x "$1/usr/local/sbin/trillium-irq-affinity"
       test -e "$1/boot/firmware/overlays/allo-katana-dac-audio.dtbo"
       test ! -e "$1/home/$IGconf_device_user1/.config/trillium-base/console-token"

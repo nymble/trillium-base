@@ -461,7 +461,7 @@ fn run_steps(
 /// The real [Ops]: programs with a clean environment and a deadline, files as root.
 pub struct Real;
 
-fn run_with_timeout(
+pub(crate) fn run_with_timeout(
     prog: &str,
     a: &[&str],
     stdin: Option<&str>,
@@ -472,7 +472,7 @@ fn run_with_timeout(
 
 /// Run `prog` with a deadline. Exit codes in `ok_codes` count as success. stdout and stderr are
 /// read on their own threads, so a chatty program cannot block on a full pipe.
-fn run_code(
+pub(crate) fn run_code(
     prog: &str,
     a: &[&str],
     stdin: Option<&str>,

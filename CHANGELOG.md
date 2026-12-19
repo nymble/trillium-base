@@ -5,6 +5,13 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+- **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is
+  written into the idle slot, tried with one restart (`reboot "0 tryboot"`) and committed by
+  `tbase-slot-commit.service` only when the console answers with the new version; otherwise the
+  unit returns to the old slot. Console (System drive card), `trillium-base system update`,
+  `/api/v1/system/update/*`, `tools/system-release.sh`. Boot partitions in the A/B layout are now
+  512 MiB, the size of the image's own. Tested with a recording stand-in only. See
+  docs/system-updates.md.
 - **Install the system on NVMe from the console.** Settings, System drive, *Install the system here…*;
   `trillium-base system install DRIVE_ID`; `POST /api/v1/system/install/{plan,arm,cancel,restart}` and
   `GET .../status`. GPT A/B layout (TBCONFIG, boot A/B, root A/B, `/data`), the running system copied

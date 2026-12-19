@@ -24,7 +24,7 @@ impl Default for Layout {
     fn default() -> Self {
         Layout {
             config_bytes: 64 * MIB,
-            boot_bytes: 256 * MIB,
+            boot_bytes: 512 * MIB,
             slot_bytes: 10 * GIB,
             min_data_bytes: 4 * GIB,
         }
