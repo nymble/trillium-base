@@ -30,6 +30,10 @@ The workspace version is the Trillium Console / pilabd version advertised on the
   are add-ons the slim image leaves out; their switches could only fail. The Services card now
   shows "not installed" for a service whose programs are missing, and the API refuses to start it
   with that reason. Tested with unit tests only.
+- **Name the unit in the setup guide.** The guide's *Name and clock* step renames the unit
+  (`POST /api/v1/system/name`, privd `SetHostname`) and links to the new `name.local` address. The
+  guide now opens right after the first pairing; it used to check once at page load, before
+  pairing, and so never opened on a new unit. Tested with unit tests only.
 - The music watchdog no longer restarts a player that is not installed (it failed every 2 minutes
   on images without MPD).
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is

@@ -247,6 +247,7 @@ async function start() {
   try { S.sys = await get("/system"); } catch (e) {}
   await loadConsoleApps();
   if (typeof radioHashRedirect === "function" && radioHashRedirect(true)) return;
+  await maybeOpenSetup();
   render();
   firstRunCard();
 }
@@ -3060,7 +3061,7 @@ async function renderSetup() {
   const svc = sys.services || [];
   const body = {
     pair: `<p>Paired. This is <b>${esc(info.device || "Trillium Base")}</b> (${esc(info.hostname || "")}), version ${esc(info.version || "")}.</p><p class="muted">To pair a phone or another iPad, open Settings › Pairing, or run the command below and scan the QR code.</p>${cli("trillium-base pair --qr")}`,
-    name: `<div class="row wrap"><div class="field"><label>Unit name</label><div class="mono">${esc(info.hostname || "")}</div></div><div class="field"><label>Clock on the unit</label><div class="mono">${esc(sys.time || sys.clock || new Date().toString().slice(0, 24))}</div></div><div class="field"><label>This browser</label><div class="mono">${esc(new Date().toString().slice(0, 24))}</div></div></div><p class="muted">Renaming the unit is a command for now (the console button comes with the identity endpoint).</p>${cli("sudo sh tools/tbase-hostname.sh tbase-XXXX   # then reboot\ntimedatectl status")}`,
+    name: `<div class="row wrap"><div class="field"><label for="s-name">Unit name</label><div class="row" style="gap:6px"><input class="input mono" id="s-name" maxlength="40" autocomplete="off" value="${esc(info.hostname || "")}" placeholder="studio"><button class="btn" id="s-rename">Rename</button></div><div class="muted small" id="s-name-hint">Lower-case letters, digits and hyphens. It is also the unit's address: <span class="mono">name.local</span></div></div><div class="field"><label>Clock on the unit</label><div class="mono">${esc(sys.time || sys.clock || new Date().toString().slice(0, 24))}</div></div><div class="field"><label>This browser</label><div class="mono">${esc(new Date().toString().slice(0, 24))}</div></div></div>${cli("timedatectl status")}`,
     sound: `<p>Plug headphones or a speaker into the DAC and <b>turn it down</b>. The test plays a short phrase at the current master level (${fmtDb(S.status ? S.status.master_db : -18)}, never above −18 dB here).</p><div class="row wrap"><button class="btn big" id="s-tone">Play test sound</button><button class="btn ghost" id="s-heard">I heard it</button><button class="btn ghost" id="s-none">No sound</button></div><div id="s-check"></div>${cli("trillium-base note 69 60 1")}`,
     play: `<p>Detected MIDI inputs: ${(ins || []).map((i) => `<span class="badge ok">${esc(i.label || i.name || i)}</span>`).join(" ") || '<span class="muted">none yet — plug in a USB MIDI controller or a Trillium Zero</span>'}</p>${(dev.zeros || []).some((z) => z.found) ? `<p>A Trillium Zero is connected: ${esc((dev.zeros.find((z) => z.found) || {}).summary || "")}. Try the <a href="#play">Play</a> view's Drum kit.</p>` : ""}<p>New MIDI devices are routed to Trillium Synth automatically. Play a key or tap a pad:</p><div class="pads small">${PADS.slice(8).map(([n, l]) => `<button class="pad" data-spad="${n}"><b>${esc(l)}</b></button>`).join("")}</div>${cli("trillium-base inputs\ntrillium-base devices show")}`,
     access: `<p>Nothing here transmits on a radio. Bluetooth and Wi-Fi stay off until you turn them on yourself in Settings.</p><div class="tbl-scroll"><table><tbody>${svc.map((s) => `<tr><td>${esc(s.name)}</td><td><span class="badge ${s.active ? "ok" : "off"}">${s.active ? "on" : "off"}</span></td><td class="muted small">${esc(s.risk || "")}</td></tr>`).join("") || '<tr><td class="muted">Service list loads from the Overview.</td></tr>'}</tbody></table></div>${cli("trillium-base apps list\nsystemctl --user status shairport-sync")}`,
@@ -3080,6 +3081,24 @@ async function renderSetup() {
   $("#s-next").onclick = () => mark("done");
   $("#s-skip").onclick = () => mark("skipped");
   $$("[data-sstep]").forEach((b) => b.onclick = () => { S.setupStep = b.dataset.sstep; renderSetup(); });
+  const nm = $("#s-name"), rn = $("#s-rename");
+  if (nm && rn) {
+    const clean = (v) => v.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    nm.addEventListener("input", () => { const c = clean(nm.value); $("#s-name-hint").innerHTML = c ? `The address will be <span class="mono">${esc(c)}.local</span>` : "Lower-case letters, digits and hyphens."; });
+    rn.onclick = async () => {
+      const name = clean(nm.value);
+      if (!name || name === info.hostname) return;
+      if (!(await ask(`Rename the unit to ${esc(name)}?`, `Its address becomes <span class="mono">${esc(name)}.local</span>. Open the console there afterwards; the browser may ask to pair again at the new address.`, "Rename"))) return;
+      rn.disabled = true;
+      try {
+        await post("/system/name", { name });
+        const url = `${location.protocol}//${name}.local${location.port ? ":" + location.port : ""}/`;
+        $("#s-name-hint").innerHTML = `Renamed. Open the console at <a href="${esc(url)}">${esc(url)}</a> (it can take a few seconds to be found on the network).`;
+        if (S.info) S.info.hostname = name;
+      } catch (e) { fail(e); }
+      rn.disabled = false;
+    };
+  }
   const tone = $("#s-tone"); if (tone) tone.onclick = () => post("/midi", { bytes: [0x90, 69, 50] }).then(() => setTimeout(() => post("/midi", { bytes: [0x80, 69, 0] }), 1200)).catch(fail);
   const heard = $("#s-heard"); if (heard) heard.onclick = () => mark("done");
   const none = $("#s-none"); if (none) none.onclick = () => { $("#s-check").innerHTML = `<ul class="muted"><li>DAC detected: ${S.sys && S.sys.dac ? "yes (" + esc(S.sys.dac.state) + ")" : "no — check the HAT and the overlay line in config.txt"}</li><li>Master level: ${fmtDb(S.status ? S.status.master_db : -18)} (raise it a little in the header if very low)</li><li>Synth running: ${S.status && S.status.running ? "yes" : "check Overview › Services"}</li><li>Output linked: see Signals</li></ul>`; };
@@ -3087,10 +3106,12 @@ async function renderSetup() {
 }
 
 // First visit after pairing: open the setup steps once, unless they were finished or skipped.
-(async () => {
+// Called from start(), so it also runs right after a browser is paired (it used to run once at
+// page load, before pairing, and so never opened on a new unit).
+async function maybeOpenSetup() {
   if (location.hash || !S.token) return;
   try { const st = await get("/setup"); if (!st.done.length && !st.skipped.length && !st.dismissed) location.hash = "setup"; } catch (e) {}
-})();
+}
 
 // ================================================================== six-view console
 // Play · Listen · Record · Devices · Sounds & apps · Settings. Depth stays one tap away:

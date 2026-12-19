@@ -300,6 +300,30 @@ fn helper(
     }
 }
 
+/// Rename the unit (validated by Request::validate). Same steps as tools/tbase-hostname.sh;
+/// the stamp file stops the first-boot naming from running again.
+fn set_hostname(name: &str) -> Value {
+    let r = simple("/usr/bin/hostnamectl", &["set-hostname", name], 15);
+    if r["ok"] != true {
+        return r;
+    }
+    let hosts = std::fs::read_to_string("/etc/hosts").unwrap_or_default();
+    let tmp = "/etc/hosts.tbase-tmp";
+    if let Err(e) = std::fs::write(tmp, hosts_with_name(&hosts, name))
+        .and_then(|_| std::fs::rename(tmp, "/etc/hosts"))
+    {
+        return deny("other", &format!("/etc/hosts: {e}"));
+    }
+    let _ = std::fs::create_dir_all("/var/lib/trillium");
+    let _ = std::fs::write("/var/lib/trillium/hostname-set", format!("{name}\n"));
+    let _ = simple(
+        "/usr/bin/systemctl",
+        &["try-restart", "avahi-daemon.service"],
+        20,
+    );
+    json!({ "ok": true, "name": name })
+}
+
 fn simple(prog: &str, args: &[&str], timeout: u64) -> Value {
     let a: Vec<String> = args.iter().map(|x| x.to_string()).collect();
     match run(prog, &a, &[], None, Duration::from_secs(timeout)) {
@@ -384,6 +408,7 @@ pub fn dispatch(peer: &Peer, env: &Envelope) -> Value {
         } => crate::sysupdate::apply(version, sha256, *allow_downgrade),
         Request::SystemUpdateStatus => crate::sysupdate::status(),
         Request::SystemUpdateTry => crate::sysupdate::try_now(),
+        Request::SetHostname { name } => set_hostname(name),
     }
 }
 

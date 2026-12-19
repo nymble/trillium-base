@@ -115,6 +115,8 @@ pub enum Request {
     /// Restart once into the slot just written; it becomes the normal start only if the
     /// console comes up there.
     SystemUpdateTry,
+    /// Rename the unit: hostname, the 127.0.1.1 line of /etc/hosts and the mDNS name.
+    SetHostname { name: String },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -364,6 +366,13 @@ impl Request {
                     Ok(())
                 }
             }
+            Request::SetHostname { name } => {
+                if valid_hostname(name) {
+                    Ok(())
+                } else {
+                    bad("name: 1 to 40 lower-case letters, digits and inner hyphens")
+                }
+            }
             Request::InstallPlan { drive_id } => {
                 if valid_drive_id(drive_id) {
                     Ok(())
@@ -571,6 +580,36 @@ impl LibraryCmd {
 pub fn valid_drive_id(s: &str) -> bool {
     s.strip_prefix("drv-")
         .is_some_and(|h| h.len() == 16 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+/// A unit name: one DNS label of 1 to 40 lower-case letters, digits and hyphens, not starting
+/// or ending with a hyphen (it is also the mDNS name, `<name>.local`).
+pub fn valid_hostname(s: &str) -> bool {
+    (1..=40).contains(&s.len())
+        && s.bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+}
+
+/// /etc/hosts with the 127.0.1.1 line naming `name` (added when missing).
+pub fn hosts_with_name(hosts: &str, name: &str) -> String {
+    let mut found = false;
+    let mut out: Vec<String> = hosts
+        .lines()
+        .map(|l| {
+            if l.starts_with("127.0.1.1") {
+                found = true;
+                format!("127.0.1.1\t{name}")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    if !found {
+        out.push(format!("127.0.1.1\t{name}"));
+    }
+    out.join("\n") + "\n"
 }
 
 /// A plan hash: 64 lowercase hex digits (SHA-256).
