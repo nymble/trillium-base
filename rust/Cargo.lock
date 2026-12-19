@@ -1657,6 +1657,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "tbase-system",
 ]
 
 [[package]]
@@ -1689,6 +1690,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tbase-system"
+version = "0.4.0-beta.5"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "tbased"
 version = "0.4.0-beta.5"
 dependencies = [
@@ -1705,6 +1715,7 @@ dependencies = [
  "tbase-priv",
  "tbase-spoken",
  "tbase-synth",
+ "tbase-system",
  "tokio",
  "toml",
  "zpod-midi",

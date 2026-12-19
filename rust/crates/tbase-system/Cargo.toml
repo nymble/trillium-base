@@ -1,0 +1,18 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+[package]
+name = "tbase-system"
+description = "Trillium Base system disk inspection: NVMe drives, PCIe link, SMART health, boot source and bootloader settings, read-only (docs/system-drive.md)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+
+[lints]
+workspace = true

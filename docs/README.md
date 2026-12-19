@@ -73,6 +73,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [discovery.md](discovery.md) | mDNS records, audit, failure modes and fallbacks |
 | [library.md](library.md) | Library sources, tiers, roots and manifests |
 | [storage.md](storage.md) | Drives |
+| [system-drive.md](system-drive.md) | System drive report: boot source, bootloader, NVMe link and health, install verdict |
 | [drivetest.md](drivetest.md) | Drive tests with human prompts (unplug, failed check, repair, file systems) |
 | [updates.md](updates.md) | Application updates |
 | [release-notes.md](release-notes.md) | Release notes |
