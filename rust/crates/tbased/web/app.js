@@ -247,6 +247,7 @@ async function start() {
   try { S.sys = await get("/system"); } catch (e) {}
   await loadConsoleApps();
   if (typeof radioHashRedirect === "function" && radioHashRedirect(true)) return;
+  await maybeOpenSetup();
   render();
   firstRunCard();
 }
@@ -500,6 +501,10 @@ async function recPost(on) {
   try { return await post("/record", { on }); }
   catch (e) {
     const msg = String((e && e.message) || e);
+    if (/nothing to record/.test(msg)) {
+      if (!(await ask("Nothing to record", "The player is stopped and no input is armed, so the take would hold only the synth (silence unless you play it). Start playback or arm an input on Signals first, or record the synth anyway.", "Record the synth anyway"))) return null;
+      return post("/record", { on, from: "synth" });
+    }
     if (!/not attached to/.test(msg)) throw e;
     if (!(await ask("Armed input not attached", esc(msg), "Record anyway"))) return null;
     return post("/record", { on, allow_missing: true });
@@ -741,7 +746,9 @@ function renderOverview() {
       <td><span class="dot ${x.active ? "ok" : ""}" style="display:inline-block;margin-right:8px"></span>${esc(x.name)}</td>
       <td class="muted small">${esc(x.ports)}</td>
       <td><span class="badge ${x.severity}" title="${esc(x.risk)}">${x.severity}</span></td>
-      <td style="text-align:right">${x.control === "console"
+      <td style="text-align:right">${x.installed === false
+        ? `<span class="muted small" title="${esc(x.how)}">not installed</span>`
+        : x.control === "console"
         ? `<label class="switch" title="${esc(x.risk)}"><input type="checkbox" data-svc="${x.id}" ${x.active ? "checked" : ""}><span></span></label>`
         : x.id === "tbase-console" ? `<span class="muted small" title="${esc(x.how)}">on · access path</span>`
         : `<span class="muted small mono" title="${esc(x.how)}">${x.active ? "on" : "off"}</span>`}</td>
@@ -847,9 +854,10 @@ async function loadOverviewExtras() {
   try {
     if (!S.ovx || Date.now() - S.ovx.t > 60000) {
       if (S.ovxBusy) return; S.ovxBusy = true;
-      try { const [v, st] = await Promise.all([get("/versions"), get("/storage")]); S.ovx = { t: Date.now(), v, st }; } finally { S.ovxBusy = false; }
+      try { const [v, st, sd] = await Promise.all([get("/versions"), get("/storage"), get("/system/drives").catch(() => null)]); S.ovx = { t: Date.now(), v, st, sd }; } finally { S.ovxBusy = false; }
     }
-    const { v, st } = S.ovx;
+    const { v, st, sd } = S.ovx;
+    const sysd = new Map(((sd && sd.drives) || []).map((d) => [d.name, d]));
     const vEl = $("#ov-versions"), sEl = $("#ov-storage");
     if (vEl) vEl.innerHTML = `<div class="kv">
       <span class="k">Console</span><span class="v">${esc(v.console.name)} ${esc(v.console.version)} · <span class="mono">${esc(v.console.commit)}</span></span>
@@ -863,16 +871,21 @@ async function loadOverviewExtras() {
     const gib = (b) => b == null ? "—" : b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(1) + " GB";
     const rows = [];
     for (const d of st.blockdevices || []) {
-      rows.push(`<tr><td><b>${esc(d.kind)}</b> <span class="mono small muted">${esc(d.name)}</span>${d.model ? `<div class="small muted">${esc(d.model)}</div>` : ""}</td><td class="num">${gib(+d.size)}</td><td colspan="4"></td><td class="num">${d.temp_c != null ? d.temp_c.toFixed(0) + " °C" : ""}</td></tr>`);
+      const x = sysd.get(d.name), xv = x && SYSD_VERDICT[(x.verdict || {}).state];
+      const setup = x && x.medium === "nvme" && SYSD_INSTALLABLE.includes((x.verdict || {}).state)
+        ? ` <a href="#settings" class="small" data-goto-sysd>Set up as system drive…</a>` : "";
+      rows.push(`<tr><td><b>${esc(d.kind)}</b> <span class="mono small muted">${esc(d.name)}</span>${xv ? ` <span class="badge ${xv[0]}">${xv[1]}</span>` : ""}${d.model ? `<div class="small muted">${esc(d.model)}</div>` : ""}${setup}</td><td class="num">${gib(+d.size)}</td><td colspan="4"></td><td class="num">${d.temp_c != null ? d.temp_c.toFixed(0) + " °C" : ""}</td></tr>`);
       for (const p of (d.children || []).concat(d.mountpoint ? [d] : [])) {
         const used = p.fsused != null ? +p.fsused : null, size = p.fssize != null ? +p.fssize : null;
         const pct = used != null && size ? used / size * 100 : null;
-        rows.push(`<tr class="sub"><td class="mono small">${esc(p.name)}${p.label ? ` <span class="muted">${esc(p.label)}</span>` : ""}</td><td class="num">${gib(+p.size)}</td>
+        const role = SYSD_PART_ROLE[p.label];
+        rows.push(`<tr class="sub"><td class="mono small">${esc(p.name)}${p.label ? ` <span class="muted">${esc(p.label)}</span>` : ""}${role ? `<div class="small muted" style="font-family:inherit">${role}</div>` : ""}</td><td class="num">${gib(+p.size)}</td>
           <td class="num">${gib(used)}</td><td class="num">${gib(p.fsavail != null ? +p.fsavail : null)}</td>
           <td>${pct != null ? `<div class="meter-bar ${pct > 90 ? "hot" : ""}"><i style="width:${pct.toFixed(0)}%"></i></div><span class="small">${pct.toFixed(0)}%</span>` : `<span class="muted small">not mounted</span>`}</td>
           <td class="small">${esc(p.fstype || "")} ${p.mountpoint ? `<span class="mono muted">${esc(p.mountpoint)}</span>` : ""}</td><td></td></tr>`);
       }
     }
+    if (sEl) sEl.onclick = (e) => { if (e.target.closest("[data-goto-sysd]")) gotoSystemDrive(); };
     if (sEl) sEl.innerHTML = `<table class="storage"><thead><tr><th>Device</th><th class="num">Size</th><th class="num">Used</th><th class="num">Free</th><th>Use</th><th>Filesystem · mount</th><th class="num">Temp</th></tr></thead><tbody>${rows.join("") || `<tr><td class="empty" colspan="7">No disks found.</td></tr>`}</tbody></table>`;
   } catch (e) { /* panels stay as placeholders */ }
 }
@@ -2264,7 +2277,7 @@ async function renderSettingsBase() {
       <details class="zraw"><summary class="muted small">What the verdicts mean</summary>
         <div class="muted small">
           <p><b>Ready to install</b>: big enough for two system slots and /data, healthy, PCIe link at full speed. <b>Works, slow link</b>: usable, but the link runs below 5 GT/s; check the ribbon cable. <b>Health warning</b>: SMART reports wear, errors or heat, or gave no answer. <b>Not usable</b>: failing, read-only, too small, link down, or in use.</p>
-          <p>Installing the system on a drive is not available yet; this card shows what the installer will check. Command line: <code>trillium-base system drives [--json]</code>. Help: docs/system-drive.md.</p>
+          <p><b>Install the system here…</b> appears under a drive that can take the system. It shows the plan, asks you to type ERASE, then to press the power button once. Command line: <code>trillium-base system drives [--json]</code> and <code>trillium-base system install DRIVE_ID</code>. Help: docs/system-drive.md.</p>
         </div>
       </details>
     </div>
@@ -2393,7 +2406,12 @@ async function sysuRender() {
   clearTimeout(sysuTimer);
   const box = $("#sysu"); if (!box) return;
   let v;
-  try { v = await get("/system/update/status"); } catch (e) { box.innerHTML = ""; return; }
+  try { v = await get("/system/update/status"); } catch (e) {
+    // While an update is being written the console may restart; keep asking.
+    if (S.sysuWriting) { box.insertAdjacentHTML("afterbegin", box.querySelector(".sysu-wait") ? "" : `<div class="small muted sysu-wait">The console is not answering; the update continues on the unit. Trying again…</div>`); sysuTimer = setTimeout(sysuRender, 3000); }
+    else box.innerHTML = "";
+    return;
+  }
   if (!$("#sysu")) return;
   const st = v.status;
   const head = `<div class="lbl">System version</div><div class="small">${esc(v.running_version || "unknown")}${v.ab ? ` · slot ${esc(v.running_slot)}` : ""}</div>`;
@@ -2424,11 +2442,20 @@ async function sysuRender() {
     if (!(await ask("Restart to try?", `The unit restarts into ${esc(st.version)}. Playback stops for about a minute. If the console does not come up within 3 minutes, it restarts into ${esc(st.running_version)} again.`, "Restart"))) return;
     try { await post("/system/update/try"); toast("Restarting…"); } catch (e) { toast(e.message || String(e), true); }
   });
-  if (st && st.state === "writing") sysuTimer = setTimeout(sysuRender, 2000);
+  S.sysuWriting = !!(st && st.state === "writing");
+  if (S.sysuWriting) sysuTimer = setTimeout(sysuRender, 2000);
 }
 
 // ---- NVMe install (docs/system-drive.md): plan, confirm, power button, progress, restart
 const SYSD_INSTALLABLE = ["ready", "slow_link", "health_warning"];
+// What each partition of the system layout is for (labels from tbase-system's plan).
+const SYSD_PART_ROLE = { TBCONFIG: "picks which system copy starts", TBBOOTA: "start-up files, system A", TBBOOTB: "start-up files, system B", "tbase-rootA": "system copy A", "tbase-rootB": "system copy B", "tbase-data": "your data (/data)" };
+// Open Settings and bring the System drive card into view once it has rendered.
+function gotoSystemDrive() {
+  let n = 0;
+  const go = () => { const c = $("#sysd-card"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); else if (n++ < 30) setTimeout(go, 100); };
+  setTimeout(go, 50);
+}
 let sysdTimer;
 async function sysdPlan(id) {
   const box = $("#sysd-install"); if (!box) return;
@@ -2463,15 +2490,26 @@ async function sysdPoll() {
   clearTimeout(sysdTimer);
   const box = $("#sysd-install"); if (!box) return;
   let st;
-  try { st = (await get("/system/install/status")).status; } catch (e) { return; }
+  try { st = (await get("/system/install/status")).status; } catch (e) {
+    // The final copy stops the console for a few seconds: say so and keep asking, so the
+    // page still ends at "Restart now".
+    if (S.sysdActive) {
+      if (!box.querySelector(".sysd-wait")) box.insertAdjacentHTML("afterbegin", `<div class="small muted sysd-wait">The console is restarting for the final copy; the install continues on the unit. Trying again…</div>`);
+      sysdTimer = setTimeout(sysdPoll, 2000);
+    }
+    return;
+  }
   if (!st || !$("#sysd-install")) return;
   if (["expired", "cancelled"].includes(st.state) && !box.dataset.sysdSeen) return; // old result: stay quiet
   box.dataset.sysdSeen = "1";
-  const steps = `<ol class="small" style="margin:6px 0 0 18px;padding:0">${st.steps.map((x) => `<li>${x.state === "done" ? "✓" : x.state === "running" ? "…" : x.state === "failed" ? "✗" : "·"} ${esc(x.name)}${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ""}</li>`).join("")}</ol>`;
+  const steps = `<ol class="small" style="margin:6px 0 0 18px;padding:0">${st.steps.map((x) => `<li>${x.state === "done" ? "✓" : x.state === "running" ? "…" : x.state === "failed" ? "✗" : "·"} ${esc(x.name)}${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ""}${x.state === "running" && x.percent != null ? `<div class="meter-bar" style="max-width:240px;margin-top:4px"><i style="width:${+x.percent}%"></i></div>` : ""}</li>`).join("")}</ol>`;
+  const nDone = st.steps.filter((x) => x.state === "done").length, nAll = st.steps.length;
+  if (st.state === "running" && !S.sysdStart) S.sysdStart = Date.now();
+  const mins = S.sysdStart ? Math.floor((Date.now() - S.sysdStart) / 60000) : 0;
   const left = st.button_deadline ? Math.max(0, st.button_deadline - Math.floor(Date.now() / 1000)) : 0;
   const head = {
     waiting_for_button: `<b>Press the power button on the unit once</b> <span class="muted">(${left} s left)</span>. The unit will not shut down.`,
-    running: `Installing on ${esc(st.model || st.drive_name)}. Keep the unit powered.`,
+    running: `Installing on ${esc(st.model || st.drive_name)}: step ${Math.min(nDone + 1, nAll)} of ${nAll}${mins ? `, ${mins} min so far` : ""}. Keep the unit powered; the copy can take several minutes.<div class="meter-bar" style="max-width:320px;margin-top:6px"><i style="width:${Math.round(100 * nDone / nAll)}%"></i></div>`,
     done: `Installed on ${esc(st.model || st.drive_name)}. Restart to start from it; the SD card stays as the rescue system.`,
     failed: `The install stopped: ${esc(st.error)}. The unit still starts from the SD card.`,
     expired: "No button press in time. Nothing was changed.",
@@ -2487,7 +2525,8 @@ async function sysdPoll() {
     if (!(await ask("Restart now?", "The unit starts from the NVMe drive. Playback stops for about a minute.", "Restart"))) return;
     try { await post("/system/install/restart"); toast("Restarting…"); } catch (e) { toast(e.message || String(e)); }
   });
-  if (["waiting_for_button", "running"].includes(st.state)) sysdTimer = setTimeout(sysdPoll, 1500);
+  S.sysdActive = ["waiting_for_button", "running"].includes(st.state);
+  if (S.sysdActive) sysdTimer = setTimeout(sysdPoll, 1500);
 }
 const drvGB = (b) => b == null ? "—" : (b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(1) + " GB");
 const drvCls = (st) => ({ online: "ok", "read-only-fallback": "caution", checking: "caution", ejecting: "caution", ejected: "off", offline: "off", removed: "err", error: "err", foreign: "caution", idle: "off" }[st] || "off");
@@ -2534,6 +2573,7 @@ async function renderDrives() {
         <button class="btn small primary" data-nact="add">Add</button><button class="btn small ghost" data-nact="ignore">Ignore</button>
       </div></div>`;
   box.innerHTML = `${v.helper ? "" : `<div class="risk caution"><b>!</b> The drive helper is missing on this unit, so drives cannot be mounted or ejected here. Update the unit's software.</div>`}
+    ${v.system_data ? `<div class="drv-sys" style="padding:0 0 10px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b>System drive storage</b><span class="badge ok">built in</span><span class="spacer"></span><span class="muted small mono">${esc(v.system_data.mount)}</span></div><div class="small muted" style="margin-top:4px">${drvGB(v.system_data.avail)} free of ${drvGB(v.system_data.size)}${v.system_data.read_only ? " · mounted read-only" : ""}. Part of the system drive, so it needs no adding. The system drive's other partitions (start-up and the two system copies) are not shown here.</div></div>` : ""}
     ${(v.drives || []).length ? v.drives.map(row).join("") : `<div class="muted small">No registered drives yet.</div>`}
     ${(v.new || []).length ? `<div class="lbl" style="margin-top:12px">New drives</div>${v.new.map(nrow).join("")}` : ""}
     ${(v.ignored || []).length ? `<div class="muted small" style="margin-top:10px">Ignored: ${v.ignored.map((i) => `${esc(i.label || i.uuid)} <a href="#" data-unignore="${esc(i.uuid)}">show again</a>`).join(" · ")}</div>` : ""}`;
@@ -3021,7 +3061,7 @@ async function renderSetup() {
   const svc = sys.services || [];
   const body = {
     pair: `<p>Paired. This is <b>${esc(info.device || "Trillium Base")}</b> (${esc(info.hostname || "")}), version ${esc(info.version || "")}.</p><p class="muted">To pair a phone or another iPad, open Settings › Pairing, or run the command below and scan the QR code.</p>${cli("trillium-base pair --qr")}`,
-    name: `<div class="row wrap"><div class="field"><label>Unit name</label><div class="mono">${esc(info.hostname || "")}</div></div><div class="field"><label>Clock on the unit</label><div class="mono">${esc(sys.time || sys.clock || new Date().toString().slice(0, 24))}</div></div><div class="field"><label>This browser</label><div class="mono">${esc(new Date().toString().slice(0, 24))}</div></div></div><p class="muted">Renaming the unit is a command for now (the console button comes with the identity endpoint).</p>${cli("sudo sh tools/tbase-hostname.sh tbase-XXXX   # then reboot\ntimedatectl status")}`,
+    name: `<div class="row wrap"><div class="field"><label for="s-name">Unit name</label><div class="row" style="gap:6px"><input class="input mono" id="s-name" maxlength="40" autocomplete="off" value="${esc(info.hostname || "")}" placeholder="studio"><button class="btn" id="s-rename">Rename</button></div><div class="muted small" id="s-name-hint">Lower-case letters, digits and hyphens. It is also the unit's address: <span class="mono">name.local</span></div></div><div class="field"><label>Clock on the unit</label><div class="mono">${esc(sys.time || sys.clock || new Date().toString().slice(0, 24))}</div></div><div class="field"><label>This browser</label><div class="mono">${esc(new Date().toString().slice(0, 24))}</div></div></div>${cli("timedatectl status")}`,
     sound: `<p>Plug headphones or a speaker into the DAC and <b>turn it down</b>. The test plays a short phrase at the current master level (${fmtDb(S.status ? S.status.master_db : -18)}, never above −18 dB here).</p><div class="row wrap"><button class="btn big" id="s-tone">Play test sound</button><button class="btn ghost" id="s-heard">I heard it</button><button class="btn ghost" id="s-none">No sound</button></div><div id="s-check"></div>${cli("trillium-base note 69 60 1")}`,
     play: `<p>Detected MIDI inputs: ${(ins || []).map((i) => `<span class="badge ok">${esc(i.label || i.name || i)}</span>`).join(" ") || '<span class="muted">none yet — plug in a USB MIDI controller or a Trillium Zero</span>'}</p>${(dev.zeros || []).some((z) => z.found) ? `<p>A Trillium Zero is connected: ${esc((dev.zeros.find((z) => z.found) || {}).summary || "")}. Try the <a href="#play">Play</a> view's Drum kit.</p>` : ""}<p>New MIDI devices are routed to Trillium Synth automatically. Play a key or tap a pad:</p><div class="pads small">${PADS.slice(8).map(([n, l]) => `<button class="pad" data-spad="${n}"><b>${esc(l)}</b></button>`).join("")}</div>${cli("trillium-base inputs\ntrillium-base devices show")}`,
     access: `<p>Nothing here transmits on a radio. Bluetooth and Wi-Fi stay off until you turn them on yourself in Settings.</p><div class="tbl-scroll"><table><tbody>${svc.map((s) => `<tr><td>${esc(s.name)}</td><td><span class="badge ${s.active ? "ok" : "off"}">${s.active ? "on" : "off"}</span></td><td class="muted small">${esc(s.risk || "")}</td></tr>`).join("") || '<tr><td class="muted">Service list loads from the Overview.</td></tr>'}</tbody></table></div>${cli("trillium-base apps list\nsystemctl --user status shairport-sync")}`,
@@ -3041,6 +3081,24 @@ async function renderSetup() {
   $("#s-next").onclick = () => mark("done");
   $("#s-skip").onclick = () => mark("skipped");
   $$("[data-sstep]").forEach((b) => b.onclick = () => { S.setupStep = b.dataset.sstep; renderSetup(); });
+  const nm = $("#s-name"), rn = $("#s-rename");
+  if (nm && rn) {
+    const clean = (v) => v.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    nm.addEventListener("input", () => { const c = clean(nm.value); $("#s-name-hint").innerHTML = c ? `The address will be <span class="mono">${esc(c)}.local</span>` : "Lower-case letters, digits and hyphens."; });
+    rn.onclick = async () => {
+      const name = clean(nm.value);
+      if (!name || name === info.hostname) return;
+      if (!(await ask(`Rename the unit to ${esc(name)}?`, `Its address becomes <span class="mono">${esc(name)}.local</span>. Open the console there afterwards; the browser may ask to pair again at the new address.`, "Rename"))) return;
+      rn.disabled = true;
+      try {
+        await post("/system/name", { name });
+        const url = `${location.protocol}//${name}.local${location.port ? ":" + location.port : ""}/`;
+        $("#s-name-hint").innerHTML = `Renamed. Open the console at <a href="${esc(url)}">${esc(url)}</a> (it can take a few seconds to be found on the network).`;
+        if (S.info) S.info.hostname = name;
+      } catch (e) { fail(e); }
+      rn.disabled = false;
+    };
+  }
   const tone = $("#s-tone"); if (tone) tone.onclick = () => post("/midi", { bytes: [0x90, 69, 50] }).then(() => setTimeout(() => post("/midi", { bytes: [0x80, 69, 0] }), 1200)).catch(fail);
   const heard = $("#s-heard"); if (heard) heard.onclick = () => mark("done");
   const none = $("#s-none"); if (none) none.onclick = () => { $("#s-check").innerHTML = `<ul class="muted"><li>DAC detected: ${S.sys && S.sys.dac ? "yes (" + esc(S.sys.dac.state) + ")" : "no — check the HAT and the overlay line in config.txt"}</li><li>Master level: ${fmtDb(S.status ? S.status.master_db : -18)} (raise it a little in the header if very low)</li><li>Synth running: ${S.status && S.status.running ? "yes" : "check Overview › Services"}</li><li>Output linked: see Signals</li></ul>`; };
@@ -3048,10 +3106,12 @@ async function renderSetup() {
 }
 
 // First visit after pairing: open the setup steps once, unless they were finished or skipped.
-(async () => {
+// Called from start(), so it also runs right after a browser is paired (it used to run once at
+// page load, before pairing, and so never opened on a new unit).
+async function maybeOpenSetup() {
   if (location.hash || !S.token) return;
   try { const st = await get("/setup"); if (!st.done.length && !st.skipped.length && !st.dismissed) location.hash = "setup"; } catch (e) {}
-})();
+}
 
 // ================================================================== six-view console
 // Play · Listen · Record · Devices · Sounds & apps · Settings. Depth stays one tap away:

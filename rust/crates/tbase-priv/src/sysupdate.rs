@@ -891,9 +891,15 @@ fn mark_committed() {
 
 /// `tbase-privd slot-commit`, run once at every start by tbase-slot-commit.service.
 pub fn commit_at_boot() -> i32 {
+    let tryboot_flag = std::fs::read("/proc/device-tree/chosen/bootloader/tryboot")
+        .ok()
+        .is_some_and(|b| b.len() >= 4 && b[..4] != [0, 0, 0, 0]);
     let Ok(run) = running() else {
-        mark_committed();
-        return 0; // not an A/B system
+        // Not an A/B system. On a trial start, leave the deadline fallback armed.
+        if !tryboot_flag {
+            mark_committed();
+        }
+        return 0;
     };
     let dt = |n: &str| -> Option<u32> {
         let b = std::fs::read(format!("/proc/device-tree/chosen/bootloader/{n}")).ok()?;

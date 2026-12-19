@@ -67,6 +67,8 @@ mmdebstrap:
     # A/B system updates: decompress a signed release image into the idle slot
     - xz-utils
     - rpi-eeprom
+    # Ethernet power saving (EEE) control in the console (tbase-privd EeeShow/EeeSet)
+    - ethtool
     # Bluetooth (BLE MIDI); off by default
     - bluez
     - bluez-firmware
@@ -162,6 +164,7 @@ mmdebstrap:
       # A/B updates: the trial-commit unit is enabled.
       test -L "$1/etc/systemd/system/multi-user.target.wants/tbase-slot-commit.service"
       test -x "$1/usr/bin/xz"
+      test -x "$1/usr/sbin/ethtool"
       # A trial start that hangs or falls into emergency mode returns to the old slot.
       test -L "$1/etc/systemd/system/timers.target.wants/tbase-trial-deadline.timer"
       test -x "$1/usr/local/sbin/tbase-trial-fallback"

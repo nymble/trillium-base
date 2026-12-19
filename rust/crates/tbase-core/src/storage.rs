@@ -184,9 +184,38 @@ fn n(v: &serde_json::Value, k: &str) -> Option<u64> {
         .or_else(|| x.as_str().and_then(|s| s.parse().ok()))
 }
 
+/// Partition labels of the Trillium Base system layout (see tbase-system's plan). A disk
+/// that carries any of them holds the system, so none of its partitions is offered as a drive.
+pub const SYSTEM_LABELS: &[&str] = &[
+    "TBCONFIG",
+    "TBBOOTA",
+    "TBBOOTB",
+    "tbase-rootA",
+    "tbase-rootB",
+    "tbase-data",
+];
+
+/// Mount points that only a system disk has.
+const SYSTEM_MOUNTS: &[&str] = &["/", "/boot/firmware", "/data"];
+
+/// True when this lsblk disk entry (with its children) holds the running system or a
+/// Trillium Base system layout.
+fn is_system_disk(d: &serde_json::Value) -> bool {
+    let label = s(d, "label");
+    let mount = s(d, "mountpoint");
+    SYSTEM_LABELS.contains(&label.as_str())
+        || SYSTEM_MOUNTS.contains(&mount.as_str())
+        || d.get("children")
+            .and_then(|c| c.as_array())
+            .into_iter()
+            .flatten()
+            .any(is_system_disk)
+}
+
 /// Parse `lsblk -J -b -o NAME,PATH,UUID,LABEL,FSTYPE,SIZE,FSAVAIL,FSSIZE,MOUNTPOINT,TRAN,MODEL,PKNAME`.
 /// Only filesystems on USB disks (and other non-system disks) are returned; the SD card,
-/// swap and loop devices are left out.
+/// a disk holding the system layout (an NVMe the system was installed on), swap and loop
+/// devices are left out.
 pub fn parse_lsblk(json: &str) -> Vec<Seen> {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let mut out = Vec::new();
@@ -235,7 +264,9 @@ pub fn parse_lsblk(json: &str) -> Vec<Seen> {
         .into_iter()
         .flatten()
     {
-        walk(d, d, &mut out);
+        if !is_system_disk(d) {
+            walk(d, d, &mut out);
+        }
     }
     out
 }
@@ -527,6 +558,37 @@ mod tests {
         assert_eq!(v[0].disk, "/dev/sda");
         assert_eq!(v[0].fsavail, Some(800000000000));
         assert_eq!(v[0].mountpoint, "/data/tbase");
+    }
+    #[test]
+    fn lsblk_parsing_skips_a_disk_with_the_system_layout() {
+        let part = |n: u32, label: &str, fs: &str, mnt: &str| {
+            format!(
+                r#"{{"name":"nvme0n1p{n}","path":"/dev/nvme0n1p{n}","uuid":"u{n}","label":"{label}","fstype":"{fs}","mountpoint":{mnt}}}"#
+            )
+        };
+        // Installed but not started from yet: nothing mounted, only the labels say so.
+        let parts = [
+            part(1, "TBCONFIG", "vfat", "null"),
+            part(2, "TBBOOTA", "vfat", "null"),
+            part(3, "TBBOOTB", "vfat", "null"),
+            part(4, "tbase-rootA", "ext4", "null"),
+            part(5, "tbase-rootB", "ext4", "null"),
+            part(6, "tbase-data", "ext4", "null"),
+        ]
+        .join(",");
+        let j = format!(
+            r#"{{"blockdevices":[
+              {{"name":"nvme0n1","path":"/dev/nvme0n1","tran":"nvme","model":"Example 1TB","children":[{parts}]}},
+              {{"name":"sda","path":"/dev/sda","tran":"usb","children":[{{"name":"sda1","path":"/dev/sda1","uuid":"AB","label":"music","fstype":"exfat"}}]}}]}}"#
+        );
+        let v = parse_lsblk(&j);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].label, "music");
+        // Started from it: an unlabelled disk mounted at / is skipped too.
+        let j = r#"{"blockdevices":[{"name":"sdb","path":"/dev/sdb","children":[
+            {"name":"sdb1","path":"/dev/sdb1","uuid":"r","fstype":"ext4","mountpoint":"/"},
+            {"name":"sdb2","path":"/dev/sdb2","uuid":"d","fstype":"ext4","label":"spare"}]}]}"#;
+        assert!(parse_lsblk(j).is_empty());
     }
     #[test]
     fn path_under_mount() {
