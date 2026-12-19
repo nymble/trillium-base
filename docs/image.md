@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Trillium Base SD card image
 
-Version **0.4.0-beta.7** (beta recipe). One image for the reference build:
+Version **0.4.0-beta.8** (beta recipe). One image for the reference build:
 Raspberry Pi 5 with the Allo Katana DAC HAT (ES9038Q2M), booting from an SD card. Software
 is the product; the hardware is do-it-yourself (see `hardware/`).
 
@@ -43,9 +43,9 @@ the WirePlumber DAC pin, network tools.
 
 For the short version see [INSTALL.md](../INSTALL.md). Writing the card erases it.
 
-1. Download `trillium-base-0.4.0-beta.7.img.xz` and its `.sha256`, then check it:
+1. Download `trillium-base-0.4.0-beta.8.img.xz` and its `.sha256`, then check it:
 
-       shasum -a 256 -c trillium-base-0.4.0-beta.7.img.xz.sha256
+       shasum -a 256 -c trillium-base-0.4.0-beta.8.img.xz.sha256
 
 2. Write it with **Raspberry Pi Imager**: *Choose OS → Use custom* → the `.img.xz` file
    → your SD card (16 GB or larger). Skip Imager's OS customisation: the image does not read
