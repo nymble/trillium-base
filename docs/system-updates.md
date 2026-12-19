@@ -49,6 +49,13 @@ console to answer `/api/v1/info` with the new version, then writes `autoboot.txt
 is the normal start. If the console does not answer, it restarts without committing and the
 firmware starts the old slot; the card then reports the failed trial.
 
+A trial that never gets that far also returns to the old slot: the hardware watchdog
+(`RuntimeWatchdogSec=1min`) restarts a frozen kernel or systemd; a trial that falls into
+emergency or rescue mode restarts instead of waiting at a console; and
+`tbase-trial-deadline.timer` restarts a trial that is not committed 8 minutes after start.
+All three act only on an uncommitted trial start (`tbase-trial-fallback`; `slot-commit` leaves
+`/run/tbase-slot-committed` once a start needs no fallback). Not tested by making a slot hang.
+
 ## Not yet
 
 - Fetching releases from the internet (an owner-enabled check, as for app updates) and uploading

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+#
+# Trillium Base image: on a trial start of a new system slot (`reboot "0 tryboot"`) that has
+# not been committed, restart, so the firmware starts the old slot again. Run by
+# tbase-trial-deadline.timer some minutes after start, and before emergency or rescue mode.
+# Does nothing on an ordinary start or once tbase-privd slot-commit wrote its marker.
+# (docs/system-updates.md)
+set -u
+DT=/proc/device-tree/chosen/bootloader/tryboot
+MARK=/run/tbase-slot-committed
+[ -r "$DT" ] || exit 0
+v=$(od -An -tx1 "$DT" 2>/dev/null | tr -d ' \n')
+case "$v" in ''|00000000) exit 0 ;; esac
+[ -e "$MARK" ] && exit 0
+echo "tbase-trial-fallback: trial start not committed ($1); restarting into the old slot" >/dev/kmsg 2>/dev/null
+echo "tbase-trial-fallback: trial start not committed ($1); restarting into the old slot"
+sync
+exec /usr/bin/systemctl --force reboot

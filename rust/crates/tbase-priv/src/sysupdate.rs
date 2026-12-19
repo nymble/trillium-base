@@ -882,9 +882,17 @@ pub fn at_boot(
     AtBoot::Nothing
 }
 
+/// Written once this start needs no fallback: tbase-trial-fallback (image) then leaves it alone.
+pub const COMMITTED_MARK: &str = "/run/tbase-slot-committed";
+
+fn mark_committed() {
+    let _ = std::fs::write(COMMITTED_MARK, b"");
+}
+
 /// `tbase-privd slot-commit`, run once at every start by tbase-slot-commit.service.
 pub fn commit_at_boot() -> i32 {
     let Ok(run) = running() else {
+        mark_committed();
         return 0; // not an A/B system
     };
     let dt = |n: &str| -> Option<u32> {
@@ -904,8 +912,12 @@ pub fn commit_at_boot() -> i32 {
     .unwrap_or(None);
     let last = read_status();
     match at_boot(booted, tryboot, committed, last.as_ref()) {
-        AtBoot::Nothing => 0,
+        AtBoot::Nothing => {
+            mark_committed();
+            0
+        }
         AtBoot::ReportFailedTrial => {
+            mark_committed();
             if let Some(mut s) = last {
                 s.state = State::TrialFailed;
                 s.error = format!(
@@ -943,6 +955,9 @@ pub fn commit_at_boot() -> i32 {
                 std::fs::write(&tmp, slots::autoboot_for(booted)).map_err(|e| e.to_string())?;
                 std::fs::rename(&tmp, p).map_err(|e| e.to_string())
             });
+            if r.is_ok() {
+                mark_committed();
+            }
             if let Some(mut s) = last {
                 s.state = if r.is_ok() {
                     State::Committed
