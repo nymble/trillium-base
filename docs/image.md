@@ -29,7 +29,7 @@ lab unit; see the feature gap list in [architecture/README.md](./architecture/RE
 | CPU isolation | `isolcpus=managed_irq,domain,3 irqaffinity=0-2 nohz_full=3 rcu_nocbs=3 panic=10` on the kernel command line, `trillium-cpu-isolation.service` (moves IRQs, workqueues and kernel threads off CPU 3 at boot), `irq-affinity.service` (USB on CPU 2, network on CPU 1, NVMe and PCIe on CPU 0-2), `cpu-performance.service`, systemd `CPUAffinity=0-2`. Same as `kernel/cpu-isolation.sh apply`; `sudo trillium-cpu-isolation status` / `revert` work as on the lab unit |
 | Audio | PipeWire + WirePlumber + pipewire-jack/-pulse, 48 kHz, quantum 64 (min 32, max 1024); `audio` group rtprio 95 / memlock unlimited |
 | Trillium | `tbased` (Trillium Console on TCP 8410 + Trillium Synth) as a user service of `lab` started at boot (linger); `tbasectl` and its alias `trillium-base`; legacy aliases `pilabd` / `pilabctl`; AKWF wavetables (CC0) in `/usr/share/trillium-base/library/akwf`; `tbase-bench` (cyclictest per core) |
-| First boot | `tbase-hostname.service` names the unit `tbase-xxxx` (last 4 hex digits of the board serial); `trillium-firstboot.service` installs SSH keys from the boot partition and writes the mDNS record; `trillium-pair-qr.service` shows a pairing QR code on HDMI; cloud-init grows the root filesystem to the card |
+| First boot | `tbase-hostname.service` names the unit `tbase-xxxx` (last 4 hex digits of the board serial); `trillium-firstboot.service` installs SSH keys from the boot partition and writes the mDNS record; `trillium-pair-qr.service` shows a pairing QR code on HDMI; `trillium-growroot.service` grows the root filesystem to the card once |
 | Storage | `tbase-nvme` (detect an NVMe drive, plan and provision the A/B + `/data` layout, switch the boot order; [install-and-first-boot.md](./install-and-first-boot.md)) with `rsync`, `fdisk` and `rpi-eeprom`. The image itself is one image for every Pi 5; hardware differences are detected at boot ([hardware.md](./hardware.md)) |
 | Bluetooth | BlueZ installed, adapter **off by default** (`AutoEnable=false`). `sudo trillium-ble-midi --minutes 15` powers it on and opens a time-boxed BLE MIDI pairing window (`docs/bluetooth-midi.md`) |
 | Version | `/etc/trillium-release`; `GET /api/v1/info` reports `version` and `commit` |
@@ -48,16 +48,13 @@ For the short version see [INSTALL.md](../INSTALL.md). Writing the card erases i
        shasum -a 256 -c trillium-base-0.4.0-beta.5.img.xz.sha256
 
 2. Write it with **Raspberry Pi Imager**: *Choose OS → Use custom* → the `.img.xz` file
-   → your SD card (16 GB or larger). Imager may offer OS customisation: if you use it, set
-   the username to `lab`, turn on SSH with **public-key authentication only** and paste your
-   public key. Leave the password empty if Imager allows it. The hostname you type there is
-   ignored; the unit names itself `tbase-xxxx`. Wi-Fi from Imager is not applied in this
-   beta; use Ethernet.
+   → your SD card (16 GB or larger). Skip Imager's OS customisation: the image does not read
+   it (no cloud-init). Use Ethernet, and give the unit your SSH key as described below.
 
    Any other image writer works too (for example `xz -dc ... | sudo dd of=/dev/<card> bs=4M`
    on Linux, after checking the device name twice).
 
-## Give it your SSH key (if you did not use Imager customisation)
+## Give it your SSH key
 
 After writing, the card's boot partition (`BOOT`, FAT) mounts on any computer. Put your
 **public** key in a file named `authorized_keys` at the top of it:
@@ -70,8 +67,8 @@ On boot, `trillium-firstboot` adds every key line in that file to
 `/home/lab/.ssh/authorized_keys` and deletes the file from the boot partition. It runs on
 every boot, so dropping a new `authorized_keys` there later adds another key.
 
-Alternatively write a cloud-init `user-data` file to the boot partition (NoCloud), as in
-`boot/user-data` (replace `<YOUR_SSH_PUBKEY>`; leave out the `hostname:` line).
+The image has no cloud-init, so Raspberry Pi Imager customisation and `user-data` files are
+not read ([boot-and-network.md](boot-and-network.md)).
 
 SSH accepts public keys only (no passwords); `lab` has no password and uses passwordless
 sudo. Without a key there is no remote login; the local console (HDMI + USB keyboard) shows
