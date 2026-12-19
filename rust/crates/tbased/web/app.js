@@ -41,7 +41,7 @@ const S = {
 // Resilience (docs/console-resilience.md): every request has a deadline, identical mutating
 // requests in flight share one answer, and the button that started one is held busy.
 const API_TIMEOUT = 20000, API_TIMEOUT_LONG = 180000;
-const LONG_API = /^\/(updates|firmware|storage|drivetest|eq\/measure|eq\/calibration\/fetch|aoip\/discover|music\/(scan|jobs|import|trash))/;
+const LONG_API = /^\/(updates|firmware|storage|system|drivetest|eq\/measure|eq\/calibration\/fetch|aoip\/discover|music\/(scan|jobs|import|trash))/;
 const inflight = new Map();
 let lastBtn = null, lastBtnAt = 0;
 document.addEventListener("click", (e) => {
@@ -2264,7 +2264,7 @@ async function renderSettingsBase() {
       <details class="zraw"><summary class="muted small">What the verdicts mean</summary>
         <div class="muted small">
           <p><b>Ready to install</b>: big enough for two system slots and /data, healthy, PCIe link at full speed. <b>Works, slow link</b>: usable, but the link runs below 5 GT/s; check the ribbon cable. <b>Health warning</b>: SMART reports wear, errors or heat, or gave no answer. <b>Not usable</b>: failing, read-only, too small, link down, or in use.</p>
-          <p>Installing the system on a drive is not available yet; this card shows what the installer will check. Command line: <code>trillium-base system drives [--json]</code>. Help: docs/system-drive.md.</p>
+          <p><b>Install the system here…</b> appears under a drive that can take the system. It shows the plan, asks you to type ERASE, then to press the power button once. Command line: <code>trillium-base system drives [--json]</code> and <code>trillium-base system install DRIVE_ID</code>. Help: docs/system-drive.md.</p>
         </div>
       </details>
     </div>
@@ -2359,7 +2359,9 @@ async function renderSystemDrive() {
         ${health ? `<span class="k">Health</span><span class="v small">${esc(health)}</span>` : ""}
         ${h && h.written_bytes != null ? `<span class="k">Written</span><span class="v small">${sysdGiB(h.written_bytes)}${h.power_on_hours != null ? ` · ${h.power_on_hours} hours on` : ""}</span>` : ""}
         <span class="k">Partitions</span><span class="v small">${parts || "none"}</span>
-      </div></div>`;
+      </div>
+      ${d.medium === "nvme" && SYSD_INSTALLABLE.includes((d.verdict || {}).state) ? `<div class="row" style="margin-top:8px"><button class="btn small primary" data-sysd-install="${esc(d.id)}">Install the system here…</button></div>` : ""}
+      </div>`;
   };
   box.innerHTML = `<div class="kv">
       <span class="k">Started from</span><span class="v small">${esc(started)}</span>
@@ -2368,7 +2370,73 @@ async function renderSystemDrive() {
       <span class="k">PCIE_PROBE</span><span class="v small">${bl.pcie_probe === true ? "on" : bl.pcie_probe === false ? "off" : "not set"}</span>
     </div>
     ${(r.drives || []).map(drive).join("") || `<div class="muted small">No drives found.</div>`}
-    ${(r.setup_needs || []).length ? `<div class="lbl" style="margin-top:12px">Installing on NVMe would also</div><ul class="small" style="margin:4px 0 0 18px;padding:0">${r.setup_needs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`;
+    ${(r.setup_needs || []).length ? `<div class="lbl" style="margin-top:12px">Installing on NVMe would also</div><ul class="small" style="margin:4px 0 0 18px;padding:0">${r.setup_needs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div id="sysd-install" style="margin-top:12px"></div>`;
+  box.querySelectorAll("[data-sysd-install]").forEach((b) => b.addEventListener("click", () => sysdPlan(b.dataset.sysdInstall)));
+  sysdPoll();
+}
+
+// ---- NVMe install (docs/system-drive.md): plan, confirm, power button, progress, restart
+const SYSD_INSTALLABLE = ["ready", "slow_link", "health_warning"];
+let sysdTimer;
+async function sysdPlan(id) {
+  const box = $("#sysd-install"); if (!box) return;
+  clearTimeout(sysdTimer);
+  box.innerHTML = `<div class="muted small">Working out the plan…</div>`;
+  let r;
+  try { r = await post("/system/install/plan", { drive_id: id }); } catch (e) { box.innerHTML = `<div class="small">${esc(e.message || e)}</div>`; return; }
+  const p = r.plan, erase = (p.erases || []).length > 0;
+  box.innerHTML = `<div class="card" style="padding:12px">
+    <div class="lbl">Install the system on ${esc(p.model || p.drive_name)} (${sysdGiB(p.size_bytes)})</div>
+    <div class="small" style="margin:6px 0">The running system is copied to slot A. Slot B stays empty for updates, and <span class="mono">/data</span> holds what the unit writes. The SD card is only read and stays as the rescue system.</div>
+    <table class="small" style="width:100%;border-collapse:collapse;margin:6px 0">
+      ${p.partitions.map((x) => `<tr><td class="mono">p${x.number}</td><td class="mono">${esc(x.label)}</td><td>${esc(x.fs)}</td><td style="text-align:right">${sysdGiB(x.size_sectors * 512)}</td><td class="muted">${esc(x.purpose)}</td></tr>`).join("")}
+    </table>
+    ${erase ? `<div class="lbl" style="margin-top:8px">Erased (everything on the drive)</div><ul class="small" style="margin:4px 0 0 18px;padding:0">${p.erases.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="small muted">The drive is blank; nothing is erased.</div>`}
+    ${(p.boot_changes || []).length ? `<div class="lbl" style="margin-top:8px">Start-up changes</div><ul class="small" style="margin:4px 0 0 18px;padding:0">${p.boot_changes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div class="small" style="margin-top:8px">After you confirm, press the unit's <b>power button</b> once within ${r.presence_secs || 60} seconds. The install starts only then, and takes several minutes. Music stops briefly near the end.</div>
+    ${erase ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><span class="small">Type ERASE to confirm</span><input class="mono small" id="sysd-erase" style="width:8em" autocomplete="off"></div>` : ""}
+    <div class="row" style="gap:6px;margin-top:10px"><button class="btn small primary" id="sysd-arm" ${erase ? "disabled" : ""}>Confirm, then press the power button</button><button class="btn small ghost" id="sysd-back">Cancel</button></div>
+  </div>`;
+  const arm = $("#sysd-arm");
+  if (erase) $("#sysd-erase").addEventListener("input", (e) => { arm.disabled = e.target.value !== "ERASE"; });
+  $("#sysd-back").addEventListener("click", () => { box.innerHTML = ""; });
+  arm.addEventListener("click", async () => {
+    arm.disabled = true;
+    try { await post("/system/install/arm", { drive_id: p.drive_id, plan_hash: p.hash, erase_confirmed: erase }); }
+    catch (e) { toast(e.message || String(e)); arm.disabled = false; return; }
+    sysdPoll();
+  });
+}
+async function sysdPoll() {
+  clearTimeout(sysdTimer);
+  const box = $("#sysd-install"); if (!box) return;
+  let st;
+  try { st = (await get("/system/install/status")).status; } catch (e) { return; }
+  if (!st || !$("#sysd-install")) return;
+  if (["expired", "cancelled"].includes(st.state) && !box.dataset.sysdSeen) return; // old result: stay quiet
+  box.dataset.sysdSeen = "1";
+  const steps = `<ol class="small" style="margin:6px 0 0 18px;padding:0">${st.steps.map((x) => `<li>${x.state === "done" ? "✓" : x.state === "running" ? "…" : x.state === "failed" ? "✗" : "·"} ${esc(x.name)}${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ""}</li>`).join("")}</ol>`;
+  const left = st.button_deadline ? Math.max(0, st.button_deadline - Math.floor(Date.now() / 1000)) : 0;
+  const head = {
+    waiting_for_button: `<b>Press the power button on the unit once</b> <span class="muted">(${left} s left)</span>. The unit will not shut down.`,
+    running: `Installing on ${esc(st.model || st.drive_name)}. Keep the unit powered.`,
+    done: `Installed on ${esc(st.model || st.drive_name)}. Restart to start from it; the SD card stays as the rescue system.`,
+    failed: `The install stopped: ${esc(st.error)}. The unit still starts from the SD card.`,
+    expired: "No button press in time. Nothing was changed.",
+    cancelled: "Cancelled. Nothing was changed.",
+  }[st.state] || esc(st.state);
+  box.innerHTML = `<div class="card" style="padding:12px"><div class="small">${head}</div>${["running", "done", "failed"].includes(st.state) ? steps : ""}
+    <div class="row" style="gap:6px;margin-top:10px">
+      ${st.state === "waiting_for_button" ? `<button class="btn small ghost" id="sysd-cancel">Cancel</button>` : ""}
+      ${st.state === "done" ? `<button class="btn small primary" id="sysd-restart">Restart now</button>` : ""}
+    </div></div>`;
+  const c = $("#sysd-cancel"); if (c) c.addEventListener("click", async () => { try { await post("/system/install/cancel"); } catch (e) { toast(e.message || String(e)); } sysdPoll(); });
+  const rb = $("#sysd-restart"); if (rb) rb.addEventListener("click", async () => {
+    if (!(await ask("Restart now?", "The unit starts from the NVMe drive. Playback stops for about a minute.", "Restart"))) return;
+    try { await post("/system/install/restart"); toast("Restarting…"); } catch (e) { toast(e.message || String(e)); }
+  });
+  if (["waiting_for_button", "running"].includes(st.state)) sysdTimer = setTimeout(sysdPoll, 1500);
 }
 const drvGB = (b) => b == null ? "—" : (b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(1) + " GB");
 const drvCls = (st) => ({ online: "ok", "read-only-fallback": "caution", checking: "caution", ejecting: "caution", ejected: "off", offline: "off", removed: "err", error: "err", foreign: "caution", idle: "off" }[st] || "off");

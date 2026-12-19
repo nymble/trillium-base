@@ -367,6 +367,15 @@ pub fn dispatch(peer: &Peer, env: &Envelope) -> Value {
         Request::Uf2Mount { device, write } => uf2_mount(peer, device, *write),
         Request::Uf2Unmount { dir, lazy } => uf2_unmount(peer, dir, *lazy),
         Request::SystemInspect => system_inspect(),
+        Request::InstallPlan { drive_id } => crate::install::plan_for(drive_id),
+        Request::InstallArm {
+            drive_id,
+            plan_hash,
+            erase_confirmed,
+        } => crate::install::arm(drive_id, plan_hash, *erase_confirmed),
+        Request::InstallStatus => crate::install::status(),
+        Request::InstallCancel => crate::install::cancel(),
+        Request::InstallRestart => crate::install::restart(),
     }
 }
 

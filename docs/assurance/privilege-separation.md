@@ -58,6 +58,7 @@ Inventory taken from the code (`grep sudo`, every `Command::new`), before → af
 | 10 | Restart the console after an update | `tbased/src/update_cli.rs` | `systemctl --user restart tbased` | `Unit{tbased.service, restart}` (the only action allowed on that unit) |
 | 11 | Restart or roll back from `/recovery` | `tbased/src/recovery.rs` | exit status 75 | unchanged (no privilege needed) |
 | 12 | System drive report: SMART of NVMe drives, bootloader version and configuration | `tbased/src/system.rs` | (new) | `SystemInspect`: no arguments, read-only; `smartctl`, `rpi-eeprom-config` and `vcgencmd` by fixed path with a 20 s deadline ([system-drive.md](../system-drive.md)) |
+| 13 | Install the system on an NVMe drive (partition, format, copy, bootloader) | `tbased/src/system.rs` | (new) | `InstallPlan`/`InstallArm`/`InstallStatus`/`InstallCancel`/`InstallRestart`: drive named by its opaque id, the start must quote the plan's SHA-256, and nothing runs until the unit's power button is pressed; the job runs as the transient unit `tbase-install.service` without network ([system-drive.md](../system-drive.md#installing-on-nvme)) |
 
 These developer command-line paths are not reachable from the console. They are run by `lab` over SSH and keep sudo:
 * `trillium-base flash apply` (sysctl, journald, fstab, zram)

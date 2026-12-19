@@ -17,7 +17,11 @@ struct Fixture {
 
 impl Fixture {
     fn new(tag: &str) -> Fixture {
-        let root = std::env::temp_dir().join(format!("tbase-system-{tag}-{}", std::process::id()));
+        // Tests run in parallel and some share a tag: a counter keeps their trees apart.
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let root =
+            std::env::temp_dir().join(format!("tbase-system-{tag}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         Fixture { root }
@@ -413,4 +417,146 @@ fn ids_are_stable_and_distinct() {
     assert_eq!(a, disks::drive_id("M", "S", 1));
     assert_ne!(a, disks::drive_id("M", "S", 2));
     assert_ne!(a, disks::drive_id("MS", "", 1));
+}
+
+mod plans {
+    use super::*;
+    use crate::plan::*;
+
+    fn nvme(size: u64) -> Drive {
+        let f = Fixture::new(&format!("plan-{size}"));
+        pi_on_sd(&f);
+        f.disk("nvme0n1", "259:0", size, "Example NVMe", "S9");
+        let r = inspect(&f.host(SMART_OK, EEPROM_SD_FIRST), &Layout::default());
+        r.drives.into_iter().find(|d| d.name == "nvme0n1").unwrap()
+    }
+
+    #[test]
+    fn layout_is_aligned_contiguous_and_fits() {
+        let d = nvme(256 * GIB);
+        let p = plan(&d, &Layout::default(), vec!["x".into()]).unwrap();
+        let labels: Vec<&str> = p.partitions.iter().map(|x| x.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                LABEL_CONFIG,
+                LABEL_BOOT_A,
+                LABEL_BOOT_B,
+                LABEL_ROOT_A,
+                LABEL_ROOT_B,
+                LABEL_DATA
+            ]
+        );
+        let mut at = ALIGN;
+        for x in &p.partitions {
+            assert_eq!(x.start_sector, at, "{x:?}");
+            assert_eq!(x.start_sector % ALIGN, 0);
+            assert_eq!(x.size_sectors % ALIGN, 0);
+            at += x.size_sectors;
+        }
+        assert!(at + GPT_TAIL <= d.size_bytes / SECTOR);
+        assert_eq!(p.partitions[3].size_sectors * SECTOR, 10 * GIB);
+        assert!(p.erases.is_empty() && !p.needs_erase_confirmation());
+        assert_eq!(p.hash.len(), 64);
+        assert_eq!(p.hash, plan_hash(&p));
+        assert_eq!(p.device(), "/dev/nvme0n1");
+        assert_eq!(p.part_name(4), "nvme0n1p4");
+    }
+
+    #[test]
+    fn hash_changes_with_the_drive() {
+        let a = plan(&nvme(256 * GIB), &Layout::default(), vec![]).unwrap();
+        let b = plan(&nvme(512 * GIB), &Layout::default(), vec![]).unwrap();
+        assert_ne!(a.hash, b.hash);
+        let mut d = nvme(256 * GIB);
+        d.partitions.push(Partition {
+            name: "nvme0n1p1".into(),
+            number: 1,
+            size_bytes: GIB,
+            fstype: Some("ext4".into()),
+            label: Some("old".into()),
+            mounts: vec![],
+        });
+        let c = plan(&d, &Layout::default(), vec![]).unwrap();
+        assert_ne!(a.hash, c.hash);
+        assert_eq!(c.erases, ["nvme0n1p1 1024 MiB ext4 old"]);
+        assert!(c.needs_erase_confirmation());
+    }
+
+    #[test]
+    fn refuses_unfit_drives() {
+        let mut d = nvme(256 * GIB);
+        d.system = true;
+        d.verdict.state = VerdictState::System;
+        assert!(plan(&d, &Layout::default(), vec![]).is_err());
+        let d = nvme(16 * GIB);
+        assert!(plan(&d, &Layout::default(), vec![]).is_err());
+        let mut d = nvme(256 * GIB);
+        d.name = "nvme0n1;reboot".into();
+        assert!(plan(&d, &Layout::default(), vec![]).is_err());
+        let mut d = nvme(256 * GIB);
+        d.medium = Medium::Usb;
+        assert!(plan(&d, &Layout::default(), vec![]).is_err());
+    }
+
+    #[test]
+    fn sfdisk_and_autoboot() {
+        let p = plan(&nvme(256 * GIB), &Layout::default(), vec![]).unwrap();
+        let g: Vec<String> = (0..6).map(|i| guid_from([i; 16])).collect();
+        let s = sfdisk_script(&p, &guid_from([9; 16]), &g);
+        assert!(s.starts_with("label: gpt\n"));
+        assert_eq!(s.lines().filter(|l| l.starts_with("start=")).count(), 6);
+        assert!(s.contains(&format!(
+            "type={TYPE_FAT}, uuid={}, name=\"TBCONFIG\"",
+            g[0]
+        )));
+        assert!(s.contains("name=\"tbase-data\""));
+        let a = autoboot_txt(2);
+        assert!(a.contains("[all]\ntryboot_a_b=1\nboot_partition=2\n[tryboot]\nboot_partition=3\n"));
+        assert!(autoboot_txt(3).contains("[tryboot]\nboot_partition=2"));
+        let id = guid_from([0xff; 16]);
+        assert_eq!(id.len(), 36);
+        assert_eq!(&id[14..15], "4");
+    }
+
+    #[test]
+    fn cmdline_and_fstab_point_at_the_new_partitions() {
+        let c = cmdline_with_root(
+            "console=serial0,115200 console=tty1 root=PARTUUID=abcd-02 rootfstype=ext4 fsck.repair=yes rootwait quiet init=/usr/lib/raspberrypi-sys-mods/firstboot\n",
+            "1111-4",
+        );
+        assert_eq!(
+            c,
+            "root=PARTUUID=1111-4 console=serial0,115200 console=tty1 rootfstype=ext4 fsck.repair=yes rootwait quiet\n"
+        );
+        assert!(cmdline_with_root("console=tty1", "x").ends_with("rootwait\n"));
+        let f = fstab_for(
+            "proc /proc proc defaults 0 0\nPARTUUID=abcd-01 /boot/firmware vfat defaults 0 2\nPARTUUID=abcd-02 / ext4 defaults,noatime 0 1\n# note\n",
+            "R",
+            "B",
+            "D",
+        );
+        assert_eq!(f.lines().filter(|l| l.contains("abcd")).count(), 0);
+        assert!(f.contains("proc /proc proc defaults 0 0\n# note\n"));
+        assert!(f.contains("PARTUUID=R  /  ext4"));
+        assert!(f.contains("PARTUUID=B  /boot/firmware  vfat"));
+        assert!(f.contains("PARTUUID=D  /data  ext4  defaults,noatime,commit=60,nofail"));
+    }
+
+    #[test]
+    fn eeprom_settings_replace_or_add_in_all() {
+        let n = eeprom_config_with("[all]\nBOOT_UART=1\nBOOT_ORDER=0xf461\n", "0xf416", true);
+        assert_eq!(n, "[all]\nBOOT_UART=1\nBOOT_ORDER=0xf416\nPCIE_PROBE=1\n");
+        let n = eeprom_config_with(
+            "BOOT_UART=1\nPCIE_PROBE=0\n[gpio4=1]\nBOOT_ORDER=0xf1\n",
+            "0xf416",
+            true,
+        );
+        assert_eq!(
+            n,
+            "BOOT_UART=1\nPCIE_PROBE=1\nBOOT_ORDER=0xf416\n[gpio4=1]\nBOOT_ORDER=0xf1\n"
+        );
+        let (o, p) = crate::bootloader::parse_eeprom_config(&n);
+        assert_eq!((o.as_deref(), p), (Some("0xf416"), Some(true)));
+    }
 }

@@ -6,6 +6,7 @@
 //!   tbase-privd call '<request json>'       send one request (as the console's account)
 //!   tbase-privd provision [--apply|--rollback|--status] [--from-user NAME] [--bin-dir DIR]
 //!   tbase-privd units                       print the unit files provisioning writes
+//!   tbase-privd install-job PLAN            run an armed NVMe install (only as tbase-install.service)
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,7 +14,7 @@ use std::time::Duration;
 use tbase_priv::{client, provision, server, Request};
 
 fn usage() -> ! {
-    eprintln!("usage: tbase-privd serve | call '<request json>' [--principal P] | provision [--apply|--rollback|--status] [--from-user NAME] [--bin-dir DIR] | units");
+    eprintln!("usage: tbase-privd serve | call '<request json>' [--principal P] | provision [--apply|--rollback|--status] [--from-user NAME] [--bin-dir DIR] | units | install-job PLAN");
     std::process::exit(2)
 }
 
@@ -32,6 +33,10 @@ fn main() {
                 eprintln!("tbase-privd: {e}");
                 std::process::exit(1);
             }
+        }
+        Some("install-job") => {
+            let Some(p) = args.get(1) else { usage() };
+            std::process::exit(tbase_priv::install::job_main(p));
         }
         Some("call") => {
             let Some(j) = args.get(1) else { usage() };
