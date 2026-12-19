@@ -2481,11 +2481,14 @@ async function sysdPoll() {
   if (!st || !$("#sysd-install")) return;
   if (["expired", "cancelled"].includes(st.state) && !box.dataset.sysdSeen) return; // old result: stay quiet
   box.dataset.sysdSeen = "1";
-  const steps = `<ol class="small" style="margin:6px 0 0 18px;padding:0">${st.steps.map((x) => `<li>${x.state === "done" ? "✓" : x.state === "running" ? "…" : x.state === "failed" ? "✗" : "·"} ${esc(x.name)}${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ""}</li>`).join("")}</ol>`;
+  const steps = `<ol class="small" style="margin:6px 0 0 18px;padding:0">${st.steps.map((x) => `<li>${x.state === "done" ? "✓" : x.state === "running" ? "…" : x.state === "failed" ? "✗" : "·"} ${esc(x.name)}${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ""}${x.state === "running" && x.percent != null ? `<div class="meter-bar" style="max-width:240px;margin-top:4px"><i style="width:${+x.percent}%"></i></div>` : ""}</li>`).join("")}</ol>`;
+  const nDone = st.steps.filter((x) => x.state === "done").length, nAll = st.steps.length;
+  if (st.state === "running" && !S.sysdStart) S.sysdStart = Date.now();
+  const mins = S.sysdStart ? Math.floor((Date.now() - S.sysdStart) / 60000) : 0;
   const left = st.button_deadline ? Math.max(0, st.button_deadline - Math.floor(Date.now() / 1000)) : 0;
   const head = {
     waiting_for_button: `<b>Press the power button on the unit once</b> <span class="muted">(${left} s left)</span>. The unit will not shut down.`,
-    running: `Installing on ${esc(st.model || st.drive_name)}. Keep the unit powered.`,
+    running: `Installing on ${esc(st.model || st.drive_name)}: step ${Math.min(nDone + 1, nAll)} of ${nAll}${mins ? `, ${mins} min so far` : ""}. Keep the unit powered; the copy can take several minutes.<div class="meter-bar" style="max-width:320px;margin-top:6px"><i style="width:${Math.round(100 * nDone / nAll)}%"></i></div>`,
     done: `Installed on ${esc(st.model || st.drive_name)}. Restart to start from it; the SD card stays as the rescue system.`,
     failed: `The install stopped: ${esc(st.error)}. The unit still starts from the SD card.`,
     expired: "No button press in time. Nothing was changed.",

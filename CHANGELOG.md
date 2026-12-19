@@ -14,6 +14,11 @@ The workspace version is the Trillium Console / pilabd version advertised on the
   NVMe install on a Pi 5 with a Samsung 990 (2026-12-19); these changes are tested with fixtures
   only.
 - Console: the System drive help no longer says that installing is unavailable.
+- **Install progress.** The system copy reports how much is copied ("1.5 of 3.0 GB copied") and a
+  percent bar every 2 s; the install shows "step N of 10", minutes so far and an overall bar.
+  Tested with unit tests only.
+- The music watchdog no longer restarts a player that is not installed (it failed every 2 minutes
+  on images without MPD).
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is
   written into the idle slot, tried with one restart (`reboot "0 tryboot"`) and committed by
   `tbase-slot-commit.service` only when the console answers with the new version; otherwise the
