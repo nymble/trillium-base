@@ -66,6 +66,7 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [../BUILD.md](../BUILD.md) | Rebuilding from a blank card |
 | [first-run.md](first-run.md) | First boot to first sound |
 | [image.md](image.md) | SD card image recipe |
+| [boot-and-network.md](boot-and-network.md) | Boot time and what the unit contacts at boot |
 | [hardware.md](hardware.md) | Hardware and bill of materials: base and NVMe configurations, parts, stack, one image with hardware detection |
 | [install-and-first-boot.md](install-and-first-boot.md) | Install and first boot: image, SD card, first start, optional NVMe (`tbase-nvme`), verification, rollback |
 | [test/nvme-bench-bringup.md](test/nvme-bench-bringup.md) | Bring-up test plan for the headless NVMe bench (configuration C) |

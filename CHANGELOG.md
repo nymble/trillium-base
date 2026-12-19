@@ -12,6 +12,13 @@ The workspace version is the Trillium Console / pilabd version advertised on the
   that is not blank and a press of the unit's power button. Runs in `tbase-privd` (new requests
   `install_*`). Tested with a recording stand-in only, not on hardware. See docs/system-drive.md.
 - **System drive report (read-only).** Settings, System drive; `trillium-base system drives [--json]`; `GET /api/v1/system/drives`. Shows where the unit started from, the bootloader version, start-up order and `PCIE_PROBE`, every disk with its partitions, and for NVMe drives the PCIe link, SMART health and whether the drive is fit for the A/B system layout. Gathered by `tbase-privd` (new request `system_inspect`, no arguments) through the new crate `tbase-system`. First phase of console-driven NVMe setup; nothing is written. Tested with fixtures only. See docs/system-drive.md.
+- Image: no cloud-init. The root filesystem grows once on first boot (`trillium-growroot`), and
+  SSH keys come only from `authorized_keys` on the boot partition. Raspberry Pi Imager
+  customisation is no longer read.
+- Image: apt timers, boot-time EEPROM update and the network-online wait are masked; the console
+  no longer waits for the network. Shorter boot: no splash, no camera or DSI probing,
+  `quiet loglevel=3`. See [docs/boot-and-network.md](docs/boot-and-network.md). Not tested on
+  hardware.
 
 ## 0.4.0-beta.5 (2026-12-18)
 
