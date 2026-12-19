@@ -215,6 +215,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/graph/disconnect", post(graph_disconnect))
         .route("/settings", get(settings_get).put(settings_put))
         .route("/updates", get(updates_get))
+        .route("/security/status", get(security_status))
         .route("/updates/check", post(updates_check))
         .route("/updates/apply", post(updates_apply))
         .route("/updates/rollback", post(updates_rollback))
@@ -666,6 +667,36 @@ async fn status(State(app): S) -> R {
 }
 async fn system(State(app): S) -> R {
     ok(app.system_json())
+}
+
+/// Read-only hardening and security status: kernel, sysctl and module drift from the
+/// baseline, managed files, and pending package updates (security updates marked).
+/// Changes nothing and installs nothing; `?ble_midi=on|off` overrides detection.
+async fn security_status(axum::extract::Query(q): axum::extract::Query<SecurityQuery>) -> R {
+    let opts = tbase_core::hardening::Options {
+        ble_midi: match q.ble_midi.as_deref() {
+            Some("on") | Some("true") | Some("1") => true,
+            Some("off") | Some("false") | Some("0") => false,
+            _ => tbase_core::hardening::detect_ble_midi(),
+        },
+    };
+    ok(tokio::task::spawn_blocking(move || {
+        use tbase_core::hardening;
+        serde_json::to_value(hardening::status(
+            &hardening::Roots::live(),
+            opts,
+            hardening::pending_updates(),
+        ))
+        .unwrap_or_default()
+    })
+    .await
+    .map_err(bad)?)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct SecurityQuery {
+    ble_midi: Option<String>,
 }
 
 /// SD card wear: bytes written since boot, GB/day, fill, and the longevity settings.

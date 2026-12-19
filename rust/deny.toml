@@ -10,15 +10,18 @@ ignore = [
   # Bundled SQLite before 3.54.0 (CVE-2026-119375): a crafted database and -wal pair can
   # expose stale process memory. The fix is in libsqlite3-sys 0.39 (rusqlite 0.41), which
   # needs Rust 1.89; this workspace declares MSRV 1.82. Local attack vector only.
+  # review-by: 2027-03-19 (same review date as security/vex.openvex.json)
   { id = "RUSTSEC-2026-0459", reason = "fix needs rusqlite 0.41 (Rust 1.89); MSRV is 1.82" },
   # Both below reach the workspace only through crates/ksa-cose, a spike that no binary links.
   # crypto-bigint 0.5 (via p256 0.13): timing variability on secret integers. ksa-cose verifies
   # with public data only; it signs only with test keys. The fix (crypto-bigint 0.7.9, p256 0.14)
   # needs Rust 1.87.
+  # review-by: 2027-03-19 (same review date as security/vex.openvex.json)
   { id = "RUSTSEC-2026-0387", reason = "ksa-cose spike only; fix needs p256 0.14 (Rust 1.87); MSRV is 1.82" },
   # curve25519-dalek 4.1 (via ed25519-dalek 2): wrong results only on the AVX-512 backend, which
   # 4.x selects only on nightly with avx512ifma CPUs. CI and release builds use stable, and the
   # Pi target is aarch64. The fix (5.1.0) needs Rust 1.85.
+  # review-by: 2027-03-19 (same review date as security/vex.openvex.json)
   { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in 4.x; fix needs Rust 1.85; MSRV is 1.82" },
 ]
 
