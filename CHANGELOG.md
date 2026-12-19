@@ -16,7 +16,8 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 - Console: the System drive help no longer says that installing is unavailable.
 - **Install progress.** The system copy reports how much is copied ("1.5 of 3.0 GB copied") and a
   percent bar every 2 s; the install shows "step N of 10", minutes so far and an overall bar.
-  Tested with unit tests only.
+  Tested with unit tests only. The install and update panels keep asking while the console restarts
+  for the final copy, instead of freezing before *Restart now* (seen on the first hardware install).
 - The music watchdog no longer restarts a player that is not installed (it failed every 2 minutes
   on images without MPD).
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is

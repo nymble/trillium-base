@@ -2399,7 +2399,12 @@ async function sysuRender() {
   clearTimeout(sysuTimer);
   const box = $("#sysu"); if (!box) return;
   let v;
-  try { v = await get("/system/update/status"); } catch (e) { box.innerHTML = ""; return; }
+  try { v = await get("/system/update/status"); } catch (e) {
+    // While an update is being written the console may restart; keep asking.
+    if (S.sysuWriting) { box.insertAdjacentHTML("afterbegin", box.querySelector(".sysu-wait") ? "" : `<div class="small muted sysu-wait">The console is not answering; the update continues on the unit. Trying again…</div>`); sysuTimer = setTimeout(sysuRender, 3000); }
+    else box.innerHTML = "";
+    return;
+  }
   if (!$("#sysu")) return;
   const st = v.status;
   const head = `<div class="lbl">System version</div><div class="small">${esc(v.running_version || "unknown")}${v.ab ? ` · slot ${esc(v.running_slot)}` : ""}</div>`;
@@ -2430,7 +2435,8 @@ async function sysuRender() {
     if (!(await ask("Restart to try?", `The unit restarts into ${esc(st.version)}. Playback stops for about a minute. If the console does not come up within 3 minutes, it restarts into ${esc(st.running_version)} again.`, "Restart"))) return;
     try { await post("/system/update/try"); toast("Restarting…"); } catch (e) { toast(e.message || String(e), true); }
   });
-  if (st && st.state === "writing") sysuTimer = setTimeout(sysuRender, 2000);
+  S.sysuWriting = !!(st && st.state === "writing");
+  if (S.sysuWriting) sysuTimer = setTimeout(sysuRender, 2000);
 }
 
 // ---- NVMe install (docs/system-drive.md): plan, confirm, power button, progress, restart
@@ -2477,7 +2483,15 @@ async function sysdPoll() {
   clearTimeout(sysdTimer);
   const box = $("#sysd-install"); if (!box) return;
   let st;
-  try { st = (await get("/system/install/status")).status; } catch (e) { return; }
+  try { st = (await get("/system/install/status")).status; } catch (e) {
+    // The final copy stops the console for a few seconds: say so and keep asking, so the
+    // page still ends at "Restart now".
+    if (S.sysdActive) {
+      if (!box.querySelector(".sysd-wait")) box.insertAdjacentHTML("afterbegin", `<div class="small muted sysd-wait">The console is restarting for the final copy; the install continues on the unit. Trying again…</div>`);
+      sysdTimer = setTimeout(sysdPoll, 2000);
+    }
+    return;
+  }
   if (!st || !$("#sysd-install")) return;
   if (["expired", "cancelled"].includes(st.state) && !box.dataset.sysdSeen) return; // old result: stay quiet
   box.dataset.sysdSeen = "1";
@@ -2504,7 +2518,8 @@ async function sysdPoll() {
     if (!(await ask("Restart now?", "The unit starts from the NVMe drive. Playback stops for about a minute.", "Restart"))) return;
     try { await post("/system/install/restart"); toast("Restarting…"); } catch (e) { toast(e.message || String(e)); }
   });
-  if (["waiting_for_button", "running"].includes(st.state)) sysdTimer = setTimeout(sysdPoll, 1500);
+  S.sysdActive = ["waiting_for_button", "running"].includes(st.state);
+  if (S.sysdActive) sysdTimer = setTimeout(sysdPoll, 1500);
 }
 const drvGB = (b) => b == null ? "—" : (b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(1) + " GB");
 const drvCls = (st) => ({ online: "ok", "read-only-fallback": "caution", checking: "caution", ejecting: "caution", ejected: "off", offline: "off", removed: "err", error: "err", foreign: "caution", idle: "off" }[st] || "off");
