@@ -217,9 +217,22 @@ async fn update_try() -> R {
     install(Capability::Update, Request::SystemUpdateTry).await
 }
 
+#[derive(Deserialize)]
+struct NameBody {
+    name: String,
+}
+
+/// Rename the unit. The name is also its address (`<name>.local`), so a browser that opened
+/// the console by the old name has to move to the new one.
+async fn set_name(Json(b): Json<NameBody>) -> R {
+    let name = b.name.trim().to_ascii_lowercase();
+    install(Capability::Update, Request::SetHostname { name }).await
+}
+
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/system/drives", get(drives))
+        .route("/system/name", post(set_name))
         .route("/system/install/plan", post(install_plan))
         .route("/system/install/arm", post(install_arm))
         .route("/system/install/status", get(install_status))

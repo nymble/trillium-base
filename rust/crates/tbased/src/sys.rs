@@ -220,6 +220,8 @@ pub struct Service {
     pub control: &'static str,
     pub how: &'static str,
     pub active: bool,
+    /// false when a program the service needs is not on this unit.
+    pub installed: bool,
     pub detail: String,
 }
 
@@ -233,6 +235,9 @@ struct Def {
     control: &'static str,
     how: &'static str,
     probe: Probe,
+    /// Programs the service needs; when one is missing it is shown as not installed (an
+    /// add-on this image leaves out) instead of a switch that can only fail.
+    needs: &'static [&'static str],
 }
 
 enum Probe {
@@ -244,15 +249,15 @@ enum Probe {
 }
 
 const SERVICES: &[Def] = &[
-    Def { id: "tbase-synth", name: "Trillium Synth", kind: "audio", ports: "none (PipeWire node)", risk: "Plays through the DAC, including its headphone output. Starts at -18 dBFS with a fade-in and is capped at -6 dBFS.", severity: "info", control: "console", how: "", probe: Probe::Engine },
-    Def { id: "tbase-console", name: "Console", kind: "control", ports: "TCP 8410 (LAN)", risk: "Anyone on this network who has the pairing token can change the sound. Plain HTTP on the LAN, so the token is not encrypted in transit. It is a remote access path, so it cannot be switched off from here.", severity: "caution", control: "read-only", how: "on the Pi: sudo systemctl stop tbased", probe: Probe::Console },
-    Def { id: "airplay-rx", name: "AirPlay receiver", kind: "audio", ports: "TCP 7000, UDP 319-320", risk: "Anyone on this network can play audio to the DAC unless a password is set.", severity: "caution", control: "console", how: "tbase-airplay receiver on|off", probe: Probe::UserUnit("shairport-sync.service") },
-    Def { id: "airplay-tx", name: "AirPlay sender", kind: "audio", ports: "outbound only", risk: "Sends audio to AirPlay speakers on this network.", severity: "info", control: "console", how: "tbase-airplay sender on|off", probe: Probe::UserUnit("tbase-airplay-sender.service") },
-    Def { id: "faust-gui", name: "Faust web controls", kind: "audio", ports: "TCP 5510, UDP 5510-5512", risk: "Anyone on this network can change the sound (no login). Often the point at an installation.", severity: "info", control: "console", how: "faust-gui --no-qt ~/faust/synth.dsp (systemd-run unit tbase-faust-gui)", probe: Probe::Process("synth-gui") },
-    Def { id: "supercollider", name: "SuperCollider server", kind: "audio", ports: "UDP 57110 (localhost when started here)", risk: "scsynth plays OSC commands into the DAC while it runs. Started from the console it listens on localhost only; sc-play patches can still reach it.", severity: "info", control: "console", how: "scsynth -u 57110 -B 127.0.0.1 (systemd-run unit tbase-scsynth); sc-play <patch.scd>", probe: Probe::Process("scsynth") },
-    Def { id: "vnc", name: "Desktop (VNC)", kind: "access", ports: "TCP 5900 (localhost only)", risk: "Reachable only through the SSH tunnel.", severity: "info", control: "read-only", how: "mac/tbase-desktop.command", probe: Probe::UserUnit("wayvnc-lab.service") },
-    Def { id: "ssh", name: "SSH", kind: "access", ports: "TCP 22", risk: "Key-only login for user lab. A remote access path: with SSH and the console both off, the only way back in is a local monitor and keyboard, or editing the SD card.", severity: "info", control: "console", how: "sudo systemctl {enable|disable} --now ssh", probe: Probe::SystemUnit("ssh.service") },
-    Def { id: "mdns", name: "mDNS discovery (avahi)", kind: "network", ports: "UDP 5353", risk: "Announces this device's name and services to everyone on the network.", severity: "info", control: "read-only", how: "system service", probe: Probe::SystemUnit("avahi-daemon.service") },
+    Def { id: "tbase-synth", name: "Trillium Synth", kind: "audio", ports: "none (PipeWire node)", risk: "Plays through the DAC, including its headphone output. Starts at -18 dBFS with a fade-in and is capped at -6 dBFS.", severity: "info", control: "console", how: "", probe: Probe::Engine, needs: &[] },
+    Def { id: "tbase-console", name: "Console", kind: "control", ports: "TCP 8410 (LAN)", risk: "Anyone on this network who has the pairing token can change the sound. Plain HTTP on the LAN, so the token is not encrypted in transit. It is a remote access path, so it cannot be switched off from here.", severity: "caution", control: "read-only", how: "on the Pi: sudo systemctl stop tbased", probe: Probe::Console, needs: &[] },
+    Def { id: "airplay-rx", name: "AirPlay receiver", kind: "audio", ports: "TCP 7000, UDP 319-320", risk: "Anyone on this network can play audio to the DAC unless a password is set.", severity: "caution", control: "console", how: "tbase-airplay receiver on|off", probe: Probe::UserUnit("shairport-sync.service"), needs: &["tbase-airplay", "shairport-sync"] },
+    Def { id: "airplay-tx", name: "AirPlay sender", kind: "audio", ports: "outbound only", risk: "Sends audio to AirPlay speakers on this network.", severity: "info", control: "console", how: "tbase-airplay sender on|off", probe: Probe::UserUnit("tbase-airplay-sender.service"), needs: &["tbase-airplay"] },
+    Def { id: "faust-gui", name: "Faust web controls", kind: "audio", ports: "TCP 5510, UDP 5510-5512", risk: "Anyone on this network can change the sound (no login). Often the point at an installation.", severity: "info", control: "console", how: "faust-gui --no-qt ~/faust/synth.dsp (systemd-run unit tbase-faust-gui)", probe: Probe::Process("synth-gui"), needs: &["faust-gui", "faust"] },
+    Def { id: "supercollider", name: "SuperCollider server", kind: "audio", ports: "UDP 57110 (localhost when started here)", risk: "scsynth plays OSC commands into the DAC while it runs. Started from the console it listens on localhost only; sc-play patches can still reach it.", severity: "info", control: "console", how: "scsynth -u 57110 -B 127.0.0.1 (systemd-run unit tbase-scsynth); sc-play <patch.scd>", probe: Probe::Process("scsynth"), needs: &["scsynth"] },
+    Def { id: "vnc", name: "Desktop (VNC)", kind: "access", ports: "TCP 5900 (localhost only)", risk: "Reachable only through the SSH tunnel.", severity: "info", control: "read-only", how: "mac/tbase-desktop.command", probe: Probe::UserUnit("wayvnc-lab.service"), needs: &["wayvnc"] },
+    Def { id: "ssh", name: "SSH", kind: "access", ports: "TCP 22", risk: "Key-only login for user lab. A remote access path: with SSH and the console both off, the only way back in is a local monitor and keyboard, or editing the SD card.", severity: "info", control: "console", how: "sudo systemctl {enable|disable} --now ssh", probe: Probe::SystemUnit("ssh.service"), needs: &[] },
+    Def { id: "mdns", name: "mDNS discovery (avahi)", kind: "network", ports: "UDP 5353", risk: "Announces this device's name and services to everyone on the network.", severity: "info", control: "read-only", how: "system service", probe: Probe::SystemUnit("avahi-daemon.service"), needs: &[] },
 ];
 
 fn unit_active(user: bool, unit: &str) -> bool {
@@ -318,6 +323,16 @@ fn user_unit_reset(unit: &str) {
 /// itself is handled by the caller. The console is never switched off from here, so one
 /// remote access path always remains; SSH off also needs `confirm == SSH_OFF_CONFIRM`.
 pub fn service_switch(id: &str, on: bool, confirm: &str) -> Result<String, String> {
+    if let Some(d) = SERVICES.iter().find(|d| d.id == id) {
+        if on {
+            if let Some(p) = d.needs.iter().find(|p| !program_installed(p)) {
+                return Err(format!(
+                    "{} is not installed on this unit ({p} is missing); it is an add-on this image leaves out",
+                    d.name
+                ));
+            }
+        }
+    }
     let home = std::env::var("HOME").unwrap_or_default();
     match (id, on) {
         ("airplay-rx", _) => run_status("tbase-airplay", &["receiver", if on { "on" } else { "off" }], 40),
@@ -363,6 +378,20 @@ pub fn service_switch(id: &str, on: bool, confirm: &str) -> Result<String, Strin
     }
 }
 
+/// Whether `prog` is on this unit (system paths or the console account's own programs).
+fn program_installed(prog: &str) -> bool {
+    let home = std::env::var("HOME").unwrap_or_default();
+    [
+        "/usr/local/bin",
+        "/usr/bin",
+        "/usr/local/sbin",
+        "/usr/sbin",
+        &format!("{home}/.local/bin"),
+    ]
+    .iter()
+    .any(|d| std::path::Path::new(d).join(prog).is_file())
+}
+
 pub fn services(engine_running: bool) -> Vec<Service> {
     SERVICES
         .iter()
@@ -384,6 +413,7 @@ pub fn services(engine_running: bool) -> Vec<Service> {
                 control: d.control,
                 how: d.how,
                 active,
+                installed: d.needs.iter().all(|p| program_installed(p)),
                 detail: String::new(),
             }
         })
@@ -671,4 +701,20 @@ pub fn audio_devices() -> serde_json::Value {
         })
         .collect();
     serde_json::json!({ "sinks": sinks, "sources": sources })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn add_on_services_name_the_programs_they_need() {
+        for id in ["airplay-rx", "airplay-tx", "faust-gui", "supercollider"] {
+            let d = super::SERVICES.iter().find(|d| d.id == id).unwrap();
+            assert!(!d.needs.is_empty(), "{id} lists no programs");
+        }
+        assert!(!super::program_installed("tbase-no-such-program"));
+        let e = super::service_switch("supercollider", true, "");
+        if !super::program_installed("scsynth") {
+            assert!(e.unwrap_err().contains("not installed"));
+        }
+    }
 }

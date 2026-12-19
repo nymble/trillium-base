@@ -77,6 +77,16 @@ pub fn missing(stems: &[ArmedStem]) -> Vec<String> {
 }
 
 /// Why a synth take with missing armed inputs is refused unless the caller overrides.
+/// Refusal when a take would only hold the idle synth: the player is stopped and no input is
+/// armed. A take started that way on the first hardware run recorded silence until stopped.
+pub const NOTHING_TO_RECORD: &str = "nothing to record: the player is stopped and no input is armed for recording. Start playback, arm an input on Signals, or record the synth anyway (allow_missing)";
+
+/// True when an automatic take would record only the synth with nothing chosen to record.
+/// An explicit `from = "synth"` is the owner's choice and always allowed.
+pub fn nothing_to_record(from: &str, player_now: bool, armed_stems: usize) -> bool {
+    from == "auto" && !player_now && armed_stems == 0
+}
+
 pub fn missing_message(missing: &[String], host: &str) -> String {
     format!(
         "armed input{} not attached to {host}: {}. Its stem would be silent. Plug it into {host} (or restart audio devices in Settings), disarm it, or start anyway (allow_missing)",
@@ -177,6 +187,14 @@ mod tests {
         assert_eq!(missing(&s), vec!["umik-1".to_string()]);
         let m = missing_message(&missing(&s), "pilab");
         assert!(m.contains("not attached to pilab: umik-1") && m.contains("allow_missing"));
+    }
+
+    #[test]
+    fn an_automatic_take_with_nothing_chosen_is_refused() {
+        assert!(nothing_to_record("auto", false, 0));
+        assert!(!nothing_to_record("auto", true, 0));
+        assert!(!nothing_to_record("auto", false, 1));
+        assert!(!nothing_to_record("synth", false, 0));
     }
 
     #[test]

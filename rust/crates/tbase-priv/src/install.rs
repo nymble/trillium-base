@@ -98,6 +98,9 @@ pub struct Step {
     pub state: StepState,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub detail: String,
+    /// 0-100 while a long step runs (the system copy), when it can be measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -138,6 +141,7 @@ impl Status {
                     name: (*n).into(),
                     state: StepState::Pending,
                     detail: String::new(),
+                    percent: None,
                 })
                 .collect(),
             error: String::new(),
@@ -165,6 +169,39 @@ pub trait Ops {
     fn wait_for(&mut self, path: &str, secs: u64) -> bool;
     /// Report progress (written to the status file by the real job).
     fn report(&mut self, status: &Status);
+    /// Bytes in use on the filesystem holding `path`, for copy progress.
+    fn used_bytes(&mut self, _path: &str) -> Option<u64> {
+        None
+    }
+    /// Run a long copy into `dst`. The real job reports progress every few seconds as
+    /// `status.steps[step]` (bytes used on `dst` against `total`); tests just run it.
+    fn copy(
+        &mut self,
+        prog: &str,
+        args: &[&str],
+        _dst: &str,
+        _total: u64,
+        _status: &Status,
+        _step: usize,
+    ) -> Result<String, String> {
+        self.run(prog, args, None)
+    }
+}
+
+/// "3.2 of 4.1 GB copied" and a percent (held below 100 until the copy ends).
+pub fn copy_progress(done: u64, total: u64) -> (String, Option<u8>) {
+    if total == 0 {
+        return (format!("{:.1} GB copied", done as f64 / 1e9), None);
+    }
+    let pct = (done.saturating_mul(100) / total).min(99) as u8;
+    (
+        format!(
+            "{:.1} of {:.1} GB copied",
+            done.min(total) as f64 / 1e9,
+            total as f64 / 1e9
+        ),
+        Some(pct),
+    )
 }
 
 const RSYNC: &str = "/usr/bin/rsync";
@@ -367,10 +404,24 @@ fn run_steps(
 
     let root = format!("{MNT}/root");
     let boot = format!("{MNT}/boot");
+    // What the copy will roughly fill: the running system's used space.
+    let total = job.ops.used_bytes("/").unwrap_or(0);
+    let snap = {
+        let mut s = job.st.clone();
+        s.steps[4].state = StepState::Running;
+        s
+    };
     job.step(4, |ops| {
         mount(ops, &pdev(4), &root, Fs::Ext4)?;
         mount(ops, &pdev(2), &boot, Fs::Vfat)?;
-        ops.run(RSYNC, &args(&rsync_root_args(&root)), None)?;
+        ops.copy(
+            RSYNC,
+            &args(&rsync_root_args(&root)),
+            &root,
+            total,
+            &snap,
+            4,
+        )?;
         ops.run(RSYNC, &args(&rsync_boot_args(&boot)), None)
             .map(|_| ())
     })?;
@@ -590,6 +641,54 @@ impl Ops for Real {
     fn report(&mut self, status: &Status) {
         let _ = write_status(status);
     }
+    fn used_bytes(&mut self, path: &str) -> Option<u64> {
+        fs_used(path)
+    }
+    fn copy(
+        &mut self,
+        prog: &str,
+        a: &[&str],
+        dst: &str,
+        total: u64,
+        status: &Status,
+        step: usize,
+    ) -> Result<String, String> {
+        let base = fs_used(dst).unwrap_or(0);
+        let (prog_s, a_s): (String, Vec<String>) =
+            (prog.into(), a.iter().map(|s| s.to_string()).collect());
+        let worker = std::thread::spawn(move || {
+            let a: Vec<&str> = a_s.iter().map(|s| s.as_str()).collect();
+            run_code(&prog_s, &a, None, Duration::from_secs(3600), &[0, 24])
+        });
+        let start = Instant::now();
+        let mut st = status.clone();
+        while !worker.is_finished() {
+            std::thread::sleep(Duration::from_millis(500));
+            if start.elapsed().as_millis() % 2000 < 500 {
+                let done = fs_used(dst).unwrap_or(base).saturating_sub(base);
+                let (detail, pct) = copy_progress(done, total);
+                st.steps[step].detail = detail;
+                st.steps[step].percent = pct;
+                st.updated = now();
+                let _ = write_status(&st);
+            }
+        }
+        worker
+            .join()
+            .unwrap_or_else(|_| Err("the copy stopped".into()))
+    }
+}
+
+/// Bytes in use on the filesystem holding `path`.
+fn fs_used(path: &str) -> Option<u64> {
+    let c = std::ffi::CString::new(path).ok()?;
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a valid C string and `s` a writable statvfs.
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+        return None;
+    }
+    let f = s.f_frsize as u64;
+    Some((s.f_blocks as u64).saturating_sub(s.f_bfree as u64) * f)
 }
 
 pub fn write_status(st: &Status) -> Result<(), String> {
@@ -799,6 +898,20 @@ fn wait_and_launch(p: Plan, mut st: Status) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn copy_progress_is_readable_and_never_claims_done_early() {
+        assert_eq!(
+            super::copy_progress(1_500_000_000, 3_000_000_000),
+            ("1.5 of 3.0 GB copied".to_string(), Some(50))
+        );
+        // More copied than estimated: held at 99 % until the step finishes.
+        assert_eq!(
+            super::copy_progress(4_000_000_000, 3_000_000_000).1,
+            Some(99)
+        );
+        assert_eq!(super::copy_progress(2_000_000_000, 0).1, None);
+    }
+
     use super::*;
     use std::collections::HashMap;
     use tbase_system::plan::{

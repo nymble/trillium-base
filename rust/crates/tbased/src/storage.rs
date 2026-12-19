@@ -137,6 +137,28 @@ fn lsblk() -> Vec<Seen> {
     }
 }
 
+/// Size and free bytes of the filesystem at `path`.
+fn fs_space(path: &str) -> Option<(u64, u64)> {
+    let c = std::ffi::CString::new(path).ok()?;
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a valid C string and `s` a writable statvfs.
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+        return None;
+    }
+    let f = s.f_frsize as u64;
+    Some((s.f_blocks as u64 * f, s.f_bavail as u64 * f))
+}
+
+/// The system drive's data partition, when the unit runs the A/B layout: built-in storage
+/// that needs no registering (it is never listed as a new drive).
+fn system_data(ro: &BTreeMap<String, bool>) -> Value {
+    if !ro.contains_key("/data") {
+        return Value::Null;
+    }
+    let (size, avail) = fs_space("/data").unwrap_or((0, 0));
+    json!({ "mount": "/data", "size": size, "avail": avail, "read_only": ro.get("/data").copied().unwrap_or(false) })
+}
+
 /// Mount point -> mounted read-only, from /proc/mounts.
 fn mounts_ro() -> BTreeMap<String, bool> {
     std::fs::read_to_string("/proc/mounts")
@@ -833,7 +855,7 @@ fn status_json(m: &Mgr) -> Value {
             json!({ "uuid": u, "connected": s.is_some(), "label": s.map(|s| s.label.clone()) })
         })
         .collect();
-    json!({ "drives": drives, "new": new, "ignored": ignored, "helper": Path::new(HELPER).exists() && tbase_priv::client::available(), "roles": model::ROLES })
+    json!({ "drives": drives, "new": new, "ignored": ignored, "system_data": system_data(&ro), "helper": Path::new(HELPER).exists() && tbase_priv::client::available(), "roles": model::ROLES })
 }
 
 async fn get_all() -> R {

@@ -5,6 +5,37 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+- **Console: the system drive is easier to find and no longer offered as new drives.** The System
+  page's Storage table shows each NVMe drive's verdict, a *Set up as system drive…* link to the
+  System drive card, and what each partition of the A/B layout is for. Settings, Drives no longer
+  lists the partitions of a disk that holds the system (any A/B layout label, or mounted at `/`,
+  `/boot/firmware` or `/data`), and shows `/data` once as built-in storage. The image now
+  includes `ethtool`, which the Ethernet power-saving control needs. Found in the first console-only
+  NVMe install on a Pi 5 with a Samsung 990 (2026-12-19); these changes are tested with fixtures
+  only.
+- Console: the System drive help no longer says that installing is unavailable.
+- **Install progress.** The system copy reports how much is copied ("1.5 of 3.0 GB copied") and a
+  percent bar every 2 s; the install shows "step N of 10", minutes so far and an overall bar.
+  Tested with unit tests only. The install and update panels keep asking while the console restarts
+  for the final copy, instead of freezing before *Restart now* (seen on the first hardware install).
+- **Boot pairing QR easier to scan.** The HDMI code now uses square two-cell modules and the
+  standard 4-module quiet zone when the screen has room (1080p), falling back to the compact form
+  on small screens. The compact form with a 2-module margin was not read by an iPhone (2026-12-19).
+  Not yet tested on the Pi.
+- **Record no longer starts a silent take by itself.** With the player stopped and no input armed,
+  Record now asks first ("Nothing to record") and offers *Record the synth anyway*; the API refuses
+  `from: auto` in that case unless `allow_missing` or `from: synth` is given. On the first hardware
+  run a take recorded silence until stopped. Tested with unit tests only.
+- **Services that are not in the image say so.** AirPlay, Faust web controls, SuperCollider and VNC
+  are add-ons the slim image leaves out; their switches could only fail. The Services card now
+  shows "not installed" for a service whose programs are missing, and the API refuses to start it
+  with that reason. Tested with unit tests only.
+- **Name the unit in the setup guide.** The guide's *Name and clock* step renames the unit
+  (`POST /api/v1/system/name`, privd `SetHostname`) and links to the new `name.local` address. The
+  guide now opens right after the first pairing; it used to check once at page load, before
+  pairing, and so never opened on a new unit. Tested with unit tests only.
+- The music watchdog no longer restarts a player that is not installed (it failed every 2 minutes
+  on images without MPD).
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is
   written into the idle slot, tried with one restart (`reboot "0 tryboot"`) and committed by
   `tbase-slot-commit.service` only when the console answers with the new version; otherwise the

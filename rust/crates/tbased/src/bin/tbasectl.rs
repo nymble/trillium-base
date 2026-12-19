@@ -178,12 +178,9 @@ fn pair_qr() {
     };
     let shown = enroll::display(&issued.code);
     let url = format!("http://{}.local:{}/#pair={shown}", hostname(), port());
-    let qr = std::process::Command::new("qrencode")
-        .args(["-t", "ansiutf8", "-m", "2", &url])
-        .output();
-    match qr {
-        Ok(o) if o.status.success() => println!("{}", String::from_utf8_lossy(&o.stdout)),
-        _ => println!("(install qrencode to show a scannable QR code here)\n"),
+    match qr_for_terminal(&url, terminal_rows()) {
+        Some(q) => println!("{q}"),
+        None => println!("(install qrencode to show a scannable QR code here)\n"),
     }
     println!("Scan with a phone camera, or open:\n\n    {url}\n");
     println!("Or type the code into the console's pairing box:  {shown}");
@@ -191,6 +188,42 @@ fn pair_qr() {
         "Valid for {} minutes, works once. A new `pair --qr` replaces it; `pair --cancel` withdraws it.",
         enroll::TTL_SECS / 60
     );
+}
+
+/// Rows of the terminal on stdout (0 when it is not a terminal).
+fn terminal_rows() -> u16 {
+    let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
+    // SAFETY: TIOCGWINSZ fills a winsize; fd 1 is ours.
+    if unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) } == 0 {
+        ws.ws_row
+    } else {
+        0
+    }
+}
+
+/// The QR code as text for this terminal. Phone cameras read it far more reliably with big
+/// square modules (two full cells per module, `-t ANSI`) and the standard 4-module quiet
+/// zone, so that is used whenever it fits with the text below it; a small screen gets the
+/// half-height form. Both draw dark modules on a light background.
+fn qr_for_terminal(url: &str, rows: u16) -> Option<String> {
+    let run = |kind: &str| {
+        std::process::Command::new("qrencode")
+            .args(["-t", kind, "-m", "4", url])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let big = run("ANSI")?;
+    if qr_fits(big.lines().count(), rows) {
+        return Some(big);
+    }
+    run("ansiutf8").or(Some(big))
+}
+
+/// Text printed under the QR code takes 8 lines.
+fn qr_fits(qr_lines: usize, rows: u16) -> bool {
+    rows == 0 || qr_lines + 8 <= rows as usize
 }
 
 /// `pair --status`: the enrollment state, never the code.
@@ -1843,5 +1876,17 @@ fn fabric_cli(args: &[&str]) {
             "usage: {} fabric [show | json | reconcile]",
             prog()
         )),
+    }
+}
+
+#[cfg(test)]
+mod qr_tests {
+    #[test]
+    fn big_qr_only_when_it_fits_with_its_text() {
+        // 1080p console (67 rows): a 41-line code fits; 720p (45 rows) does not.
+        assert!(super::qr_fits(41, 67));
+        assert!(!super::qr_fits(41, 45));
+        // Not a terminal: no limit.
+        assert!(super::qr_fits(41, 0));
     }
 }
