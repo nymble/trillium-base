@@ -5,6 +5,15 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+- **Console: the system drive is easier to find and no longer offered as new drives.** The System
+  page's Storage table shows each NVMe drive's verdict, a *Set up as system drive…* link to the
+  System drive card, and what each partition of the A/B layout is for. Settings, Drives no longer
+  lists the partitions of a disk that holds the system (any A/B layout label, or mounted at `/`,
+  `/boot/firmware` or `/data`), and shows `/data` once as built-in storage. The image now
+  includes `ethtool`, which the Ethernet power-saving control needs. Found in the first console-only
+  NVMe install on a Pi 5 with a Samsung 990 (2026-12-19); these changes are tested with fixtures
+  only.
+- Console: the System drive help no longer says that installing is unavailable.
 - **A/B system updates.** A signed system release (`system-manifest.json`, `.minisig`, the image) is
   written into the idle slot, tried with one restart (`reboot "0 tryboot"`) and committed by
   `tbase-slot-commit.service` only when the console answers with the new version; otherwise the

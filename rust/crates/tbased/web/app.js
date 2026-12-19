@@ -847,9 +847,10 @@ async function loadOverviewExtras() {
   try {
     if (!S.ovx || Date.now() - S.ovx.t > 60000) {
       if (S.ovxBusy) return; S.ovxBusy = true;
-      try { const [v, st] = await Promise.all([get("/versions"), get("/storage")]); S.ovx = { t: Date.now(), v, st }; } finally { S.ovxBusy = false; }
+      try { const [v, st, sd] = await Promise.all([get("/versions"), get("/storage"), get("/system/drives").catch(() => null)]); S.ovx = { t: Date.now(), v, st, sd }; } finally { S.ovxBusy = false; }
     }
-    const { v, st } = S.ovx;
+    const { v, st, sd } = S.ovx;
+    const sysd = new Map(((sd && sd.drives) || []).map((d) => [d.name, d]));
     const vEl = $("#ov-versions"), sEl = $("#ov-storage");
     if (vEl) vEl.innerHTML = `<div class="kv">
       <span class="k">Console</span><span class="v">${esc(v.console.name)} ${esc(v.console.version)} · <span class="mono">${esc(v.console.commit)}</span></span>
@@ -863,16 +864,21 @@ async function loadOverviewExtras() {
     const gib = (b) => b == null ? "—" : b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : (b / 1e9).toFixed(1) + " GB";
     const rows = [];
     for (const d of st.blockdevices || []) {
-      rows.push(`<tr><td><b>${esc(d.kind)}</b> <span class="mono small muted">${esc(d.name)}</span>${d.model ? `<div class="small muted">${esc(d.model)}</div>` : ""}</td><td class="num">${gib(+d.size)}</td><td colspan="4"></td><td class="num">${d.temp_c != null ? d.temp_c.toFixed(0) + " °C" : ""}</td></tr>`);
+      const x = sysd.get(d.name), xv = x && SYSD_VERDICT[(x.verdict || {}).state];
+      const setup = x && x.medium === "nvme" && SYSD_INSTALLABLE.includes((x.verdict || {}).state)
+        ? ` <a href="#settings" class="small" data-goto-sysd>Set up as system drive…</a>` : "";
+      rows.push(`<tr><td><b>${esc(d.kind)}</b> <span class="mono small muted">${esc(d.name)}</span>${xv ? ` <span class="badge ${xv[0]}">${xv[1]}</span>` : ""}${d.model ? `<div class="small muted">${esc(d.model)}</div>` : ""}${setup}</td><td class="num">${gib(+d.size)}</td><td colspan="4"></td><td class="num">${d.temp_c != null ? d.temp_c.toFixed(0) + " °C" : ""}</td></tr>`);
       for (const p of (d.children || []).concat(d.mountpoint ? [d] : [])) {
         const used = p.fsused != null ? +p.fsused : null, size = p.fssize != null ? +p.fssize : null;
         const pct = used != null && size ? used / size * 100 : null;
-        rows.push(`<tr class="sub"><td class="mono small">${esc(p.name)}${p.label ? ` <span class="muted">${esc(p.label)}</span>` : ""}</td><td class="num">${gib(+p.size)}</td>
+        const role = SYSD_PART_ROLE[p.label];
+        rows.push(`<tr class="sub"><td class="mono small">${esc(p.name)}${p.label ? ` <span class="muted">${esc(p.label)}</span>` : ""}${role ? `<div class="small muted" style="font-family:inherit">${role}</div>` : ""}</td><td class="num">${gib(+p.size)}</td>
           <td class="num">${gib(used)}</td><td class="num">${gib(p.fsavail != null ? +p.fsavail : null)}</td>
           <td>${pct != null ? `<div class="meter-bar ${pct > 90 ? "hot" : ""}"><i style="width:${pct.toFixed(0)}%"></i></div><span class="small">${pct.toFixed(0)}%</span>` : `<span class="muted small">not mounted</span>`}</td>
           <td class="small">${esc(p.fstype || "")} ${p.mountpoint ? `<span class="mono muted">${esc(p.mountpoint)}</span>` : ""}</td><td></td></tr>`);
       }
     }
+    if (sEl) sEl.onclick = (e) => { if (e.target.closest("[data-goto-sysd]")) gotoSystemDrive(); };
     if (sEl) sEl.innerHTML = `<table class="storage"><thead><tr><th>Device</th><th class="num">Size</th><th class="num">Used</th><th class="num">Free</th><th>Use</th><th>Filesystem · mount</th><th class="num">Temp</th></tr></thead><tbody>${rows.join("") || `<tr><td class="empty" colspan="7">No disks found.</td></tr>`}</tbody></table>`;
   } catch (e) { /* panels stay as placeholders */ }
 }
@@ -2429,6 +2435,14 @@ async function sysuRender() {
 
 // ---- NVMe install (docs/system-drive.md): plan, confirm, power button, progress, restart
 const SYSD_INSTALLABLE = ["ready", "slow_link", "health_warning"];
+// What each partition of the system layout is for (labels from tbase-system's plan).
+const SYSD_PART_ROLE = { TBCONFIG: "picks which system copy starts", TBBOOTA: "start-up files, system A", TBBOOTB: "start-up files, system B", "tbase-rootA": "system copy A", "tbase-rootB": "system copy B", "tbase-data": "your data (/data)" };
+// Open Settings and bring the System drive card into view once it has rendered.
+function gotoSystemDrive() {
+  let n = 0;
+  const go = () => { const c = $("#sysd-card"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); else if (n++ < 30) setTimeout(go, 100); };
+  setTimeout(go, 50);
+}
 let sysdTimer;
 async function sysdPlan(id) {
   const box = $("#sysd-install"); if (!box) return;
@@ -2534,6 +2548,7 @@ async function renderDrives() {
         <button class="btn small primary" data-nact="add">Add</button><button class="btn small ghost" data-nact="ignore">Ignore</button>
       </div></div>`;
   box.innerHTML = `${v.helper ? "" : `<div class="risk caution"><b>!</b> The drive helper is missing on this unit, so drives cannot be mounted or ejected here. Update the unit's software.</div>`}
+    ${v.system_data ? `<div class="drv-sys" style="padding:0 0 10px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b>System drive storage</b><span class="badge ok">built in</span><span class="spacer"></span><span class="muted small mono">${esc(v.system_data.mount)}</span></div><div class="small muted" style="margin-top:4px">${drvGB(v.system_data.avail)} free of ${drvGB(v.system_data.size)}${v.system_data.read_only ? " · mounted read-only" : ""}. Part of the system drive, so it needs no adding. The system drive's other partitions (start-up and the two system copies) are not shown here.</div></div>` : ""}
     ${(v.drives || []).length ? v.drives.map(row).join("") : `<div class="muted small">No registered drives yet.</div>`}
     ${(v.new || []).length ? `<div class="lbl" style="margin-top:12px">New drives</div>${v.new.map(nrow).join("")}` : ""}
     ${(v.ignored || []).length ? `<div class="muted small" style="margin-top:10px">Ignored: ${v.ignored.map((i) => `${esc(i.label || i.uuid)} <a href="#" data-unignore="${esc(i.uuid)}">show again</a>`).join(" · ")}</div>` : ""}`;
