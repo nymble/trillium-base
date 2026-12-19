@@ -1,0 +1,199 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.3.1
+id: stalker-1979
+item_id: dff97c14-0034-59ec-9483-c3ccf3f9b880
+placement:
+  home: bucket
+  bucket: S
+  since: '2026-12-15'
+title: Stalker
+original_title: Сталкер
+sort_title: Stalker
+folder_title: Stalker
+mediatype: video
+kind: feature
+year: 1979
+ids:
+  wikidata: Q200437
+  imdb: tt0079944
+  tmdb: '1398'
+  eidr_title: 10.5240/2CD5-A900-F1EA-13D5-BDEE-A
+  work_group: wd:Q200437
+languages:
+- ru
+countries:
+- SU
+runtime_min: 163
+credits:
+  directors:
+  - name: Andrei Tarkovsky
+    wikidata: Q853
+cover:
+  file: poster.jpg
+  source: tmdb
+images:
+- kind: poster
+  file: poster.jpg
+  sha256: 74f1380b0f747f9c021d57057142eaec5a9d121cba20988b8caf43ae2c7c821e
+  bytes: 200000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+- kind: backdrop
+  file: fanart.jpg
+  sha256: 6796d080b5dc0454876c7dff159bd4d106e9d3bff6d195ba745a15fb8b420755
+  bytes: 300000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+metadata:
+  dir: metadata/
+  providers:
+  - provider: tmdb
+    file: metadata/tmdb.json
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    language: en
+    ref: movie/1398
+  - provider: wikidata
+    file: metadata/wikidata.json
+    retrieved: '2026-12-15'
+    expires: null
+    ref: Q200437
+  - provider: imdb
+    file: metadata/imdb.json
+    retrieved: '2026-12-15'
+    expires: null
+    ref: tt0079944
+  refresh:
+    tmdb_max_age_days: 180
+    next_due: '2027-06-13'
+    on_stale: keep-flag-refetch-when-online
+    stale: false
+    stale_since: null
+    last_attempt: '2026-12-15'
+    last_result: ok
+  attribution:
+  - This product uses the TMDB API but is not endorsed or certified by TMDB.
+field_sources:
+  title:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q200437
+  year:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q200437 P577
+  runtime_min:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q200437 P2047
+  credits.directors:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q200437 P57
+  images:
+    source: tmdb
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    ref: tmdb:movie/1398/images
+versions:
+- version_id: 90a2e810-9afc-5f70-8023-08be9c44defc
+  slug: theatrical
+  label: Theatrical
+  kind: theatrical
+  default: true
+  release:
+    medium: bluray
+    year: null
+  source:
+    kind: disc-rip
+    origin: origin.tsv
+  files:
+  - path: Stalker (1979) [imdbid-tt0079944].en.srt
+    role: subtitle
+    bytes: 101000
+    sha256: d99567067da099567a8a81eb0e67bca1b7d713e14a8c365f9d325997856aa0d9
+    lang: en
+  - path: Stalker (1979) [imdbid-tt0079944].mkv
+    role: main
+    bytes: 12300000000
+    sha256: bc57bc9bc2dd09abd0356e43b07515a1a1fadde1b57eecaacf53e78593519a6d
+  - path: Stalker (1979) [imdbid-tt0079944].ru.srt
+    role: subtitle
+    bytes: 99000
+    sha256: 041101044c1820559d523f3423bf9bbafc4108acb7dd02a33b050ef420fda6a1
+    lang: ru
+  sha256_of_files_tsv: a0d4e1f9bafe30bfbbf8573d359c5ec5420e47f58daac856f2e7bf0173381e92
+  container: matroska
+  runtime_s: 9780
+  runtime_check:
+    expected_s: 9780
+    delta_s: 0
+    source: wikidata
+  streams:
+    video:
+      codec: h264
+      width: 1920
+      height: 1080
+      fps: 23.976
+      hdr: sdr
+      aspect: '1.37'
+    audio:
+    - codec: dts
+      lang: ru
+      channels: 2
+      default: true
+    subtitles:
+    - lang: en
+      format: srt
+      source: external
+      file: Stalker (1979) [imdbid-tt0079944].en.srt
+      origin: released
+    - lang: ru
+      format: srt
+      source: external
+      file: Stalker (1979) [imdbid-tt0079944].ru.srt
+      origin: released
+  quality:
+    grade: A
+    graded_by: tool
+    basis: ffprobe
+  status: filed
+  holdings:
+  - library: nas-media-video
+    tier: hot
+    state: present
+    verified_at: '2026-12-15T09:00:00-08:00'
+  - library: pilab-ssd-video
+    tier: mirror
+    state: present
+    verified_at: '2026-12-15T21:00:00-08:00'
+nfo:
+  file: movie.nfo
+  generated_at: '2026-12-15T09:05:00-08:00'
+  generator: tools/video_nfo.py (proposed)
+rights:
+  status: owned-copy
+batch: example
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
+root: nas-media-video
+path: Video/Movies/S/Stalker (1979) [imdbid-tt0079944]
+role: master
+bytes: 12300200000
+file_count: 3
+files: files.tsv
+origin: origin.tsv
+sha256_of_files_tsv: a0d4e1f9bafe30bfbbf8573d359c5ec5420e47f58daac856f2e7bf0173381e92
+canonical: nas://NAS-4x12/Media/Video/Movies/S/Stalker (1979) [imdbid-tt0079944]
+status: filed
+fileinfo: fileinfo.tsv

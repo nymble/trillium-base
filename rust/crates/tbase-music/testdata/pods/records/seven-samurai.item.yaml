@@ -1,0 +1,377 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.3.1
+id: seven-samurai-1954
+item_id: 6ddfa56d-75d7-5953-89b6-d89bc6a6f187
+placement:
+  home: pod
+  pod_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+  pod: samurai
+  since: '2026-12-15'
+title: Seven Samurai
+original_title: 七人の侍
+sort_title: Seven Samurai
+folder_title: Seven Samurai
+mediatype: video
+kind: feature
+year: 1954
+ids:
+  wikidata: Q189540
+  imdb: tt0047478
+  tmdb: '346'
+  eidr_title: 10.5240/B298-00A2-FE19-FF89-8CDD-Z
+  work_group: wd:Q189540
+languages:
+- ja
+countries:
+- JP
+runtime_min: 207
+credits:
+  directors:
+  - name: Akira Kurosawa
+    wikidata: Q8006
+  cast:
+  - name: Toshirō Mifune
+    order: 0
+    wikidata: Q37001
+    image: metadata/people/toshiro-mifune.jpg
+part_of:
+  name: Samurai
+  volume: 1
+  group_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+  groups:
+  - group_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+    id: samurai
+    title: Samurai
+    seq: 1
+    primary: true
+    placement: home
+  - group_id: 1701a788-efd9-53bf-b09f-d3bc30b80404
+    id: toshiro-mifune
+    title: Toshirō Mifune
+    seq: 1
+    primary: false
+    placement: ref
+cover:
+  file: poster.jpg
+  source: tmdb
+images:
+- kind: poster
+  file: poster.jpg
+  sha256: 74f1380b0f747f9c021d57057142eaec5a9d121cba20988b8caf43ae2c7c821e
+  bytes: 210000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: posters
+  rank: 0
+  lang: en
+- kind: poster
+  file: art/posters/seven-samurai-poster-ja.jpg
+  sha256: 458119067e93c9c57f19aa8d6ca0e545e1eb576b3ec3f561dcc9c8d3eb77d911
+  bytes: 190000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: posters-alt
+  rank: 1
+  lang: ja
+  caption: Original Japanese release poster
+- kind: poster
+  file: art/posters/seven-samurai-poster-fr.jpg
+  sha256: 0ddddd8de83777dd0e2c43816b4886291b7f1a49745fd330df5d7b87455e58ec
+  bytes: 175000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: posters-alt
+  rank: 2
+  lang: fr
+  caption: French re-release poster
+- kind: backdrop
+  file: fanart.jpg
+  sha256: 6796d080b5dc0454876c7dff159bd4d106e9d3bff6d195ba745a15fb8b420755
+  bytes: 330000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  rank: 0
+- kind: still
+  file: art/stills/seven-samurai-still-01.jpg
+  sha256: 0d02f0ddd7c364eb3a91b4a5b50f43e008566ef6c6cc27156b1d0e95b0cf6512
+  bytes: 410000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: stills
+  rank: 0
+  caption: Villagers gather in the rain
+- kind: still
+  file: art/stills/seven-samurai-still-02.jpg
+  sha256: c2f4ae801cb575f442fb1b74eebcb2dd5883fcc90f3953a9880fc4fe257663bf
+  bytes: 395000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: stills
+  rank: 1
+  caption: The seven assemble
+- kind: still
+  file: art/stills/seven-samurai-still-03.jpg
+  sha256: 9b2f5b9f30e80a0a02ffeab9dadb505a1f906ceec7c91dffdd6023b33edc5ac1
+  bytes: 402000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: stills
+  rank: 2
+  caption: The final battle in the mud
+- kind: still
+  file: art/stills/seven-samurai-still-04.jpg
+  sha256: cb4e84f5cde492044ecb3baf830899c776c26d71b6baddc9c8af933580d14575
+  bytes: 388000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: stills
+  rank: 3
+  caption: Kikuchiyo on the roof
+- kind: still
+  file: art/stills/frame-grab-0001.jpg
+  sha256: 01e85bd0ef0879e54eaf2dcf1345d61dc2d775f1f68addedc68d6addbd02dae7
+  bytes: 220000
+  source: librarian
+  retrieved: '2026-12-15'
+  expires: null
+  set: stills
+  rank: 4
+  caption: Frame grab 00:57:10 (own rip; durable)
+- kind: person
+  file: metadata/people/toshiro-mifune.jpg
+  sha256: a0bc21cfe0eb8bd2ef621813a3f301945d8581dadf79e03321135c89b7dd95bc
+  bytes: 38000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+presentation:
+  view: landing-page
+  landing:
+    blocks:
+    - hero
+    - synopsis
+    - facts
+    - stills
+    - posters
+    - versions
+    - cast
+    - extras
+    - availability
+    hero: fanart.jpg
+  gallery:
+    source: stills
+    set: stills
+    layout: masonry
+    captions: true
+    max: 12
+metadata:
+  dir: metadata/
+  providers:
+  - provider: tmdb
+    file: metadata/tmdb.json
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    language: en
+    ref: movie/346
+  - provider: wikidata
+    file: metadata/wikidata.json
+    retrieved: '2026-12-15'
+    expires: null
+    ref: Q189540
+  - provider: imdb
+    file: metadata/imdb.json
+    retrieved: '2026-12-15'
+    expires: null
+    ref: tt0047478
+  refresh:
+    tmdb_max_age_days: 180
+    next_due: '2027-06-13'
+    on_stale: keep-flag-refetch-when-online
+    stale: false
+    stale_since: null
+    last_attempt: '2026-12-15'
+    last_result: ok
+  attribution:
+  - This product uses the TMDB API but is not endorsed or certified by TMDB.
+field_sources:
+  title:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q189540
+  year:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q189540 P577
+  runtime_min:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q189540 P2047
+  credits.directors:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q189540 P57
+  ids.imdb:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q189540 P345
+  credits.cast:
+    source: tmdb
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    ref: tmdb:movie/346/credits
+  images:
+    source: tmdb
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    ref: tmdb:movie/346/images
+versions:
+- version_id: 06d0e614-3159-5b9a-8de0-80d451880eeb
+  slug: theatrical
+  label: Theatrical
+  kind: theatrical
+  default: true
+  description: The full 207-minute Japanese release.
+  release:
+    medium: bluray
+    year: null
+  source:
+    kind: disc-rip
+    origin: origin.tsv
+  files:
+  - path: Seven Samurai (1954) [imdbid-tt0047478].en.srt
+    role: subtitle
+    bytes: 112000
+    sha256: 4adf55c7c8c6d578d3845412945a1181608575e3bbde5627bf36e89df11a56f1
+    lang: en
+  - path: Seven Samurai (1954) [imdbid-tt0047478].ja.srt
+    role: subtitle
+    bytes: 118000
+    sha256: da5dd39e80394e3046eb02ce799d90354abeaf4eee83a301439d6365cd23dda5
+    lang: ja
+  - path: Seven Samurai (1954) [imdbid-tt0047478].mkv
+    role: main
+    bytes: 31200000000
+    sha256: 5f310c5cf54293caa245f9ecfa0788974549aa3a24c1a267b2957fd92787a573
+  sha256_of_files_tsv: a681563c3f0b4d7a09c34f87d2fe6cc7a5906c56ccec494867603cd1cec74639
+  container: matroska
+  runtime_s: 12420
+  runtime_check:
+    expected_s: 12420
+    delta_s: 0
+    source: wikidata
+  streams:
+    video:
+      codec: h264
+      width: 1920
+      height: 1080
+      fps: 23.976
+      hdr: sdr
+      aspect: '1.37'
+    audio:
+    - codec: flac
+      lang: ja
+      channels: 1
+      default: true
+    subtitles:
+    - lang: en
+      format: srt
+      source: external
+      file: Seven Samurai (1954) [imdbid-tt0047478].en.srt
+      origin: released
+    - lang: ja
+      format: srt
+      source: external
+      file: Seven Samurai (1954) [imdbid-tt0047478].ja.srt
+      origin: released
+      sdh: true
+  quality:
+    grade: A
+    graded_by: tool
+    basis: ffprobe
+  status: filed
+  holdings:
+  - library: nas-media-pods
+    tier: hot
+    state: present
+    verified_at: '2026-12-15T09:00:00-08:00'
+  - library: pilab-ssd-pods
+    tier: mirror
+    state: present
+    verified_at: '2026-12-15T21:00:00-08:00'
+  - library: cold-vid-02
+    tier: cold
+    state: present
+    verified_at: '2026-12-15T11:30:00-08:00'
+extras:
+- path: extras/Seven Samurai - trailer.mkv
+  kind: trailer
+  title: Trailer
+  bytes: 90000000
+  sha256: 0cfcacf6b7ba091e83804effeb3ae04fc7c619efa53e9a393012cf6d8f4cbd7c
+nfo:
+  file: movie.nfo
+  generated_at: '2026-12-15T09:05:00-08:00'
+  generator: tools/video_nfo.py (proposed)
+  set:
+    name: Samurai
+    group_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+rights:
+  status: owned-copy
+batch: example
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
+root: nas-media-pods
+path: Samurai/films/Seven Samurai (1954) [imdbid-tt0047478]
+role: master
+bytes: 31290230000
+file_count: 4
+files: files.tsv
+origin: origin.tsv
+sha256_of_files_tsv: f867fac9b57f8c27e9ca07c6cfcce0b21482558ed430cae24be69b1674a406af
+canonical: nas://NAS-4x12/Media/Pods/Samurai/films/Seven Samurai (1954) [imdbid-tt0047478]
+status: filed
+fileinfo: fileinfo.tsv
+narrative:
+- source: grokipedia
+  title: Seven Samurai
+  url: https://grokipedia.com/page/Seven_Samurai
+  lang: en
+  excerpt: 'Seven Samurai (Japanese: 七人の侍, Shichinin no Samurai) is a 1954 Japanese epic samurai action film co-written by Akira Kurosawa with
+    Shinobu Hashimoto and Hideo…'
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “Seven Samurai”, retrieved 2026-12-15
+  expires: null
+topics:
+- wd:Q169672
+- wd:Q38142
+- kb:moving-image
+keep: pinned
+extensions:
+  samurai:
+    story_era: Sengoku
