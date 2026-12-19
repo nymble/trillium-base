@@ -127,6 +127,7 @@ mmdebstrap:
       chroot "$1" systemctl mask apt-daily.timer apt-daily-upgrade.timer man-db.timer \
         e2scrub_all.timer e2scrub_reap.service rpi-eeprom-update.service keyboard-setup.service \
         systemd-networkd-wait-online.service NetworkManager-wait-online.service
+    - chroot "$1" systemctl enable tbase-trial-deadline.timer
     - |-
       set -eu
       # Bluetooth stays off until asked for (trillium-ble-midi powers it on).
@@ -161,6 +162,11 @@ mmdebstrap:
       # A/B updates: the trial-commit unit is enabled.
       test -L "$1/etc/systemd/system/multi-user.target.wants/tbase-slot-commit.service"
       test -x "$1/usr/bin/xz"
+      # A trial start that hangs or falls into emergency mode returns to the old slot.
+      test -L "$1/etc/systemd/system/timers.target.wants/tbase-trial-deadline.timer"
+      test -x "$1/usr/local/sbin/tbase-trial-fallback"
+      grep -q 'tbase-trial-fallback emergency' "$1/etc/systemd/system/emergency.service.d/50-tbase-trial.conf"
+      grep -qx 'RuntimeWatchdogSec=1min' "$1/etc/systemd/system.conf.d/20-trillium-watchdog.conf"
       test -x "$1/usr/local/sbin/trillium-irq-affinity"
       test -e "$1/boot/firmware/overlays/allo-katana-dac-audio.dtbo"
       test ! -e "$1/home/$IGconf_device_user1/.config/trillium-base/console-token"

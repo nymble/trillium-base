@@ -1,0 +1,11 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Trillium Base image: restart a trial start that was not committed in time
+# (see /usr/local/sbin/tbase-trial-fallback).
+[Unit]
+Description=Trillium Base: end an uncommitted trial start of a system slot
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tbase-trial-fallback deadline

@@ -1,0 +1,14 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Trillium Base image: 8 minutes after start, an uncommitted trial start of a new system slot
+# restarts into the old slot. tbase-slot-commit waits at most 3 minutes for the console.
+[Unit]
+Description=Trillium Base: deadline for a trial start of a system slot
+DefaultDependencies=no
+
+[Timer]
+OnBootSec=8min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
