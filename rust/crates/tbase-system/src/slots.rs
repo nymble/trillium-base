@@ -271,6 +271,16 @@ pub const CARRY_OVER: &[&str] = &[
     "/etc/systemd/system/multi-user.target.wants/tbased.service",
     "/etc/systemd/system/sockets.target.wants/tbase-privd.socket",
     "/etc/sudoers.d",
+    // Network library credentials (root only) written by tbase-library-helper.
+    "/etc/trillium-base",
+];
+
+/// Files picked by name pattern inside a directory, copied to the same directory in the new
+/// slot: the network library mounts (`mnt-net-<id>.mount`/`.automount`, from
+/// tbase-library-helper) and the links that enable them at boot.
+pub const CARRY_MATCHING: &[(&str, &str)] = &[
+    ("/etc/systemd/system", "mnt-net-*"),
+    ("/etc/systemd/system/multi-user.target.wants", "mnt-net-*"),
 ];
 
 /// Directories that become exactly what the running system has (files the release put there

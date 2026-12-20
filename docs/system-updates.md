@@ -38,7 +38,8 @@ system raw into the idle root partition, checks and grows it (`e2fsck`, `resize2
 idle boot partition and copies the image's boot files onto it, points the slot's `cmdline.txt`
 and `fstab` at its own partitions, and carries over this unit's identity and settings (machine
 id, host name, SSH host and login keys, the console's state in `/var/lib/tbase`, privilege
-separation's units and record, drive and library settings). Accounts are merged: the release's
+separation's units and record, drive and library settings, network library credentials in
+`/etc/trillium-base` and their `mnt-net-*` mount units). Accounts are merged: the release's
 entries stay and the console's account is added; an id clash stops the update. The console's
 own copy of the programs is replaced by the release's. Nothing about the running slot,
 `autoboot.txt` or the bootloader changes.
