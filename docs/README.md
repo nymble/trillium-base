@@ -25,6 +25,15 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [assurance/README.md](assurance/README.md) | Assurance claims (build, OS, security, updates, network, real time, robustness), checks and status |
 | [enrollment.md](enrollment.md) | Pairing a new device: state machine, key handling, recovery |
 
+## Home apps and local LLM (drafts, not built)
+
+| Document | What it covers |
+|---|---|
+| [assurance/home-security-requirements.md](assurance/home-security-requirements.md) | Security checks for the built system before home apps, and new requirements for private data, house actions and agents |
+| [home-apps.md](home-apps.md) | Requirements: native app, home control, cameras, inbox, voice messages, music making |
+| [file-sorting.md](file-sorting.md) | Sorting files: what code does, what a model may suggest, what stays with a person |
+| [local-llm.md](local-llm.md) | Local LLM: recommendation, build, use, opportunities, tests |
+
 ## Console and players
 
 | Document | What it covers |
