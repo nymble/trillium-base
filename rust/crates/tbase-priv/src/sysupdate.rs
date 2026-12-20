@@ -347,6 +347,22 @@ fn steps(
                 ops.run(RSYNC, &["-aHAXR", "--numeric-ids", p, &format!("{root}/")])?;
             }
         }
+        for (dir, pat) in slots::CARRY_MATCHING {
+            if ops.exists(dir) {
+                ops.mkdir(&format!("{root}{dir}"))?;
+                ops.run(
+                    RSYNC,
+                    &[
+                        "-aHAX",
+                        "--numeric-ids",
+                        &format!("--include={pat}"),
+                        "--exclude=*",
+                        &format!("{dir}/"),
+                        &format!("{root}{dir}/"),
+                    ],
+                )?;
+            }
+        }
         for p in slots::CARRY_EXACT {
             if ops.exists(p) {
                 ops.mkdir(&format!("{root}{p}"))?;
@@ -1135,6 +1151,14 @@ mod tests {
             .any(|c| c.starts_with("rsync -aHAXR --numeric-ids /etc/machine-id")));
         assert!(r.calls.iter().any(|c| c
             .contains("--delete /var/lib/tbase/ /run/tbase-priv/sysupdate/root/var/lib/tbase/")));
+        // Network library credentials and their mount units survive the update.
+        assert!(r
+            .calls
+            .iter()
+            .any(|c| c.starts_with("rsync -aHAXR --numeric-ids /etc/trillium-base ")));
+        assert!(r.calls.iter().any(|c| c.contains(
+            "--include=mnt-net-* --exclude=* /etc/systemd/system/ /run/tbase-priv/sysupdate/root/etc/systemd/system/"
+        )));
         assert!(r.calls.iter().any(|c| c
             .starts_with("install -m 0755 /run/tbase-priv/sysupdate/root/usr/local/bin/tbased")));
         assert!(r
