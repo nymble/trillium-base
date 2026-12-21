@@ -1,0 +1,244 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.3.1
+pod_id: 8a4d0af3-af07-56d7-b34d-f1ebd7af7b82
+id: strategy-classics
+title: Classics of Strategy
+kind: reading-list
+mediatypes:
+- text
+content_mode: mixed
+keep: cache
+summary: 'Three short classics on strategy and the warrior''s code, sized for a 64 GB stick: one held, one linked, one referenced from the Samurai
+  pod.'
+topics:
+- id: wd:Q219087
+  label: military strategy
+  scheme: wikidata
+- id: wd:Q183738
+  label: bushido
+  scheme: wikidata
+- id: kb:text-document
+  label: text document
+  scheme: kb
+ordering:
+  default: manual
+  note: suggested reading order
+components:
+- key: art-of-war-1910
+  title: The Art of War
+  year: 1910
+  mediatype: text
+  kind: nonfiction
+  role: book
+  record:
+    schema: media-archive.item/v0.2
+    record_id: d5472bce-f57e-5b85-99d4-94397906f11b
+    path: books/The Art of War (1910)/item.yaml
+  ids:
+    wikidata: Q8251
+    archive_org: artofwaroldestmi00suntuoft
+  placement: home
+  content: link
+  state: linked
+  held: 'no'
+  keep: cache
+  remote:
+    sources:
+    - kind: ia
+      identifier: artofwaroldestmi00suntuoft
+      metadata_url: https://archive.org/metadata/artofwaroldestmi00suntuoft
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        possible_copyright_status: NOT_IN_COPYRIGHT
+      files:
+      - name: artofwaroldestmi00suntuoft.pdf
+        size: 21645288
+        md5: 5092af15c58550c468facacef3cfcd04
+        sha1: 738e2ddb61d591d01c0ef39677a32955b3922026
+        crc32: 879c0af4
+        format: Text PDF
+        ia_source: derivative
+        original: artofwaroldestmi00suntuoft_page_numbers.json
+        select: default
+        role: text
+        best_quality: true
+        maps_to: The Art of War.pdf
+      - name: artofwaroldestmi00suntuoft.epub
+        size: 3357964
+        md5: 567026ca5b4f9bbc30749fcbc7569e72
+        sha1: 8d7568e43be15c8cb71f3aa80df3f0607a891212
+        crc32: a5336ac2
+        format: EPUB
+        ia_source: derivative
+        original: artofwaroldestmi00suntuoft_abbyy.gz
+        select: optional
+        role: text
+        best_quality: false
+        maps_to: The Art of War.epub
+      - name: artofwaroldestmi00suntuoft_djvu.txt
+        size: 571779
+        md5: f1e13f517c4786868577941163d59737
+        sha1: 074016d5b47879885e3a9f54b7fab82cbe79d330
+        crc32: f4cd58da
+        format: DjVuTXT
+        ia_source: derivative
+        original: artofwaroldestmi00suntuoft_djvu.xml
+        select: optional
+        role: text
+        best_quality: false
+        maps_to: The Art of War.txt
+    fill_policy: auto
+    notes: 'University of Toronto scan of the 1910 Giles translation. Every file here is an archive.org derivative of the page scans. Best quality
+      that is usable as a book: the Text PDF is the default; the raw page scans (artofwaroldestmi00suntuoft_raw_jp2.zip, 174,798,269 bytes, ia_source
+      original) are not listed as a reading file. Bushido is the same kind of scan.'
+  seq: 1
+  remote_check:
+  - kind: ia
+    identifier: artofwaroldestmi00suntuoft
+    checked_at: '2026-12-15T11:00:00-08:00'
+    checksums_match: true
+- key: bushido-1905
+  title: Bushido, the Soul of Japan
+  year: 1905
+  mediatype: text
+  kind: nonfiction
+  role: book
+  record:
+    schema: media-archive.item/v0.2
+    record_id: e5427254-5368-5341-90d8-858f629203c2
+    path: books/Bushido, the Soul of Japan (1905)/item.yaml
+  ids:
+    wikidata: Q2928718
+    archive_org: bushidosoulofjap00nitouoft
+  placement: home
+  content: full
+  state: verified
+  held: 'yes'
+  keep: pinned
+  remote:
+    sources:
+    - kind: ia
+      identifier: bushidosoulofjap00nitouoft
+      metadata_url: https://archive.org/metadata/bushidosoulofjap00nitouoft
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        possible_copyright_status: NOT_IN_COPYRIGHT
+      files:
+      - name: bushidosoulofjap00nitouoft.pdf
+        size: 8328789
+        md5: 6b579a3589ccc7decafe4dc4a928beb4
+        sha1: a9dfa4d9c19adcf388f1c676cfdf45a850a87c13
+        crc32: 451bbf80
+        format: Text PDF
+        ia_source: derivative
+        original: bushidosoulofjap00nitouoft_page_numbers.json
+        select: default
+        role: text
+        best_quality: true
+        maps_to: Bushido, the Soul of Japan.pdf
+    fill_policy: auto
+    notes: filled 2026-12-15 (example); kept so any copy can re-fetch and re-verify
+  seq: 2
+  remote_check:
+  - kind: ia
+    identifier: bushidosoulofjap00nitouoft
+    checked_at: '2026-12-15T11:00:00-08:00'
+    checksums_match: true
+- key: book-of-five-rings
+  title: The Book of Five Rings
+  year: 1642
+  mediatype: text
+  kind: nonfiction
+  role: book
+  record:
+    schema: media-archive.item/v0.2
+    record_id: 39c35305-21bb-58c8-9440-1ffa1336334c
+    path: _pod/cards/39c35305-21bb-58c8-9440-1ffa1336334c/
+  ids:
+    wikidata: Q572180
+    archive_org: book-of-five-rings-miyamoto-musashi
+  placement: ref
+  home_pod_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+  card: _pod/cards/39c35305-21bb-58c8-9440-1ffa1336334c/
+  content: none
+  state: linked
+  held: 'no'
+  seq: 3
+presentation:
+  view: shelf
+  sort: seq
+  landing:
+    blocks:
+    - hero
+    - narrative
+    - facts
+    - availability
+    - read
+    - fill
+notes_files:
+- notes/reading-order.md
+storage:
+  root: nas-media-pods
+  path: Classics of Strategy
+  folder: Classics of Strategy
+  lifecycle: open
+  max_bytes: 60800000000
+  warn_ratio: 0.9
+  target:
+    label: 64 GB USB stick
+    capacity_bytes: 64000000000
+    headroom_pct: 5
+  size:
+    bytes: 8991309
+    original_bytes: 8330789
+    linked_bytes: 21645288
+    components: 2
+    refs: 1
+    computed_at: '2026-12-15T11:40:00-08:00'
+  manifest:
+    file: _pod/manifest.tsv
+    components_file: _pod/components.tsv
+    remote_file: _pod/remote.tsv
+    sha256: 9df106918f17f0ea34bd5f67f491ce11bdb8b3619c92001f919faee208605e1d
+    files: 9
+    bytes: 8391309
+    generated_at: '2026-12-15T11:40:00-08:00'
+  schemas_used:
+  - id: media-archive.pod/v0.3.1
+    file: _pod/schemas/pod.schema.json
+    sha256: 10aa502b10d0deeab7647fd41dfcbdd0b9efec84920a597452d1ea62a1a87a09
+  - id: media-archive.item/v0.2
+    file: _pod/schemas/item.schema.json
+    sha256: 07fd14cc876ee4290ecdb0fc6f8f79bf325bac8c2554413cee33b6a59d57d609
+  export:
+    file: pod.yaml
+    exported_at: '2026-12-15T11:40:00-08:00'
+    catalog_rev: (git commit of the catalog repo)
+  state_file: _pod/state.tsv
+  holdings:
+  - library: nas-media-pods
+    tier: hot
+    state: present
+    coverage: full
+    components_state:
+      wanted: 0
+      linked: 1
+      partial: 0
+      present: 0
+      verified: 1
+      absent: 0
+    filled_from:
+    - ia:bushidosoulofjap00nitouoft
+    manifest_sha256: 9df106918f17f0ea34bd5f67f491ce11bdb8b3619c92001f919faee208605e1d
+    copied_at: '2026-12-15T09:00:00-08:00'
+    verified_at: '2026-12-15T09:00:00-08:00'
+  log: _pod/log.jsonl
+status: draft
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'

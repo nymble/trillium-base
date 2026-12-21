@@ -1,0 +1,7 @@
+#key	schema	record_path	placement	content	state	held
+seven-samurai-1954	media-archive.movie/v0.3.1	films/Seven Samurai (1954) [imdbid-tt0047478]/item.yaml	home	full	verified	yes
+yojimbo-1961	media-archive.movie/v0.3.1	films/Yojimbo (1961) [imdbid-tt0055630]/item.yaml	home	full	present	yes
+sanjuro-1962	media-archive.movie/v0.3.1	-	home	none	wanted	no
+harakiri-1962	media-archive.movie/v0.3.1	films/Harakiri (1962) [imdbid-tt0056058]/item.yaml	home	full	verified	cold-only
+book-of-five-rings	media-archive.item/v0.2	books/The Book of Five Rings (1642)/item.yaml	home	link	linked	no
+book-of-five-rings-audiobook	media-archive.item/v0.2	spoken/The Book of Five Rings (audiobook)/item.yaml	home	link	linked	no

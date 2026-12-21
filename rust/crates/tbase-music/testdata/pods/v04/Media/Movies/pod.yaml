@@ -1,0 +1,51 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.4
+pod_id: 0f83633a-8786-5933-9d59-35d9b7c0ad86
+id: movies
+title: Movies
+kind: library
+mediatypes:
+- video
+summary: All films and video pods in the archive.
+cover: cover.jpg
+presentation:
+  view: poster-wall
+  sort: title
+items:
+- key: harbour-watch-trilogy
+  type: pod
+  title: Harbour Watch trilogy
+  summary: Three harbour action comedies (1985-1992).
+  image: Harbour Watch trilogy/cover.jpg
+  path: Harbour Watch trilogy
+  record: Harbour Watch trilogy/pod.yaml
+  mediatype: video
+  state: verified
+  keep: pinned
+- key: quiet-harbour-1979
+  type: film
+  title: Quiet Harbour
+  year: 1979
+  runtime_min: 88
+  summary: A retired sailor returns to the harbour town where he grew up.
+  image: Quiet Harbour (1979) [imdbid-tt0000004]/poster.jpg
+  path: Quiet Harbour (1979) [imdbid-tt0000004]
+  record: Quiet Harbour (1979) [imdbid-tt0000004]/item.yaml
+  video: Quiet Harbour (1979) [imdbid-tt0000004]/Quiet Harbour (1979) [imdbid-tt0000004].mkv
+  mediatype: video
+  state: present
+  keep: pinned
+- key: night-ferry-1951
+  type: film
+  title: Night Ferry
+  year: 1951
+  summary: A night crossing turns into a mystery. Held only as an archive.org link.
+  path: Night Ferry (1951)
+  mediatype: video
+  ids:
+    archive_org: NightFerry1951
+  state: linked
+  keep: cache
+keep: pinned
+status: filed

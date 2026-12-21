@@ -1,0 +1,12 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.library/v0.1
+id: pilab-ssd-pods
+title: Pods mirror (pilab)
+role: mirror
+owner: T-Base
+host: pilab
+location: tbase://pilab/data/tbase/library/pods
+layout: same as nas-media-pods
+source_library: nas-media-pods
+counts_for_redundancy: true
