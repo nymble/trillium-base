@@ -1,0 +1,22 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.library/v0.1
+id: cold-vid-02
+title: Cold drive 02
+role: cold
+location: offline://COLD-VID-02
+layout: Pods/{Pod}/... as nas-media-pods ; Video/... as nas-media-video
+online: false
+counts_for_redundancy: true
+reverify_days: 365
+pod_max_bytes: 3800000000000
+medium:
+  kind: hdd
+  label: COLD-VID-02
+  serial: EXAMPLE-SERIAL-0002
+  capacity_bytes: 4000000000000
+  filesystem: exFAT
+  shelf_location: (example) shelf A
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and sha1 of archive.org
+  files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date and image is synthetic. Nothing is filed
+  and nothing was downloaded or uploaded.'

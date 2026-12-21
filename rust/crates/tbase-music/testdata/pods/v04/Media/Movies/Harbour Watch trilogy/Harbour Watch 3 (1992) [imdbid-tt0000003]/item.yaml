@@ -1,0 +1,76 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.4
+id: harbour-watch-3-1992
+item_id: cb425246-cfe4-5a2f-afc6-f3a015202550
+title: 'Harbour Watch 3: Open Sea'
+original_title: Example original title 3
+year: 1992
+runtime_min: 91
+director:
+- D. Director
+cast:
+- A. Lead
+- E. Lead
+genres:
+- Action comedy
+languages:
+- Cantonese
+countries:
+- Hong Kong
+summary: The detective goes undercover with a police inspector to bring down a smuggling cartel.
+image:
+  file: thumb.jpg
+  kind: frame
+  width: 320
+  height: 136
+  bytes: 4035
+  sha256: 76e95b51edcaa6996bcf7915e8f68df9ea27f582700cfa81afbe612ae01295c7
+  source: frame from this video (fixture placeholder image)
+  at_s: 1800
+ids:
+  imdb: tt0000003
+  tmdb: '1003'
+video: Harbour Watch 3 (1992) [imdbid-tt0000003].mp4
+subtitles:
+- Harbour Watch 3 (1992) [imdbid-tt0000003].srt
+version: 720p Blu-ray (export edition)
+streams:
+  container: mp4
+  video:
+    codec: h264
+    width: 1280
+    height: 544
+    fps: 23.976
+    hdr: sdr
+  audio:
+  - codec: aac
+    channels: 2
+    lang: eng
+  subtitles:
+  - lang: en
+    format: srt
+    source: external
+    file: Harbour Watch 3 (1992) [imdbid-tt0000003].srt
+files:
+- path: Harbour Watch 3 (1992) [imdbid-tt0000003].mp4
+  role: video
+  bytes: 4099
+  sha256: ea3b9dce507882c582673b551d0ecf5527a6e54425854044a0bc631c955972c1
+- path: Harbour Watch 3 (1992) [imdbid-tt0000003].srt
+  role: subtitle
+  bytes: 303
+  sha256: 09e40eee35745cb8621284ddf5a2384352644defd78265f3340d76cac0d809b9
+  lang: en
+- path: thumb.jpg
+  role: image
+  bytes: 4035
+  sha256: 76e95b51edcaa6996bcf7915e8f68df9ea27f582700cfa81afbe612ae01295c7
+part_of:
+  id: harbour-watch-trilogy
+  pod_id: 8c61ce93-77c2-518d-bf07-1cea4155a98f
+  title: Harbour Watch trilogy
+  seq: 3
+state: verified
+keep: pinned
+status: filed

@@ -1,0 +1,169 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.3.1
+id: the-stranger-1946
+item_id: 62039b2a-a3ae-51c7-afeb-3ec4a3827c92
+placement:
+  home: pod
+  pod_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+  pod: public-domain-noir
+  since: '2026-12-15'
+title: The Stranger
+sort_title: Stranger
+folder_title: The Stranger
+mediatype: video
+kind: feature
+year: 1946
+ids:
+  wikidata: Q978770
+  imdb: tt0038991
+  tmdb: '20246'
+  archive_org: TheStranger_0
+languages:
+- en
+runtime_min: 91
+credits:
+  directors:
+  - name: Orson Welles
+    wikidata: Q24829
+part_of:
+  name: Public-domain noir
+  volume: null
+  group_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+  groups:
+  - group_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+    id: public-domain-noir
+    title: Public-domain noir
+    seq: null
+    primary: true
+    placement: home
+topics:
+- wd:Q185867
+- kb:moving-image
+narrative:
+- source: grokipedia
+  title: The Stranger (1946 film)
+  url: https://grokipedia.com/page/The_Stranger_(1946_film)
+  lang: en
+  excerpt: The Stranger is a 1946 American film noir thriller directed, co-produced, and co-written by Orson Welles, who also portrays the protagonist,
+    a fugitive Nazi…
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “The Stranger (1946 film)”, retrieved 2026-12-15
+  expires: null
+field_sources:
+  title:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q978770
+  year:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q978770 P577
+  runtime_min:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q978770 P2047
+  credits.directors:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q978770 P57
+  ids.archive_org:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: 'wd:Q978770 P724 (one of several values; chosen: the Film_Noir collection item)'
+  rights.copyright_status:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q978770 P6216
+keep: cache
+versions:
+- version_id: e7c6a2f9-1faf-5965-9989-e13b84963ece
+  slug: theatrical
+  label: Theatrical
+  kind: theatrical
+  default: true
+  release:
+    medium: download
+  source:
+    kind: web-download
+    origin: ia:TheStranger_0
+  files: []
+  remote:
+    sources:
+    - kind: ia
+      identifier: TheStranger_0
+      metadata_url: https://archive.org/metadata/TheStranger_0
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        licenseurl: http://creativecommons.org/licenses/publicdomain/
+      files:
+      - name: The_Stranger.MPEG
+        size: 2518294528
+        md5: 29ae442ef5855ada5660b81ce2e86b60
+        sha1: dea83cbab25466e6e9d045d105b8c49821861b91
+        crc32: c397394f
+        format: MPEG2
+        ia_source: original
+        select: default
+        role: main
+        best_quality: true
+        maps_to: The Stranger (1946) [imdbid-tt0038991].mpg
+      - name: The_Stranger.asr.srt
+        size: 65458
+        md5: fbca7fceb4877c4e82ba512e3ad30a2e
+        sha1: 02349a4cdb10a5cce3b39b0053639a9a6e13114f
+        crc32: 7d2a6fcf
+        format: SubRip
+        ia_source: original
+        select: default
+        role: subtitle
+        best_quality: true
+        maps_to: The Stranger (1946) [imdbid-tt0038991].en.srt
+      - name: The_Stranger.mp4
+        size: 570456474
+        md5: af17ebb566e667fd69272ebeb98715bf
+        sha1: 3a27a454890ecde5ea03b9038451532b3b387d44
+        crc32: 50562f43
+        format: h.264
+        ia_source: derivative
+        original: The_Stranger.MPEG
+        select: optional
+        role: main
+        best_quality: false
+        maps_to: The Stranger (1946) [imdbid-tt0038991].mp4
+    fill_policy: auto
+    notes: 'default fill = best quality (the owner t171u): the archive.org MPEG2 original + its machine (ASR) subtitles (ia_source original); the h.264
+      derivative is optional.'
+  sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  status: linked
+  holdings:
+  - library: archive-org
+    tier: remote
+    state: present
+    verified_at: null
+rights:
+  status: public-domain
+  copyright_status: Q19652
+  notes: Wikidata P6216 = public domain; archive.org licenseurl http://creativecommons.org/licenses/publicdomain/
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
+root: nas-media-pods
+path: Public-domain Noir/films/The Stranger (1946) [imdbid-tt0038991]
+role: master
+bytes: 0
+file_count: 0
+files: files.tsv
+sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+canonical: ia://TheStranger_0
+status: linked
