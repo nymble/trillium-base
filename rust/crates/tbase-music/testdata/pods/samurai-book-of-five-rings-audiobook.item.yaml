@@ -1,0 +1,137 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.item/v0.2
+id: the-book-of-five-rings-audiobook
+item_id: d365d228-046f-5f3b-a326-4d79d1cf158b
+placement:
+  home: pod
+  pod_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+  pod: samurai
+  since: '2026-12-15'
+keep: cache
+title: The Book of Five Rings (audiobook)
+mediatype: spoken
+kind: audiobook
+year: null
+authors:
+- Miyamoto Musashi
+ids:
+  archive_org: book-of-five-rings
+  work_wikidata: Q572180
+topics:
+- wd:Q193344
+- kb:sound
+remote:
+  sources:
+  - kind: ia
+    identifier: book-of-five-rings
+    metadata_url: https://archive.org/metadata/book-of-five-rings
+    checksums_retrieved: '2026-12-15'
+    priority: 0
+    rights:
+      status: unknown
+      note: archive.org item has no licenseurl or copyright status; the uploader's rights are not stated
+    files:
+    - name: The Book of Five Rings (01).mp3
+      size: 16210871
+      md5: 4aefb661b60c8533cc14571294d933cc
+      sha1: aeeb70c8ad66892d1d58c0a2d771bc9472b5014c
+      crc32: 9028a794
+      format: VBR MP3
+      ia_source: original
+      select: default
+      role: part
+      best_quality: true
+      maps_to: 01 - The Book of Five Rings.mp3
+    - name: The Book of Five Rings (02).mp3
+      size: 15410897
+      md5: ab3587d7476392805778c83ffbb4712e
+      sha1: 5acf78ada0da4ffe6a3f3050ccd1102aca531985
+      crc32: 264afccd
+      format: VBR MP3
+      ia_source: original
+      select: default
+      role: part
+      best_quality: true
+      maps_to: 02 - The Book of Five Rings.mp3
+    - name: The Book of Five Rings (03).mp3
+      size: 16307001
+      md5: 2e7a787874b8af52a5fee0bba735aa91
+      sha1: 67c932201c2c9cd49b58650b98088bf997bbb7af
+      crc32: cbfeddd9
+      format: VBR MP3
+      ia_source: original
+      select: default
+      role: part
+      best_quality: true
+      maps_to: 03 - The Book of Five Rings.mp3
+    - name: The Book of Five Rings (04).mp3
+      size: 17026936
+      md5: 4d541cf3d7d6f4655742a99b30785e68
+      sha1: c6992dbe2def2e251979fd339597ef33fd13c9fe
+      crc32: 9fe74009
+      format: VBR MP3
+      ia_source: original
+      select: default
+      role: part
+      best_quality: true
+      maps_to: 04 - The Book of Five Rings.mp3
+    - name: The Book of Five Rings (05).mp3
+      size: 10994949
+      md5: f608b58a5be9eac76af92f37b568e1e0
+      sha1: 80351c3afd88df394b40a7b08ddb687317a321d1
+      crc32: acbc2a42
+      format: VBR MP3
+      ia_source: original
+      select: default
+      role: part
+      best_quality: true
+      maps_to: 05 - The Book of Five Rings.mp3
+    - name: The Book of Five Rings (06).mp3
+      size: 1442910
+      md5: 050a06dbbd1e05982a4e259a5249f16f
+      sha1: 07b82dcd63d01a7a56b116a7509585ae69520f1a
+      crc32: e87f76aa
+      format: VBR MP3
+      ia_source: original
+      select: default
+      role: part
+      best_quality: true
+      maps_to: 06 - The Book of Five Rings.mp3
+    - name: The Book of Five Rings (07).mp3
+      size: 170851
+      md5: 76e71f3aeaf1c55d6a9a64e920939222
+      sha1: 92e8dea558a9894f5aa6ab1bded18caea371af50
+      crc32: ef4a974d
+      format: VBR MP3
+      ia_source: original
+      select: default
+      role: part
+      best_quality: true
+      maps_to: 07 - The Book of Five Rings.mp3
+    - name: the-book-of-five-rings.jpg
+      size: 418145
+      md5: 94724f8c6ddca07d7db9eb54ebf80422
+      sha1: 8b060732c191d9c767be212179f0295fb0e12b45
+      crc32: 1f086576
+      format: JPEG
+      ia_source: original
+      select: default
+      role: image
+      best_quality: true
+      maps_to: cover.jpg
+  fill_policy: hold-until-rights-checked
+  notes: no licence, no narrator, no translation named on the item; hold until the owner checks the rights
+root: nas-media-pods
+path: Samurai/spoken/The Book of Five Rings (audiobook)
+role: master
+bytes: 0
+file_count: 0
+files: files.tsv
+sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+canonical: ia://book-of-five-rings
+status: linked
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded. The full spoken v0.2 block (audio_source, player, cover, spoken,
+  audio) is required once the item is filled.'

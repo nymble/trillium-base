@@ -1,0 +1,127 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.3.1
+pod_id: 1701a788-efd9-53bf-b09f-d3bc30b80404
+id: toshiro-mifune
+title: Toshirō Mifune
+kind: collection
+mediatypes:
+- video
+content_mode: full
+topics:
+- id: wd:Q37001
+  label: Toshirō Mifune
+  scheme: wikidata
+ids:
+  wikidata: Q37001
+ordering:
+  default: release
+components:
+- key: seven-samurai-1954
+  title: Seven Samurai
+  year: 1954
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 6ddfa56d-75d7-5953-89b6-d89bc6a6f187
+    path: _pod/cards/6ddfa56d-75d7-5953-89b6-d89bc6a6f187
+  ids:
+    wikidata: Q189540
+    imdb: tt0047478
+  placement: ref
+  home_pod_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+  card: _pod/cards/6ddfa56d-75d7-5953-89b6-d89bc6a6f187
+  content: none
+  state: verified
+  held: 'yes'
+  seq: 1
+- key: yojimbo-1961
+  title: Yojimbo
+  year: 1961
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 2e663022-0251-5cdc-8c37-2afc100515f2
+    path: _pod/cards/2e663022-0251-5cdc-8c37-2afc100515f2
+  ids:
+    wikidata: Q20475
+    imdb: tt0055630
+  placement: ref
+  home_pod_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+  card: _pod/cards/2e663022-0251-5cdc-8c37-2afc100515f2
+  content: none
+  state: present
+  held: 'yes'
+  seq: 2
+presentation:
+  view: stills-gallery
+  gallery:
+    source: stills
+    layout: strip
+    captions: true
+art:
+- kind: still
+  file: art/stills/mifune-portrait.jpg
+  sha256: 14d9cbcc740c3ff13bc70904d6c4fdd932ba255c2de349a22055b5828f104722
+  bytes: 300000
+  source: owner
+  retrieved: '2026-12-15'
+  expires: null
+  set: stills
+  rank: 0
+  caption: Own scan
+notes_files:
+- notes/mifune-roles.md
+storage:
+  root: nas-media-pods
+  path: Toshiro Mifune
+  folder: Toshiro Mifune
+  lifecycle: open
+  max_bytes: 1900000000000
+  size:
+    bytes: 384000
+    original_bytes: 306000
+    linked_bytes: 0
+    components: 0
+    refs: 2
+    computed_at: '2026-12-15T11:40:00-08:00'
+  manifest:
+    file: _pod/manifest.tsv
+    components_file: _pod/components.tsv
+    remote_file: _pod/remote.tsv
+    sha256: bba170f32cbc685adf962d0076f3aa022fdd8ace47703f1b6d64136325c50302
+    files: 4
+    bytes: 324000
+    generated_at: '2026-12-15T11:40:00-08:00'
+  schemas_used:
+  - id: media-archive.pod/v0.3.1
+    file: _pod/schemas/pod.schema.json
+    sha256: 10aa502b10d0deeab7647fd41dfcbdd0b9efec84920a597452d1ea62a1a87a09
+  - id: media-archive.movie/v0.3.1
+    file: _pod/schemas/movie.schema.json
+    sha256: eeec0b06ac8c83fcd59f5e166f4ac457766c6bfb9add4bab796cc46c110305b7
+  holdings:
+  - library: nas-media-pods
+    tier: hot
+    state: present
+    coverage: full
+    components_state:
+      wanted: 0
+      linked: 0
+      partial: 0
+      present: 0
+      verified: 0
+    manifest_sha256: bba170f32cbc685adf962d0076f3aa022fdd8ace47703f1b6d64136325c50302
+    copied_at: '2026-12-15T09:00:00-08:00'
+    verified_at: '2026-12-15T09:00:00-08:00'
+  lineage:
+    migrated_from: media-archive.movie-group/v0.2 example (Video/Collections/Toshiro Mifune)
+  log: _pod/log.jsonl
+status: draft
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
