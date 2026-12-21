@@ -1,0 +1,13 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.library/v0.1
+id: nas-media-pods
+title: Pods (NAS Media/Pods)
+role: master
+location: nas://NAS-4x12/Media/Pods
+layout: '{Pod}/{pod.yaml, films/{Title (Year) [imdbid-tt]}/, books/{Title (Year)}/, spoken/{Title}/, music/{Artist - Album (Year)}/, art/, notes/, _pod/{manifest.tsv,
+  components.tsv, remote.tsv, schemas/, cards/, state.tsv, log.jsonl}} ; _meta/{pod_id}/ = display data of cold-only pods'
+counts_for_redundancy: true
+pod_max_bytes: 1900000000000
+copy_libraries:
+- pilab-ssd-pods

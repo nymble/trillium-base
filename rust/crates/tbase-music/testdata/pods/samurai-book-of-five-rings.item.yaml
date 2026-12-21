@@ -1,0 +1,107 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.item/v0.2
+id: the-book-of-five-rings
+item_id: 39c35305-21bb-58c8-9440-1ffa1336334c
+placement:
+  home: pod
+  pod_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+  pod: samurai
+  since: '2026-12-15'
+keep: pinned
+title: The Book of Five Rings
+mediatype: text
+kind: nonfiction
+year: 1642
+authors:
+- Miyamoto Musashi
+ids:
+  wikidata: Q572180
+  archive_org: book-of-five-rings-miyamoto-musashi
+topics:
+- wd:Q193344
+- wd:Q38142
+- kb:text-document
+- local:samurai/niten-ichi-ryu
+narrative:
+- source: grokipedia
+  title: The Book of Five Rings
+  url: https://grokipedia.com/page/The_Book_of_Five_Rings
+  lang: en
+  excerpt: 'The Book of Five Rings (Japanese: Go Rin no Sho, literally "The Book of the Five Rings") is a philosophical treatise on strategy,
+    swordsmanship, and martial…'
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “The Book of Five Rings”, retrieved 2026-12-15
+  expires: null
+remote:
+  sources:
+  - kind: ia
+    identifier: book-of-five-rings-miyamoto-musashi
+    metadata_url: https://archive.org/metadata/book-of-five-rings-miyamoto-musashi
+    checksums_retrieved: '2026-12-15'
+    priority: 0
+    rights:
+      status: public-domain
+      licenseurl: https://creativecommons.org/publicdomain/mark/1.0/
+    files:
+    - name: Book of five rings.pdf
+      size: 203974
+      md5: 5561d60a5999532bfd26d77c8dae3e1f
+      sha1: 82fcad6f2fcf6783db16ab48ee3caa0dd78f0cfa
+      crc32: cf98b9b2
+      format: Text PDF
+      ia_source: original
+      select: default
+      role: text
+      best_quality: true
+      maps_to: The Book of Five Rings.pdf
+    - name: Book of five rings.epub
+      size: 80627
+      md5: cc83a6c6918b71338d6150a383073382
+      sha1: 990b66d2015940d71b2af00572bcac986b885c47
+      crc32: 2c45c543
+      format: EPUB
+      ia_source: derivative
+      original: Book of five rings_hocr.html
+      select: optional
+      role: text
+      best_quality: false
+      maps_to: The Book of Five Rings.epub
+    - name: Book of five rings_djvu.txt
+      size: 134084
+      md5: 25cc0e1d45b9b62e458896997a223c90
+      sha1: 81c6076a301e61e756948aeef059b20d17cd9135
+      crc32: 55409ecf
+      format: DjVuTXT
+      ia_source: derivative
+      original: Book of five rings_djvu.xml
+      select: skip
+      role: text
+      best_quality: false
+  fill_policy: ask
+  notes: uploader marks it Public Domain Mark 1.0; the English translation is not named, so a fill asks first
+field_sources:
+  year:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q572180 P577
+  authors:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q572180 P50 = Q193344
+root: nas-media-pods
+path: Samurai/books/The Book of Five Rings (1642)
+role: master
+bytes: 0
+file_count: 0
+files: files.tsv
+sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+canonical: ia://book-of-five-rings-miyamoto-musashi
+status: linked
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'

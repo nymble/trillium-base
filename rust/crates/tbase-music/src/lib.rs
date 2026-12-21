@@ -21,6 +21,7 @@ pub mod index;
 pub mod librarian;
 pub mod m3u;
 pub mod outbox;
+pub mod pods;
 pub mod scan;
 pub mod schema;
 pub mod smb;

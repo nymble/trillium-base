@@ -1,0 +1,213 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.3.1
+pod_id: 0e938d03-7d0b-5bcc-ac20-eb656686e549
+id: three-colours-trilogy
+title: Three Colours trilogy
+kind: trilogy
+mediatypes:
+- video
+content_mode: full
+narrative:
+- source: grokipedia
+  title: Three Colours trilogy
+  url: https://grokipedia.com/page/Three_Colours_trilogy
+  lang: en
+  excerpt: The concept for the Three Colours trilogy originated in 1989, shortly after the fall of the Berlin Wall, when screenwriter Krzysztof
+    Piesiewicz proposed to…
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “Three Colours trilogy”, retrieved 2026-12-15
+  expires: null
+topics:
+- id: wd:Q72594
+  label: Three Colours trilogy
+  scheme: wikidata
+- id: kb:moving-image
+  label: moving image
+  scheme: kb
+declared_size: 3
+ids:
+  wikidata: Q72594
+  tmdb_collection: '131'
+ordering:
+  default: release
+  note: Wikidata P1545 gives Blue 1, White 2, Red 3; the viewing order is the same.
+components:
+- key: three-colours-blue-1993
+  title: 'Three Colours: Blue'
+  year: 1993
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+  ids:
+    wikidata: Q932814
+    imdb: tt0108394
+    tmdb: '108'
+    eidr_title: 10.5240/679E-6DD8-1E0F-DB95-3E9B-9
+  content: none
+  state: wanted
+  held: 'no'
+  seq: 1
+- key: three-colours-white-1994
+  title: 'Three Colours: White'
+  year: 1994
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 0dbbb8d7-8ed2-599a-8cc6-fd4da9d7c7aa
+    path: films/Three Colours White (1994) [imdbid-tt0111507]/item.yaml
+  ids:
+    wikidata: Q933437
+    imdb: tt0111507
+    tmdb: '109'
+    eidr_title: 10.5240/6DBF-1106-494A-B085-D34C-4
+  content: full
+  state: verified
+  held: cold-only
+  seq: 2
+  placement: home
+- key: three-colours-red-1994
+  title: 'Three Colours: Red'
+  year: 1994
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: ffe20f28-df7a-5bc8-a3a8-3179c582f0f3
+    path: films/Three Colours Red (1994) [imdbid-tt0111495]/item.yaml
+  ids:
+    wikidata: Q952142
+    imdb: tt0111495
+    tmdb: '110'
+    eidr_title: 10.5240/2E4F-381C-DCD8-D9E6-17D0-6
+  content: full
+  state: verified
+  held: 'yes'
+  seq: 3
+  placement: home
+presentation:
+  view: poster-wall
+  sort: seq
+  poster_wall:
+    size: large
+    aspect: '2:3'
+    caption:
+    - year
+    show_unheld: true
+art:
+- kind: poster
+  file: art/poster.jpg
+  sha256: ec5e8f3c4d2aa211a6ae555716938fa846da29d3422d96251d57334e8275a0f8
+  bytes: 150000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+  set: poster
+cover:
+  path: art/poster.jpg
+  source: tmdb
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+nfo:
+  set_name: Three Colours trilogy
+  overview: ''
+  tmdb_collectionnumber: '131'
+years:
+  first: 1993
+  last: 1994
+storage:
+  root: nas-media-pods
+  path: Three Colours trilogy
+  folder: Three Colours trilogy
+  lifecycle: sealed
+  max_bytes: 1900000000000
+  warn_ratio: 0.9
+  target:
+    label: 2 TB removable drive
+    capacity_bytes: 2000000000000
+    headroom_pct: 5
+  size:
+    bytes: 36161993500
+    original_bytes: 36161360500
+    linked_bytes: 0
+    components: 3
+    refs: 0
+    computed_at: '2026-12-15T11:40:00-08:00'
+  manifest:
+    file: _pod/manifest.tsv
+    components_file: _pod/components.tsv
+    remote_file: _pod/remote.tsv
+    sha256: a5fee8bd1f6f17af9126becd08c3838c4e3771b64a31521869e17b4404124390
+    files: 17
+    bytes: 36161898500
+    generated_at: '2026-12-15T11:40:00-08:00'
+  schemas_used:
+  - id: media-archive.pod/v0.3.1
+    file: _pod/schemas/pod.schema.json
+    sha256: 10aa502b10d0deeab7647fd41dfcbdd0b9efec84920a597452d1ea62a1a87a09
+  - id: media-archive.movie/v0.3.1
+    file: _pod/schemas/movie.schema.json
+    sha256: eeec0b06ac8c83fcd59f5e166f4ac457766c6bfb9add4bab796cc46c110305b7
+  export:
+    file: pod.yaml
+    exported_at: '2026-12-15T11:41:00-08:00'
+    catalog_rev: (git commit of the catalog repo)
+  state_file: _pod/state.tsv
+  holdings:
+  - library: nas-media-pods
+    tier: hot
+    state: present
+    coverage: partial
+    components_state:
+      wanted: 1
+      linked: 0
+      partial: 0
+      present: 0
+      verified: 1
+      absent: 1
+    manifest_sha256: 1e20279cbf82fc6fddc92302f7284ba3d5b85118249b720f9268a39bd0346c45
+    copied_at: '2026-12-15T09:00:00-08:00'
+    verified_at: '2026-12-15T09:00:00-08:00'
+  - library: cold-vid-01
+    tier: cold
+    state: present
+    coverage: full
+    drive_label: COLD-VID-01
+    components_state:
+      wanted: 1
+      linked: 0
+      partial: 0
+      present: 0
+      verified: 2
+    manifest_sha256: a5fee8bd1f6f17af9126becd08c3838c4e3771b64a31521869e17b4404124390
+    copied_at: '2026-12-15T11:00:00-08:00'
+    verified_at: '2026-12-15T11:30:00-08:00'
+  lineage:
+    split_from: null
+    split_into: []
+    merged_from: []
+    migrated_from: media-archive.movie-group/v0.2 example (Video/Collections/Three Colours trilogy, commit 45aca33d)
+  log: _pod/log.jsonl
+field_sources:
+  components:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q72594 P527; films P179 with P1545
+  ids.tmdb_collection:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q72594 P11805
+status: filed
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
