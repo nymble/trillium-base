@@ -1,6 +1,6 @@
 <!-- Copyright (C) 2026 Paul Lambert -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
-# Pods console (read-only, pod schema v0.3.1)
+# Pods console (read-only, lean pod schema v0.4 and v0.3.1)
 
 The Pods console app shows curated pods of films, books and spoken word. It only reads: it
 never fills, evicts, downloads or changes a pod, a record or the copy ledger. It builds on the
@@ -31,6 +31,46 @@ read-only pods module in `tbase-music` (the parser, copy ledger and library rule
 
   The first root that is a folder is used; if none is, the list reports the first candidate as
   missing.
+
+## Pod schema v0.4 (lean layout)
+
+The page also reads the lean v0.4 layout. v0.3.1 pods under `Media/Pods/` are still read as
+before.
+
+- **Layout.** Video pods live under `Movies/`, and `Movies/` can itself be the top-level video
+  pod (`Movies/pod.yaml`). A video pod under it may hold nested pods (`items[].type: pod`).
+  Mixed-media pods sit beside `Movies/` at the archive base. A pod folder holds `pod.yaml`,
+  `cover.jpg`, an optional `manifest.tsv`, and its film folders directly inside it. A film
+  folder holds `item.yaml`, `thumb.jpg` or `poster.jpg`, the video and subtitles, and `extras/`
+  only when there are extras. The schemas live once at the archive root `_schemas/`.
+- **Display fields** are read as already computed in `pod.yaml` and `item.yaml`: title, year,
+  `runtime_min`, `summary`, display `image`, `director`, `cast`, `version`, `extras`, video and
+  subtitles, and the item `type`. Nothing is looked up or derived from media files.
+- **Dropped files** from v0.3.1 (`probe.tsv`, `origin.tsv`, `files.tsv`, `fileinfo.tsv`,
+  `wikidata.json`, `_pod/`) are not parsed. If some are still present they are ignored and
+  listed in the *Pod folder* card.
+- **`movie.nfo`** is an allowed Jellyfin sidecar. It is never parsed and never an error; the
+  *Pod folder* card counts the sidecars found.
+- **Root.** The root may be the archive base (`Media`), `Movies/`, or `Media/Pods`. From the
+  Spoken library roots and network shares, a root that holds `Movies/` or a `pod.yaml` is used
+  as the archive base; otherwise `<root>/Pods`.
+- **Images.** `GET /api/v1/pods/{id}/image/{path}` serves a display image read-only. The path
+  must be one the pod names (its cover or an item image), stay inside the pod folder after
+  symlinks are resolved, and be a JPEG, PNG or WebP file; anything else answers 404. Writes
+  answer 405, and the route answers 404 while the Pods app is off.
+- **API additions.** Pod summaries carry `schema_version`, `parent` and `nested_pods`.
+  Components of v0.4 pods carry `display` (item type, runtime, summary, image and image kind,
+  director, cast, genres, version, video and whether it is present, subtitles, extras, file
+  count and bytes, and for a nested pod its `nested_pod_id`). A v0.4 pod detail carries
+  `folder` (cover and manifest present, `movie.nfo` sidecars, dropped files present, extras
+  folders, named paths that are missing).
+- **Page.** The list shows each v0.4 pod's cover, its schema, its parent pod and how many
+  nested pods it has. A pod page shows the cover and a link to the parent pod. A v0.4 pod with
+  the `poster-wall` hint opens as a poster wall of display images, with nested pods as links
+  to their own page and the item details below. The list layout shows each item's image,
+  runtime, summary, director, cast, extras and video status. The layout chips work as before.
+- **Holdings and backups.** The copy ledger, `holdings.tsv`, the archive.org 90-day re-check
+  and the cold-drive 365-day verification cue work the same for v0.4 pods.
 
 ## What the page shows
 
@@ -121,6 +161,13 @@ read-only pods module in `tbase-music` (the parser, copy ledger and library rule
 
 ## Tested
 
+- `tbase-music` v0.4 view tests (4): the sanitized v0.4 archive fixture (top-level `Movies`
+  pod, the nested *Harbour Watch trilogy* with a `movie.nfo` sidecar and an `extras/` folder,
+  and the mixed-media *Harbour Stories* pod): list with parent and nested pods, detail with
+  display fields and folder notes, images served only when the pod names them (traversal,
+  other files and unknown pods refused), and a cover symlink pointing outside the pod refused.
+- `tbased` v0.4 API tests: list, detail, image serving and refusals over HTTP, and root
+  discovery of an archive base with `Movies/`.
 - `tbase-music` view tests (9): the five example pods laid out as on the share (Samurai,
   Classics of Strategy, Public-domain Noir, Three Colours trilogy, and the cold-only Toshirō
   Mifune pod under `_meta/`); a missing root gives an empty list; archive.org backed up,

@@ -19,10 +19,11 @@ use super::pod::{
     Component, Keep, KeepSource, Narrative, Pod, Presentation, RecordSchema, Section, View,
 };
 use super::record::ComponentRecord;
-use super::scan::scan_pods;
+use super::scan::PodScan;
 use super::tables::{
     normalize_path, parse_components_tsv, parse_manifest_tsv, parse_remote_tsv, parse_state_tsv,
 };
+use super::v04::{self, Movie04, Pod04};
 
 /// Where the pods and the catalog are read from.
 #[derive(Clone, Debug, Default)]
@@ -277,6 +278,8 @@ pub struct ComponentView {
     pub topics: Vec<String>,
     pub fill_plan: Option<FillPlanView>,
     pub extensions: serde_json::Value,
+    /// v0.4 display fields; absent for v0.3.1 pods.
+    pub display: Option<DisplayView>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -354,6 +357,48 @@ pub struct TableSummary {
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct ParentView {
+    pub id: String,
+    pub title: Option<String>,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct ExtraView {
+    pub title: String,
+    pub path: String,
+    pub kind: Option<String>,
+}
+
+/// v0.4 display fields of an item, read from `pod.yaml` and the film's `item.yaml`.
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+pub struct DisplayView {
+    /// `film`, `pod`, `book`, `spoken`, `album`, ...
+    pub item_type: String,
+    pub runtime_min: Option<i64>,
+    pub summary: Option<String>,
+    /// Display image relative to the pod folder, when the file exists.
+    pub image: Option<String>,
+    /// `poster` or `frame`, from the film record.
+    pub image_kind: Option<String>,
+    pub original_title: Option<String>,
+    pub director: Vec<String>,
+    pub cast: Vec<String>,
+    pub genres: Vec<String>,
+    pub version: Option<String>,
+    pub video: Option<String>,
+    pub video_present: Option<bool>,
+    pub subtitles: Vec<String>,
+    pub extras: Vec<ExtraView>,
+    /// Content files listed in the film record, and their total bytes.
+    pub files: Option<usize>,
+    pub bytes: Option<u64>,
+    /// For `type: pod`: the nested pod's slug `id`, for navigation.
+    pub nested_pod_id: Option<String>,
+    pub seq: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct PodSummary {
     pub pod_id: String,
     pub id: String,
@@ -373,6 +418,12 @@ pub struct PodSummary {
     pub view: String,
     pub topics: Vec<TopicView>,
     pub cover: Option<String>,
+    /// `v0.4` or `v0.3.1`, from the pod's `schema`.
+    pub schema_version: String,
+    /// v0.4: parent pod (`Movies` for a video pod under it).
+    pub parent: Option<ParentView>,
+    /// v0.4: number of nested pods among the items.
+    pub nested_pods: usize,
     pub size_bytes: Option<u64>,
     pub linked_bytes: Option<u64>,
 }
@@ -402,7 +453,20 @@ pub struct PodDetail {
     pub tables: TableSummary,
     pub notes_files: Vec<String>,
     pub extensions: serde_json::Value,
+    /// v0.4 folder notes: `movie.nfo` sidecars (allowed), dropped v0.3.1 files still
+    /// present (ignored), `extras/` folders, and paths named in `pod.yaml` but missing.
+    pub folder: Option<FolderView>,
     pub read_only: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+pub struct FolderView {
+    pub cover_present: bool,
+    pub manifest_present: bool,
+    pub nfo_sidecars: Vec<String>,
+    pub dropped_present: Vec<String>,
+    pub extras_dirs: Vec<String>,
+    pub missing: Vec<String>,
 }
 
 fn yaml_to_json(m: &serde_yaml::Mapping) -> serde_json::Value {
@@ -556,6 +620,7 @@ fn component_view(pod: &Pod, dir: &Path, c: &Component, today: &str, days: u32) 
         topics: c.topics.clone(),
         fill_plan: fill_plan(c, rec.as_ref()),
         extensions: yaml_to_json(&c.extensions),
+        display: None,
     }
 }
 
@@ -611,6 +676,9 @@ fn summary(
             })
             .collect(),
         cover: pod.cover.as_ref().map(|c| c.path.clone()),
+        schema_version: pod.schema.rsplit('/').next().unwrap_or("").to_string(),
+        parent: None,
+        nested_pods: 0,
         size_bytes: st.and_then(|s| s.size.as_ref()).map(|s| s.bytes),
         linked_bytes: st
             .and_then(|s| s.size.as_ref())
@@ -619,16 +687,30 @@ fn summary(
     (s, comps)
 }
 
+/// Scans the configured root. An archive base (`Media/`) is read in the v0.4 layout:
+/// `Movies/` (itself possibly the top-level video pod) with nested pods, mixed-media pods
+/// beside it, and `Pods/` when present. A root that is `Pods/` itself, or `Movies/`
+/// itself, is scanned the same way.
+fn scan(roots: &Roots) -> PodScan {
+    v04::scan_archive(&roots.pods)
+}
+
 /// Lists the pods under the pods root. A missing root, or an offline share, gives an
 /// empty list with status `missing`.
 pub fn list(roots: &Roots, today: &str) -> PodList {
     let cat = load_catalog(roots.catalog.as_deref());
     let days = archive_days(&cat);
-    let scan = scan_pods(&roots.pods);
+    let scan = scan(roots);
     let mut pods: Vec<PodSummary> = scan
         .pods
         .iter()
-        .map(|f| summary(&f.pod, &f.dir, f.cold_only, today, days).0)
+        .map(|f| {
+            let mut s = summary(&f.pod, &f.dir, f.cold_only, today, days).0;
+            if let Some(p) = read_v04(&f.dir) {
+                enrich_summary(&mut s, &f.dir, &p);
+            }
+            s
+        })
         .collect();
     pods.sort_by_key(|p| p.title.to_lowercase());
     let mut problems: Vec<String> = scan
@@ -749,13 +831,31 @@ fn tables(pod: &Pod, dir: &Path) -> TableSummary {
 pub fn detail(roots: &Roots, id: &str, today: &str) -> Option<PodDetail> {
     let cat = load_catalog(roots.catalog.as_deref());
     let days = archive_days(&cat);
-    let scan = scan_pods(&roots.pods);
+    let scan = scan(roots);
     let f = scan
         .pods
         .iter()
         .find(|f| f.pod.pod_id == id || f.pod.id == id)?;
     let pod = &f.pod;
-    let (sum, comps) = summary(pod, &f.dir, f.cold_only, today, days);
+    let (mut sum, mut comps) = summary(pod, &f.dir, f.cold_only, today, days);
+    let mut folder = None;
+    if let Some(p) = read_v04(&f.dir) {
+        enrich_summary(&mut sum, &f.dir, &p);
+        for c in comps.iter_mut() {
+            if let Some(it) = p.items.iter().find(|i| i.key == c.key) {
+                c.display = Some(display_of(&f.dir, it));
+            }
+        }
+        let fi = v04::inspect_folder(&f.dir, &p);
+        folder = Some(FolderView {
+            cover_present: fi.cover_present,
+            manifest_present: fi.manifest_present,
+            nfo_sidecars: fi.nfo_sidecars,
+            dropped_present: fi.dropped_present,
+            extras_dirs: fi.extras_dirs,
+            missing: fi.missing,
+        });
+    }
     let ids: Vec<String> = std::iter::once(pod.pod_id.clone())
         .chain(
             pod.components
@@ -791,6 +891,7 @@ pub fn detail(roots: &Roots, id: &str, today: &str) -> Option<PodDetail> {
         tables: tables(pod, &f.dir),
         notes_files: pod.notes_files.clone(),
         extensions: yaml_to_json(&pod.extensions),
+        folder,
         read_only: true,
     })
 }
@@ -816,4 +917,185 @@ fn civil_date(z: i64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+// ------------------------------------------------------------------ v0.4
+
+fn read_v04(dir: &Path) -> Option<Pod04> {
+    let text = std::fs::read_to_string(dir.join("pod.yaml")).ok()?;
+    if v04::schema_of(&text).as_deref() != Some(v04::POD_SCHEMA_V04) {
+        return None;
+    }
+    Pod04::parse(&text).ok().map(|(p, _)| p)
+}
+
+fn exists(dir: &Path, rel: &str) -> bool {
+    v04::safe_join(dir, rel)
+        .map(|p| p.exists())
+        .unwrap_or(false)
+}
+
+fn extras(v: &[v04::Extra]) -> Vec<ExtraView> {
+    v.iter()
+        .map(|e| ExtraView {
+            title: e.title.clone(),
+            path: e.path.clone(),
+            kind: e.kind.clone(),
+        })
+        .collect()
+}
+
+/// Adds the v0.4 display fields of one item: from `pod.yaml`, then the film record.
+fn display_of(dir: &Path, it: &v04::Item04) -> DisplayView {
+    let mut d = DisplayView {
+        item_type: it.kind.clone(),
+        runtime_min: it.runtime_min,
+        summary: it.summary.clone(),
+        image: it.image.clone().filter(|i| exists(dir, i)),
+        video: it.video.clone(),
+        video_present: it.video.as_ref().map(|v| exists(dir, v)),
+        subtitles: it.subtitles.clone(),
+        extras: extras(&it.extras),
+        seq: it.seq,
+        ..DisplayView::default()
+    };
+    if it.is_pod() {
+        if let Some(p) = v04::safe_join(dir, &it.path) {
+            d.nested_pod_id = read_v04(&p).map(|n| n.id);
+            if d.image.is_none() {
+                let cover = format!("{}/cover.jpg", it.path.trim_end_matches('/'));
+                d.image = exists(dir, &cover).then_some(cover);
+            }
+        }
+        return d;
+    }
+    if it.is_reference() {
+        return d;
+    }
+    let rec = it
+        .record
+        .clone()
+        .or_else(|| (!it.path.is_empty()).then(|| format!("{}/item.yaml", it.path)));
+    let Some(rec) = rec.and_then(|r| v04::safe_join(dir, &r)) else {
+        return d;
+    };
+    let Ok(text) = std::fs::read_to_string(&rec) else {
+        return d;
+    };
+    if v04::schema_of(&text).as_deref() != Some(v04::MOVIE_SCHEMA_V04) {
+        return d;
+    }
+    let Ok((m, _)) = Movie04::parse(&text) else {
+        return d;
+    };
+    let film_dir = rec.parent().unwrap_or(dir);
+    if d.image.is_none() {
+        if let Some(img) = m.image.as_ref() {
+            if exists(film_dir, &img.file) {
+                let rel = film_dir
+                    .strip_prefix(dir)
+                    .ok()
+                    .map(|r| r.join(&img.file))
+                    .unwrap_or_else(|| PathBuf::from(&img.file));
+                d.image = Some(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    d.image_kind = m
+        .image
+        .as_ref()
+        .map(|i| i.kind.clone())
+        .filter(|k| !k.is_empty());
+    if d.runtime_min.is_none() {
+        d.runtime_min = m.runtime_min;
+    }
+    if d.summary.is_none() && !m.summary.is_empty() {
+        d.summary = Some(m.summary.clone());
+    }
+    d.original_title = m.original_title.clone();
+    d.director = m.director.clone();
+    d.cast = m.cast.clone();
+    d.genres = m.genres.clone();
+    d.version = m.version.clone();
+    if d.extras.is_empty() {
+        d.extras = extras(&m.extras);
+    }
+    d.files = Some(m.files.len());
+    d.bytes = Some(m.total_bytes());
+    d
+}
+
+fn enrich_summary(s: &mut PodSummary, dir: &Path, p: &Pod04) {
+    s.parent = p.parent.as_ref().map(|x| ParentView {
+        id: x.id.clone(),
+        title: x.title.clone(),
+        path: x.path.clone(),
+    });
+    s.nested_pods = p.items.iter().filter(|i| i.is_pod()).count();
+    if let Some(c) = &s.cover {
+        if !exists(dir, c) {
+            s.cover = None;
+        }
+    }
+    if s.cover.is_none() && exists(dir, "cover.jpg") {
+        s.cover = Some("cover.jpg".into());
+    }
+}
+
+/// A display image of a pod, resolved safely: the path must be one the pod names (its
+/// cover or an item image) and stay inside the pod folder.
+#[derive(Clone, Debug)]
+pub struct ImageFile {
+    pub path: PathBuf,
+    pub mime: &'static str,
+}
+
+fn mime_of(p: &Path) -> Option<&'static str> {
+    match p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("jpg") | Some("jpeg") => Some("image/jpeg"),
+        Some("png") => Some("image/png"),
+        Some("webp") => Some("image/webp"),
+        _ => None,
+    }
+}
+
+pub fn image(roots: &Roots, id: &str, rel: &str) -> Option<ImageFile> {
+    let scan = scan(roots);
+    let f = scan
+        .pods
+        .iter()
+        .find(|f| f.pod.pod_id == id || f.pod.id == id)?;
+    let mut allowed: Vec<String> = Vec::new();
+    if let Some(c) = f.pod.cover.as_ref() {
+        allowed.push(c.path.clone());
+    }
+    allowed.push("cover.jpg".into());
+    if let Some(p) = read_v04(&f.dir) {
+        for it in &p.items {
+            if let Some(i) = &it.image {
+                allowed.push(i.clone());
+            }
+            if it.is_pod() {
+                allowed.push(format!("{}/cover.jpg", it.path.trim_end_matches('/')));
+            }
+        }
+    }
+    let want = normalize_path(rel);
+    if !allowed.iter().any(|a| normalize_path(a) == want) {
+        return None;
+    }
+    let path = v04::safe_join(&f.dir, &want)?;
+    let mime = mime_of(&path)?;
+    // Resolve symlinks and confirm the file is still inside the pod folder.
+    let real = path.canonicalize().ok()?;
+    let base = f.dir.canonicalize().ok()?;
+    if !real.starts_with(&base) || !real.is_file() {
+        return None;
+    }
+    Some(ImageFile { path: real, mime })
 }

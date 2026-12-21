@@ -639,6 +639,10 @@ pub fn inspect_folder(dir: &Path, pod: &Pod04) -> FolderInfo {
         if let Some(p) = safe_join(dir, &it.path) {
             folders.push((p, format!("{}/", normalize_path(&it.path))));
         }
+        // `linked` and `wanted` items are not held locally, so their paths may be absent.
+        if matches!(it.state.as_deref(), Some("linked") | Some("wanted")) {
+            continue;
+        }
         for (k, rel) in [
             ("path", Some(&it.path)),
             ("record", it.record.as_ref()),

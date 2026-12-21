@@ -1,9 +1,10 @@
 // Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-//! The Pods console app (pod schema v0.3.1): a read-only API under `/api/v1/pods`.
+//! The Pods console app (lean pod schema v0.4, and v0.3.1): a read-only API under `/api/v1/pods`.
 //!
 //! - `GET /api/v1/pods`       every pod under the pods root, active and cold-only
 //! - `GET /api/v1/pods/{id}`  one pod: components, holdings, narrative, sections, fill plans
+//! - `GET /api/v1/pods/{id}/image/{path}`  a v0.4 cover, poster or thumb the pod names
 //!
 //! Nothing here writes: pods, component records, `_pod` tables and the copy ledger are only
 //! read (`tbase_music::pods::view`). A missing pods root or an offline share is a normal
@@ -11,15 +12,17 @@
 //! route answers 404, as for Spoken.
 //!
 //! Where the pods are (unit-local, read only; nothing is written):
-//! - `~/.config/trillium-base/pods.toml`: `root = "<Media>/Pods"`, optional `catalog`
-//! - otherwise the Spoken library roots (`spoken/libraries.toml`): `<root>/Pods` and
-//!   `<root>/_meta/catalog`
-//! - otherwise `/mnt/net/<share>/Pods` and `/srv/library/Pods`
+//! - `~/.config/trillium-base/pods.toml`: `root` (the archive base `<Media>`, `Movies/`, or
+//!   `<Media>/Pods`), optional `catalog`
+//! - otherwise the Spoken library roots (`spoken/libraries.toml`): `<root>` when it holds
+//!   `Movies/` or a `pod.yaml`, else `<root>/Pods`; catalog `<root>/_meta/catalog`
+//! - otherwise `/mnt/net/<share>` (same rule) and `/srv/library`
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use axum::extract::{Path as UrlPath, Query};
+use axum::http::header;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -56,6 +59,16 @@ struct PodsConfig {
     catalog: Option<String>,
 }
 
+/// The archive base of a library root in the v0.4 layout: the root itself when it holds
+/// `Movies/` or a `pod.yaml`, otherwise its `Pods/` folder (v0.3.1).
+fn archive_base(root: &Path) -> PathBuf {
+    if root.join("Movies").is_dir() || root.join("pod.yaml").is_file() {
+        root.to_path_buf()
+    } else {
+        root.join("Pods")
+    }
+}
+
 /// Candidate roots in priority order: `(pods, catalog, source)`.
 fn candidates(config: &Path) -> Vec<(PathBuf, Option<PathBuf>, &'static str)> {
     let mut out = Vec::new();
@@ -66,7 +79,15 @@ fn candidates(config: &Path) -> Vec<(PathBuf, Option<PathBuf>, &'static str)> {
                     let pods = crate::paths::expand(root.trim());
                     let catalog = match c.catalog.filter(|c| !c.trim().is_empty()) {
                         Some(c) => Some(crate::paths::expand(c.trim())),
-                        None => pods.parent().map(|m| m.join("_meta/catalog")),
+                        // `<Media>/Pods` or `<Media>/Movies`: the catalog is beside it.
+                        None if matches!(
+                            pods.file_name().and_then(|n| n.to_str()),
+                            Some("Pods") | Some("Movies")
+                        ) =>
+                        {
+                            pods.parent().map(|m| m.join("_meta/catalog"))
+                        }
+                        None => Some(pods.join("_meta/catalog")),
                     };
                     out.push((pods, catalog, "pods.toml"));
                 }
@@ -79,7 +100,7 @@ fn candidates(config: &Path) -> Vec<(PathBuf, Option<PathBuf>, &'static str)> {
             for l in cfg.libraries() {
                 let root = tbase_music::spoken::scan::expand(&l.root);
                 out.push((
-                    root.join("Pods"),
+                    archive_base(&root),
                     Some(root.join("_meta/catalog")),
                     "spoken libraries",
                 ));
@@ -91,7 +112,7 @@ fn candidates(config: &Path) -> Vec<(PathBuf, Option<PathBuf>, &'static str)> {
         shares.sort();
         for s in shares {
             out.push((
-                s.join("Pods"),
+                archive_base(&s),
                 Some(s.join("_meta/catalog")),
                 "network shares",
             ));
@@ -99,7 +120,7 @@ fn candidates(config: &Path) -> Vec<(PathBuf, Option<PathBuf>, &'static str)> {
     }
     let drive = PathBuf::from("/srv/library");
     out.push((
-        drive.join("Pods"),
+        archive_base(&drive),
         Some(drive.join("_meta/catalog")),
         "library drive",
     ));
@@ -206,10 +227,47 @@ async fn get_pod(
     }
 }
 
+/// Serves one display image a pod names (cover, poster or thumb). Read-only: the path must
+/// be listed by the pod, stay inside the pod folder (symlinks included) and be a JPEG, PNG
+/// or WebP file. Anything else is 404.
+async fn get_image(
+    UrlPath((id, rel)): UrlPath<(String, String)>,
+) -> Result<axum::response::Response, (StatusCode, Json<Value>)> {
+    enabled()?;
+    if id.contains('/') || id.contains("..") {
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "no such pod" })),
+        ));
+    }
+    let (r, _) = roots();
+    let found = tokio::task::spawn_blocking(move || {
+        let img = view::image(&r, &id, &rel)?;
+        let bytes = std::fs::read(&img.path).ok()?;
+        Some((img.mime, bytes))
+    })
+    .await
+    .ok()
+    .flatten();
+    match found {
+        Some((mime, bytes)) => Ok(axum::response::Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::CACHE_CONTROL, "private, max-age=300")
+            .header("X-Content-Type-Options", "nosniff")
+            .body(axum::body::Body::from(bytes))
+            .unwrap_or_else(|_| axum::response::Response::new(axum::body::Body::empty()))),
+        None => Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "no such image" })),
+        )),
+    }
+}
+
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/pods", get(get_list))
         .route("/pods/{id}", get(get_pod))
+        .route("/pods/{id}/image/{*path}", get(get_image))
 }
 
 #[cfg(test)]
@@ -329,6 +387,37 @@ mod tests {
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
         out
+    }
+
+    /// Like `raw`, but keeps the bytes, for image responses.
+    fn raw_bytes(addr: std::net::SocketAddr, path: &str) -> Vec<u8> {
+        use std::io::{Read, Write};
+        let mut s = std::net::TcpStream::connect(addr).unwrap();
+        write!(
+            s,
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        s.read_to_end(&mut out).unwrap();
+        out
+    }
+
+    fn head_of(resp: &[u8]) -> (bool, bool) {
+        let text = String::from_utf8_lossy(resp).to_lowercase();
+        let head = text.split("\r\n\r\n").next().unwrap_or("").to_string();
+        (
+            head.starts_with("http/1.1 200"),
+            head.contains("content-type: image/jpeg"),
+        )
+    }
+
+    fn code_of(resp: &[u8]) -> u16 {
+        String::from_utf8_lossy(resp)
+            .split_whitespace()
+            .nth(1)
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(0)
     }
 
     fn body(resp: &str) -> (u16, Value) {
@@ -553,6 +642,187 @@ mod tests {
         let c = candidates(&cfg);
         assert_eq!(c[0].2, "pods.toml");
         assert_eq!(c[0].1, Some(PathBuf::from("/somewhere/else/_meta/catalog")));
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    fn copy_tree(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap().flatten() {
+            let dst = to.join(e.file_name());
+            if e.path().is_dir() {
+                copy_tree(&e.path(), &dst);
+            } else {
+                std::fs::copy(e.path(), dst).unwrap();
+            }
+        }
+    }
+
+    /// Serves the pods routes plus the v0.4 image route, on roots chosen by the test.
+    async fn serve_images(roots: Roots) -> std::net::SocketAddr {
+        let app = Router::new()
+            .route(
+                "/api/v1/pods",
+                get({
+                    let roots = roots.clone();
+                    move || {
+                        let roots = roots.clone();
+                        async move { Json(list_json(roots, "test", "2026-12-21".into()).await) }
+                    }
+                }),
+            )
+            .route(
+                "/api/v1/pods/{id}",
+                get({
+                    let roots = roots.clone();
+                    move |UrlPath(id): UrlPath<String>| {
+                        let roots = roots.clone();
+                        async move {
+                            detail_json(roots, id, "2026-12-21".into())
+                                .await
+                                .map(Json)
+                                .ok_or((
+                                    StatusCode::NOT_FOUND,
+                                    Json(json!({ "error": "no such pod" })),
+                                ))
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/api/v1/pods/{id}/image/{*path}",
+                get({
+                    let roots = roots.clone();
+                    move |UrlPath((id, rel)): UrlPath<(String, String)>| {
+                        let roots = roots.clone();
+                        async move {
+                            let found = tokio::task::spawn_blocking(move || {
+                                let img = view::image(&roots, &id, &rel)?;
+                                Some((img.mime, std::fs::read(&img.path).ok()?))
+                            })
+                            .await
+                            .ok()
+                            .flatten();
+                            match found {
+                                Some((mime, bytes)) => Ok(axum::response::Response::builder()
+                                    .header(header::CONTENT_TYPE, mime)
+                                    .body(axum::body::Body::from(bytes))
+                                    .unwrap()),
+                                None => Err((
+                                    StatusCode::NOT_FOUND,
+                                    Json(json!({ "error": "no such image" })),
+                                )),
+                            }
+                        }
+                    }
+                }),
+            );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        addr
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn api_v04_archive_list_detail_and_images() {
+        let base = std::env::temp_dir().join(format!("tbased-pods-v04-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let media = base.join("Media");
+        copy_tree(&data().join("v04/Media"), &media);
+        let addr = serve_images(Roots {
+            pods: media.clone(),
+            catalog: Some(media.join("_meta/catalog")),
+        })
+        .await;
+        let b = base.clone();
+        let (list, tri, movies, cover, thumb, other, escape, post) =
+            tokio::task::spawn_blocking(move || {
+                let tri = "/api/v1/pods/harbour-watch-trilogy";
+                let out = (
+                    ask(addr, "GET", "/api/v1/pods"),
+                    ask(addr, "GET", tri),
+                    ask(addr, "GET", "/api/v1/pods/movies"),
+                    raw_bytes(addr, &format!("{tri}/image/cover.jpg")),
+                    raw_bytes(
+                        addr,
+                        &format!("{tri}/image/Harbour%20Watch%20(1985)%20%5Bimdbid-tt0000001%5D/thumb.jpg"),
+                    ),
+                    raw_bytes(
+                        addr,
+                        &format!("{tri}/image/Harbour%20Watch%20(1985)%20%5Bimdbid-tt0000001%5D/item.yaml"),
+                    ),
+                    raw_bytes(addr, &format!("{tri}/image/..%2FMovies%2Fcover.jpg")),
+                    ask(addr, "POST", &format!("{tri}/image/cover.jpg")),
+                );
+                let _ = std::fs::remove_dir_all(b);
+                out
+            })
+            .await
+            .unwrap();
+        assert_eq!(list.0, 200);
+        let pods = list.1["pods"].as_array().unwrap();
+        let ids: Vec<&str> = pods.iter().map(|p| p["id"].as_str().unwrap()).collect();
+        for want in ["movies", "harbour-watch-trilogy", "harbour-stories"] {
+            assert!(ids.contains(&want), "{ids:?}");
+        }
+        let t = pods
+            .iter()
+            .find(|p| p["id"] == "harbour-watch-trilogy")
+            .unwrap();
+        assert_eq!(t["schema_version"], "v0.4");
+        assert_eq!(t["parent"]["id"], "movies");
+
+        assert_eq!(tri.0, 200);
+        assert_eq!(tri.1["folder"]["nfo_sidecars"].as_array().unwrap().len(), 1);
+        let first = tri.1["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["key"] == "harbour-watch-1985")
+            .unwrap();
+        assert_eq!(first["display"]["runtime_min"], 100);
+        let nested = movies.1["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["key"] == "harbour-watch-trilogy")
+            .unwrap();
+        assert_eq!(nested["display"]["nested_pod_id"], "harbour-watch-trilogy");
+
+        for img in [&cover, &thumb] {
+            assert_eq!(head_of(img), (true, true));
+        }
+        for bad in [&other, &escape] {
+            assert_eq!(code_of(bad), 404);
+        }
+        assert_eq!(post.0, 405, "images are read-only");
+    }
+
+    #[test]
+    fn roots_prefer_the_v04_archive_base() {
+        let base =
+            std::env::temp_dir().join(format!("tbased-pods-v04roots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let media = base.join("Media");
+        copy_tree(&data().join("v04/Media"), &media);
+        let cfg = base.join("config");
+        std::fs::create_dir_all(cfg.join("spoken")).unwrap();
+        std::fs::write(
+            cfg.join("spoken/libraries.toml"),
+            format!("[[library]]\nid = \"nas\"\nname = \"Spoken\"\nroot = \"{}\"\nscan = [\"Spoken\"]\n", media.display()),
+        )
+        .unwrap();
+        let (r, src) = pick(candidates(&cfg));
+        assert_eq!(src, "spoken libraries");
+        assert_eq!(r.pods, media);
+        assert_eq!(r.catalog, Some(media.join("_meta/catalog")));
+        std::fs::write(
+            cfg.join("pods.toml"),
+            format!("root = \"{}\"\n", media.display()),
+        )
+        .unwrap();
+        let c = candidates(&cfg);
+        assert_eq!(c[0].0, media);
+        assert_eq!(c[0].1, Some(media.join("_meta/catalog")));
         let _ = std::fs::remove_dir_all(base);
     }
 }
