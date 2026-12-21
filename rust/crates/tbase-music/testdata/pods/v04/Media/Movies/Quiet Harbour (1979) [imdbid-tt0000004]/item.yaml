@@ -1,0 +1,29 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.4
+id: quiet-harbour-1979
+item_id: 663b3256-2d9e-5574-bd88-adb1156e1d07
+title: Quiet Harbour
+year: 1979
+runtime_min: 88
+director:
+- F. Director
+summary: A retired sailor returns to the harbour town where he grew up.
+image:
+  file: poster.jpg
+  kind: poster
+  width: 320
+  height: 450
+video: Quiet Harbour (1979) [imdbid-tt0000004].mkv
+files:
+- path: Quiet Harbour (1979) [imdbid-tt0000004].mkv
+  role: video
+  bytes: 2048
+  sha256: 061beaa3d89ea7e869e3541fbc57b550b25308d366fc7f245cec07bbc1b530f9
+- path: poster.jpg
+  role: image
+  bytes: 7145
+  sha256: 34c83c9c0150b7172d59c440fd6b3db9901ba4ace05d1d3499c5e680e6ff2694
+state: present
+keep: pinned
+status: filed
