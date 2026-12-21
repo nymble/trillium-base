@@ -1,0 +1,370 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.3.1
+pod_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+id: public-domain-noir
+title: Public-domain noir
+kind: collection
+mediatypes:
+- video
+content_mode: link-only
+keep: cache
+summary: Three 1945-46 films noirs that are public domain and held by archive.org. The pod ships records, art, notes and checksums only; a recipient
+  fills it from archive.org.
+narrative:
+- source: grokipedia
+  title: Film noir
+  url: https://grokipedia.com/page/Film_noir
+  lang: en
+  excerpt: Film noir's narrative foundations stem from American hard-boiled fiction, a genre that rejected the intricate puzzles of British detective
+    stories in favor of…
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “Film noir”, retrieved 2026-12-15
+  expires: null
+topics:
+- id: wd:Q185867
+  label: film noir
+  scheme: wikidata
+- id: kb:moving-image
+  label: moving image
+  scheme: kb
+- id: local:public-domain-noir/poverty-row
+  label: Poverty Row studios
+  scheme: local
+  promote: proposed
+  note: Detour was a PRC picture; promote if a second pod needs it (Wikidata has Poverty Row as an item to match)
+ordering:
+  default: release
+components:
+- key: detour-1945
+  title: Detour
+  year: 1945
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 7c2a1c0c-17fa-5592-ab78-c59f1febc14c
+    path: films/Detour (1945) [imdbid-tt0037638]/item.yaml
+  ids:
+    wikidata: Q2062566
+    imdb: tt0037638
+    tmdb: '20367'
+    archive_org: Detour
+  placement: home
+  content: link
+  state: linked
+  held: 'no'
+  keep: cache
+  remote:
+    sources:
+    - kind: ia
+      identifier: Detour
+      metadata_url: https://archive.org/metadata/Detour
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        licenseurl: http://creativecommons.org/licenses/publicdomain/
+      files:
+      - name: Detour.MPEG
+        size: 1783015424
+        md5: d2d898d46bd289c045288ca39d7ceea5
+        sha1: 6ab29d86e7fbb2b6f28361c045ffd8c8d14836ed
+        crc32: '49255844'
+        format: MPEG2
+        ia_source: original
+        select: default
+        role: main
+        best_quality: true
+        maps_to: Detour (1945) [imdbid-tt0037638].mpg
+      - name: Detour.asr.srt
+        size: 60618
+        md5: a17dd326cfb503e993d8fd48d8a0caf7
+        sha1: 7fe88595d376e2919f9da2d049cb35d58e3565dd
+        crc32: d59ec72c
+        format: SubRip
+        ia_source: original
+        select: default
+        role: subtitle
+        best_quality: true
+        maps_to: Detour (1945) [imdbid-tt0037638].en.srt
+      - name: Detour.mp4
+        size: 423770341
+        md5: e427ccfe54fed671e9932a66a5e319ef
+        sha1: 780c9192a0a87b9db9b5fc824f3e3151b172ef3a
+        crc32: cd34a70c
+        format: h.264
+        ia_source: derivative
+        original: Detour.MPEG
+        select: optional
+        role: main
+        best_quality: false
+        maps_to: Detour (1945) [imdbid-tt0037638].mp4
+    fill_policy: auto
+    notes: 'default fill = best quality (the owner t171u): the archive.org MPEG2 original + its machine (ASR) subtitles (ia_source original); the h.264
+      derivative is optional.'
+  topics:
+  - wd:Q185867
+  remote_check:
+  - kind: ia
+    identifier: Detour
+    checked_at: '2026-12-15T11:00:00-08:00'
+    checksums_match: true
+- key: scarlet-street-1945
+  title: Scarlet Street
+  year: 1945
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 84f86275-9b97-5d79-8ee7-c85ad82e6ade
+    path: films/Scarlet Street (1945) [imdbid-tt0038057]/item.yaml
+  ids:
+    wikidata: Q128930
+    imdb: tt0038057
+    tmdb: '17058'
+    archive_org: ScarletStreet
+  placement: home
+  content: link
+  state: linked
+  held: 'no'
+  keep: cache
+  remote:
+    sources:
+    - kind: ia
+      identifier: ScarletStreet
+      metadata_url: https://archive.org/metadata/ScarletStreet
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        licenseurl: http://creativecommons.org/licenses/publicdomain/
+      files:
+      - name: Scarlet_Street.mpeg
+        size: 2263185408
+        md5: 33d6567ecf5e8965ffabbbbce2eba501
+        sha1: b3b601d0d7022103cf6ae851c208565107ea09d4
+        crc32: 81b6f09d
+        format: MPEG2
+        ia_source: original
+        select: default
+        role: main
+        best_quality: true
+        maps_to: Scarlet Street (1945) [imdbid-tt0038057].mpg
+      - name: Scarlet_Street.asr.srt
+        size: 67304
+        md5: 6b9ed9770fb24b31f03d449360099a2f
+        sha1: b9f2287fa7bdc5d3f420e4554791869d8f13d0d0
+        crc32: 945bb9a6
+        format: SubRip
+        ia_source: original
+        select: default
+        role: subtitle
+        best_quality: true
+        maps_to: Scarlet Street (1945) [imdbid-tt0038057].en.srt
+      - name: Scarlet_Street.mp4
+        size: 633398173
+        md5: 467872e847b39d213afb3395cc26d799
+        sha1: a6f113c1aa82ee61dda52ead905da05817ba7b9f
+        crc32: b478b515
+        format: h.264
+        ia_source: derivative
+        original: Scarlet_Street.mpeg
+        select: optional
+        role: main
+        best_quality: false
+        maps_to: Scarlet Street (1945) [imdbid-tt0038057].mp4
+    fill_policy: auto
+    notes: 'default fill = best quality (the owner t171u): the archive.org MPEG2 original + its machine (ASR) subtitles (ia_source original); the h.264
+      derivative is optional.'
+  topics:
+  - wd:Q185867
+  remote_check:
+  - kind: ia
+    identifier: ScarletStreet
+    checked_at: '2026-12-15T11:00:00-08:00'
+    checksums_match: true
+- key: the-stranger-1946
+  title: The Stranger
+  year: 1946
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 62039b2a-a3ae-51c7-afeb-3ec4a3827c92
+    path: films/The Stranger (1946) [imdbid-tt0038991]/item.yaml
+  ids:
+    wikidata: Q978770
+    imdb: tt0038991
+    tmdb: '20246'
+    archive_org: TheStranger_0
+  placement: home
+  content: link
+  state: linked
+  held: 'no'
+  keep: cache
+  remote:
+    sources:
+    - kind: ia
+      identifier: TheStranger_0
+      metadata_url: https://archive.org/metadata/TheStranger_0
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        licenseurl: http://creativecommons.org/licenses/publicdomain/
+      files:
+      - name: The_Stranger.MPEG
+        size: 2518294528
+        md5: 29ae442ef5855ada5660b81ce2e86b60
+        sha1: dea83cbab25466e6e9d045d105b8c49821861b91
+        crc32: c397394f
+        format: MPEG2
+        ia_source: original
+        select: default
+        role: main
+        best_quality: true
+        maps_to: The Stranger (1946) [imdbid-tt0038991].mpg
+      - name: The_Stranger.asr.srt
+        size: 65458
+        md5: fbca7fceb4877c4e82ba512e3ad30a2e
+        sha1: 02349a4cdb10a5cce3b39b0053639a9a6e13114f
+        crc32: 7d2a6fcf
+        format: SubRip
+        ia_source: original
+        select: default
+        role: subtitle
+        best_quality: true
+        maps_to: The Stranger (1946) [imdbid-tt0038991].en.srt
+      - name: The_Stranger.mp4
+        size: 570456474
+        md5: af17ebb566e667fd69272ebeb98715bf
+        sha1: 3a27a454890ecde5ea03b9038451532b3b387d44
+        crc32: 50562f43
+        format: h.264
+        ia_source: derivative
+        original: The_Stranger.MPEG
+        select: optional
+        role: main
+        best_quality: false
+        maps_to: The Stranger (1946) [imdbid-tt0038991].mp4
+    fill_policy: auto
+    notes: 'default fill = best quality (the owner t171u): the archive.org MPEG2 original + its machine (ASR) subtitles (ia_source original); the h.264
+      derivative is optional.'
+  topics:
+  - wd:Q185867
+  remote_check:
+  - kind: ia
+    identifier: TheStranger_0
+    checked_at: '2026-12-15T11:00:00-08:00'
+    checksums_match: true
+presentation:
+  view: poster-wall
+  sort: year
+  poster_wall:
+    size: large
+    aspect: '2:3'
+    caption:
+    - year
+    - director
+    show_unheld: true
+  landing:
+    blocks:
+    - hero
+    - narrative
+    - facts
+    - versions
+    - availability
+    - fill
+art:
+- kind: poster
+  file: art/poster.jpg
+  sha256: 59231febd98121ecd1d5f18a8d9ef55ff2ae19773f1fbafe8e6f72ad799b08b1
+  bytes: 210000
+  source: owner
+  retrieved: '2026-12-15'
+  expires: null
+  caption: Own collage
+notes_files:
+- notes/about-this-pod.md
+years:
+  first: 1945
+  last: 1946
+storage:
+  root: nas-media-pods
+  path: Public-domain Noir
+  folder: Public-domain Noir
+  lifecycle: sealed
+  max_bytes: 1900000000000
+  warn_ratio: 0.9
+  target:
+    label: any drive; links-only export is about 3 MB
+    capacity_bytes: 2000000000000
+    headroom_pct: 5
+  size:
+    bytes: 3111900
+    original_bytes: 214800
+    linked_bytes: 6564688740
+    components: 3
+    refs: 0
+    computed_at: '2026-12-15T11:40:00-08:00'
+  manifest:
+    file: _pod/manifest.tsv
+    components_file: _pod/components.tsv
+    remote_file: _pod/remote.tsv
+    sha256: c38eadcf4267e9003e5d1f36f91d280eb577a40ef384ac3b31098ffbfdf0e498
+    files: 12
+    bytes: 711900
+    generated_at: '2026-12-15T11:40:00-08:00'
+  schemas_used:
+  - id: media-archive.pod/v0.3.1
+    file: _pod/schemas/pod.schema.json
+    sha256: 10aa502b10d0deeab7647fd41dfcbdd0b9efec84920a597452d1ea62a1a87a09
+  - id: media-archive.movie/v0.3.1
+    file: _pod/schemas/movie.schema.json
+    sha256: eeec0b06ac8c83fcd59f5e166f4ac457766c6bfb9add4bab796cc46c110305b7
+  export:
+    file: pod.yaml
+    exported_at: '2026-12-15T11:40:00-08:00'
+    catalog_rev: (git commit of the catalog repo)
+  state_file: _pod/state.tsv
+  holdings:
+  - library: nas-media-pods
+    tier: hot
+    state: present
+    coverage: links-only
+    components_state:
+      wanted: 0
+      linked: 3
+      partial: 0
+      present: 0
+      verified: 0
+    remote_counted: 3
+    manifest_sha256: c38eadcf4267e9003e5d1f36f91d280eb577a40ef384ac3b31098ffbfdf0e498
+    copied_at: '2026-12-15T11:00:00-08:00'
+    verified_at: '2026-12-15T11:00:00-08:00'
+  lineage:
+    split_from: null
+    split_into: []
+    merged_from: []
+  log: _pod/log.jsonl
+  ia_export:
+    identifier: library-pod-public-domain-noir
+    mode: links-only
+    exported_at: '2026-12-15T11:40:00-08:00'
+    uploaded: false
+field_sources:
+  components:
+    source: owner
+    retrieved: '2026-12-15'
+    expires: null
+    ref: curated; archive.org identifiers cross-checked against Wikidata P724
+status: draft
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'

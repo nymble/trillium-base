@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<movie>
+  <title>Three Colours: Red</title>
+  <originaltitle>Trois couleurs: Rouge</originaltitle>
+  <sorttitle>Three Colours Red</sorttitle>
+  <year>1994</year>
+  <runtime>99</runtime>
+  <uniqueid type="imdb" default="true">tt0111495</uniqueid>
+  <uniqueid type="tmdb">110</uniqueid>
+  <uniqueid type="wikidata">Q952142</uniqueid>
+  <uniqueid type="eidr">10.5240/2E4F-381C-DCD8-D9E6-17D0-6</uniqueid>
+  <set>
+    <name>Three Colours trilogy</name>
+  </set>
+  <director>Krzysztof Kieślowski</director>
+  <actor><name>Irène Jacob</name><order>0</order></actor>
+  <actor><name>Jean-Louis Trintignant</name><order>1</order></actor>
+  <fileinfo><streamdetails>
+    <video><codec>h264</codec><width>1920</width><height>1080</height><aspect>1.85</aspect><durationinseconds>5940</durationinseconds></video>
+    <audio><codec>dts</codec><language>fra</language><channels>6</channels></audio>
+    <subtitle><language>fra</language></subtitle><subtitle><language>eng</language></subtitle>
+  </streamdetails></fileinfo>
+</movie>

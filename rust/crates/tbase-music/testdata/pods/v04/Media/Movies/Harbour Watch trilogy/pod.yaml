@@ -1,0 +1,85 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.4
+pod_id: 8c61ce93-77c2-518d-bf07-1cea4155a98f
+id: harbour-watch-trilogy
+title: Harbour Watch trilogy
+kind: trilogy
+mediatypes:
+- video
+summary: 'Three harbour action comedies (1985-1992): Harbour Watch (1985) and Harbour Watch 2 (1988), and Harbour Watch 3: Open Sea (1992).'
+cover: cover.jpg
+presentation:
+  view: poster-wall
+  sort: release
+  caption:
+  - title
+  - year
+parent:
+  id: movies
+  title: Movies
+  path: Movies
+items:
+- key: harbour-watch-1985
+  type: film
+  title: Harbour Watch
+  year: 1985
+  runtime_min: 100
+  summary: A harbour detective helps bring down a smuggling ring, then has to clear his own name after he is accused. The first film of the Harbour Watch series.
+  image: Harbour Watch (1985) [imdbid-tt0000001]/thumb.jpg
+  path: Harbour Watch (1985) [imdbid-tt0000001]
+  record: Harbour Watch (1985) [imdbid-tt0000001]/item.yaml
+  video: Harbour Watch (1985) [imdbid-tt0000001]/Harbour Watch (1985) [imdbid-tt0000001].mp4
+  subtitles:
+  - Harbour Watch (1985) [imdbid-tt0000001]/Harbour Watch (1985) [imdbid-tt0000001].srt
+  ids:
+    imdb: tt0000001
+    tmdb: '1001'
+  mediatype: video
+  seq: 1
+  state: verified
+  keep: pinned
+- key: harbour-watch-2-1988
+  type: film
+  title: Harbour Watch 2
+  year: 1988
+  runtime_min: 121
+  summary: Sequel to Harbour Watch (1985). The detective is moved to traffic duty, then drawn back in when the released smuggler targets him.
+  image: Harbour Watch 2 (1988) [imdbid-tt0000002]/thumb.jpg
+  path: Harbour Watch 2 (1988) [imdbid-tt0000002]
+  record: Harbour Watch 2 (1988) [imdbid-tt0000002]/item.yaml
+  video: Harbour Watch 2 (1988) [imdbid-tt0000002]/Harbour Watch 2 (1988) [imdbid-tt0000002].mp4
+  subtitles:
+  - Harbour Watch 2 (1988) [imdbid-tt0000002]/Harbour Watch 2 (1988) [imdbid-tt0000002].srt
+  ids:
+    imdb: tt0000002
+    tmdb: '1002'
+  mediatype: video
+  seq: 2
+  state: verified
+  keep: pinned
+- key: harbour-watch-3-1992
+  type: film
+  title: 'Harbour Watch 3: Open Sea'
+  year: 1992
+  runtime_min: 91
+  summary: The detective goes undercover with a police inspector to bring down a smuggling cartel.
+  image: Harbour Watch 3 (1992) [imdbid-tt0000003]/thumb.jpg
+  path: Harbour Watch 3 (1992) [imdbid-tt0000003]
+  record: Harbour Watch 3 (1992) [imdbid-tt0000003]/item.yaml
+  video: Harbour Watch 3 (1992) [imdbid-tt0000003]/Harbour Watch 3 (1992) [imdbid-tt0000003].mp4
+  subtitles:
+  - Harbour Watch 3 (1992) [imdbid-tt0000003]/Harbour Watch 3 (1992) [imdbid-tt0000003].srt
+  ids:
+    imdb: tt0000003
+    tmdb: '1003'
+  mediatype: video
+  seq: 3
+  state: verified
+  keep: pinned
+years:
+  first: 1985
+  last: 1992
+keep: pinned
+status: filed
+notes: 'Fixture modelled on a lean v0.4 trilogy pod; titles, ids and media are placeholders.'
