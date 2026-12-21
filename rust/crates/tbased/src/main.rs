@@ -37,6 +37,7 @@ mod music_trash;
 mod net;
 mod paths;
 mod playback;
+mod pods;
 mod privops;
 mod pwgraph;
 mod radio;
@@ -339,6 +340,7 @@ async fn main() {
     music::init(app.clone());
     radio_state::start(app.clone());
     console_apps::init(&app);
+    pods::init(&app);
     spoken::init(app.clone());
     playback::init(app.clone());
     storage::init(app.clone());
