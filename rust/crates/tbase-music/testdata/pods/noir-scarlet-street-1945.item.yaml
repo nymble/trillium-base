@@ -1,0 +1,169 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.3.1
+id: scarlet-street-1945
+item_id: 84f86275-9b97-5d79-8ee7-c85ad82e6ade
+placement:
+  home: pod
+  pod_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+  pod: public-domain-noir
+  since: '2026-12-15'
+title: Scarlet Street
+sort_title: Scarlet Street
+folder_title: Scarlet Street
+mediatype: video
+kind: feature
+year: 1945
+ids:
+  wikidata: Q128930
+  imdb: tt0038057
+  tmdb: '17058'
+  archive_org: ScarletStreet
+languages:
+- en
+runtime_min: 103
+credits:
+  directors:
+  - name: Fritz Lang
+    wikidata: Q19504
+part_of:
+  name: Public-domain noir
+  volume: null
+  group_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+  groups:
+  - group_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+    id: public-domain-noir
+    title: Public-domain noir
+    seq: null
+    primary: true
+    placement: home
+topics:
+- wd:Q185867
+- kb:moving-image
+narrative:
+- source: grokipedia
+  title: Scarlet Street
+  url: https://grokipedia.com/page/Scarlet_Street
+  lang: en
+  excerpt: Produced by the independent Diana Productions—formed by Joan Bennett, her husband Walter Wanger, and others—the film was released on
+    December 28, 1945, and…
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “Scarlet Street”, retrieved 2026-12-15
+  expires: null
+field_sources:
+  title:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q128930
+  year:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q128930 P577
+  runtime_min:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q128930 P2047
+  credits.directors:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q128930 P57
+  ids.archive_org:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: 'wd:Q128930 P724 (one of several values; chosen: the Film_Noir collection item)'
+  rights.copyright_status:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q128930 P6216
+keep: cache
+versions:
+- version_id: 94422118-61b5-5039-a3d6-88742adff4e8
+  slug: theatrical
+  label: Theatrical
+  kind: theatrical
+  default: true
+  release:
+    medium: download
+  source:
+    kind: web-download
+    origin: ia:ScarletStreet
+  files: []
+  remote:
+    sources:
+    - kind: ia
+      identifier: ScarletStreet
+      metadata_url: https://archive.org/metadata/ScarletStreet
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        licenseurl: http://creativecommons.org/licenses/publicdomain/
+      files:
+      - name: Scarlet_Street.mpeg
+        size: 2263185408
+        md5: 33d6567ecf5e8965ffabbbbce2eba501
+        sha1: b3b601d0d7022103cf6ae851c208565107ea09d4
+        crc32: 81b6f09d
+        format: MPEG2
+        ia_source: original
+        select: default
+        role: main
+        best_quality: true
+        maps_to: Scarlet Street (1945) [imdbid-tt0038057].mpg
+      - name: Scarlet_Street.asr.srt
+        size: 67304
+        md5: 6b9ed9770fb24b31f03d449360099a2f
+        sha1: b9f2287fa7bdc5d3f420e4554791869d8f13d0d0
+        crc32: 945bb9a6
+        format: SubRip
+        ia_source: original
+        select: default
+        role: subtitle
+        best_quality: true
+        maps_to: Scarlet Street (1945) [imdbid-tt0038057].en.srt
+      - name: Scarlet_Street.mp4
+        size: 633398173
+        md5: 467872e847b39d213afb3395cc26d799
+        sha1: a6f113c1aa82ee61dda52ead905da05817ba7b9f
+        crc32: b478b515
+        format: h.264
+        ia_source: derivative
+        original: Scarlet_Street.mpeg
+        select: optional
+        role: main
+        best_quality: false
+        maps_to: Scarlet Street (1945) [imdbid-tt0038057].mp4
+    fill_policy: auto
+    notes: 'default fill = best quality (the owner t171u): the archive.org MPEG2 original + its machine (ASR) subtitles (ia_source original); the h.264
+      derivative is optional.'
+  sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  status: linked
+  holdings:
+  - library: archive-org
+    tier: remote
+    state: present
+    verified_at: null
+rights:
+  status: public-domain
+  copyright_status: Q19652
+  notes: Wikidata P6216 = public domain; archive.org licenseurl http://creativecommons.org/licenses/publicdomain/
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
+root: nas-media-pods
+path: Public-domain Noir/films/Scarlet Street (1945) [imdbid-tt0038057]
+role: master
+bytes: 0
+file_count: 0
+files: files.tsv
+sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+canonical: ia://ScarletStreet
+status: linked

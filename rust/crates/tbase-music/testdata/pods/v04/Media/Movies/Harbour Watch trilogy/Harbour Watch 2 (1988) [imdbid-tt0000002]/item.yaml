@@ -1,0 +1,85 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.4
+id: harbour-watch-2-1988
+item_id: aed407e3-9b18-58af-a780-7a848eed840a
+title: Harbour Watch 2
+original_title: Example original title 2
+year: 1988
+runtime_min: 121
+director:
+- A. Director
+cast:
+- A. Lead
+- C. Lead
+genres:
+- Action comedy
+languages:
+- Cantonese
+countries:
+- Hong Kong
+summary: Sequel to Harbour Watch (1985). The detective is moved to traffic duty, then drawn back in when the released smuggler targets him.
+image:
+  file: thumb.jpg
+  kind: frame
+  width: 320
+  height: 136
+  bytes: 3722
+  sha256: 6a889c47d3afdc6de57ac6a14e01cf395cbc9f0dcb5c517f5089ff239815992f
+  source: frame from this video (fixture placeholder image)
+  at_s: 1200
+ids:
+  imdb: tt0000002
+  tmdb: '1002'
+video: Harbour Watch 2 (1988) [imdbid-tt0000002].mp4
+subtitles:
+- Harbour Watch 2 (1988) [imdbid-tt0000002].srt
+version: 720p Blu-ray
+streams:
+  container: mp4
+  video:
+    codec: h264
+    width: 1280
+    height: 544
+    fps: 23.976
+    hdr: sdr
+  audio:
+  - codec: aac
+    channels: 2
+    lang: eng
+  subtitles:
+  - lang: en
+    format: srt
+    source: external
+    file: Harbour Watch 2 (1988) [imdbid-tt0000002].srt
+files:
+- path: Harbour Watch 2 (1988) [imdbid-tt0000002].mp4
+  role: video
+  bytes: 4098
+  sha256: 65b19f2221df50d432db7ab6a1801b7fbd8fbeb4ff7a235f4ff6dbd04a9d57b0
+- path: Harbour Watch 2 (1988) [imdbid-tt0000002].srt
+  role: subtitle
+  bytes: 302
+  sha256: 7169215f770a5b88ac607166edf6e2c55e799d4f937a9a6c9ebf9b49c15026da
+  lang: en
+- path: thumb.jpg
+  role: image
+  bytes: 3722
+  sha256: 6a889c47d3afdc6de57ac6a14e01cf395cbc9f0dcb5c517f5089ff239815992f
+- path: extras/trailer.mp4
+  role: extra
+  bytes: 512
+  sha256: d03a73dacece7aeb4ac30ff9a32ab58d6ec242afe5eb57dd53fbb8caaa801264
+  title: Trailer
+extras:
+- title: Trailer
+  path: extras/trailer.mp4
+  kind: trailer
+part_of:
+  id: harbour-watch-trilogy
+  pod_id: 8c61ce93-77c2-518d-bf07-1cea4155a98f
+  title: Harbour Watch trilogy
+  seq: 2
+state: verified
+keep: pinned
+status: review
