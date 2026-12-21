@@ -1,0 +1,169 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.3.1
+id: detour-1945
+item_id: 7c2a1c0c-17fa-5592-ab78-c59f1febc14c
+placement:
+  home: pod
+  pod_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+  pod: public-domain-noir
+  since: '2026-12-15'
+title: Detour
+sort_title: Detour
+folder_title: Detour
+mediatype: video
+kind: feature
+year: 1945
+ids:
+  wikidata: Q2062566
+  imdb: tt0037638
+  tmdb: '20367'
+  archive_org: Detour
+languages:
+- en
+runtime_min: 67
+credits:
+  directors:
+  - name: Edgar G. Ulmer
+    wikidata: Q1283902
+part_of:
+  name: Public-domain noir
+  volume: null
+  group_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+  groups:
+  - group_id: ed1b5573-5c95-50f6-a1fe-667a35070690
+    id: public-domain-noir
+    title: Public-domain noir
+    seq: null
+    primary: true
+    placement: home
+topics:
+- wd:Q185867
+- kb:moving-image
+narrative:
+- source: grokipedia
+  title: Detour (1945 film)
+  url: https://grokipedia.com/page/Detour_(1945_film)
+  lang: en
+  excerpt: Detour is a 1945 American independent film noir directed by Edgar G. Ulmer, starring Tom Neal as Al Roberts, a down-on-his-luck pianist
+    who hitchhikes from…
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “Detour (1945 film)”, retrieved 2026-12-15
+  expires: null
+field_sources:
+  title:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q2062566
+  year:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q2062566 P577
+  runtime_min:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q2062566 P2047
+  credits.directors:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q2062566 P57
+  ids.archive_org:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: 'wd:Q2062566 P724 (one of several values; chosen: the Film_Noir collection item)'
+  rights.copyright_status:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q2062566 P6216
+keep: cache
+versions:
+- version_id: c6dd460e-7789-5ca2-83d1-856ac573edec
+  slug: theatrical
+  label: Theatrical
+  kind: theatrical
+  default: true
+  release:
+    medium: download
+  source:
+    kind: web-download
+    origin: ia:Detour
+  files: []
+  remote:
+    sources:
+    - kind: ia
+      identifier: Detour
+      metadata_url: https://archive.org/metadata/Detour
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        licenseurl: http://creativecommons.org/licenses/publicdomain/
+      files:
+      - name: Detour.MPEG
+        size: 1783015424
+        md5: d2d898d46bd289c045288ca39d7ceea5
+        sha1: 6ab29d86e7fbb2b6f28361c045ffd8c8d14836ed
+        crc32: '49255844'
+        format: MPEG2
+        ia_source: original
+        select: default
+        role: main
+        best_quality: true
+        maps_to: Detour (1945) [imdbid-tt0037638].mpg
+      - name: Detour.asr.srt
+        size: 60618
+        md5: a17dd326cfb503e993d8fd48d8a0caf7
+        sha1: 7fe88595d376e2919f9da2d049cb35d58e3565dd
+        crc32: d59ec72c
+        format: SubRip
+        ia_source: original
+        select: default
+        role: subtitle
+        best_quality: true
+        maps_to: Detour (1945) [imdbid-tt0037638].en.srt
+      - name: Detour.mp4
+        size: 423770341
+        md5: e427ccfe54fed671e9932a66a5e319ef
+        sha1: 780c9192a0a87b9db9b5fc824f3e3151b172ef3a
+        crc32: cd34a70c
+        format: h.264
+        ia_source: derivative
+        original: Detour.MPEG
+        select: optional
+        role: main
+        best_quality: false
+        maps_to: Detour (1945) [imdbid-tt0037638].mp4
+    fill_policy: auto
+    notes: 'default fill = best quality (the owner t171u): the archive.org MPEG2 original + its machine (ASR) subtitles (ia_source original); the h.264
+      derivative is optional.'
+  sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  status: linked
+  holdings:
+  - library: archive-org
+    tier: remote
+    state: present
+    verified_at: null
+rights:
+  status: public-domain
+  copyright_status: Q19652
+  notes: Wikidata P6216 = public domain; archive.org licenseurl http://creativecommons.org/licenses/publicdomain/
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
+root: nas-media-pods
+path: Public-domain Noir/films/Detour (1945) [imdbid-tt0037638]
+role: master
+bytes: 0
+file_count: 0
+files: files.tsv
+sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+canonical: ia://Detour
+status: linked

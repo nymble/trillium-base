@@ -1,0 +1,99 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.item/v0.2
+id: the-art-of-war-giles-1910
+item_id: d5472bce-f57e-5b85-99d4-94397906f11b
+placement:
+  home: pod
+  pod_id: 8a4d0af3-af07-56d7-b34d-f1ebd7af7b82
+  pod: strategy-classics
+  since: '2026-12-15'
+keep: cache
+title: The Art of War
+mediatype: text
+kind: nonfiction
+year: 1910
+authors:
+- Sun Tzu
+- Lionel Giles (translator)
+ids:
+  wikidata: Q8251
+  archive_org: artofwaroldestmi00suntuoft
+topics:
+- wd:Q219087
+- kb:text-document
+narrative:
+- source: grokipedia
+  title: The Art of War
+  url: https://grokipedia.com/page/The_Art_of_War
+  lang: en
+  excerpt: 'The Art of War (Chinese: 孫子兵法; pinyin: Sūnzǐ bīngfǎ) is an ancient Chinese military treatise traditionally attributed to the general
+    Sun Tzu, who is said to…'
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “The Art of War”, retrieved 2026-12-15
+  expires: null
+remote:
+  sources:
+  - kind: ia
+    identifier: artofwaroldestmi00suntuoft
+    metadata_url: https://archive.org/metadata/artofwaroldestmi00suntuoft
+    checksums_retrieved: '2026-12-15'
+    priority: 0
+    rights:
+      status: public-domain
+      possible_copyright_status: NOT_IN_COPYRIGHT
+    files:
+    - name: artofwaroldestmi00suntuoft.pdf
+      size: 21645288
+      md5: 5092af15c58550c468facacef3cfcd04
+      sha1: 738e2ddb61d591d01c0ef39677a32955b3922026
+      crc32: 879c0af4
+      format: Text PDF
+      ia_source: derivative
+      original: artofwaroldestmi00suntuoft_page_numbers.json
+      select: default
+      role: text
+      best_quality: true
+      maps_to: The Art of War.pdf
+    - name: artofwaroldestmi00suntuoft.epub
+      size: 3357964
+      md5: 567026ca5b4f9bbc30749fcbc7569e72
+      sha1: 8d7568e43be15c8cb71f3aa80df3f0607a891212
+      crc32: a5336ac2
+      format: EPUB
+      ia_source: derivative
+      original: artofwaroldestmi00suntuoft_abbyy.gz
+      select: optional
+      role: text
+      best_quality: false
+      maps_to: The Art of War.epub
+    - name: artofwaroldestmi00suntuoft_djvu.txt
+      size: 571779
+      md5: f1e13f517c4786868577941163d59737
+      sha1: 074016d5b47879885e3a9f54b7fab82cbe79d330
+      crc32: f4cd58da
+      format: DjVuTXT
+      ia_source: derivative
+      original: artofwaroldestmi00suntuoft_djvu.xml
+      select: optional
+      role: text
+      best_quality: false
+      maps_to: The Art of War.txt
+  fill_policy: auto
+  notes: 'University of Toronto scan of the 1910 Giles translation. Every file here is an archive.org derivative of the page scans. Best quality
+    that is usable as a book: the Text PDF is the default; the raw page scans (artofwaroldestmi00suntuoft_raw_jp2.zip, 174,798,269 bytes, ia_source
+    original) are not listed as a reading file. Bushido is the same kind of scan.'
+root: nas-media-pods
+path: Classics of Strategy/books/The Art of War (1910)
+role: master
+bytes: 0
+file_count: 0
+files: files.tsv
+sha256_of_files_tsv: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+canonical: ia://artofwaroldestmi00suntuoft
+status: linked
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'

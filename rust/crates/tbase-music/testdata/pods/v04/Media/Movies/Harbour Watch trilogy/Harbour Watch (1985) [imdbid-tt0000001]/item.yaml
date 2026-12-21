@@ -1,0 +1,76 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.4
+id: harbour-watch-1985
+item_id: 0bb50966-0b0d-5c8c-9428-c33d4a28919e
+title: Harbour Watch
+original_title: Example original title 1
+year: 1985
+runtime_min: 100
+director:
+- A. Director
+cast:
+- A. Lead
+- B. Lead
+genres:
+- Action comedy
+languages:
+- Cantonese
+countries:
+- Hong Kong
+summary: A harbour detective helps bring down a smuggling ring, then has to clear his own name after he is accused. The first film of the Harbour Watch series.
+image:
+  file: thumb.jpg
+  kind: frame
+  width: 320
+  height: 136
+  bytes: 3528
+  sha256: b6cbaa5d5586da15194a9b2febbca83074804c66da60d60a80ddb00459ab87f8
+  source: frame from this video (fixture placeholder image)
+  at_s: 600
+ids:
+  imdb: tt0000001
+  tmdb: '1001'
+video: Harbour Watch (1985) [imdbid-tt0000001].mp4
+subtitles:
+- Harbour Watch (1985) [imdbid-tt0000001].srt
+version: 720p Blu-ray
+streams:
+  container: mp4
+  video:
+    codec: h264
+    width: 1280
+    height: 544
+    fps: 23.976
+    hdr: sdr
+  audio:
+  - codec: aac
+    channels: 2
+    lang: eng
+  subtitles:
+  - lang: en
+    format: srt
+    source: external
+    file: Harbour Watch (1985) [imdbid-tt0000001].srt
+files:
+- path: Harbour Watch (1985) [imdbid-tt0000001].mp4
+  role: video
+  bytes: 4097
+  sha256: 89800f76f34c032575b5ea4d7ed4afe61721991206e1eee22e05c865aa49a56f
+- path: Harbour Watch (1985) [imdbid-tt0000001].srt
+  role: subtitle
+  bytes: 301
+  sha256: 60feb61b95a90c0286391a8781cedf7caa3b014e5823e71fc73dabb413b0e622
+  lang: en
+- path: thumb.jpg
+  role: image
+  bytes: 3528
+  sha256: b6cbaa5d5586da15194a9b2febbca83074804c66da60d60a80ddb00459ab87f8
+part_of:
+  id: harbour-watch-trilogy
+  pod_id: 8c61ce93-77c2-518d-bf07-1cea4155a98f
+  title: Harbour Watch trilogy
+  seq: 1
+state: verified
+keep: pinned
+status: filed

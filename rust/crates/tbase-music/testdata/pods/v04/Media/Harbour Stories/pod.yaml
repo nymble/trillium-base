@@ -1,0 +1,34 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.4
+pod_id: 57fd296b-8b39-5fc8-bc2d-27104ef2644d
+id: harbour-stories
+title: Harbour Stories
+kind: topic
+mediatypes:
+- video
+- text
+summary: Films and books about harbours, mixing held and linked items.
+presentation:
+  view: shelf
+  sort: title
+items:
+- key: harbour-watch-1985
+  type: film
+  title: Harbour Watch
+  year: 1985
+  path: Movies/Harbour Watch trilogy/Harbour Watch (1985) [imdbid-tt0000001]
+  mediatype: video
+  placement: ref
+  home_pod: Movies/Harbour Watch trilogy
+  state: verified
+  keep: pinned
+- key: harbour-lights-book
+  type: book
+  title: Harbour Lights
+  year: 1931
+  path: books/Harbour Lights (1931)
+  mediatype: text
+  state: linked
+  keep: none
+status: filed

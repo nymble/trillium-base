@@ -1,0 +1,23 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.library/v0.1
+id: archive-org
+title: Internet Archive (remote, not operated by us)
+role: remote
+location: ia://
+layout: <identifier>/<file name> as published in <identifier>_files.xml
+online: true
+reverify_days: 90
+counts_for_redundancy: true
+remote:
+  kind: ia
+  base_url: https://archive.org/download/
+  metadata_api: https://archive.org/metadata/
+  checksums:
+  - md5
+  - sha1
+  - crc32
+  reverify_days: 90
+  counts_when: published-checksums-match-and-fresh
+notes: counts as a backup while the published md5/sha1 of the recorded files match and the metadata was re-read within 90 days (the owner t171u); keeping a local copy
+  is the user's choice (keep)
