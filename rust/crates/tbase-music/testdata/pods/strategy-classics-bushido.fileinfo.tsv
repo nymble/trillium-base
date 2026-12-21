@@ -1,0 +1,3 @@
+#path	source	derived_from	format	bytes	sha256	md5	sha1	crc32	remote
+Bushido, the Soul of Japan.pdf	original		Text PDF	8328789	5f3c67d0435f67cd06c1c0c3bfcedc1e3886fc398022f468f32ff9f65e4dae4b	6b579a3589ccc7decafe4dc4a928beb4	a9dfa4d9c19adcf388f1c676cfdf45a850a87c13	451bbf80	ia:bushidosoulofjap00nitouoft/bushidosoulofjap00nitouoft.pdf
+cover.jpg	derivative	Bushido, the Soul of Japan.pdf	JPEG	48000	8b83756fd0bfc90deed106dfffdea9b735ba40edca8408343c4ee26d4cbb7843	2e57df1f3f835974e56993b9baefb9d2	f7a3b24e75a8dfaeacd423486da6ac3c4a9823df		

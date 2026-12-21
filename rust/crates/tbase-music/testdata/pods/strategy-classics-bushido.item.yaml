@@ -1,0 +1,86 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.item/v0.2
+id: bushido-the-soul-of-japan-1905
+item_id: e5427254-5368-5341-90d8-858f629203c2
+placement:
+  home: pod
+  pod_id: 8a4d0af3-af07-56d7-b34d-f1ebd7af7b82
+  pod: strategy-classics
+  since: '2026-12-15'
+keep: pinned
+title: Bushido, the Soul of Japan
+mediatype: text
+kind: nonfiction
+year: 1905
+authors:
+- Nitobe Inazō
+ids:
+  wikidata: Q2928718
+  archive_org: bushidosoulofjap00nitouoft
+topics:
+- wd:Q183738
+- wd:Q38142
+- kb:text-document
+narrative:
+- source: wikipedia
+  title: 'Bushido: The Soul of Japan'
+  url: https://en.wikipedia.org/wiki/Bushido:_The_Soul_of_Japan
+  lang: en
+  excerpt: 'Bushido: The Soul of Japan is a book written by Nitobe Inazo in English in the United States, then translated into Japanese in the
+    following years.'
+  method: lead
+  retrieved: '2026-12-15'
+  revision: '1384264815'
+  licence: CC BY-SA 4.0
+  attribution: 'From Wikipedia, “Bushido: The Soul of Japan” (revision 1384264815), CC BY-SA 4.0'
+  expires: null
+remote:
+  sources:
+  - kind: ia
+    identifier: bushidosoulofjap00nitouoft
+    metadata_url: https://archive.org/metadata/bushidosoulofjap00nitouoft
+    checksums_retrieved: '2026-12-15'
+    priority: 0
+    rights:
+      status: public-domain
+      possible_copyright_status: NOT_IN_COPYRIGHT
+    files:
+    - name: bushidosoulofjap00nitouoft.pdf
+      size: 8328789
+      md5: 6b579a3589ccc7decafe4dc4a928beb4
+      sha1: a9dfa4d9c19adcf388f1c676cfdf45a850a87c13
+      crc32: 451bbf80
+      format: Text PDF
+      ia_source: derivative
+      original: bushidosoulofjap00nitouoft_page_numbers.json
+      select: default
+      role: text
+      best_quality: true
+      maps_to: Bushido, the Soul of Japan.pdf
+  fill_policy: auto
+  notes: filled 2026-12-15 (example); kept so any copy can re-fetch and re-verify
+fileinfo: fileinfo.tsv
+field_sources:
+  year:
+    source: archive-org
+    retrieved: '2026-12-15'
+    expires: null
+    ref: bushidosoulofjap00nitouoft date [1905] (this edition; the work is 1899, wd:Q2928718 P577)
+  narrative:
+    source: wikipedia
+    retrieved: '2026-12-15'
+    expires: null
+    ref: no Grokipedia page (grokipedia.com/page/Bushido:_The_Soul_of_Japan returned 404 on 2026-12-15)
+root: nas-media-pods
+path: Classics of Strategy/books/Bushido, the Soul of Japan (1905)
+role: master
+bytes: 8376789
+file_count: 2
+files: files.tsv
+sha256_of_files_tsv: 92b42bbc37e0508db93cfcd4013cb4959860296638fc320a05c62e0fb6455a12
+canonical: nas://NAS-4x12/Media/Pods/Classics of Strategy/books/Bushido, the Soul of Japan (1905)
+status: filed
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'

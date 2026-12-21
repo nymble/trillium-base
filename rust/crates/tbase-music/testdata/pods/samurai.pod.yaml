@@ -1,0 +1,571 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.pod/v0.3.1
+pod_id: a2aae46d-c1e2-5d80-ac0c-a3448e15bb01
+id: samurai
+title: Samurai
+kind: topic
+keep: pinned
+mediatypes:
+- video
+- text
+- spoken
+content_mode: mixed
+summary: 'Samurai on film and on the page: Kurosawa and Kobayashi films held in full, Musashi''s Book of Five Rings and a reading of it linked
+  from archive.org.'
+narrative:
+- source: grokipedia
+  title: Samurai cinema
+  url: https://grokipedia.com/page/Samurai_cinema
+  lang: en
+  excerpt: Samurai cinema, also known as jidaigeki or chambara, is a prominent subgenre of Japanese film that portrays the lives, conflicts, and
+    moral dilemmas of…
+  method: meta-description
+  retrieved: '2026-12-15'
+  licence: Grokipedia, SpaceXAI terms of service (no open licence marked on the page)
+  attribution: From Grokipedia, “Samurai cinema”, retrieved 2026-12-15
+  expires: null
+topics:
+- id: wd:Q38142
+  label: samurai
+  scheme: wikidata
+- id: wd:Q169672
+  label: samurai cinema
+  scheme: wikidata
+  broader:
+  - kb:moving-image
+- id: wd:Q193344
+  label: Miyamoto Musashi
+  scheme: wikidata
+- id: wd:Q183738
+  label: bushido
+  scheme: wikidata
+- id: kb:moving-image
+  label: moving image
+  scheme: kb
+- id: kb:text-document
+  label: text document
+  scheme: kb
+- id: kb:sound
+  label: sound
+  scheme: kb
+- id: local:samurai/niten-ichi-ryu
+  label: Niten Ichi-ryū (Musashi's school)
+  scheme: local
+  promote: proposed
+  close_match: http://www.wikidata.org/entity/Q1550519
+  note: has a Wikidata match; promote = replace with wd:Q1550519 everywhere
+ids:
+  wikidata: Q169672
+ordering:
+  default: manual
+  note: films by release (seq 1-4), then the texts (seq 10+)
+components:
+- key: seven-samurai-1954
+  title: Seven Samurai
+  year: 1954
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 6ddfa56d-75d7-5953-89b6-d89bc6a6f187
+    path: films/Seven Samurai (1954) [imdbid-tt0047478]/item.yaml
+  ids:
+    wikidata: Q189540
+    imdb: tt0047478
+    tmdb: '346'
+  placement: home
+  content: full
+  state: verified
+  held: 'yes'
+  seq: 1
+  topics:
+  - wd:Q169672
+  extensions:
+    samurai:
+      story_era: Sengoku
+- key: yojimbo-1961
+  title: Yojimbo
+  year: 1961
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 2e663022-0251-5cdc-8c37-2afc100515f2
+    path: films/Yojimbo (1961) [imdbid-tt0055630]/item.yaml
+  ids:
+    wikidata: Q20475
+    imdb: tt0055630
+    tmdb: '11878'
+  placement: home
+  content: full
+  state: present
+  held: 'yes'
+  seq: 2
+  topics:
+  - wd:Q169672
+  extensions:
+    samurai:
+      story_era: Edo
+- key: sanjuro-1962
+  title: Sanjuro
+  year: 1962
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+  ids:
+    wikidata: Q575014
+    imdb: tt0056443
+    tmdb: '11712'
+  placement: home
+  content: none
+  state: wanted
+  held: 'no'
+  seq: 3
+  topics:
+  - wd:Q169672
+- key: harakiri-1962
+  title: Harakiri
+  year: 1962
+  mediatype: video
+  kind: feature
+  role: film
+  record:
+    schema: media-archive.movie/v0.3.1
+    record_id: 02d0c8cd-5239-57f7-974a-6a70130c2c92
+    path: films/Harakiri (1962) [imdbid-tt0056058]/item.yaml
+  ids:
+    wikidata: Q1584406
+    imdb: tt0056058
+    tmdb: '14537'
+  placement: home
+  content: full
+  state: verified
+  held: cold-only
+  seq: 4
+  topics:
+  - wd:Q169672
+  extensions:
+    samurai:
+      story_era: Edo
+- key: book-of-five-rings
+  title: The Book of Five Rings
+  year: 1642
+  mediatype: text
+  kind: nonfiction
+  role: book
+  record:
+    schema: media-archive.item/v0.2
+    record_id: 39c35305-21bb-58c8-9440-1ffa1336334c
+    path: books/The Book of Five Rings (1642)/item.yaml
+  ids:
+    wikidata: Q572180
+    archive_org: book-of-five-rings-miyamoto-musashi
+  placement: home
+  content: link
+  state: linked
+  held: 'no'
+  keep: pinned
+  remote:
+    sources:
+    - kind: ia
+      identifier: book-of-five-rings-miyamoto-musashi
+      metadata_url: https://archive.org/metadata/book-of-five-rings-miyamoto-musashi
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: public-domain
+        licenseurl: https://creativecommons.org/publicdomain/mark/1.0/
+      files:
+      - name: Book of five rings.pdf
+        size: 203974
+        md5: 5561d60a5999532bfd26d77c8dae3e1f
+        sha1: 82fcad6f2fcf6783db16ab48ee3caa0dd78f0cfa
+        crc32: cf98b9b2
+        format: Text PDF
+        ia_source: original
+        select: default
+        role: text
+        best_quality: true
+        maps_to: The Book of Five Rings.pdf
+      - name: Book of five rings.epub
+        size: 80627
+        md5: cc83a6c6918b71338d6150a383073382
+        sha1: 990b66d2015940d71b2af00572bcac986b885c47
+        crc32: 2c45c543
+        format: EPUB
+        ia_source: derivative
+        original: Book of five rings_hocr.html
+        select: optional
+        role: text
+        best_quality: false
+        maps_to: The Book of Five Rings.epub
+      - name: Book of five rings_djvu.txt
+        size: 134084
+        md5: 25cc0e1d45b9b62e458896997a223c90
+        sha1: 81c6076a301e61e756948aeef059b20d17cd9135
+        crc32: 55409ecf
+        format: DjVuTXT
+        ia_source: derivative
+        original: Book of five rings_djvu.xml
+        select: skip
+        role: text
+        best_quality: false
+    fill_policy: ask
+    notes: uploader marks it Public Domain Mark 1.0; the English translation is not named, so a fill asks first
+  seq: 10
+  topics:
+  - wd:Q193344
+  - local:samurai/niten-ichi-ryu
+  extensions:
+    samurai:
+      story_era: Edo
+- key: book-of-five-rings-audiobook
+  title: The Book of Five Rings (audiobook)
+  year: null
+  mediatype: spoken
+  kind: audiobook
+  role: audiobook
+  record:
+    schema: media-archive.item/v0.2
+    record_id: d365d228-046f-5f3b-a326-4d79d1cf158b
+    path: spoken/The Book of Five Rings (audiobook)/item.yaml
+  ids:
+    archive_org: book-of-five-rings
+  placement: home
+  content: link
+  state: linked
+  held: 'no'
+  keep: cache
+  remote:
+    sources:
+    - kind: ia
+      identifier: book-of-five-rings
+      metadata_url: https://archive.org/metadata/book-of-five-rings
+      checksums_retrieved: '2026-12-15'
+      priority: 0
+      rights:
+        status: unknown
+        note: archive.org item has no licenseurl or copyright status; the uploader's rights are not stated
+      files:
+      - name: The Book of Five Rings (01).mp3
+        size: 16210871
+        md5: 4aefb661b60c8533cc14571294d933cc
+        sha1: aeeb70c8ad66892d1d58c0a2d771bc9472b5014c
+        crc32: 9028a794
+        format: VBR MP3
+        ia_source: original
+        select: default
+        role: part
+        best_quality: true
+        maps_to: 01 - The Book of Five Rings.mp3
+      - name: The Book of Five Rings (02).mp3
+        size: 15410897
+        md5: ab3587d7476392805778c83ffbb4712e
+        sha1: 5acf78ada0da4ffe6a3f3050ccd1102aca531985
+        crc32: 264afccd
+        format: VBR MP3
+        ia_source: original
+        select: default
+        role: part
+        best_quality: true
+        maps_to: 02 - The Book of Five Rings.mp3
+      - name: The Book of Five Rings (03).mp3
+        size: 16307001
+        md5: 2e7a787874b8af52a5fee0bba735aa91
+        sha1: 67c932201c2c9cd49b58650b98088bf997bbb7af
+        crc32: cbfeddd9
+        format: VBR MP3
+        ia_source: original
+        select: default
+        role: part
+        best_quality: true
+        maps_to: 03 - The Book of Five Rings.mp3
+      - name: The Book of Five Rings (04).mp3
+        size: 17026936
+        md5: 4d541cf3d7d6f4655742a99b30785e68
+        sha1: c6992dbe2def2e251979fd339597ef33fd13c9fe
+        crc32: 9fe74009
+        format: VBR MP3
+        ia_source: original
+        select: default
+        role: part
+        best_quality: true
+        maps_to: 04 - The Book of Five Rings.mp3
+      - name: The Book of Five Rings (05).mp3
+        size: 10994949
+        md5: f608b58a5be9eac76af92f37b568e1e0
+        sha1: 80351c3afd88df394b40a7b08ddb687317a321d1
+        crc32: acbc2a42
+        format: VBR MP3
+        ia_source: original
+        select: default
+        role: part
+        best_quality: true
+        maps_to: 05 - The Book of Five Rings.mp3
+      - name: The Book of Five Rings (06).mp3
+        size: 1442910
+        md5: 050a06dbbd1e05982a4e259a5249f16f
+        sha1: 07b82dcd63d01a7a56b116a7509585ae69520f1a
+        crc32: e87f76aa
+        format: VBR MP3
+        ia_source: original
+        select: default
+        role: part
+        best_quality: true
+        maps_to: 06 - The Book of Five Rings.mp3
+      - name: The Book of Five Rings (07).mp3
+        size: 170851
+        md5: 76e71f3aeaf1c55d6a9a64e920939222
+        sha1: 92e8dea558a9894f5aa6ab1bded18caea371af50
+        crc32: ef4a974d
+        format: VBR MP3
+        ia_source: original
+        select: default
+        role: part
+        best_quality: true
+        maps_to: 07 - The Book of Five Rings.mp3
+      - name: the-book-of-five-rings.jpg
+        size: 418145
+        md5: 94724f8c6ddca07d7db9eb54ebf80422
+        sha1: 8b060732c191d9c767be212179f0295fb0e12b45
+        crc32: 1f086576
+        format: JPEG
+        ia_source: original
+        select: default
+        role: image
+        best_quality: true
+        maps_to: cover.jpg
+    fill_policy: hold-until-rights-checked
+    notes: no licence, no narrator, no translation named on the item; hold until the owner checks the rights
+  seq: 11
+  topics:
+  - wd:Q193344
+sections:
+- id: by-director
+  title: By director
+  kind: custom
+  source: owner
+  children:
+  - id: kurosawa
+    title: Akira Kurosawa
+    kind: director
+    ids:
+      wikidata: Q8006
+    source: wikidata
+    members:
+    - seven-samurai-1954
+    - yojimbo-1961
+    - sanjuro-1962
+    presentation:
+      view: poster-wall
+      sort: year
+      poster_wall:
+        size: medium
+        caption:
+        - year
+        show_unheld: true
+  - id: kobayashi
+    title: Masaki Kobayashi
+    kind: director
+    ids:
+      wikidata: Q445807
+    source: wikidata
+    members:
+    - harakiri-1962
+- id: musashi
+  title: Musashi on the page
+  kind: medium
+  source: owner
+  members:
+  - book-of-five-rings
+  - book-of-five-rings-audiobook
+  presentation:
+    view: shelf
+    landing:
+      blocks:
+      - hero
+      - narrative
+      - facts
+      - availability
+      - read
+      - listen
+      - fill
+- id: by-era
+  title: By era of the story
+  kind: custom
+  source: owner
+  children:
+  - id: sengoku
+    title: Sengoku period
+    kind: era
+    source: owner
+    members:
+    - seven-samurai-1954
+  - id: edo
+    title: Edo period
+    kind: era
+    source: owner
+    members:
+    - yojimbo-1961
+    - sanjuro-1962
+    - harakiri-1962
+    - book-of-five-rings
+presentation:
+  view: series-browser
+  sort: seq
+  browser:
+    start: null
+    breadcrumbs: true
+    leaf: film-landing
+    levels:
+    - section_kind: custom
+      label: Browse by
+      view: list
+    - section_kind: director
+      label: Director, era or medium
+      view: poster-wall
+art:
+- kind: poster
+  file: art/poster.jpg
+  sha256: 59231febd98121ecd1d5f18a8d9ef55ff2ae19773f1fbafe8e6f72ad799b08b1
+  bytes: 170000
+  source: librarian
+  retrieved: '2026-12-15'
+  expires: null
+  set: poster
+  caption: Collage of the four posters (own work)
+- kind: banner
+  file: art/banner.jpg
+  sha256: c5deb2c5b293d5f01424b8e8fa0b5e5aba3ac0dd690bc44653a9f8102eff2633
+  bytes: 140000
+  source: librarian
+  retrieved: '2026-12-15'
+  expires: null
+  set: banner
+cover:
+  path: art/poster.jpg
+  source: librarian
+  retrieved: '2026-12-15'
+notes_files:
+- notes/samurai-viewing-notes.md
+nfo:
+  set_name: Samurai
+years:
+  first: 1954
+  last: 1962
+storage:
+  root: nas-media-pods
+  path: Samurai
+  folder: Samurai
+  lifecycle: open
+  max_bytes: 3800000000000
+  warn_ratio: 0.9
+  target:
+    label: 4 TB removable drive
+    capacity_bytes: 4000000000000
+    headroom_pct: 5
+  size:
+    bytes: 88793762800
+    original_bytes: 88790746000
+    linked_bytes: 78186534
+    components: 6
+    refs: 0
+    computed_at: '2026-12-15T11:40:00-08:00'
+  manifest:
+    file: _pod/manifest.tsv
+    components_file: _pod/components.tsv
+    remote_file: _pod/remote.tsv
+    sha256: 210cb984be9c9b5cd315c7041b94a3b6f1d1869f4909408b60fb42a0a7604c5a
+    files: 31
+    bytes: 88791362800
+    generated_at: '2026-12-15T11:40:00-08:00'
+  schemas_used:
+  - id: media-archive.pod/v0.3.1
+    file: _pod/schemas/pod.schema.json
+    sha256: 10aa502b10d0deeab7647fd41dfcbdd0b9efec84920a597452d1ea62a1a87a09
+  - id: media-archive.movie/v0.3.1
+    file: _pod/schemas/movie.schema.json
+    sha256: eeec0b06ac8c83fcd59f5e166f4ac457766c6bfb9add4bab796cc46c110305b7
+  - id: media-archive.item/v0.2
+    file: _pod/schemas/item.schema.json
+    sha256: 07fd14cc876ee4290ecdb0fc6f8f79bf325bac8c2554413cee33b6a59d57d609
+  export:
+    file: pod.yaml
+    exported_at: '2026-12-15T11:40:00-08:00'
+    catalog_rev: (git commit of the catalog repo)
+  state_file: _pod/state.tsv
+  holdings:
+  - library: nas-media-pods
+    tier: hot
+    state: present
+    coverage: partial
+    components_state:
+      wanted: 1
+      linked: 2
+      partial: 0
+      present: 1
+      verified: 1
+      absent: 1
+    manifest_sha256: 83437ed2fe3af76a86b93e47d57bcb8ddbd1dd49ac44da9ceeb5bb7d8b90cb1f
+    copied_at: '2026-12-15T09:00:00-08:00'
+    verified_at: '2026-12-15T09:00:00-08:00'
+  - library: cold-vid-02
+    tier: cold
+    state: present
+    coverage: partial
+    drive_label: COLD-VID-02
+    components_state:
+      wanted: 1
+      linked: 2
+      partial: 0
+      present: 0
+      verified: 2
+      absent: 1
+    manifest_sha256: 79d863849916686333fd1398a6dab10f8aad0a5fab9368348e5124c88dac790b
+    copied_at: '2026-12-15T11:00:00-08:00'
+    verified_at: '2026-12-15T11:30:00-08:00'
+  lineage:
+    split_from: null
+    split_into: []
+    merged_from: []
+    migrated_from: media-archive.movie-group/v0.2 example samurai (Video/Collections/Samurai)
+  log: _pod/log.jsonl
+extensions_declared:
+- ns: samurai
+  field: story_era
+  type: string
+  applies_to: component
+  description: historical period the story is set in (Sengoku, Edo, Meiji); used for the by-era section
+  used_by:
+  - samurai
+  status: local
+field_sources:
+  components:
+    source: owner
+    retrieved: '2026-12-15'
+    expires: null
+    ref: curated
+  ids.wikidata:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q169672 (samurai cinema)
+  sections.kurosawa:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q8006 P57 on each film
+  components.book-of-five-rings.ids.archive_org:
+    source: archive-org
+    retrieved: '2026-12-15'
+    expires: null
+    ref: 'search: Musashi Book of Five Rings, mediatype texts; checksums from archive.org/metadata'
+status: draft
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'

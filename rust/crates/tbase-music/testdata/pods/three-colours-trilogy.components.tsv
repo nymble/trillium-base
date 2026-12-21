@@ -1,0 +1,4 @@
+#key	schema	record_path	placement	content	state	held
+three-colours-blue-1993	media-archive.movie/v0.3.1	-	-	none	wanted	no
+three-colours-white-1994	media-archive.movie/v0.3.1	films/Three Colours White (1994) [imdbid-tt0111507]/item.yaml	home	full	verified	cold-only
+three-colours-red-1994	media-archive.movie/v0.3.1	films/Three Colours Red (1994) [imdbid-tt0111495]/item.yaml	home	full	verified	yes

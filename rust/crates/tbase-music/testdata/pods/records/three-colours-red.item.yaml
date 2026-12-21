@@ -1,0 +1,320 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.movie/v0.3.1
+id: three-colours-red-1994
+item_id: ffe20f28-df7a-5bc8-a3a8-3179c582f0f3
+placement:
+  home: pod
+  pod_id: 0e938d03-7d0b-5bcc-ac20-eb656686e549
+  pod: three-colours-trilogy
+  since: '2026-12-15'
+title: 'Three Colours: Red'
+original_title: 'Trois couleurs: Rouge'
+sort_title: Three Colours Red
+folder_title: Three Colours Red
+mediatype: video
+kind: feature
+year: 1994
+ids:
+  wikidata: Q952142
+  imdb: tt0111495
+  tmdb: '110'
+  eidr_title: 10.5240/2E4F-381C-DCD8-D9E6-17D0-6
+  work_group: wd:Q952142
+languages:
+- fr
+runtime_min: 99
+credits:
+  directors:
+  - name: Krzysztof Kieślowski
+    wikidata: Q55165
+  cast:
+  - name: Irène Jacob
+    order: 0
+    wikidata: Q230659
+    imdb: nm0001393
+    image: metadata/people/irene-jacob.jpg
+  - name: Jean-Louis Trintignant
+    order: 1
+    wikidata: Q106204
+    imdb: nm0004462
+part_of:
+  name: Three Colours trilogy
+  volume: 3
+  group_id: 0e938d03-7d0b-5bcc-ac20-eb656686e549
+  groups:
+  - group_id: 0e938d03-7d0b-5bcc-ac20-eb656686e549
+    id: three-colours-trilogy
+    title: Three Colours trilogy
+    seq: 3
+    primary: true
+    placement: home
+cover:
+  file: poster.jpg
+  source: tmdb
+images:
+- kind: poster
+  file: poster.jpg
+  sha256: 74f1380b0f747f9c021d57057142eaec5a9d121cba20988b8caf43ae2c7c821e
+  bytes: 184000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+- kind: backdrop
+  file: fanart.jpg
+  sha256: 6796d080b5dc0454876c7dff159bd4d106e9d3bff6d195ba745a15fb8b420755
+  bytes: 260000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+- kind: person
+  file: metadata/people/irene-jacob.jpg
+  sha256: d81b13586ca00bad9e588461c3a572a2ff92628f88eb4ac0c98c416b18b117ec
+  bytes: 40000
+  source: tmdb
+  source_url: https://image.tmdb.org/t/p/original/EXAMPLE.jpg
+  retrieved: '2026-12-15'
+  expires: '2027-06-13'
+metadata:
+  dir: metadata/
+  providers:
+  - provider: tmdb
+    file: metadata/tmdb.json
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    language: en
+    ref: movie/110
+  - provider: wikidata
+    file: metadata/wikidata.json
+    retrieved: '2026-12-15'
+    expires: null
+    ref: Q952142
+  - provider: imdb
+    file: metadata/imdb.json
+    retrieved: '2026-12-15'
+    expires: null
+    ref: tt0111495
+  refresh:
+    tmdb_max_age_days: 180
+    next_due: '2027-06-13'
+    on_stale: keep-flag-refetch-when-online
+    stale: false
+    stale_since: null
+    last_attempt: '2026-12-15'
+    last_result: ok
+  attribution:
+  - This product uses the TMDB API but is not endorsed or certified by TMDB.
+field_sources:
+  title:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q952142
+  year:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q952142 P577
+  runtime_min:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q952142 P2047
+  credits.directors:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q952142 P57
+  ids.imdb:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q952142 P345
+  credits.cast:
+    source: tmdb
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    ref: tmdb:movie/110/credits
+  images:
+    source: tmdb
+    retrieved: '2026-12-15'
+    expires: '2027-06-13'
+    ref: tmdb:movie/110/images
+  part_of:
+    source: wikidata
+    retrieved: '2026-12-15'
+    expires: null
+    ref: wd:Q952142 P179=Q72594 P1545=3
+versions:
+- version_id: ca53be21-db47-55a5-b16a-2a6bdb69ca40
+  slug: theatrical
+  label: Theatrical
+  kind: theatrical
+  default: true
+  release:
+    medium: bluray
+    year: null
+  source:
+    kind: disc-rip
+    origin: origin.tsv
+  files:
+  - path: Three Colours Red (1994) [imdbid-tt0111495].en.srt
+    role: subtitle
+    bytes: 91000
+    sha256: 03832ee83974e76f5d73f13c3f905b672371692b7bd2e52008ffb77284ef67dc
+    lang: en
+  - path: Three Colours Red (1994) [imdbid-tt0111495].fr.srt
+    role: subtitle
+    bytes: 98000
+    sha256: 535a5aaa3a202258c565ab7d71939e22486ba7178a2606ba99c8e1a69f9a765e
+    lang: fr
+  - path: Three Colours Red (1994) [imdbid-tt0111495].mkv
+    role: main
+    bytes: 7400000000
+    sha256: 42d02f4597ada5a64e60f07ea0c22faeba7de74a68ab0913b0a49315fb43ec4f
+  sha256_of_files_tsv: 939a047cadd7b320ecc39cc024ee5bd95dd35e91b27c28551904c0bd810bf65e
+  container: matroska
+  runtime_s: 5940
+  runtime_check:
+    expected_s: 5940
+    delta_s: 0
+    source: wikidata
+  streams:
+    video:
+      codec: h264
+      width: 1920
+      height: 1080
+      fps: 23.976
+      hdr: sdr
+      aspect: '1.85'
+    audio:
+    - codec: dts
+      lang: fr
+      channels: 5.1
+      default: true
+    subtitles:
+    - lang: fr
+      format: srt
+      source: external
+      file: Three Colours Red (1994) [imdbid-tt0111495].fr.srt
+      origin: released
+    - lang: en
+      format: srt
+      source: external
+      file: Three Colours Red (1994) [imdbid-tt0111495].en.srt
+      origin: released
+  quality:
+    grade: A
+    graded_by: tool
+    basis: ffprobe
+  status: filed
+  holdings:
+  - library: nas-media-pods
+    tier: hot
+    state: present
+    verified_at: '2026-12-15T09:00:00-08:00'
+  - library: pilab-ssd-pods
+    tier: mirror
+    state: present
+    verified_at: '2026-12-15T21:00:00-08:00'
+  - library: cold-vid-01
+    tier: cold
+    state: present
+    verified_at: '2026-12-15T11:30:00-08:00'
+- version_id: 207738c8-1a8d-5d13-aef4-a16161dcf1b6
+  slug: remaster
+  label: Remaster
+  kind: remaster
+  default: false
+  description: Higher-resolution restoration of the same film. Held on the cold drive only.
+  release:
+    medium: uhd-bluray
+    year: null
+    restoration:
+      year: null
+      scan: 4K
+  source:
+    kind: disc-rip
+    origin: origin.tsv
+  files:
+  - path: Three Colours Red (1994) [imdbid-tt0111495] - Remaster.en.srt
+    role: subtitle
+    bytes: 91500
+    sha256: c941ec09f2d00bd0f9bd7ca185edb245b296d8dcc23a1110c4beb31c4f89c033
+    lang: en
+  - path: Three Colours Red (1994) [imdbid-tt0111495] - Remaster.mkv
+    role: main
+    bytes: 21800000000
+    sha256: de46a2fce9ee2e3f48e1f029c92da5c783c264e966e7b59b30b0e3d7af369034
+  sha256_of_files_tsv: 0ece78b2d7a7de5ebcba427f9e1df8cffdc50b663ced2d669c1989e6ac6463bd
+  container: matroska
+  runtime_s: 5940
+  runtime_check:
+    expected_s: 5940
+    delta_s: 1
+    source: wikidata
+  streams:
+    video:
+      codec: hevc
+      width: 3840
+      height: 2160
+      fps: 23.976
+      bit_depth: 10
+      hdr: hdr10
+      aspect: '1.85'
+    audio:
+    - codec: truehd
+      lang: fr
+      channels: 5.1
+      default: true
+    subtitles:
+    - lang: en
+      format: srt
+      source: external
+      file: Three Colours Red (1994) [imdbid-tt0111495] - Remaster.en.srt
+      origin: released
+  quality:
+    grade: A
+    graded_by: tool
+    basis: ffprobe
+  status: filed
+  holdings:
+  - library: cold-vid-01
+    tier: cold
+    state: present
+    verified_at: '2026-12-15T11:30:00-08:00'
+extras:
+- path: extras/Red - trailer.mkv
+  kind: trailer
+  title: Trailer
+  bytes: 61000000
+  sha256: 149c98ca127ba6cfc90693c94b749e5437de62373f9deb85b5b632817d7fdadf
+nfo:
+  file: movie.nfo
+  generated_at: '2026-12-15T09:05:00-08:00'
+  generator: tools/video_nfo.py (proposed)
+  set:
+    name: Three Colours trilogy
+    group_id: 0e938d03-7d0b-5bcc-ac20-eb656686e549
+rights:
+  status: owned-copy
+batch: example
+notes: 'ILLUSTRATIVE EXAMPLE (v0.3.1): ids, titles, Wikidata facts, archive.org identifiers, file names, sizes, md5 and
+  sha1 of archive.org files are real (read from archive.org/metadata on 2026-12-15); every other file, sha256, size, drive label, serial, date
+  and image is synthetic. Nothing is filed and nothing was downloaded or uploaded.'
+root: nas-media-pods
+path: Three Colours trilogy/films/Three Colours Red (1994) [imdbid-tt0111495]
+role: master
+bytes: 29261280500
+file_count: 6
+files: files.tsv
+origin: origin.tsv
+sha256_of_files_tsv: 7689c4f9757366865f863e63657f2ef27ec2a6117760e3382ac40656d5d9ad1d
+canonical: nas://NAS-4x12/Media/Pods/Three Colours trilogy/films/Three Colours Red (1994) [imdbid-tt0111495]
+status: filed
+fileinfo: fileinfo.tsv
+topics:
+- wd:Q72594
+- kb:moving-image
