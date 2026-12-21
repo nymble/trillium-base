@@ -1,0 +1,11 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+schema: media-archive.library/v0.1
+id: nas-media-video
+title: Video archive (NAS Media/Video)
+role: master
+location: nas://NAS-4x12/Media/Video
+layout: Movies/{Bucket}/{Title (Year) [imdbid-tt]}/ ; Series/{Show (Year) [imdbid-tt]}/Season NN/{SNNENN - Title}/ (pods moved to Media/Pods, library nas-media-pods)
+counts_for_redundancy: true
+copy_libraries:
+- pilab-ssd-video

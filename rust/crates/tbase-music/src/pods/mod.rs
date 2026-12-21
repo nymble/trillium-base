@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
-//! Media pods (pod schema v0.3.1) and the copy ledger, read-only.
+//! Media pods (pod schema v0.3.1 and the lean v0.4 layout) and the copy ledger, read-only.
+//! The v0.4 reader is in [`v04`]; it maps lean pods to the shared model here.
 //!
 //! A pod is a topic-first, multi-media collection under `Media/Pods/<pod>/`: films,
 //! books, spoken items, albums and nested pods, each keeping its own record schema.
@@ -39,6 +40,10 @@ pub use scan::{scan_pods, FoundPod, PodScan};
 
 #[cfg(test)]
 mod tests;
+pub mod v04;
+
+#[cfg(test)]
+mod v04_tests;
 
 #[cfg(test)]
 mod view_tests;
