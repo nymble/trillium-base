@@ -9,6 +9,7 @@
 //! tbasectl pair --status | --cancel   pairing-code state (never the code) | withdraw it
 //! tbasectl status               engine and machine status
 //! tbasectl system drives [--json]   system disks: boot source, bootloader, NVMe link and health (docs/system-drive.md)
+//! tbasectl system install DRIVE_ID | --status | --cancel | --restart   install the system on an NVMe drive (A/B)
 //! tbasectl note NOTE [VEL] [SECONDS]   play a test note through the console port
 //! tbasectl gain DB              set the master level (capped at -6 dBFS)
 //! tbasectl run on|off           fade the synth in or out
@@ -260,6 +261,118 @@ fn system_drives(as_json: bool) {
     }
 }
 
+fn json_or_die(r: Result<String, String>) -> serde_json::Value {
+    let b = r.unwrap_or_else(|e| die(e));
+    serde_json::from_str(&b).unwrap_or_else(|e| die(format!("unexpected answer ({e}): {b}")))
+}
+
+/// `trillium-base system install DRIVE_ID`: show the plan, confirm (type ERASE when the drive is
+/// not blank), arm, then follow progress. The install itself starts only after the unit's power
+/// button is pressed (docs/system-drive.md).
+fn system_install(id: &str) {
+    let body = serde_json::json!({ "drive_id": id }).to_string();
+    let v = json_or_die(http_timeout("POST", "/system/install/plan", Some(body), 90));
+    let p = &v["plan"];
+    let gib = |b: u64| format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64);
+    println!(
+        "Install the system on {} ({}, {})",
+        p["model"].as_str().unwrap_or(""),
+        p["drive_name"].as_str().unwrap_or(""),
+        gib(p["size_bytes"].as_u64().unwrap_or(0))
+    );
+    for x in p["partitions"].as_array().into_iter().flatten() {
+        println!(
+            "  p{} {:<12} {:<5} {:>10}  {}",
+            x["number"],
+            x["label"].as_str().unwrap_or(""),
+            x["fs"].as_str().unwrap_or(""),
+            gib(x["size_sectors"].as_u64().unwrap_or(0) * 512),
+            x["purpose"].as_str().unwrap_or("")
+        );
+    }
+    let erases: Vec<&str> = p["erases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str())
+        .collect();
+    for c in p["boot_changes"].as_array().into_iter().flatten() {
+        println!("Start-up change: {}", c.as_str().unwrap_or(""));
+    }
+    let mut line = String::new();
+    if erases.is_empty() {
+        println!("The drive is blank; nothing is erased. Continue? [y/N]");
+        let _ = std::io::stdin().read_line(&mut line);
+        if !matches!(line.trim(), "y" | "Y" | "yes") {
+            die("nothing done");
+        }
+    } else {
+        println!("Everything on the drive is erased:");
+        for e in &erases {
+            println!("  {e}");
+        }
+        println!("Type ERASE to continue:");
+        let _ = std::io::stdin().read_line(&mut line);
+        if line.trim() != "ERASE" {
+            die("nothing done");
+        }
+    }
+    let body = serde_json::json!({
+        "drive_id": id,
+        "plan_hash": p["hash"],
+        "erase_confirmed": !erases.is_empty(),
+    })
+    .to_string();
+    json_or_die(http_timeout("POST", "/system/install/arm", Some(body), 90));
+    system_install_watch(true);
+}
+
+/// Print install progress until it settles (or once, without `follow`).
+fn system_install_watch(follow: bool) {
+    let mut last = String::new();
+    loop {
+        let v = json_or_die(http_timeout("GET", "/system/install/status", None, 30));
+        let st = &v["status"];
+        if st.is_null() {
+            println!("No install has been started.");
+            return;
+        }
+        let state = st["state"].as_str().unwrap_or("").to_string();
+        let mut text = match state.as_str() {
+            "waiting_for_button" => "Press the power button on the unit once.".to_string(),
+            "running" => "Installing; keep the unit powered.".to_string(),
+            "done" => "Installed. Restart with: trillium-base system install --restart".to_string(),
+            "failed" => format!("Stopped: {}", st["error"].as_str().unwrap_or("")),
+            "expired" => "No button press in time; nothing was changed.".to_string(),
+            "cancelled" => "Cancelled; nothing was changed.".to_string(),
+            s => s.to_string(),
+        };
+        for x in st["steps"].as_array().into_iter().flatten() {
+            let mark = match x["state"].as_str() {
+                Some("done") => "done",
+                Some("running") => "....",
+                Some("failed") => "FAIL",
+                _ => "    ",
+            };
+            text.push_str(&format!(
+                "\n  [{mark}] {}",
+                x["name"].as_str().unwrap_or("")
+            ));
+        }
+        if text != last {
+            println!("{text}");
+            last = text;
+        }
+        if !follow || !matches!(state.as_str(), "waiting_for_button" | "running") {
+            if state == "failed" {
+                std::process::exit(1);
+            }
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
 fn main() {
     // Exit quietly when piped into head and the like, instead of panicking on EPIPE.
     unsafe {
@@ -298,6 +411,14 @@ fn main() {
         ["status"] => out(http("GET", "/status", None)),
         ["system"] => out(http("GET", "/system", None)),
         ["system", "drives", rest @ ..] => system_drives(rest.contains(&"--json")),
+        ["system", "install", "--status"] => system_install_watch(false),
+        ["system", "install", "--cancel"] => {
+            out(http("POST", "/system/install/cancel", Some("{}".into())))
+        }
+        ["system", "install", "--restart"] => {
+            out(http("POST", "/system/install/restart", Some("{}".into())))
+        }
+        ["system", "install", id] => system_install(id),
         ["note", n, rest @ ..] => {
             let note: u8 = n.parse().unwrap_or(69).min(127);
             let vel: u8 = rest
@@ -550,7 +671,7 @@ fn main() {
         )),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | system drives [--json] | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | system drives [--json] | system install DRIVE_ID|--status|--cancel|--restart | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
             std::process::exit(2);
         }
     }

@@ -17,6 +17,8 @@
 
 pub mod client;
 pub mod drives;
+pub mod install;
+pub mod presence;
 pub mod provision;
 pub mod server;
 
@@ -78,6 +80,22 @@ pub enum Request {
     /// SMART health, bootloader settings (tbase_system::inspect). Root is needed for SMART
     /// and the bootloader. Never writes.
     SystemInspect,
+    /// Plan for installing the system on an NVMe drive (A/B layout): partitions, what is erased,
+    /// bootloader changes, and the plan's hash. Never writes.
+    InstallPlan { drive_id: String },
+    /// Arm the install for the plan with this hash. Erasing needs erase_confirmed, and nothing
+    /// starts until the power button is pressed on the unit within 60 s (docs/system-drive.md).
+    InstallArm {
+        drive_id: String,
+        plan_hash: String,
+        erase_confirmed: bool,
+    },
+    /// Progress of the armed or running install.
+    InstallStatus,
+    /// Cancel an install that is still waiting for the power button.
+    InstallCancel,
+    /// Restart the unit after a finished install (onto the NVMe drive).
+    InstallRestart,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -301,8 +319,35 @@ impl Request {
     pub fn validate(&self, has_secret: bool) -> Result<(), String> {
         let bad = |what: &str| Err(format!("invalid {what}"));
         match self {
-            Request::Ping | Request::EeeShow | Request::EeeSet { .. } | Request::SystemInspect => {
-                Ok(())
+            Request::Ping
+            | Request::EeeShow
+            | Request::EeeSet { .. }
+            | Request::SystemInspect
+            | Request::InstallStatus
+            | Request::InstallCancel
+            | Request::InstallRestart => Ok(()),
+            Request::InstallPlan { drive_id } => {
+                if valid_drive_id(drive_id) {
+                    Ok(())
+                } else {
+                    bad("drive id")
+                }
+            }
+            Request::InstallArm {
+                drive_id,
+                plan_hash,
+                erase_confirmed,
+            } => {
+                if !valid_drive_id(drive_id) {
+                    bad("drive id")
+                } else if !valid_plan_hash(plan_hash) {
+                    bad("plan hash")
+                } else {
+                    // erase_confirmed is checked against the plan when arming: a blank drive
+                    // needs no erase confirmation.
+                    let _ = erase_confirmed;
+                    Ok(())
+                }
             }
             Request::Unit { unit, action } => {
                 if unit_allowed(unit, *action) {
@@ -482,6 +527,17 @@ impl LibraryCmd {
             LibraryCmd::WriteCred { .. } | LibraryCmd::TestMount { .. }
         )
     }
+}
+
+/// A drive id from tbase_system: "drv-" and 16 lowercase hex digits.
+pub fn valid_drive_id(s: &str) -> bool {
+    s.strip_prefix("drv-")
+        .is_some_and(|h| h.len() == 16 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+/// A plan hash: 64 lowercase hex digits (SHA-256).
+pub fn valid_plan_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@
 pub mod bootloader;
 pub mod disks;
 pub mod health;
+pub mod plan;
 pub mod text;
 pub mod verdict;
 

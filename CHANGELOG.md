@@ -5,6 +5,12 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+- **Install the system on NVMe from the console.** Settings, System drive, *Install the system here…*;
+  `trillium-base system install DRIVE_ID`; `POST /api/v1/system/install/{plan,arm,cancel,restart}` and
+  `GET .../status`. GPT A/B layout (TBCONFIG, boot A/B, root A/B, `/data`), the running system copied
+  to slot A, bootloader set to NVMe first with the SD card as fallback. Needs ERASE typed for a drive
+  that is not blank and a press of the unit's power button. Runs in `tbase-privd` (new requests
+  `install_*`). Tested with a recording stand-in only, not on hardware. See docs/system-drive.md.
 - **System drive report (read-only).** Settings, System drive; `trillium-base system drives [--json]`; `GET /api/v1/system/drives`. Shows where the unit started from, the bootloader version, start-up order and `PCIE_PROBE`, every disk with its partitions, and for NVMe drives the PCIe link, SMART health and whether the drive is fit for the A/B system layout. Gathered by `tbase-privd` (new request `system_inspect`, no arguments) through the new crate `tbase-system`. First phase of console-driven NVMe setup; nothing is written. Tested with fixtures only. See docs/system-drive.md.
 
 ## 0.4.0-beta.8 (2026-12-21)
