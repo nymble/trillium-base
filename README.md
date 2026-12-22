@@ -4,7 +4,7 @@
 
 Trillium Base is an open design: the operating system, the services and the reference hardware are all published, and every build can be traced back to its sources. It is part of the Trillium family (an Ambient Lab project). A unit runs a tuned PREEMPT_RT kernel, a low-latency PipeWire audio graph and **Trillium Synth**, and is controlled from **Trillium Console** in a web browser (a native Mac app comes later).
 
-> **Status: beta (0.4.0-beta.5).** Signed application updates are live and the SD image recipe is in the tree. This page says which features exist today and which are planned; the full plan is in [docs/roadmap-base.md](./docs/roadmap-base.md).
+> **Status: beta (0.4.0-beta.8).** Signed application updates are live and the SD image recipe is in the tree. This page says which features exist today and which are planned; the full plan is in [docs/roadmap-base.md](./docs/roadmap-base.md).
 
 ## Charter
 

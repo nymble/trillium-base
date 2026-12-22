@@ -351,6 +351,13 @@ canvas.stack { width: 100%; height: 150px; background: var(--panel-deep); border
 .newver { position: fixed; left: 50%; top: 54px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; background: var(--panel-raised); color: var(--text); padding: 8px 10px 8px 14px; border-radius: var(--r-ctl); box-shadow: 0 6px 24px rgba(0,0,0,0.5); font-size: 12.5px; }
 .newver.hidden { display: none; }
 .newver .mono { margin-left: 8px; font-size: 11px; }
+.upd-banner { top: 88px; max-width: min(94vw, 820px); flex-wrap: nowrap; border: 1px solid var(--line-strong); }
+.upd-banner a.btn { text-decoration: none; }
+.upd-banner-copy { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.upd-banner-copy > span:first-child { white-space: nowrap; }
+.upd-banner-note { font-size: 11.5px; max-width: 38ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-banner-note:empty { display: none; }
+@media (max-width: 640px) { .upd-banner { flex-wrap: wrap; } }
 
 /* slot editor while a bank or table loads on the Pi */
 #slot-editor.loading { opacity: 0.55; pointer-events: none; transition: opacity 120ms; }
