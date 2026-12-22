@@ -125,6 +125,12 @@
     <button class="btn" id="newver-reload" type="button">Reload</button>
     <button class="btn ghost" id="newver-close" type="button" aria-label="Dismiss">×</button>
   </div>
+  <div id="upd-banner" class="newver upd-banner hidden" role="status" aria-live="polite">
+    <span class="upd-banner-copy"><span id="upd-banner-text"></span><span id="upd-banner-note" class="muted upd-banner-note"></span></span>
+    <button class="btn small primary" id="upd-banner-install" type="button">Install</button>
+    <a class="btn small ghost" id="upd-banner-link" href="#settings">Updates</a>
+    <button class="btn small ghost" id="upd-banner-close" type="button" aria-label="Dismiss update prompt">×</button>
+  </div>
   <div id="connlost" class="newver connlost hidden" role="status" aria-live="polite">
     <span>Lost contact with the device. Reconnecting…</span>
     <button class="btn" id="connlost-retry" type="button">Retry now</button>
