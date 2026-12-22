@@ -259,3 +259,42 @@ fn system_inspect_is_a_plain_read() {
     let e: Envelope = serde_json::from_str(r#"{"request":{"op":"system_inspect"}}"#).unwrap();
     assert_eq!(e.request, Request::SystemInspect);
 }
+
+#[test]
+fn unit_names_are_single_dns_labels() {
+    for good in ["studio", "tbase-e1a2", "a", "lab2"] {
+        assert!(valid_hostname(good), "{good}");
+    }
+    let long = "a".repeat(41);
+    for bad in [
+        "",
+        "Studio",
+        "-x",
+        "x-",
+        "a.b",
+        "a b",
+        "x;reboot",
+        long.as_str(),
+    ] {
+        assert!(!valid_hostname(bad), "{bad}");
+    }
+    assert!(!ok(Request::SetHostname {
+        name: "../x".into()
+    }));
+    assert!(ok(Request::SetHostname {
+        name: "studio".into()
+    }));
+}
+
+#[test]
+fn hosts_line_is_replaced_or_added() {
+    let h = "127.0.0.1\tlocalhost\n127.0.1.1\ttbase-e1a2\n";
+    assert_eq!(
+        hosts_with_name(h, "studio"),
+        "127.0.0.1\tlocalhost\n127.0.1.1\tstudio\n"
+    );
+    assert_eq!(
+        hosts_with_name("127.0.0.1\tlocalhost\n", "studio"),
+        "127.0.0.1\tlocalhost\n127.0.1.1\tstudio\n"
+    );
+}

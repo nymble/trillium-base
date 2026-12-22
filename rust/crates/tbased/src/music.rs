@@ -405,6 +405,9 @@ pub fn player_brief() -> Option<(String, i64, u32)> {
 /// restores the queue, position, volume and pause state from its state file).
 pub fn restart_player_quiet(why: &str) {
     let Ok(m) = svc() else { return };
+    if !player_installed() {
+        return;
+    }
     let mut g = m.mpd.lock().unwrap();
     let ok = std::process::Command::new("systemctl")
         .args(["--user", "restart", "tbase-mpd.service"])
@@ -1991,6 +1994,12 @@ async fn control(State(_app): S, Json(b): Json<ControlBody>) -> R {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_missing_player_unit_is_not_restarted() {
+        assert!(super::unit_loaded("loaded\n"));
+        assert!(!super::unit_loaded("not-found\n"));
+        assert!(!super::unit_loaded(""));
+    }
     use super::*;
     #[test]
     fn codec_labels() {
@@ -2059,6 +2068,7 @@ fn spawn_watchdog(m: Arc<Music>) {
                         // prevent the restart after disableoutput had already wedged MPD).
                         if unreachable >= 10
                             && last_restart.elapsed() > std::time::Duration::from_secs(120)
+                            && player_installed()
                         {
                             last_restart = std::time::Instant::now();
                             unreachable = 0;
@@ -2082,6 +2092,27 @@ fn spawn_watchdog(m: Arc<Music>) {
             }
         })
         .ok();
+}
+
+/// Whether `tbase-mpd.service` exists for this account. An image without the music player
+/// has no unit, and restarting it would only fail (and log a warning) every two minutes.
+fn player_installed() -> bool {
+    std::process::Command::new("systemctl")
+        .args([
+            "--user",
+            "show",
+            "-p",
+            "LoadState",
+            "--value",
+            "tbase-mpd.service",
+        ])
+        .output()
+        .map(|o| unit_loaded(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or(false)
+}
+
+fn unit_loaded(load_state: &str) -> bool {
+    load_state.trim() == "loaded"
 }
 
 fn restart_player(m: &Music, pos: Option<usize>, at: f32, why: &str) {

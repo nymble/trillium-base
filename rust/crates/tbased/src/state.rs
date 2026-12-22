@@ -2092,6 +2092,11 @@ impl App {
                         || crate::spoken::is_playing()
                 }
             };
+            if !allow_missing
+                && crate::record_ready::nothing_to_record(from, player_now, stems.len())
+            {
+                return Err(crate::record_ready::NOTHING_TO_RECORD.into());
+            }
             if !player_now && !allow_missing && !stems.is_empty() {
                 let missing = crate::record_ready::missing(&self.armed_stems_now());
                 if !missing.is_empty() {
@@ -2689,7 +2694,7 @@ impl App {
         for i in 0..tbase_core::INPUT_SLOTS {
             self.shared.in_record[i].store(false, Ordering::Relaxed);
         }
-        let rec = self.record(true);
+        let rec = self.record_from(true, "synth", false);
         let recording = match &rec {
             Ok(v) => v.get("id").and_then(|x| x.as_str()).map(|s| s.to_string()),
             Err(e) => {
