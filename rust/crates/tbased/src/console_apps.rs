@@ -19,7 +19,10 @@ use tbase_core::apps::Manifest;
 
 use crate::state::App;
 
-const BUILTIN: &[&str] = &[include_str!("../../../../etc/trillium/apps.d/spoken.toml")];
+const BUILTIN: &[&str] = &[
+    include_str!("../../../../etc/trillium/apps.d/spoken.toml"),
+    include_str!("../../../../etc/trillium/apps.d/pods.toml"),
+];
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Saved {
