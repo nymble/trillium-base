@@ -30,6 +30,7 @@ pub mod record;
 pub mod scan;
 pub mod tables;
 pub mod time;
+pub mod view;
 
 pub use copies::{CopyEvent, CopyLedger, CopyState, HoldingRow};
 pub use library::{LibraryRecord, LibraryRole};
@@ -43,3 +44,8 @@ pub mod v04;
 
 #[cfg(test)]
 mod v04_tests;
+#[cfg(test)]
+mod v04_view_tests;
+
+#[cfg(test)]
+mod view_tests;
