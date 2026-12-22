@@ -295,6 +295,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::radio::routes())
         .merge(crate::radio_state::routes())
         .merge(crate::console_apps::routes())
+        .merge(crate::pods::routes())
         .merge(crate::spoken::routes())
         .merge(crate::playback::routes())
         .merge(crate::fabric::routes())

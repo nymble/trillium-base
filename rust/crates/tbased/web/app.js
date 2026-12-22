@@ -205,6 +205,82 @@ $("#newver-close").addEventListener("click", () => { S.newverDismissed = S.newve
 setInterval(pollBuild, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pollBuild(); });
 
+// ------------------------------------------------------------------ console-wide update prompt
+// Shows a slim dismissible banner across any view when /api/v1/updates reports a newer
+// signed release waiting to be installed. Dismissing remembers that exact version so a
+// later release prompts again.
+let lastUpdPoll = 0;
+function updDismissKey() {
+  try { return localStorage.getItem("tbase.updDismissed") || ""; } catch (e) { return ""; }
+}
+function renderUpdateBanner(u) {
+  const bar = $("#upd-banner");
+  if (!bar) return;
+  const av = u && u.state && u.state.available;
+  const running = !!(u && u.running);
+  const newverVisible = $("#newver") && !$("#newver").classList.contains("hidden");
+  if (!av || !av.version || av.version === u.version || newverVisible) {
+    S.updAvail = null;
+    bar.classList.add("hidden");
+    return;
+  }
+  S.updAvail = av.version;
+  if (!running && updDismissKey() === av.version) {
+    bar.classList.add("hidden");
+    return;
+  }
+  const text = $("#upd-banner-text");
+  const note = $("#upd-banner-note");
+  const btn = $("#upd-banner-install");
+  if (text) text.innerHTML = running ? `Installing <b>${esc(av.version)}</b>…` : `Update <b>${esc(av.version)}</b> available`;
+  if (note) {
+    const clean = String(av.notes || "").replace(/\*\*/g, "").trim();
+    note.textContent = clean ? clean.slice(0, 110) + (clean.length > 110 ? "…" : "") : "";
+    note.title = clean;
+  }
+  if (btn) {
+    btn.disabled = running;
+    btn.textContent = running ? "Installing…" : "Install";
+  }
+  bar.classList.remove("hidden");
+}
+async function pollUpdates(force = false) {
+  if (!S.token) return;
+  const now = Date.now();
+  if (!force && now - lastUpdPoll < 60000) return;
+  lastUpdPoll = now;
+  try { renderUpdateBanner(await get("/updates")); } catch (e) { /* offline or unsupported */ }
+}
+$("#upd-banner-install").addEventListener("click", async () => {
+  const ver = S.updAvail;
+  if (!ver) return;
+  if (!confirm(`Install ${ver}? The console restarts for a few seconds; if it does not come back, the previous build is put back automatically.`)) return;
+  const btn = $("#upd-banner-install");
+  if (btn) { btn.disabled = true; btn.textContent = "Installing…"; }
+  try {
+    await post("/updates/apply");
+    toast("Installing; the console will reconnect");
+    setTimeout(() => pollUpdates(true), 15000);
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = "Install"; }
+    fail(e);
+  }
+});
+$("#upd-banner-link").addEventListener("click", () => {
+  setTimeout(() => {
+    const el = $("#upd-state");
+    if (el) { const card = el.closest(".card"); if (card) card.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  }, 150);
+});
+$("#upd-banner-close").addEventListener("click", () => {
+  if (S.updAvail) {
+    try { localStorage.setItem("tbase.updDismissed", S.updAvail); } catch (e) { /* ignore */ }
+  }
+  $("#upd-banner").classList.add("hidden");
+});
+setInterval(() => { if (!document.hidden) pollUpdates(true); }, 600000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollUpdates(false); });
+
 // ------------------------------------------------------------------ boot
 async function boot() {
   try { S.info = await (await fetch(API + "/info", { cache: "no-store" })).json(); } catch (e) { S.info = null; }
@@ -249,6 +325,7 @@ async function start() {
   if (typeof radioHashRedirect === "function" && radioHashRedirect(true)) return;
   render();
   firstRunCard();
+  pollUpdates(true);
 }
 
 // First start on a new unit: a one-time welcome card that asks about each network feature
@@ -2583,6 +2660,7 @@ async function renderUpdates() {
   let u;
   try { u = await get("/updates"); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message || e)}</div>`; return; }
   if (!$("#upd-body")) return;
+  renderUpdateBanner(u);
   const c = u.settings || {}, st = u.state || {}, av = st.available, last = st.last_result;
   const badge = $("#upd-state");
   if (badge) {
