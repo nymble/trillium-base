@@ -68,9 +68,8 @@ mmdebstrap:
     # Bluetooth (BLE MIDI); off by default
     - bluez
     - bluez-firmware
-    # Per-unit provisioning from the boot partition (Raspberry Pi Imager or user-data),
-    # and growing the root filesystem to the card on first boot
-    - cloud-init
+    # growpart: grows the root partition to the card on first boot (trillium-growroot).
+    # cloud-init is not installed: nothing on the unit reads cloud or Imager customisation.
     - cloud-guest-utils
   customize-hooks:
     - test -d "$IGconf_tbase_stage/rootfs"
@@ -111,7 +110,21 @@ mmdebstrap:
         printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/%s\n' "$U" "$h" > "$1/etc/sudoers.d/$h"
         chmod 0440 "$1/etc/sudoers.d/$h"
       done
-    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation irq-affinity tbase-hostname trillium-firstboot trillium-pair-qr avahi-daemon bluetooth tbase-privsep
+    - $BDEBSTRAP_HOOKS/enable-units "$1" cpu-performance trillium-cpu-isolation irq-affinity tbase-hostname trillium-growroot trillium-firstboot trillium-pair-qr avahi-daemon bluetooth tbase-privsep
+    - |-
+      set -eu
+      # No cloud agent and no unattended network jobs (docs/boot-and-network.md). A base layer
+      # may pull cloud-init in, so purge it here; the sanity check below fails if it is back.
+      if chroot "$1" dpkg -s cloud-init >/dev/null 2>&1; then
+        chroot "$1" apt-get purge -y cloud-init
+      fi
+      rm -rf "$1/etc/cloud" "$1/var/lib/cloud"
+      # Masked: apt timers (network, writes to the card), man-db and e2scrub timers, boot-time
+      # EEPROM update (bootloader changes need the owner's approval), keyboard setup (no
+      # console keymap is needed), and the network-online wait (nothing waits for the network).
+      chroot "$1" systemctl mask apt-daily.timer apt-daily-upgrade.timer man-db.timer \
+        e2scrub_all.timer e2scrub_reap.service rpi-eeprom-update.service keyboard-setup.service \
+        systemd-networkd-wait-online.service NetworkManager-wait-online.service
     - |-
       set -eu
       # Bluetooth stays off until asked for (trillium-ble-midi powers it on).
@@ -135,6 +148,14 @@ mmdebstrap:
         test -s "$1/boot/firmware/initramfs8_trillium"
       fi
       test -x "$1/usr/local/bin/tbase-nvme"
+      # No cloud agent, and the unattended network and bootloader jobs stay masked.
+      if chroot "$1" dpkg -s cloud-init >/dev/null 2>&1; then echo "cloud-init is installed" >&2; exit 1; fi
+      test ! -e "$1/etc/cloud"
+      for u in apt-daily.timer apt-daily-upgrade.timer rpi-eeprom-update.service systemd-networkd-wait-online.service; do
+        test "$(readlink "$1/etc/systemd/system/$u")" = /dev/null
+      done
+      test -x "$1/usr/local/sbin/trillium-growroot"
+      test -x "$1/usr/bin/growpart"
       test -x "$1/usr/local/sbin/trillium-irq-affinity"
       test -e "$1/boot/firmware/overlays/allo-katana-dac-audio.dtbo"
       test ! -e "$1/home/$IGconf_device_user1/.config/trillium-base/console-token"

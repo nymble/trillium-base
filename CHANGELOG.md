@@ -5,6 +5,14 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+- Image: no cloud-init. The root filesystem grows once on first boot (`trillium-growroot`), and
+  SSH keys come only from `authorized_keys` on the boot partition. Raspberry Pi Imager
+  customisation is no longer read.
+- Image: apt timers, boot-time EEPROM update and the network-online wait are masked; the console
+  no longer waits for the network. Shorter boot: no splash, no camera or DSI probing,
+  `quiet loglevel=3`. See [docs/boot-and-network.md](docs/boot-and-network.md). Not tested on
+  hardware.
+
 ## 0.4.0-beta.8 (2026-12-21)
 
 - **Console-wide update prompt:** when a newer signed release is available, a slim dismissible banner now appears across every console view with one-click Install, a jump to Settings > Updates, and per-version dismissal.
