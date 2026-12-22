@@ -10,6 +10,7 @@
 //! tbasectl status               engine and machine status
 //! tbasectl system drives [--json]   system disks: boot source, bootloader, NVMe link and health (docs/system-drive.md)
 //! tbasectl system install DRIVE_ID | --status | --cancel | --restart   install the system on an NVMe drive (A/B)
+//! tbasectl system update [status | check | apply | try]   A/B system update from the update inbox (docs/system-updates.md)
 //! tbasectl note NOTE [VEL] [SECONDS]   play a test note through the console port
 //! tbasectl gain DB              set the master level (capped at -6 dBFS)
 //! tbasectl run on|off           fade the synth in or out
@@ -327,6 +328,93 @@ fn system_install(id: &str) {
     system_install_watch(true);
 }
 
+/// `trillium-base system update status`.
+fn system_update_status() {
+    let v = json_or_die(http_timeout("GET", "/system/update/status", None, 30));
+    println!(
+        "Running {} in slot {}",
+        v["running_version"].as_str().unwrap_or("?"),
+        v["running_slot"].as_str().unwrap_or("- (no A/B layout)")
+    );
+    let st = &v["status"];
+    if st.is_null() {
+        println!("No system update yet.");
+        return;
+    }
+    println!(
+        "Update {} to slot {}: {}{}",
+        st["version"].as_str().unwrap_or(""),
+        st["to_slot"].as_str().unwrap_or(""),
+        st["state"].as_str().unwrap_or(""),
+        st["error"]
+            .as_str()
+            .filter(|e| !e.is_empty())
+            .map(|e| format!(" ({e})"))
+            .unwrap_or_default()
+    );
+    for x in st["steps"].as_array().into_iter().flatten() {
+        println!(
+            "  [{:<7}] {}",
+            x["state"].as_str().unwrap_or(""),
+            x["name"].as_str().unwrap_or("")
+        );
+    }
+}
+
+/// `trillium-base system update check|apply`: verify the release in the inbox; with `apply`,
+/// write it into the idle slot and follow progress.
+fn system_update_check(allow_downgrade: bool, apply: bool) {
+    let body = serde_json::json!({ "allow_downgrade": allow_downgrade }).to_string();
+    let v = json_or_die(http_timeout(
+        "POST",
+        "/system/update/check",
+        Some(body),
+        300,
+    ));
+    let m = &v["manifest"];
+    let st = &v["status"];
+    println!(
+        "Release {} (signed, image checked). Running {}; it would go into slot {}.",
+        m["version"].as_str().unwrap_or(""),
+        st["running_version"].as_str().unwrap_or(""),
+        st["to_slot"].as_str().unwrap_or("")
+    );
+    if let Some(n) = m["notes"].as_str().filter(|n| !n.is_empty()) {
+        println!("{n}");
+    }
+    if !apply {
+        println!("Write it with: trillium-base system update apply");
+        return;
+    }
+    let body = serde_json::json!({
+        "version": m["version"],
+        "sha256": m["image"]["sha256"],
+        "allow_downgrade": allow_downgrade,
+    })
+    .to_string();
+    json_or_die(http_timeout(
+        "POST",
+        "/system/update/apply",
+        Some(body),
+        300,
+    ));
+    loop {
+        std::thread::sleep(Duration::from_secs(3));
+        let v = json_or_die(http_timeout("GET", "/system/update/status", None, 30));
+        match v["status"]["state"].as_str().unwrap_or("") {
+            "writing" => continue,
+            "written" => {
+                println!("Written. Try it (one restart; the old slot comes back if it fails): trillium-base system update try");
+                return;
+            }
+            _ => {
+                system_update_status();
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
 /// Print install progress until it settles (or once, without `follow`).
 fn system_install_watch(follow: bool) {
     let mut last = String::new();
@@ -419,6 +507,14 @@ fn main() {
             out(http("POST", "/system/install/restart", Some("{}".into())))
         }
         ["system", "install", id] => system_install(id),
+        ["system", "update"] | ["system", "update", "status"] => system_update_status(),
+        ["system", "update", "check", rest @ ..] => {
+            system_update_check(rest.contains(&"--allow-downgrade"), false)
+        }
+        ["system", "update", "apply", rest @ ..] => {
+            system_update_check(rest.contains(&"--allow-downgrade"), true)
+        }
+        ["system", "update", "try"] => out(http("POST", "/system/update/try", Some("{}".into()))),
         ["note", n, rest @ ..] => {
             let note: u8 = n.parse().unwrap_or(69).min(127);
             let vel: u8 = rest
@@ -671,7 +767,7 @@ fn main() {
         )),
 
         _ => {
-            eprintln!("usage: {} pair [--rotate|--qr] | status | system | system drives [--json] | system install DRIVE_ID|--status|--cancel|--restart | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
+            eprintln!("usage: {} pair [--rotate|--qr] | status | system | system drives [--json] | system install DRIVE_ID|--status|--cancel|--restart | system update [status|check|apply|try] | note N [VEL] [SECS] | gain DB | run on|off | panic | scenes | load NAME | save NAME | record on|off | record on --allow-missing | record ready | audio restart-devices|recovery | devices [snapshot KEY | reapply KEY | telemetry KEY [HZ [MS]] | mic KEY on|off | show [KEY]] | measure strike [--rehearse] | apps [list | show ID | validate FILE | enable ID | disable ID] | zero [show|schema|presets|preset ID|set NAME=VALUE..|action A|export|import FILE|save-preset NAME|auto on|off] | firmware [list|images|backups|fetch|inspect FILE|flash [IMAGE] --dry-run|--yes|restore [BACKUP] --dry-run|--yes|job] | midi [routes | route add FROM TO [--ch 1,2] [--to-ch N] [--keys LO-HI] [--types note,cc] [--transpose N] [--name TEXT] | route rm|on|off ID | profile set MATCH key=value.. | profile rm MATCH | monitor [--follow|--csv|--clear] | reset] | engines [list | start ID | stop ID | sound ID FILE | program ID CH PROG | scene ID] | inputs | input [source GLOB | gain DB | record on|off | monitor off | sources | source-set ID record|enabled|gain|monitor ...] | {} | {} | {} | {} | {} | {} | {}", prog(), flash::USAGE, music_cli::USAGE, eq_cli::USAGE, update_cli::USAGE, storage_cli::USAGE, firstrun_cli::USAGE, drivetest_cli::USAGE);
             std::process::exit(2);
         }
     }

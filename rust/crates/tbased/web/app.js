@@ -2448,9 +2448,60 @@ async function renderSystemDrive() {
     </div>
     ${(r.drives || []).map(drive).join("") || `<div class="muted small">No drives found.</div>`}
     ${(r.setup_needs || []).length ? `<div class="lbl" style="margin-top:12px">Installing on NVMe would also</div><ul class="small" style="margin:4px 0 0 18px;padding:0">${r.setup_needs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-    <div id="sysd-install" style="margin-top:12px"></div>`;
+    <div id="sysd-install" style="margin-top:12px"></div>
+    <div id="sysu" style="margin-top:12px"></div>`;
   box.querySelectorAll("[data-sysd-install]").forEach((b) => b.addEventListener("click", () => sysdPlan(b.dataset.sysdInstall)));
   sysdPoll();
+  sysuRender();
+}
+
+// ---- A/B system updates (docs/system-updates.md): check, write the idle slot, try, commit
+const SYSU_TEXT = {
+  checked: "Checked; not written yet.",
+  writing: "Writing into the idle slot. The unit keeps playing.",
+  written: "Written. Restart once to try it; if it does not come up, the unit returns to this version by itself.",
+  trying: "Restarting into the new version…",
+  committed: "Now running the new version; it is the normal start.",
+  trial_failed: "The new version did not come up, so the unit went back.",
+  failed: "The update stopped.",
+};
+let sysuTimer;
+async function sysuRender() {
+  clearTimeout(sysuTimer);
+  const box = $("#sysu"); if (!box) return;
+  let v;
+  try { v = await get("/system/update/status"); } catch (e) { box.innerHTML = ""; return; }
+  if (!$("#sysu")) return;
+  const st = v.status;
+  const head = `<div class="lbl">System version</div><div class="small">${esc(v.running_version || "unknown")}${v.ab ? ` · slot ${esc(v.running_slot)}` : ""}</div>`;
+  if (!v.ab) {
+    box.innerHTML = `${head}<div class="small muted" style="margin-top:4px">System updates need the A/B layout: install the system on an NVMe drive first.</div>`;
+    return;
+  }
+  const steps = st && ["writing", "written", "failed"].includes(st.state) ? `<ol class="small" style="margin:6px 0 0 18px;padding:0">${st.steps.map((x) => `<li>${x.state === "done" ? "✓" : x.state === "running" ? "…" : x.state === "failed" ? "✗" : "·"} ${esc(x.name)}${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ""}</li>`).join("")}</ol>` : "";
+  box.innerHTML = `${head}
+    ${st ? `<div class="small" style="margin-top:6px">${esc(st.version)} → slot ${esc(st.to_slot)}: ${esc(SYSU_TEXT[st.state] || st.state)}${st.error ? ` <span class="muted">${esc(st.error)}</span>` : ""}</div>${steps}` : ""}
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+      ${!st || !["writing", "trying"].includes(st.state) ? `<button class="btn small ghost" id="sysu-check">Check the update inbox</button>` : ""}
+      ${st && st.state === "checked" ? `<button class="btn small primary" id="sysu-apply">Write ${esc(st.version)} into slot ${esc(st.to_slot)}</button>` : ""}
+      ${st && st.state === "written" ? `<button class="btn small primary" id="sysu-try">Restart to try ${esc(st.version)}</button>` : ""}
+    </div>
+    <div class="small muted" style="margin-top:4px">A release is a signed system-manifest.json, its .minisig and the image. Put them on the unit with <span class="mono">sudo tbase-privd system-update-stage DIR</span>.</div>`;
+  const c = $("#sysu-check"); if (c) c.addEventListener("click", async () => {
+    c.disabled = true;
+    try { const r = await post("/system/update/check", {}); toast(`Release ${r.manifest.version} verified`); } catch (e) { toast(e.message || String(e), true); }
+    sysuRender();
+  });
+  const a = $("#sysu-apply"); if (a) a.addEventListener("click", async () => {
+    a.disabled = true;
+    try { await post("/system/update/apply", { version: st.version, sha256: st.image_sha256 }); } catch (e) { toast(e.message || String(e), true); }
+    sysuRender();
+  });
+  const t = $("#sysu-try"); if (t) t.addEventListener("click", async () => {
+    if (!(await ask("Restart to try?", `The unit restarts into ${esc(st.version)}. Playback stops for about a minute. If the console does not come up within 3 minutes, it restarts into ${esc(st.running_version)} again.`, "Restart"))) return;
+    try { await post("/system/update/try"); toast("Restarting…"); } catch (e) { toast(e.message || String(e), true); }
+  });
+  if (st && st.state === "writing") sysuTimer = setTimeout(sysuRender, 2000);
 }
 
 // ---- NVMe install (docs/system-drive.md): plan, confirm, power button, progress, restart

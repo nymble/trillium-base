@@ -1657,6 +1657,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "sha2",
  "tbase-system",
 ]
 
@@ -1693,6 +1694,8 @@ dependencies = [
 name = "tbase-system"
 version = "0.4.0-beta.8"
 dependencies = [
+ "minisign-verify",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
