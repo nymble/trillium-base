@@ -366,10 +366,31 @@ pub fn dispatch(peer: &Peer, env: &Envelope) -> Value {
         ),
         Request::Uf2Mount { device, write } => uf2_mount(peer, device, *write),
         Request::Uf2Unmount { dir, lazy } => uf2_unmount(peer, dir, *lazy),
+        Request::SystemInspect => system_inspect(),
     }
 }
 
 // ------------------------------------------------------------------------------ UF2 drives
+
+/// The system disk report. Programs run through [run]: fixed path, clean environment, and a
+/// deadline, so a hung drive cannot hold the daemon.
+fn system_inspect() -> Value {
+    let host = tbase_system::FsHost {
+        root: std::path::PathBuf::from("/"),
+        runner: |p: tbase_system::Program, args: &[&str]| {
+            let prog = p.path();
+            if !std::path::Path::new(prog).is_file() {
+                return None;
+            }
+            let a: Vec<String> = args.iter().map(|x| x.to_string()).collect();
+            run(prog, &a, &[], None, Duration::from_secs(20))
+                .ok()
+                .map(|(_, out, _)| out)
+        },
+    };
+    let report = tbase_system::inspect(&host, &tbase_system::Layout::default());
+    json!({ "ok": true, "report": report })
+}
 
 fn uf2_mount(peer: &Peer, device: &str, write: bool) -> Value {
     let name = device.trim_start_matches("/dev/");

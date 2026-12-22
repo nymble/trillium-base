@@ -74,6 +74,10 @@ pub enum Request {
     Uf2Mount { device: String, write: bool },
     /// Unmount a directory that Uf2Mount returned.
     Uf2Unmount { dir: String, lazy: bool },
+    /// Read-only report on the system disks: boot source, NVMe drives with PCIe link and
+    /// SMART health, bootloader settings (tbase_system::inspect). Root is needed for SMART
+    /// and the bootloader. Never writes.
+    SystemInspect,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -297,7 +301,9 @@ impl Request {
     pub fn validate(&self, has_secret: bool) -> Result<(), String> {
         let bad = |what: &str| Err(format!("invalid {what}"));
         match self {
-            Request::Ping | Request::EeeShow | Request::EeeSet { .. } => Ok(()),
+            Request::Ping | Request::EeeShow | Request::EeeSet { .. } | Request::SystemInspect => {
+                Ok(())
+            }
             Request::Unit { unit, action } => {
                 if unit_allowed(unit, *action) {
                     Ok(())
