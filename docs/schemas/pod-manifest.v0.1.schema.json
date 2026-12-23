@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pod-manifest.v0.1.schema.json",
+  "title": "trillium-base.pod-manifest/v0.1",
+  "description": "Proposal: signed file manifest of a pod (_envelope/manifest.json). Lists every file of the pod except itself and its minisign signature. See docs/pod-format.md.",
+  "type": "object",
+  "required": [
+    "schema",
+    "pod_id",
+    "kind",
+    "version",
+    "hash",
+    "files"
+  ],
+  "properties": {
+    "schema": {
+      "const": "trillium-base.pod-manifest/v0.1"
+    },
+    "pod_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "version": {
+      "type": "string"
+    },
+    "created": {
+      "type": "string"
+    },
+    "hash": {
+      "const": "sha256"
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+            "description": "path relative to the pod folder; forward slashes, no leading slash, no '..'"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "role": {
+            "enum": [
+              "envelope",
+              "record",
+              "media",
+              "image",
+              "subtitle",
+              "sidecar",
+              "executable",
+              "library",
+              "graph",
+              "sbom",
+              "vex",
+              "other"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

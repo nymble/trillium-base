@@ -17,6 +17,8 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [NETWORK.md](NETWORK.md) | Every outbound network call: where, what, why, switch and default |
 | [architecture/multi-unit-hub.md](architecture/multi-unit-hub.md) | Multi-unit plan: leaf, hub and grandmaster, AES67 and PTP, per-zone delay, backup |
 | [roadmap-base.md](roadmap-base.md) | Trillium Base roadmap: hardware, kernel, release tooling |
+| [../VISION.md](../VISION.md) | Vision (draft): a secure, real-time, open Linux distribution for experimentation and applications, operated by people and AI agents; pods; platform priorities |
+| [pod-format.md](pod-format.md) | Pod format extension (proposal): common envelope, signed manifest, SBOM, permissions, app and knowledge-graph pods; schemas in [schemas/](schemas/) |
 | [zpod-convergence.md](zpod-convergence.md) | ZPOD reuse and proposed API changes |
 | [robustness.md](robustness.md) | Robustness review |
 | [playback-architecture.md](playback-architecture.md) | Playback architecture: one owner per destination (Music and Spoken handoff) |
