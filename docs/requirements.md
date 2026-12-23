@@ -27,7 +27,7 @@ Levels: **must** is required; **should** is expected unless there is a recorded 
 | S-2 | No secrets, keys or credentials in the image | Charter |
 | S-3 | Pairing is authenticated: a one-time, short-lived QR code, never the raw token | [A2](assurance/requirements.md) |
 | S-4 | Updates are signed and verified before install, and roll back automatically if the new build fails | [U1](assurance/requirements.md) |
-| S-5 | Device updates always go through the console, from newly released GitHub builds; no ad-hoc deployment to a unit as the user path | Owner direction, 2026-12-21 |
+| S-5 | A device installs updates only from signed releases, and only through a supported management interface that prompts the owner and records the choice: the console today, and other clients of the same API, including agent clients, as they are added. Ad-hoc deployment to a device is not a user path | Owner direction, 2026-12-21 |
 | S-6 | Local first: a service is turned on, or the internet reached, only after the owner acknowledges it | [Offline-first policy](architecture/README.md#13-offline-first-and-network-policy), [F1, F7, N6](assurance/requirements.md) |
 | S-7 | The security status of a release and a unit is known: SBOM, vulnerability report and VEX | [U8](assurance/requirements.md) |
 | S-8 | The system stays small: unused packages, services and code are removed, and removals are recorded | Vision |
@@ -47,7 +47,7 @@ Levels: **must** is required; **should** is expected unless there is a recorded 
 | U-6 | Levels and volumes are human controls: software changes them only for startup defaults | Owner direction, 2026-12-07 |
 | U-7 | Console base views and look stay stable; new pages are fine, significant restructuring is discussed first | Owner direction, 2026-11-25 |
 | U-8 | Core functions work with no internet | [Offline-first policy](architecture/README.md#13-offline-first-and-network-policy) |
-| U-9 | Remote management through the console, and eventually an iPhone app console on the same API | Owner direction, 2026-12-22 |
+| U-9 | The device is managed remotely through the console, over the documented API | Owner direction, 2026-12-22 |
 
 ## Real time and reliability
 
@@ -64,5 +64,5 @@ Levels: **must** is required; **should** is expected unless there is a recorded 
 1. Which of these should be **must** and which **should**? All are written as must unless
    marked otherwise; none is marked yet.
 2. Should top-level IDs be mapped to the detailed assurance IDs in a table here?
-3. Is an iPhone app console a requirement for the first release after the Pi 5 base, or later?
+3. Which management clients besides the console, such as an app or an agent client, should S-5 name once they exist?
 4. What boot time is the target for "fast boot"?

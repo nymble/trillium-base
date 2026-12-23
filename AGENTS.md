@@ -67,11 +67,12 @@ review; agents implement against these principles.
   tweaks on a unit. Write steps so a person or an agent can repeat them and get the same result.
 - **Local first.** The product works with no internet. Turning on a service, or reaching the
   internet, happens only after the owner acknowledges it.
-- **Managed from the console.** Owners run the unit from Trillium Console, and eventually from
-  an iPhone app console on the same API. Every user operation gets a console tool with error
+- **Managed from the console.** Owners run the unit from Trillium Console. Other clients of
+  the same API are planned; see the roadmap. Every user operation gets a console tool with error
   checks; SSH is for development and debugging only.
-- **Updates through the console.** Device updates always go through the console, which offers
-  the newly released builds on GitHub. Do not deploy to a unit as the user path.
+- **Updates from signed releases.** Device updates install only signed releases, through a
+  supported management interface that prompts the owner (S-5). Do not deploy to a unit as the
+  user path.
 - **Self-improving review.** After a review, a failure or a release, record what was learned
   in the docs and turn it into a check, test or routine so the same problem is caught next time.
 - **Knowledge structures.** Research how knowledge is structured, shared and consolidated,
