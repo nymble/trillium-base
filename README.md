@@ -1,6 +1,6 @@
 # Trillium Base
 
-**A secure, real-time, open Linux distribution for experimentation and applications, built and operated by people and AI agents side by side. Raspberry Pi 5 first; audiophile and real-time audio is the first showcase.**
+**A professional-grade, secure, real-time, open Linux distribution for applications, built and operated by people and AI agents side by side. Raspberry Pi 5 first; audiophile and real-time audio is the first showcase.**
 
 Trillium Base is an open design: the operating system, the services and the reference hardware are all published, and every build can be traced back to its sources. It is part of the Trillium family (an Ambient Lab project). Applications, media collections and knowledge graphs are meant to arrive as **pods**: self-describing bundles, signed in the proposed format, that are installed and updated like applications. The direction and goals are in [VISION.md](./VISION.md); the security claims, evidence and gaps are on the [security assurance site](https://nymble.github.io/trillium-base/topics/security-assurance/). A unit runs a tuned PREEMPT_RT kernel, a low-latency PipeWire audio graph and **Trillium Synth**, and is controlled from **Trillium Console** in a web browser (a native Mac app comes later).
 
