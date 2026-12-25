@@ -1,8 +1,23 @@
 <!-- Copyright (C) 2026 Paul Lambert -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+---
+id: TB-POD
+title: Pod format extension (proposal)
+version: 0.2
+status: Draft
+date: 2026-12-24
+parent: TB-REQ
+children: []
+related: [TB-VISION]
+---
+
 # Pod format extension (proposal)
 
-Status: **proposal for review, 2026-12-22. Nothing here is implemented.** It extends the lean
+| ID | Version | Status | Date |
+| --- | --- | --- | --- |
+| TB-POD | 0.2 | Draft | 2026-12-24 |
+
+This is a proposal. **Nothing here is implemented.** It extends the lean
 media pod schema v0.4 so that a pod can be a media collection, an application or a knowledge
 graph, and can be delivered, verified, updated and removed like an application. It is part of
 the direction in [VISION.md](../VISION.md).

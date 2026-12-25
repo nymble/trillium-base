@@ -1,6 +1,21 @@
 <!-- Copyright (C) 2026 Paul Lambert -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+---
+id: TB-AGENTS
+title: Instructions for coding agents
+version: 0.2
+status: Draft
+date: 2026-12-24
+parent: null
+children: []
+related: [TB-DOCS, TB-REQ]
+---
+
 # Instructions for coding agents
+
+| ID | Version | Status | Date |
+| --- | --- | --- | --- |
+| TB-AGENTS | 0.2 | Draft | 2026-12-24 |
 
 Trillium Base is a real-time, security-hardened Raspberry Pi 5 distribution: the Rust console
 `tbased`, its CLI `tbasectl` (`trillium-base`), the privileged helper `tbase-privd`, and an
@@ -78,9 +93,12 @@ review; agents implement against these principles.
 - **Knowledge structures.** Research how knowledge is structured, shared and consolidated,
   and turn what holds up into features, such as knowledge-graph pods
   ([docs/pod-format.md](docs/pod-format.md)).
-- **Documentation stays structured.** Follow the levels and length limits in
-  [docs/documentation.md](docs/documentation.md). Lower documents name the requirements they
-  serve, link rather than copy, and do not diverge from higher ones.
+- **Documentation stays structured.** Documents are nodes in a knowledge graph. Follow
+  [docs/documentation.md](docs/documentation.md): give every document its ID, version,
+  status and date in the header; iterate top-level documents until the owner approves them;
+  then write lower-level documents under them as children. Move a long requirement set into
+  its own child document. Lower documents name the requirements they serve, link rather
+  than copy, and do not diverge from their parents.
 - **Stable console.** Console base views and look stay stable; new pages are fine, significant
   restructuring is discussed with the owner first.
 - **Names and words.** No personal names or handles in code, comments, fixtures or docs,

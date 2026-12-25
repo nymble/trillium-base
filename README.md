@@ -1,12 +1,27 @@
+---
+id: TB-README
+title: Trillium Base
+version: 0.2
+status: Draft
+date: 2026-12-24
+parent: null
+children: []
+related: [TB-VISION, TB-REQ, TB-INDEX]
+---
+
 # Trillium Base
 
-**A robust, secure, real-time, open Linux distribution for applications, built and operated by people and AI agents side by side. Raspberry Pi 5 first; audiophile and real-time audio is the first showcase.**
+| ID | Version | Status | Date |
+| --- | --- | --- | --- |
+| TB-README | 0.2 | Draft | 2026-12-24 |
+
+**A secure, real-time, open Linux distribution for the Raspberry Pi 5, operated by people and AI agents. Audio is the current application.**
 
 | Group | Feature | Status |
 | --- | --- | --- |
 | Real time | PREEMPT_RT kernel, CPU 3 isolated for audio, measured scheduling latency under 100 µs under load | Today |
 | Secure pairing | One-time QR code, short-lived and single use | Today |
-| Secure updates | Signed application updates from GitHub Releases, with automatic rollback, offered by the console | Today |
+| Secure updates | Signed application updates, with automatic rollback, offered by the console | Today |
 | Installation and maintenance | Five-step SD install; pairing, libraries, drives and updates from the web console | Today |
 | Recovery | Update rollback, the `/recovery` safe-mode page and an SD rescue card | Today |
 | Fast boot | 10.8 s to the graphical target recorded; further boot speedups drafted | Today / Planned |
@@ -28,7 +43,7 @@ Trillium Base is a distribution, not a one-off build. It aims to be:
 4. **Open.** Published software and hardware designs, and a repository meant to be read by people and future AI agents alike. Decisions, measurements and post-mortems are kept here.
 5. **Robust.** A/B boot and authenticated updates you can roll back, a clear upgrade path, and documentation that a beta tester can follow from a blank card.
 
-The first domain is **audio**: audiophile playback and measured, low-latency signal paths. The same base then carries application modules for audio processing, patching and routing, music libraries, control, and local data pipelines. The longer-term aim is a **knowledge management appliance that starts in the home**: your media and knowledge kept locally, under your own keys.
+The first domain is **audio**: audiophile playback and measured, low-latency signal paths. The same base then carries application modules for audio processing, patching and routing, music libraries, control, and local data pipelines.
 
 ## What works today
 
