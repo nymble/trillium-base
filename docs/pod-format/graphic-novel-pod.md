@@ -3,7 +3,7 @@
 ---
 id: TB-POD-GN
 title: Graphic-novel pod example
-version: 0.1
+version: 0.2
 status: Draft
 date: 2026-12-25
 parent: TB-POD
@@ -15,7 +15,7 @@ related: [TB-REQ-PROD, TB-DOCS]
 
 | ID | Version | Status | Date |
 | --- | --- | --- | --- |
-| TB-POD-GN | 0.1 | Draft | 2026-12-25 |
+| TB-POD-GN | 0.2 | Draft | 2026-12-25 |
 
 Parent: [Pod format extension (proposal)](../pod-format.md) (TB-POD).
 
@@ -89,6 +89,8 @@ fields such as `runtime_min`. It is not used for a comic volume. A volume that i
 get its own record in a later media schema; until then its file list and remote reference
 are in `sources.json`.
 
+Decided: a comic volume uses item type `book`.
+
 Example `pod.yaml` (the `pod_id` is a placeholder):
 
 ```yaml
@@ -147,6 +149,13 @@ to be local. Proposed `_envelope/sources.json`, one entry per item:
 }
 ```
 
+- A reference may name any or all of the original comic file and its derivatives, such as
+  the EPUB, the PDF and other derivatives of the same volume. Each file entry records its
+  role (`original` or `derivative`). The example above lists only the original; the
+  derivative files of this volume are listed in section 1.
+- When an item is selected, one of its referenced files is preferred for opening. The
+  preference is by better format and better app support. The exact order is not specified
+  here.
 - The details URL and the download URL are derived from the identifier and the file name.
 - The reference does not change when a copy is loaded or removed.
 - The Internet Archive publishes MD5 and SHA-1, not SHA-256. SHA-256, which v0.4 file
@@ -180,7 +189,7 @@ or `sources.json`, so the pod stays the same on every unit.
 | Location | Meaning | v0.4 terms |
 | --- | --- | --- |
 | `remote` | The graph refers to the Internet Archive file. No copy is on this unit | `state: linked`, `keep: none` |
-| `cache` | A temporary copy on this unit. It may be removed to free space | `keep: cache`, bytes present |
+| `cache` | A temporary copy on this unit. It may be removed to free space, after the owner is prompted | `keep: cache`, bytes present |
 | `local` | Explicitly added to local machine storage. Kept until the owner removes it | `keep: pinned`, bytes present |
 
 | Action | From | To |
@@ -189,11 +198,19 @@ or `sources.json`, so the pod stays the same on every unit.
 | Load to temporary cache | `remote` | `cache` |
 | Add to local storage | `remote` | `local` |
 | Keep a cached copy | `cache` | `local` |
-| Remove the cached copy, or evict it | `cache` | `remote` |
+| Remove the cached copy, or remove it in a cleanup cycle after the owner is prompted | `cache` | `remote` |
 | Remove the local copy (confirmed) | `local` | `remote` |
 
 Removing a copy does not remove the reference. A later load can place the item in the
 cache or in local storage again.
+
+**Cache and retention.** A space limit applies to the cache: a cached copy may be removed
+to free space. If the owner wants a copy kept, it must be saved explicitly, which makes it
+`local`. Cleanup cycles prompt the owner; they do not delete silently. The size of the
+space limit is not set here.
+
+**Where copies are stored.** Cached and local copies may live on the data partition or on
+an attached drive. An attached drive is preferred.
 
 A pod graph may be mixed: some items local or cached, others still only on the Internet
 Archive. Example:
@@ -214,16 +231,66 @@ The console shows the location of each item beside its title.
   a `linked` item whose folder is absent as expected is to be checked.
 - Existing v0.4 film, book and spoken-word pods are not changed.
 
-## 8. Open questions
+## 8. Decisions and open questions
+
+Decided in review:
+
+2. A comic volume uses item type `book` (section 3).
+4. A space limit applies to the cache, so a cached copy may be removed to free space. A
+   copy the owner wants kept must be saved explicitly, which makes it `local`. Cleanup
+   cycles prompt the owner; they do not delete silently (section 6). The size of the space
+   limit is not set.
+5. Cached and local copies may live on the data partition or on an attached drive. An
+   attached drive is preferred (section 6).
+6. A reference may name any or all of the original comic file and its derivatives (EPUB,
+   PDF and others). When an item is selected, one file is preferred for opening, by better
+   format and better app support (section 4).
+
+Still open:
 
 1. Should the source list be `_envelope/sources.json`, or part of the knowledge-graph
    payload once that format is chosen?
-2. Should a comic volume use item type `book`, or a new type in a later media schema?
+
+   Background. This draft puts the Internet Archive references in a new sidecar,
+   `_envelope/sources.json`: the Archive identifier and, for each volume, the remote file
+   name, size, MD5 and SHA-1. The alternative is to store those references in the
+   knowledge-graph payload. That payload format is not chosen; the
+   [pod format proposal](../pod-format.md), section 8, lists a SQLite file, JSON Lines of
+   nodes and edges, or RDF. A separate file can be specified now and read without a graph
+   reader. Putting the references in the graph avoids keeping the same facts in two
+   places, but waits on the graph format. A middle path is to keep `sources.json` as the
+   stored record and let a later graph payload include it or point to it. This is
+   background, not a decision.
+
 3. Where is the per-unit location record kept: the copy ledger, or a new local record?
-4. Is a cached copy removed only by the owner, or also by a space limit, and what is that
-   limit?
-5. Where do cached and local copies live: the data partition, or an attached drive?
-6. May a reference name a derivative (EPUB, PDF), or only the original comic file?
+
+   Background. The copy ledger is the existing append-only catalog file
+   `copies/copies.jsonl`, schema `media-archive.copy/v0.1`. Each line is an event about
+   one copy: the item, the library, and a state of `present`, `stale`, `removed` or
+   `failed`. A line may carry a remote reference such as `ia:<identifier>`. The current
+   state of a copy is the last line for that copy. The ledger records whether a copy is
+   present and in which library. It has no field for `remote`, `cache` or `local`, and it
+   rejects unknown fields (`additionalProperties: false`), so adding location there would
+   change that schema. Cache versus local is also a retention choice, temporary versus
+   explicitly kept, which those states do not express. The alternative is a new record,
+   kept on each unit, that stores only where each item's bytes are now. The published
+   `pod.yaml` stays the same on every unit either way. This is background, not a decision.
+
 7. Should the item's numbering prefix be the item order when prefixes repeat or are
-   missing? In the item metadata, prefixes `210` and `225` to `228` are each used
-   twice, and one file has no ` - ` separator after its number.
+   missing?
+
+   Examples from the Internet Archive metadata of `the-amazing-spider-man-comic-series`,
+   original comic files only, read on 2026-12-25:
+
+   | Case | Files |
+   | --- | --- |
+   | Prefix `210` used twice | `210 - Spider-Man - The Lost Hunt (2023).cbz`; `210 - The Amazing Spider-Man - The Complete Ben Reilly Epic Vol. 4 (2012).cbr` |
+   | Prefix `225` used twice | `225 - Spectacular Spider-Man V1 259.cbr`; `225 - Spider-Man - The Next Chapter v01 (2017).cbr` |
+   | Prefix `226` used twice | `226 - Marvel Knights Daredevil by Bendis, Jenkins, Gale & Mack - Unusual Suspects (2019).cbz`; `226 - Spectacular Spider-Man V1 260.cbr` |
+   | Prefix `227` used twice | `227 - Spectacular Spider-Man V1 261.cbr`; `227 - Spider-Man - The Next Chapter v02 (2017).cbr` |
+   | Prefix `228` used twice | `228 - Amazing Spider-Man 436 (1998).cbz`; `228 - Spider-Man - The Next Chapter v03 (2017).cbr` |
+   | No ` - ` after the number | `320 Amazing Spider-Man 529 (2006).cbz`, between `319 - Civil War - The Road to Civil War (2007).cbr` and `321 - Amazing Spider-Man 530 (2006).cbz` |
+   | Decimal prefixes | `142.5 - Amazing Spider-Man 378 (1993).cbr`; `264.5 - Peter Parker - Spider-Man 035 (2001).cbz`; `264.6 - Peter Parker - Spider-Man 037 (2002).cbz` |
+
+   The examples show that the prefix is not unique and is not always followed by ` - `.
+   They do not settle the ordering rule, so the question stays open.
