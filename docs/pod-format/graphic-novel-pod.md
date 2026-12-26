@@ -3,9 +3,9 @@
 ---
 id: TB-POD-GN
 title: Graphic-novel pod example
-version: 0.2
+version: 0.3
 status: Draft
-date: 2026-12-25
+date: 2026-12-26
 parent: TB-POD
 children: []
 related: [TB-REQ-PROD, TB-DOCS]
@@ -15,7 +15,7 @@ related: [TB-REQ-PROD, TB-DOCS]
 
 | ID | Version | Status | Date |
 | --- | --- | --- | --- |
-| TB-POD-GN | 0.2 | Draft | 2026-12-25 |
+| TB-POD-GN | 0.3 | Draft | 2026-12-26 |
 
 Parent: [Pod format extension (proposal)](../pod-format.md) (TB-POD).
 
@@ -54,8 +54,8 @@ Item page: `https://archive.org/details/the-amazing-spider-man-comic-series`
 | --- | --- | --- |
 | `pod.yaml`, `media-archive.pod/v0.4` | Existing schema. Unchanged. The series uses it as a media pod | Exists |
 | `_envelope/pod.json` | Proposed envelope ([pod format](../pod-format.md), section 3) | Proposed |
-| `_envelope/sources.json` | Proposed list of remote sources and files for the items | Proposed, new in this draft |
-| Location record | Proposed per-unit state: where each item's bytes are now | Proposed, new in this draft |
+| `_envelope/sources.json` | Proposed stored list of remote sources and files for the items. A later knowledge-graph payload includes these references or points to this file | Proposed, new in this draft |
+| Location record | Proposed new per-unit record, separate from the copy ledger: where each item's bytes are now | Proposed, new in this draft |
 | This series and its volumes | Example only. Not a schema | Example |
 
 ## 3. Series as a pod, volumes as items
@@ -78,8 +78,8 @@ The Amazing Spider-Man (Comic Series)/
 - `mediatypes: [image]`.
 - `ids.archive_org: the-amazing-spider-man-comic-series`.
 - Each volume is an entry in `items` with `type: book`, `mediatype: image`, a `seq`
-  from the item's file numbering, and `path` naming the folder the volume occupies when
-  its bytes are held.
+  giving its position in the order below, and `path` naming the folder the volume occupies
+  when its bytes are held.
 - A volume with no local bytes has `state: linked` and `keep: none`. The current
   read-only reader already shows `linked` as *available from archive.org* and does not
   treat it as missing.
@@ -90,6 +90,14 @@ get its own record in a later media schema; until then its file list and remote 
 are in `sources.json`.
 
 Decided: a comic volume uses item type `book`.
+
+**Order (proposed).** The leading number of the original filename is the item order. It is
+read even when ` - ` is missing, and it may be a decimal. `320 Amazing Spider-Man 529
+(2006).cbz` therefore has the number 320. Sort by that number, then by filename when the
+number repeats, and write the resulting position, starting at 1, as `seq`. In v0.4, `seq` is
+an integer with a minimum of 1, so a decimal such as 142.5 is not stored in `seq`. Items with
+repeated prefixes stay adjacent. The filename is only the tie-break; it does not claim a
+story order. Examples are in section 8.
 
 Example `pod.yaml` (the `pod_id` is a placeholder):
 
@@ -123,7 +131,9 @@ their remote sources and their locations are graph data about the pod.
 ## 4. Internet Archive as a referenced source
 
 The knowledge tree points at the remote item and its files. It does not require the bytes
-to be local. Proposed `_envelope/sources.json`, one entry per item:
+to be local. The proposed stored source list is `_envelope/sources.json`, one entry per item.
+A later knowledge-graph payload includes those references or points to `sources.json`; it
+does not keep a second independent copy.
 
 ```json
 {
@@ -183,8 +193,10 @@ the owner to confirm. Nothing is fetched in the background.
 
 ## 6. Location per item
 
-Location is recorded per item, per unit. It is not written into the published `pod.yaml`
-or `sources.json`, so the pod stays the same on every unit.
+Location is recorded per item, per unit, in a proposed new per-unit location record. That
+record stores only where each item's bytes are now. The existing copy ledger,
+`copies/copies.jsonl`, can still record copy events. Location is not written into the
+published `pod.yaml` or `sources.json`, so the pod stays the same on every unit.
 
 | Location | Meaning | v0.4 terms |
 | --- | --- | --- |
@@ -246,38 +258,40 @@ Decided in review:
    PDF and others). When an item is selected, one file is preferred for opening, by better
    format and better app support (section 4).
 
-Still open:
+Proposed decisions, chosen on request to proceed with this draft. They are not approvals,
+and this document remains a draft:
 
-- **1.** Should the source list be `_envelope/sources.json`, or part of the knowledge-graph
-   payload once that format is chosen?
+- **1.** Keep `_envelope/sources.json` as the stored source list. A later knowledge-graph
+   payload includes those references or points to `sources.json`; it does not keep a second
+   independent copy (sections 2 and 4).
 
-   Background. This draft puts the Internet Archive references in a new sidecar,
-   `_envelope/sources.json`: the Archive identifier and, for each volume, the remote file
-   name, size, MD5 and SHA-1. The alternative is to store those references in the
-   knowledge-graph payload. That payload format is not chosen; the
+   Rationale. The knowledge-graph payload format is not chosen; the
    [pod format proposal](../pod-format.md), section 8, lists a SQLite file, JSON Lines of
-   nodes and edges, or RDF. A separate file can be specified now and read without a graph
-   reader. Putting the references in the graph avoids keeping the same facts in two
-   places, but waits on the graph format. A middle path is to keep `sources.json` as the
-   stored record and let a later graph payload include it or point to it. This is
-   background, not a decision.
+   nodes and edges, or RDF. Putting the source list only in the graph would block this
+   example. A separate file can be specified now and read without a graph reader. Pointing
+   the later graph at that file avoids two places for the same facts.
 
-- **3.** Where is the per-unit location record kept: the copy ledger, or a new local record?
+- **3.** Store location in a new per-unit location record, not in the copy ledger. The record
+   stores only where each item's bytes are now (section 6).
 
-   Background. The copy ledger is the existing append-only catalog file
-   `copies/copies.jsonl`, schema `media-archive.copy/v0.1`. Each line is an event about
-   one copy: the item, the library, and a state of `present`, `stale`, `removed` or
-   `failed`. A line may carry a remote reference such as `ia:<identifier>`. The current
-   state of a copy is the last line for that copy. The ledger records whether a copy is
-   present and in which library. It has no field for `remote`, `cache` or `local`, and it
-   rejects unknown fields (`additionalProperties: false`), so adding location there would
-   change that schema. Cache versus local is also a retention choice, temporary versus
-   explicitly kept, which those states do not express. The alternative is a new record,
-   kept on each unit, that stores only where each item's bytes are now. The published
-   `pod.yaml` stays the same on every unit either way. This is background, not a decision.
+   Rationale. The copy ledger `copies/copies.jsonl`, schema `media-archive.copy/v0.1`, is
+   append-only copy history. Its states are `present`, `stale`, `removed` and `failed`. It
+   has no field for `remote`, `cache` or `local`, and it rejects unknown fields
+   (`additionalProperties: false`), so adding location would change that schema and mix
+   retention choice into copy history. Cache versus local is retention: temporary versus
+   explicitly kept. The ledger can still record copy events. The published `pod.yaml` stays
+   the same on every unit.
 
-- **7.** Should the item's numbering prefix be the item order when prefixes repeat or are
-   missing?
+- **7.** The leading number of the filename is the item order. Read that number even when
+   ` - ` is missing, and allow a decimal prefix. Sort by the leading number, then by filename
+   when the number repeats, and write the resulting position as integer `seq` (section 3).
+   Repeated prefixes stay adjacent; the filename is the tie-break, not a claim about story
+   order.
+
+   Rationale. The prefix is the series order the Archive filenames already carry, including
+   inserts such as 142.5. It is not unique, so it cannot be the item key, and it cannot be
+   copied into `seq` when it is decimal, because v0.4 `seq` is an integer with a minimum
+   of 1. The filename tie-break is stable and does not invent an editorial order.
 
    Examples from the Internet Archive metadata of `the-amazing-spider-man-comic-series`,
    original comic files only, read on 2026-12-25:
@@ -292,5 +306,8 @@ Still open:
    | No ` - ` after the number | `320 Amazing Spider-Man 529 (2006).cbz`, between `319 - Civil War - The Road to Civil War (2007).cbr` and `321 - Amazing Spider-Man 530 (2006).cbz` |
    | Decimal prefixes | `142.5 - Amazing Spider-Man 378 (1993).cbr`; `264.5 - Peter Parker - Spider-Man 035 (2001).cbz`; `264.6 - Peter Parker - Spider-Man 037 (2002).cbz` |
 
-   The examples show that the prefix is not unique and is not always followed by ` - `.
-   They do not settle the ordering rule, so the question stays open.
+   In each repeated pair, the first file listed comes first by filename.
+   `320 Amazing Spider-Man 529 (2006).cbz` yields 320, between 319 and 321. The file with
+   prefix 142.5 comes after 142 and before 143.
+
+No questions remain open in this document. Nothing here is implemented.
