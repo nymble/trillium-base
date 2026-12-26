@@ -3,11 +3,11 @@
 ---
 id: TB-POD
 title: Pod format extension (proposal)
-version: 0.2
+version: 0.3
 status: Draft
-date: 2026-12-24
+date: 2026-12-25
 parent: TB-REQ
-children: []
+children: [TB-POD-GN]
 related: [TB-VISION]
 ---
 
@@ -15,7 +15,7 @@ related: [TB-VISION]
 
 | ID | Version | Status | Date |
 | --- | --- | --- | --- |
-| TB-POD | 0.2 | Draft | 2026-12-24 |
+| TB-POD | 0.3 | Draft | 2026-12-25 |
 
 This is a proposal. **Nothing here is implemented.** It extends the lean
 media pod schema v0.4 so that a pod can be a media collection, an application or a knowledge
@@ -35,6 +35,9 @@ Schemas for this proposal, JSON Schema draft 2020-12:
 
 The v0.4 media schemas (`media-archive.pod/v0.4` and `media-archive.movie/v0.4`) are kept by
 the media archive and are **not changed** by this proposal.
+
+Child: [Graphic-novel pod example](pod-format/graphic-novel-pod.md) (TB-POD-GN), a draft test
+case for a pod that refers to the Internet Archive and is loaded in part.
 
 ## 1. Starting point: media pod schema v0.4
 
