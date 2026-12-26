@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pod-envelope.v0.1.schema.json",
+  "title": "trillium-base.pod-envelope/v0.1",
+  "description": "Proposal: common pod envelope (_envelope/pod.json) extending media pod schema v0.4 to media, app and knowledge-graph pods. Sidecar only: pod.yaml and item.yaml stay unchanged v0.4. Unknown fields are ignored so later versions stay readable. See docs/pod-format.md.",
+  "type": "object",
+  "required": [
+    "schema",
+    "pod_id",
+    "id",
+    "title",
+    "kind",
+    "version"
+  ],
+  "properties": {
+    "schema": {
+      "const": "trillium-base.pod-envelope/v0.1"
+    },
+    "pod_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "pod type: media, app, knowledge-graph; other values are reserved for future kinds and shown as unknown"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "record": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+      "description": "the kind's own record file, e.g. pod.yaml for media"
+    },
+    "record_schema": {
+      "type": "string",
+      "description": "schema id of the record, e.g. media-archive.pod/v0.4"
+    },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "string",
+          "description": "base version range"
+        },
+        "arch": {
+          "enum": [
+            "aarch64-linux"
+          ]
+        }
+      }
+    },
+    "publisher": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "key_id": {
+          "type": "string",
+          "pattern": "^[0-9A-F]{16}$",
+          "description": "minisign key id"
+        }
+      }
+    },
+    "license": {
+      "type": "string",
+      "description": "SPDX expression"
+    },
+    "integrity": {
+      "type": "object",
+      "properties": {
+        "manifest": {
+          "const": "_envelope/manifest.json"
+        },
+        "signature": {
+          "const": "_envelope/manifest.json.minisig"
+        },
+        "algorithm": {
+          "const": "minisign-ed25519"
+        },
+        "hash": {
+          "const": "sha256"
+        }
+      }
+    },
+    "sbom": {
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+          "description": "path relative to the pod folder; forward slashes, no leading slash, no '..'"
+        },
+        "format": {
+          "enum": [
+            "CycloneDX",
+            "SPDX"
+          ]
+        }
+      }
+    },
+    "vulnerabilities": {
+      "type": "object",
+      "properties": {
+        "vex": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+          "description": "path relative to the pod folder; forward slashes, no leading slash, no '..'"
+        },
+        "format": {
+          "enum": [
+            "OpenVEX"
+          ]
+        },
+        "checked": {
+          "type": "string",
+          "description": "date of the last scan"
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "enum": [
+            "none",
+            "localhost",
+            "lan",
+            "outbound"
+          ],
+          "default": "none"
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "realtime": {
+          "enum": [
+            "none",
+            "soft",
+            "rt"
+          ]
+        },
+        "storage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "access"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              }
+            }
+          }
+        },
+        "radio_transmit": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "trust": {
+      "type": "object",
+      "properties": {
+        "tier": {
+          "enum": [
+            "T0",
+            "T1",
+            "T2",
+            "T3"
+          ]
+        },
+        "sandbox": {
+          "enum": [
+            "none",
+            "basic",
+            "strict"
+          ]
+        }
+      }
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "runtime": {
+          "enum": [
+            "native",
+            "deb",
+            "python",
+            "other"
+          ]
+        },
+        "entrypoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "command"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "command": {
+                "type": "string",
+                "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+                "description": "path relative to the pod folder; forward slashes, no leading slash, no '..'"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "service": {
+          "type": "object",
+          "properties": {
+            "unit": {
+              "type": "string"
+            },
+            "scope": {
+              "enum": [
+                "user",
+                "system"
+              ]
+            }
+          }
+        },
+        "console": {
+          "type": "object",
+          "properties": {
+            "manifest": {
+              "type": "string",
+              "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+              "description": "path relative to the pod folder; forward slashes, no leading slash, no '..'"
+            },
+            "app_id": {
+              "type": "string"
+            },
+            "nav_label": {
+              "type": "string"
+            },
+            "settings_schema": {
+              "type": "string",
+              "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+              "description": "path relative to the pod folder; forward slashes, no leading slash, no '..'"
+            }
+          }
+        },
+        "update": {
+          "type": "object",
+          "properties": {
+            "channel": {
+              "enum": [
+                "stable",
+                "beta"
+              ]
+            },
+            "keep_previous": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        "rollback": {
+          "type": "object",
+          "properties": {
+            "automatic_on_failed_health": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "graph": {
+      "type": "object",
+      "properties": {
+        "payload": {
+          "type": "object",
+          "required": [
+            "path",
+            "format"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*/$)[^\\\\\\r\\n]+$",
+              "description": "path relative to the pod folder; forward slashes, no leading slash, no '..'"
+            },
+            "format": {
+              "type": "string",
+              "description": "payload format name; not yet decided (proposal)"
+            }
+          },
+          "description": "proposed; the graph exchange format is an open question"
+        },
+        "schema_ref": {
+          "type": "string",
+          "description": "path inside the pod or schema id describing the payload"
+        },
+        "maintenance": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "snapshot",
+                "rebuildable",
+                "incremental"
+              ]
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "updated": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

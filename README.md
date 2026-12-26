@@ -1,8 +1,35 @@
+---
+id: TB-README
+title: Trillium Base
+version: 0.2
+status: Draft
+date: 2026-12-24
+parent: null
+children: []
+related: [TB-VISION, TB-REQ, TB-INDEX]
+---
+
 # Trillium Base
 
-**An open, real-time, secure Linux distribution for the Raspberry Pi 5, built for audiophile and professional audio and growing into a home knowledge appliance.**
+| ID | Version | Status | Date |
+| --- | --- | --- | --- |
+| TB-README | 0.2 | Draft | 2026-12-24 |
 
-Trillium Base is an open design: the operating system, the services and the reference hardware are all published, and every build can be traced back to its sources. It is part of the Trillium family (an Ambient Lab project). A unit runs a tuned PREEMPT_RT kernel, a low-latency PipeWire audio graph and **Trillium Synth**, and is controlled from **Trillium Console** in a web browser (a native Mac app comes later).
+**A secure, real-time, open Linux distribution for the Raspberry Pi 5, operated by people and AI agents. Audio is the current application.**
+
+| Group | Feature | Status |
+| --- | --- | --- |
+| Real time | PREEMPT_RT kernel, CPU 3 isolated for audio, measured scheduling latency under 100 µs under load | Today |
+| Secure pairing | One-time QR code, short-lived and single use | Today |
+| Secure updates | Signed application updates, with automatic rollback, offered by the console | Today |
+| Installation and maintenance | Five-step SD install; pairing, libraries, drives and updates from the web console | Today |
+| Recovery | Update rollback, the `/recovery` safe-mode page and an SD rescue card | Today |
+| Fast boot | 10.8 s to the graphical target recorded; further boot speedups drafted | Today / Planned |
+| A/B boot | Two system slots with a trial start and automatic fallback | Planned |
+
+The full feature list is in [VISION.md](./VISION.md#features); the top-level requirements are in [docs/requirements.md](./docs/requirements.md).
+
+Trillium Base is an open design: the operating system, the services and the reference hardware are all published, and every build can be traced back to its sources. It is part of the Trillium family (an Ambient Lab project). Applications, media collections and knowledge graphs are meant to arrive as **pods**: self-describing bundles, signed in the proposed format, that are installed and updated like applications. The direction and goals are in [VISION.md](./VISION.md); the security claims, evidence and gaps are on the [security assurance site](https://nymble.github.io/trillium-base/topics/security-assurance/). A unit runs a tuned PREEMPT_RT kernel, a low-latency PipeWire audio graph and **Trillium Synth**, and is controlled from **Trillium Console** in a web browser (a native Mac app comes later).
 
 > **Status: beta (0.4.0-beta.8).** Signed application updates are live and the SD image recipe is in the tree. This page says which features exist today and which are planned; the full plan is in [docs/roadmap-base.md](./docs/roadmap-base.md).
 
@@ -16,7 +43,7 @@ Trillium Base is a distribution, not a one-off build. It aims to be:
 4. **Open.** Published software and hardware designs, and a repository meant to be read by people and future AI agents alike. Decisions, measurements and post-mortems are kept here.
 5. **Robust.** A/B boot and authenticated updates you can roll back, a clear upgrade path, and documentation that a beta tester can follow from a blank card.
 
-The first domain is **audio**: audiophile playback and professional-grade, low-latency signal paths. The same base then carries application modules for audio processing, patching and routing, music libraries, control, and local data pipelines. The longer-term aim is a **knowledge management appliance that starts in the home**: your media and knowledge kept locally, under your own keys.
+The first domain is **audio**: audiophile playback and measured, low-latency signal paths. The same base then carries application modules for audio processing, patching and routing, music libraries, control, and local data pipelines.
 
 ## What works today
 
