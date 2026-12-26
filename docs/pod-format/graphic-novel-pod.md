@@ -235,20 +235,20 @@ The console shows the location of each item beside its title.
 
 Decided in review:
 
-2. A comic volume uses item type `book` (section 3).
-4. A space limit applies to the cache, so a cached copy may be removed to free space. A
+- **2.** A comic volume uses item type `book` (section 3).
+- **4.** A space limit applies to the cache, so a cached copy may be removed to free space. A
    copy the owner wants kept must be saved explicitly, which makes it `local`. Cleanup
    cycles prompt the owner; they do not delete silently (section 6). The size of the space
    limit is not set.
-5. Cached and local copies may live on the data partition or on an attached drive. An
+- **5.** Cached and local copies may live on the data partition or on an attached drive. An
    attached drive is preferred (section 6).
-6. A reference may name any or all of the original comic file and its derivatives (EPUB,
+- **6.** A reference may name any or all of the original comic file and its derivatives (EPUB,
    PDF and others). When an item is selected, one file is preferred for opening, by better
    format and better app support (section 4).
 
 Still open:
 
-1. Should the source list be `_envelope/sources.json`, or part of the knowledge-graph
+- **1.** Should the source list be `_envelope/sources.json`, or part of the knowledge-graph
    payload once that format is chosen?
 
    Background. This draft puts the Internet Archive references in a new sidecar,
@@ -262,7 +262,7 @@ Still open:
    stored record and let a later graph payload include it or point to it. This is
    background, not a decision.
 
-3. Where is the per-unit location record kept: the copy ledger, or a new local record?
+- **3.** Where is the per-unit location record kept: the copy ledger, or a new local record?
 
    Background. The copy ledger is the existing append-only catalog file
    `copies/copies.jsonl`, schema `media-archive.copy/v0.1`. Each line is an event about
@@ -276,7 +276,7 @@ Still open:
    kept on each unit, that stores only where each item's bytes are now. The published
    `pod.yaml` stays the same on every unit either way. This is background, not a decision.
 
-7. Should the item's numbering prefix be the item order when prefixes repeat or are
+- **7.** Should the item's numbering prefix be the item order when prefixes repeat or are
    missing?
 
    Examples from the Internet Archive metadata of `the-amazing-spider-man-comic-series`,
