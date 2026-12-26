@@ -1,6 +1,21 @@
 <!-- Copyright (C) 2026 Paul Lambert -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
+---
+id: TB-INDEX
+title: Documentation index
+version: 0.2
+status: Draft
+date: 2026-12-24
+parent: null
+children: []
+related: [TB-VISION, TB-REQ, TB-DOCS]
+---
+
 # Documentation index
+
+| ID | Version | Status | Date |
+| --- | --- | --- | --- |
+| TB-INDEX | 0.2 | Draft | 2026-12-24 |
 
 Every document in this repository, for a new agent or contributor. Start with the
 [architecture and goals](architecture/README.md) (including the
@@ -17,6 +32,11 @@ play, recordings of what is playing): [player-fixes-pl32.md](player-fixes-pl32.m
 | [NETWORK.md](NETWORK.md) | Every outbound network call: where, what, why, switch and default |
 | [architecture/multi-unit-hub.md](architecture/multi-unit-hub.md) | Multi-unit plan: leaf, hub and grandmaster, AES67 and PTP, per-zone delay, backup |
 | [roadmap-base.md](roadmap-base.md) | Trillium Base roadmap: hardware, kernel, release tooling |
+| [../VISION.md](../VISION.md) | Vision (TB-VISION, Draft): a secure, real-time, open Linux distribution for the Raspberry Pi 5; feature tables; pods; platform goals |
+| [requirements.md](requirements.md) | Top-level requirements (TB-REQ, Draft): product, platform, security, usability, real time and reliability |
+| [requirements/](requirements/) | Requirement category documents (Draft placeholders): [product](requirements/product.md), [platform](requirements/platform.md), [security](requirements/security.md), [usability](requirements/usability.md), [real time](requirements/real-time.md) |
+| [documentation.md](documentation.md) | Documentation structure (TB-DOCS, Draft): knowledge-graph annotation, document headers, iterative approval, levels, length limits and rules |
+| [pod-format.md](pod-format.md) | Pod format extension (proposal): common envelope, signed manifest, SBOM, permissions, app and knowledge-graph pods; schemas in [schemas/](schemas/) |
 | [zpod-convergence.md](zpod-convergence.md) | ZPOD reuse and proposed API changes |
 | [robustness.md](robustness.md) | Robustness review |
 | [playback-architecture.md](playback-architecture.md) | Playback architecture: one owner per destination (Music and Spoken handoff) |

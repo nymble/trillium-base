@@ -58,6 +58,7 @@ reference build; no boards or kits are sold with v0.
 | Bluetooth off by default | v0 | BLE MIDI advertising only on request (time-boxed) |
 | Open hardware files (CERN-OHL-S) | after v0 | BOM, DIN MIDI board, front panel, enclosure under `hardware/` |
 | Full mixer, effects, second oscillator | later | See `docs/console.md` |
+| iPhone app console | later | Management client of the same console API |
 
 ## Starting point
 
