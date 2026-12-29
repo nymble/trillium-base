@@ -28,6 +28,11 @@ use zpod_mpd::Client;
 #[path = "muslib.rs"]
 mod muslib;
 
+/// Whether a library job (copy, verify, uncache, pin, unpin) is queued or running.
+pub(crate) fn library_jobs_running() -> bool {
+    muslib::copy_jobs_running()
+}
+
 use crate::state::App;
 
 pub const DEFAULT_VOLUME: u8 = 40;

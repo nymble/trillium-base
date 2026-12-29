@@ -857,6 +857,16 @@ fn jobs() -> &'static Jobs {
     })
 }
 
+/// Whether a library job (copy, verify, uncache, pin, unpin) is queued or running.
+pub(crate) fn copy_jobs_running() -> bool {
+    jobs()
+        .items
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|(j, _)| j.state == "queued" || j.state == "running")
+}
+
 fn jobs_list() -> Value {
     let g = jobs().items.lock().unwrap();
     json!(g.iter().map(|(j, _)| j).cloned().collect::<Vec<_>>())

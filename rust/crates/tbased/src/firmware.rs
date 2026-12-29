@@ -159,6 +159,10 @@ fn job_running() -> bool {
     JOB.lock().unwrap().as_ref().is_some_and(|j| j.running)
 }
 
+/// Whether a firmware update or restore is writing a board's flash now.
+pub(crate) fn job_is_running() -> bool {
+    job_running()
+}
 // ------------------------------------------------------------------ views
 
 /// Everything the Firmware page shows. Reads only (HELLO comes from the manager's cache).

@@ -315,7 +315,7 @@ fn simple(prog: &str, args: &[&str], timeout: u64) -> Value {
 pub fn dispatch(peer: &Peer, env: &Envelope) -> Value {
     match &env.request {
         Request::Ping => {
-            json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "peer_uid": peer.uid })
+            json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "peer_uid": peer.uid, "features": [crate::FEATURE_POWER] })
         }
         Request::Storage { cmd } => {
             // The helper acts on any connected filesystem; the daemon keeps it off the system's.
@@ -366,6 +366,12 @@ pub fn dispatch(peer: &Peer, env: &Envelope) -> Value {
         ),
         Request::Uf2Mount { device, write } => uf2_mount(peer, device, *write),
         Request::Uf2Unmount { dir, lazy } => uf2_unmount(peer, dir, *lazy),
+        Request::Power { action } => {
+            // Flush cached writes first; systemd syncs again while shutting down.
+            // SAFETY: sync(2) takes no arguments and cannot fail.
+            unsafe { libc::sync() };
+            simple("/usr/bin/systemctl", action.systemctl_args(), 30)
+        }
     }
 }
 

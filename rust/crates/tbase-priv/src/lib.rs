@@ -74,7 +74,34 @@ pub enum Request {
     Uf2Mount { device: String, write: bool },
     /// Unmount a directory that Uf2Mount returned.
     Uf2Unmount { dir: String, lazy: bool },
+    /// Restart or shut down the unit (console Settings > Unit). The action is a closed
+    /// enum, so only "systemctl --no-block reboot" or "systemctl --no-block poweroff" can
+    /// ever run. The console checks for running updates, firmware flashes and drive work
+    /// before it asks.
+    Power { action: PowerAction },
 }
+
+/// The only two power actions the helper accepts.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerAction {
+    Reboot,
+    Poweroff,
+}
+
+impl PowerAction {
+    /// Fixed systemctl arguments: queue the job and return, so the reply reaches the console.
+    pub fn systemctl_args(self) -> &'static [&'static str] {
+        match self {
+            PowerAction::Reboot => &["--no-block", "reboot"],
+            PowerAction::Poweroff => &["--no-block", "poweroff"],
+        }
+    }
+}
+
+/// Name of the power feature in the Ping reply's "features" list. A helper without it
+/// predates console restart and shut down.
+pub const FEATURE_POWER: &str = "power";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -297,7 +324,9 @@ impl Request {
     pub fn validate(&self, has_secret: bool) -> Result<(), String> {
         let bad = |what: &str| Err(format!("invalid {what}"));
         match self {
-            Request::Ping | Request::EeeShow | Request::EeeSet { .. } => Ok(()),
+            Request::Ping | Request::EeeShow | Request::EeeSet { .. } | Request::Power { .. } => {
+                Ok(())
+            }
             Request::Unit { unit, action } => {
                 if unit_allowed(unit, *action) {
                     Ok(())

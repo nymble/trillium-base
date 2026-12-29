@@ -5,6 +5,8 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+- **Restart and shut down the unit from the console.** Settings → Unit and `/recovery` have **Restart** and **Shut down**, with confirmation. New: `GET /api/v1/system/power`, `POST /api/v1/system/power/restart`, `POST /api/v1/system/power/shutdown`. Both need `{"confirm": true}`, are refused while an update, firmware update, drive operation, drive test or library copy runs, and refuse a duplicate. The reply comes first; then audio fades out, the disks are synced and tbase-privd runs only `reboot` or `poweroff`. tbase-privd comes from the OS image, so units whose helper predates this show the controls as unavailable with the reason until the helper is updated. Not tested on a unit.
+
 ## 0.4.0-beta.8 (2026-12-21)
 
 - **Console-wide update prompt:** when a newer signed release is available, a slim dismissible banner now appears across every console view with one-click Install, a jump to Settings > Updates, and per-version dismissal.

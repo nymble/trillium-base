@@ -24,7 +24,7 @@ use tokio::sync::Notify;
 use crate::state::App;
 
 pub const ENDPOINTS: &[(&str, &str, &str)] = &[
-    ("GET", "/recovery", "Safe-mode page (no token needed to load; every action asks for it). Works without app.js"),
+    ("GET", "/recovery", "Safe-mode page (no token needed to load; every action asks for it). Works without app.js. Also offers Restart and Shut down for the whole unit (POST /api/v1/system/power/restart and /shutdown)"),
     ("POST", "/api/v1/recovery/reset/{feature}", "Soft reset one feature: enrollment | eq | scans | drivetest. No reboot, no volume change"),
     ("POST", "/api/v1/recovery/restart", "Exit tbased cleanly so systemd restarts it (refused when not run by systemd)"),
     ("POST", "/api/v1/recovery/rollback", "Swap tbased.prev in for tbased atomically, then restart (refused when .prev is missing or unusable)"),

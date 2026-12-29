@@ -395,6 +395,14 @@ async fn confirm(Json(b): Json<ConfirmBody>) -> super::R {
     Ok(Json(run.view(secs())))
 }
 
+/// Whether a drive test is running (started and not yet finished).
+pub(crate) fn is_running() -> bool {
+    RUN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|r| !r.finished())
+}
+
 /// Recovery soft reset: stop a running drive test the same way the Abort button does.
 /// Idle or finished is not an error here; the result says what was found.
 pub fn abort_running(reason: &str) -> Value {

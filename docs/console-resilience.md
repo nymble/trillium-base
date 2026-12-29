@@ -89,6 +89,8 @@ browser's pairing (or asks for it) and every action asks for confirmation:
 | Stop scans and drive tests | `POST /api/v1/recovery/reset/scans`, `.../drivetest` |
 | Restart console service | `POST /api/v1/recovery/restart`: graceful shutdown (fade-out), exit 75, systemd starts it again (`RestartForceExitStatus=75`). Refused when not run by systemd |
 | Roll back to `.prev` | `POST /api/v1/recovery/rollback`: checks `~/.local/bin/tbased.prev` exists, is executable and supports notify; swaps it in atomically (the old build becomes `.prev`, so a second rollback rolls forward), then restarts. Refused cleanly otherwise |
+| Restart (the whole unit) | `POST /api/v1/system/power/restart` `{"confirm": true}`: stops audio cleanly, syncs, then restarts the unit through tbase-privd. The page waits for the console to come back |
+| Shut down (the whole unit) | `POST /api/v1/system/power/shutdown` `{"confirm": true}`: same steps, then powers the unit off. To use it again, switch its power on |
 
 ### OS-level fallback
 
@@ -102,7 +104,8 @@ lands, `install-and-first-boot.md` and `sd-lifecycle.md`.
 2. Feature stuck → its soft reset (Settings or `/recovery`).
 3. Console unresponsive → wait 30 s (watchdog), or `/recovery` → **Restart console service**.
 4. Bad build → `/recovery` → **Roll back**.
-5. Will not boot → other A/B slot, then the SD rescue card.
+5. Still stuck → `/recovery` → **Restart** (the whole unit).
+6. Will not boot → other A/B slot, then the SD rescue card.
 
 ## For agents changing the console
 
@@ -118,3 +121,20 @@ lands, `install-and-first-boot.md` and `sd-lifecycle.md`.
 - Enrollment reset clears files by name; once the shared enrollment state machine lands
   (setup-code fix), the reset should call it instead.
 - Watchdog activation on the lab unit waits for the next planned deploy.
+
+## Restart and shut down the unit
+
+Settings → Unit and the end of `/recovery` have **Restart** and **Shut down** for the whole
+unit. They are separate from the soft resets and from **Restart console service**, which only
+restart tbased. Both ask for confirmation and send `{"confirm": true}`. They are refused
+while a software update, a firmware update, a drive check, repair or other drive operation, a
+drive test or a library copy is running, and a second request is refused while one is pending.
+The reply is sent first; then audio fades out, a recording is closed, the disks are synced and
+tbase-privd runs `systemctl --no-block reboot` or `poweroff`. No volume or level changes.
+
+tbase-privd is root-owned and is installed by the OS image or `tbase-privd provision`, not by
+an app-only release. `GET /api/v1/system/power` reports `supported: false` with the reason
+when the helper is missing or predates this feature, and the console shows that reason with the
+buttons disabled. A console started by hand (not by systemd, or not on a Trillium Base image)
+also reports the controls as disabled, so a development copy cannot power off its host.
+Not tested on a unit.
