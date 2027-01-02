@@ -38,6 +38,7 @@ mod net;
 mod paths;
 mod playback;
 mod pods;
+mod power;
 mod privops;
 mod pwgraph;
 mod radio;
@@ -262,6 +263,9 @@ async fn main() {
         midi_sources(&a);
         return;
     }
+    // Restart and shut down from the console act only when systemd runs this process on a
+    // Trillium Base image; a copy started by hand can never power off its host.
+    power::guard_manual_starts();
     let paths = Paths::new(a.config.clone());
     // A graph rate forced by an earlier run (bit-perfect music) goes back to 48 kHz first.
     if !a.null_audio {

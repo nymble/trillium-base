@@ -299,6 +299,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::playback::routes())
         .merge(crate::fabric::routes())
         .merge(crate::recovery::routes())
+        .merge(crate::power::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let guard = Arc::new(crate::security::Guard::new(&app.hostname));
     Router::new()
@@ -606,6 +607,7 @@ async fn endpoints() -> Json<Value> {
             .chain(crate::playback::ENDPOINTS)
             .chain(crate::fabric::ENDPOINTS)
             .chain(crate::recovery::ENDPOINTS)
+            .chain(crate::power::ENDPOINTS)
             .map(|(m, p, d)| json!({ "method": m, "path": p, "what": d }))
             .collect(),
     ))

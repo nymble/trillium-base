@@ -249,3 +249,37 @@ fn audit_text_is_clipped() {
     let c = crate::server::clip_for_test(&long);
     assert!(c.len() < 600 && c.ends_with("[clipped]"));
 }
+
+#[test]
+fn power_actions_are_a_closed_allow_list() {
+    assert_eq!(
+        PowerAction::Reboot.systemctl_args(),
+        &["--no-block", "reboot"]
+    );
+    assert_eq!(
+        PowerAction::Poweroff.systemctl_args(),
+        &["--no-block", "poweroff"]
+    );
+    let r: Request = serde_json::from_str(r#"{"op":"power","action":"reboot"}"#).unwrap();
+    assert_eq!(
+        r,
+        Request::Power {
+            action: PowerAction::Reboot
+        }
+    );
+    assert!(r.validate(false).is_ok());
+    let r: Request = serde_json::from_str(r#"{"op":"power","action":"poweroff"}"#).unwrap();
+    assert!(r.validate(false).is_ok());
+    for bad in [
+        r#"{"op":"power","action":"halt"}"#,
+        r#"{"op":"power","action":"reboot --force"}"#,
+        r#"{"op":"power","action":"kexec"}"#,
+        r#"{"op":"power"}"#,
+        r#"{"op":"power","action":"reboot; poweroff"}"#,
+    ] {
+        assert!(
+            serde_json::from_str::<Request>(bad).is_err(),
+            "{bad} must not parse"
+        );
+    }
+}

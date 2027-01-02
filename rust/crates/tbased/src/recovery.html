@@ -29,7 +29,7 @@
 <body>
 <main>
   <h1>Trillium Base recovery</h1>
-  <p>Safe mode for the console. Each action asks before it runs and needs the console token. None of them reboots the unit or changes a volume.</p>
+  <p>Safe mode for the console. Each action asks before it runs and needs the console token. The actions above "Restart" and "Shut down" restart only the console service or reset one feature; none of them changes a volume. The last two, "Restart" and "Shut down", act on the whole unit.</p>
 
   <div class="card">
     <label for="tok"><b>Console token</b><small>Filled in from this browser if it is already paired. On the unit: <code>tbasectl pair</code>.</small></label>
@@ -43,6 +43,9 @@
   <div class="card row"><div class="grow"><b>Restart console service</b><small>Stops tbased cleanly; systemd starts it again in a few seconds. The synth goes quiet briefly.</small></div><button data-act="restart" class="warn">Restart</button></div>
   <div class="card row"><div class="grow"><b>Roll back to the previous build</b><small>Swaps in tbased.prev and restarts. Refused if there is no usable previous build.</small></div><button data-act="rollback" class="warn">Roll back</button></div>
 
+  <div class="card row"><div class="grow"><b>Restart</b><small>Restarts the whole unit. It comes back by itself. Refused while an update, firmware update or drive work is running.</small></div><button data-act="unit-restart" class="warn">Restart</button></div>
+  <div class="card row"><div class="grow"><b>Shut down</b><small>Shuts down the whole unit. To use it again, switch its power on. Same refusals as Restart.</small></div><button data-act="unit-shutdown" class="warn">Shut down</button></div>
+
   <pre id="out" role="status" aria-live="polite">Ready.</pre>
   <p><a href="/">Back to the console</a></p>
 </main>
@@ -54,12 +57,12 @@
   var out = document.getElementById("out");
   try { tok.value = localStorage.getItem("tbase.token") || ""; } catch (e) { /* storage unavailable */ }
   function say(msg) { out.textContent = new Date().toLocaleTimeString() + "  " + msg; }
-  function call(method, path, timeoutMs) {
+  function call(method, path, timeoutMs, body) {
     var ctl = new AbortController();
     var timer = setTimeout(function () { ctl.abort(); }, timeoutMs || 12000);
     var headers = { "Content-Type": "application/json" };
     if (tok.value.trim()) headers["Authorization"] = "Bearer " + tok.value.trim();
-    return fetch(API + path, { method: method, headers: headers, body: method === "GET" ? undefined : "{}", signal: ctl.signal, cache: "no-store" })
+    return fetch(API + path, { method: method, headers: headers, body: method === "GET" ? undefined : JSON.stringify(body || {}), signal: ctl.signal, cache: "no-store" })
       .then(function (r) {
         return r.text().then(function (t) {
           var data; try { data = JSON.parse(t); } catch (e) { data = { text: t }; }
@@ -69,6 +72,7 @@
       }, function (e) { throw new Error(e.name === "AbortError" ? "no answer within " + Math.round((timeoutMs || 12000) / 1000) + " s" : e.message); })
       .finally(function () { clearTimeout(timer); });
   }
+  function unitPowerError(e) { throw e; }
   function waitBack(tries) {
     setTimeout(function () {
       call("GET", "/info", 3000).then(function (i) { say("Console is back: " + i.version + " (" + (i.commit || "").slice(0, 7) + ")."); },
@@ -82,6 +86,12 @@
     scans: { ask: "Stop a running library scan and any drive test?", run: function () {
       return call("POST", "/recovery/reset/scans").then(function (a) { return call("POST", "/recovery/reset/drivetest").then(function (b) { return "Scans: music " + a.result.music + ", spoken " + a.result.spoken + ". Drive test: " + (b.result.aborted ? "stopped" : "none running") + "."; }); }); } },
     restart: { ask: "Restart the console service now?", run: function () { return call("POST", "/recovery/restart").then(function () { waitBack(30); return "Restarting..."; }); } },
+    "unit-restart": { ask: "Restart the whole unit now? It stops audio, restarts and comes back by itself.", run: function () {
+      return call("POST", "/system/power/restart", 12000, { confirm: true }).then(function () { waitBack(60); return "The unit is restarting. This page checks until it is back."; },
+        function (e) { return unitPowerError(e); }); } },
+    "unit-shutdown": { ask: "Shut down the whole unit now? To use it again, switch its power on.", run: function () {
+      return call("POST", "/system/power/shutdown", 12000, { confirm: true }).then(function () { return "The unit is shutting down. Wait until its activity light stops, then it is safe to unplug. To use it again, switch its power on."; },
+        function (e) { return unitPowerError(e); }); } },
     rollback: { ask: "Roll back to the previous build and restart?", run: function () { return call("POST", "/recovery/rollback").then(function () { waitBack(30); return "Rolled back; restarting..."; }); } }
   };
   var busy = false;

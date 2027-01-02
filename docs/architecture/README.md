@@ -310,7 +310,7 @@ one means a console view, an API endpoint, a CLI command and error checks.
 | Wi-Fi and network settings | Imager customisation or a shell (network policy stays with IT) | Settings > Network: join Wi-Fi, show addresses; no firewall controls |
 | Hostname, time zone | shell | Settings > Unit |
 | SSH keys (add, list, turn off) | shell | Settings > Security (keys only, with the lock-out warning) |
-| Reboot and shut down the unit | shell | Settings > Unit, with confirmation and "safe to unplug" |
+| Reboot and shut down the unit | Settings > Unit and /recovery: Restart and Shut down, with confirmation (needs a tbase-privd that supports it) | done in code, not tested on a unit |
 | Diagnostics and logs | `journalctl` | Download a diagnostics bundle from the console |
 | BLE MIDI pairing window | `tools/ble-midi-advertise.py` | Devices > Bluetooth: time-boxed advertise |
 | Radio catalog import | `tools/radio-import.py` | Radio > Import |

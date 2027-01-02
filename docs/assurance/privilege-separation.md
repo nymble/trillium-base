@@ -57,6 +57,7 @@ Inventory taken from the code (`grep sudo`, every `Command::new`), before → af
 | 9 | UF2 bootloader drive mount/unmount (Firmware page) | `tbase-firmware/src/drive.rs` | `sudo -n mount -t vfat` / `umount` | `Uf2Mount{device, write}` / `Uf2Unmount{dir}`. Allowed only for `/dev/sdX[N]`, at most 128 MiB, vfat. The `mount(2)` call is made directly, in a root-owned `/run/tbase-uf2`, with `nosuid,nodev,noexec`, 0700, owned by the caller |
 | 10 | Restart the console after an update | `tbased/src/update_cli.rs` | `systemctl --user restart tbased` | `Unit{tbased.service, restart}` (the only action allowed on that unit) |
 | 11 | Restart or roll back from `/recovery` | `tbased/src/recovery.rs` | exit status 75 | unchanged (no privilege needed) |
+| 12 | Restart or shut down the unit (Settings > Unit, `/recovery`) | `tbased/src/power.rs` | not possible from the console | `Power{action}`: `systemctl --no-block reboot` or `poweroff` only (closed enum; anything else does not parse). Ping lists the `power` feature so the console can tell an older helper |
 
 These developer command-line paths are not reachable from the console. They are run by `lab` over SSH and keep sudo:
 * `trillium-base flash apply` (sysctl, journald, fstab, zram)

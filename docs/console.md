@@ -519,3 +519,12 @@ tbasectl eq status      # Output chain (per-speaker EQ, delay, trim): docs/eq.md
 tbased bench             # offline cost per voice on this CPU
 journalctl --user -u tbased -f
 ```
+
+## Restart and shut down the unit
+
+Settings → Unit (next to Updates) has **Restart** and **Shut down**, each with a confirmation
+dialog. After Shut down the console says the unit is shutting down and must be powered on
+physically; after Restart it shows progress and reconnects when the unit is back. The same two
+controls are at the end of `/recovery`. API: `GET /api/v1/system/power`,
+`POST /api/v1/system/power/restart` and `POST /api/v1/system/power/shutdown`, both with
+`{"confirm": true}`. See [console-resilience.md](console-resilience.md#restart-and-shut-down-the-unit).

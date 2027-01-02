@@ -2321,6 +2321,11 @@ async function renderSettingsBase() {
       <div class="muted small" style="margin-bottom:8px">Everything this console does goes through this API. Send the pairing token as a Bearer token.</div>
       <div class="api-list">${eps.length ? eps.map((e) => `<div><span class="m">${esc(e.method)}</span><span class="p">${esc(e.path.replace("/api/v1", ""))}</span><span class="d">${esc(e.what)}</span></div>`).join("") : `<div class="empty-state">The endpoint list is not available.</div>`}</div>
     </div>
+    <div class="card" id="unit-card">
+      <div class="card-head"><h3>Unit</h3><span class="spacer"></span><span class="badge off" id="unit-state">…</span></div>
+      <div class="muted small">Restart or shut down this unit. Both ask for confirmation first, stop audio cleanly and save pending writes. They are refused while a software update, firmware update, drive check, repair, drive test or library copy is running. After Shut down, switch the unit's power on to use it again.</div>
+      <div id="unit-body" style="margin-top:12px"><div class="muted small">Loading…</div></div>
+    </div>
     <div class="card" id="upd-card">
       <div class="card-head"><h3>Updates</h3><span class="spacer"></span><span class="badge off" id="upd-state">…</span></div>
       <div class="muted small">New versions of the console and its tools, signed by the Trillium Base release key and checked before anything is installed. The previous build is kept; if the console does not come back within 10 seconds the update is undone automatically.</div>
@@ -2363,6 +2368,7 @@ async function renderSettingsBase() {
   $("#rec-en").addEventListener("change", (e) => toast(e.target.checked ? "Local recording allowed. Uses space on the selected drive." : "Local recording off."));
   renderNetAudio();
   renderUpdates();
+  renderUnitPower();
   renderDrives();
   renderDriveTest();
   const modeHelp = () => { const el = $("#sys-profile-help"); if (el) el.textContent = $("#sys-profile").value === "multi-device" ? "Multi-device: units share a clock over PTP, AirPlay 2 receive stops, and Energy-Efficient Ethernet is switched off on eth0. That can drop the network link for a few seconds." : "AirPlay (default): phones and Macs can play to this unit; the shared clock is off; Energy-Efficient Ethernet is left as negotiated (or turned back on if this unit switched it off)."; };
@@ -3396,4 +3402,80 @@ async function renderSettings() {
     } catch (e) { fail(e); } finally { const b = $("#pair-new"); if (b) b.disabled = false; }
   };
   $("#pair-new").onclick = () => showPairCode(false);
+}
+
+// ------------------------------------------------------------------ unit power (Settings > Unit)
+// Restart and shut down the unit itself. Not the per-feature soft resets and not
+// "Restart console service" on /recovery, which only restart the console.
+async function renderUnitPower() {
+  const box = $("#unit-body"); if (!box) return;
+  let p;
+  try { p = await get("/system/power"); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message || e)}</div>`; return; }
+  if (!$("#unit-body")) return;
+  const badge = $("#unit-state");
+  if (badge) { badge.className = "badge " + (p.supported ? "ok" : "caution"); badge.textContent = p.supported ? "available" : "not available"; }
+  const blocked = (p.blockers || []).length > 0;
+  const off = !p.supported || blocked || p.pending;
+  box.innerHTML = `
+    ${p.supported ? "" : `<div class="risk caution"><b>!</b> ${esc(p.reason || "Restart and shut down are not available on this unit.")}</div>`}
+    ${blocked ? `<div class="risk caution"><b>!</b> Not while ${esc(p.blockers.join("; "))}. Try again when it finishes.</div>` : ""}
+    ${p.pending ? `<div class="risk caution">A ${esc(p.pending)} of the unit is already pending.</div>` : ""}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn small" id="unit-restart" ${off ? "disabled" : ""}>Restart</button>
+      <button class="btn small ghost" id="unit-shutdown" ${off ? "disabled" : ""}>Shut down</button>
+    </div>`;
+  const r = $("#unit-restart"), s = $("#unit-shutdown");
+  if (r) r.addEventListener("click", () => unitPower("restart"));
+  if (s) s.addEventListener("click", () => unitPower("shutdown"));
+}
+
+function unitPowerOverlay(title, text) {
+  let o = $("#unit-power-overlay");
+  if (!o) {
+    o = document.createElement("div");
+    o.id = "unit-power-overlay";
+    o.setAttribute("role", "status");
+    o.setAttribute("aria-live", "polite");
+    o.style.cssText = "position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);padding:16px";
+    o.innerHTML = `<div class="card" style="max-width:460px"><div class="card-head"><h3 id="unit-power-title"></h3></div><p id="unit-power-text"></p><div class="row" style="gap:8px;margin-top:10px"><button class="btn small ghost" id="unit-power-close" hidden>Close</button></div></div>`;
+    document.body.appendChild(o);
+    $("#unit-power-close", o).addEventListener("click", () => o.remove());
+  }
+  $("#unit-power-title", o).textContent = title;
+  $("#unit-power-text", o).textContent = text;
+  return o;
+}
+
+async function unitPower(action) {
+  const restart = action === "restart";
+  const ok = await ask(restart ? "Restart the unit?" : "Shut down the unit?",
+    restart
+      ? "The unit stops audio, restarts and comes back by itself. This page reconnects when it is back. Nothing is deleted."
+      : "The unit stops audio and shuts down. Nothing is deleted. To use it again, switch its power on.",
+    restart ? "Restart" : "Shut down");
+  if (!ok) return;
+  let before = null;
+  try { before = (await get("/system")).uptime_s; } catch (e) { /* not needed */ }
+  let res;
+  try { res = await post("/system/power/" + action, { confirm: true }); }
+  catch (e) { fail(e); renderUnitPower(); return; }
+  if (!restart) {
+    unitPowerOverlay("Shutting down", res.message || "The unit is shutting down. To use it again, switch its power on.");
+    return;
+  }
+  unitPowerOverlay("Restarting", "The unit is restarting. This page reconnects when it is back.");
+  const started = Date.now();
+  let wentDown = false;
+  const tick = async () => {
+    let up = null;
+    try { up = (await api("GET", "/system", undefined, { timeout: 4000 })).uptime_s; } catch (e) { wentDown = true; }
+    const rebooted = up != null && before != null && up < before;
+    if (up != null && (wentDown || rebooted)) { location.reload(); return; }
+    const secs = Math.round((Date.now() - started) / 1000);
+    unitPowerOverlay("Restarting", secs < 240
+      ? `The unit is restarting (${secs} s). This page reconnects when it is back.`
+      : "The unit has not come back after 4 minutes. Check its lights, or use the recovery page.");
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 3000);
 }

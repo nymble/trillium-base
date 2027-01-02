@@ -792,6 +792,21 @@ fn bad(e: impl ToString) -> (StatusCode, Json<Value>) {
     )
 }
 
+/// Drives with an operation in progress (check, repair, eject, ...), for the power controls.
+pub(crate) fn busy_drives() -> Vec<String> {
+    let Some(m) = MGR.get() else {
+        return Vec::new();
+    };
+    let rt = m.rt.lock().unwrap_or_else(|e| e.into_inner());
+    rt.iter()
+        .filter_map(|(uuid, r)| {
+            r.busy
+                .as_ref()
+                .map(|b| format!("a drive operation ({b}) is running on {uuid}"))
+        })
+        .collect()
+}
+
 fn mgr() -> Result<Arc<Mgr>, (StatusCode, Json<Value>)> {
     MGR.get()
         .cloned()
