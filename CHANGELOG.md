@@ -5,7 +5,14 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+## 0.4.0-beta.9 (2027-01-01)
+
+**Test build, development signing key.** Adds console Restart and Shut down. Those controls need the updated privileged helper `tbase-privd`, which app releases do not install.
+
 - **Restart and shut down the unit from the console.** Settings → Unit and `/recovery` have **Restart** and **Shut down**, with confirmation. New: `GET /api/v1/system/power`, `POST /api/v1/system/power/restart`, `POST /api/v1/system/power/shutdown`. Both need `{"confirm": true}`, are refused while an update, firmware update, drive operation, drive test or library copy runs, and refuse a duplicate. The reply comes first; then audio fades out, the disks are synced and tbase-privd runs only `reboot` or `poweroff`. tbase-privd comes from the OS image, so units whose helper predates this show the controls as unavailable with the reason until the helper is updated. Not tested on a unit.
+- **Privileged helper.** Restart and Shut down need the updated `tbase-privd`. App releases do not install it. Until the updated helper is installed as root, either from a new image or with `sudo tbase-privd provision --apply` using the new helper, the controls show as unavailable.
+- **Dependency update.** `fips204` is updated from 0.5.1 to 0.5.2 (RUSTSEC-2026-0707). Only the experimental `ksa-cose` crate uses it; the released programs do not.
+- **Clippy.** The cache test module in `tbase-music` moved to the end of the file so `cargo clippy -D warnings` passes on the current stable toolchain. No behavior change.
 
 ## 0.4.0-beta.8 (2026-12-21)
 
