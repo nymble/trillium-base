@@ -137,8 +137,10 @@ pub fn console_unit(uid: u32) -> String {
 # session of {SERVICE_USER} (linger), reached through {rt}.
 [Unit]
 Description=Trillium Base console and Waveform synth (unprivileged)
-Wants=user@{uid}.service tbase-privd.socket network-online.target
-After=user@{uid}.service tbase-privd.socket network-online.target
+# No network-online wait: the console listens on every address and must come up without a
+# network (docs/boot-and-network.md).
+Wants=user@{uid}.service tbase-privd.socket
+After=user@{uid}.service tbase-privd.socket
 StartLimitIntervalSec=60
 StartLimitBurst=10
 

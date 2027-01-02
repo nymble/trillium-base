@@ -163,6 +163,11 @@ fn console_unit_is_hardened() {
         .lines()
         .filter(|l| !l.starts_with('#'))
         .any(|l| l.contains("sudo")));
+    // The console starts without waiting for the network.
+    assert!(!u
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .any(|l| l.contains("network-online")));
     let s = provision::privd_socket_unit();
     assert!(s.contains("SocketMode=0660") && s.contains("SocketGroup=tbase"));
 }

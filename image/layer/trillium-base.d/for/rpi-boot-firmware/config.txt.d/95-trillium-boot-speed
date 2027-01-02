@@ -1,0 +1,8 @@
+
+[all]
+# Trillium Base: shorter boot (docs/boot-and-network.md). No rainbow splash, no extra firmware
+# delay, and no probing for a camera or DSI display (HDMI output is not affected).
+disable_splash=1
+boot_delay=0
+camera_auto_detect=0
+display_auto_detect=0

@@ -1,0 +1,37 @@
+#!/bin/sh
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+#
+# Trillium Base image: grow the root partition and its ext4 filesystem to the end of the card,
+# once, on first boot. Replaces cloud-init's growpart/resize_rootfs. Local only: reads and
+# writes the boot disk's partition table, nothing else. Run by trillium-growroot.service.
+#
+# Skipped when /etc/growroot-disabled exists (a system copied to NVMe by the console installer
+# has its own layout) and after it has run once (/var/lib/trillium-base/growroot-done).
+set -eu
+DONE=/var/lib/trillium-base/growroot-done
+
+log() { echo "trillium-growroot: $*"; }
+
+src=$(findmnt -n -o SOURCE /)
+case "$src" in
+    /dev/mmcblk*p[0-9]*|/dev/nvme*n*p[0-9]*|/dev/sd[a-z][0-9]*) ;;
+    *) log "root is $src, not a partition; nothing to do"; exit 0 ;;
+esac
+name=${src#/dev/}
+part=$(cat "/sys/class/block/$name/partition")
+disk=/dev/$(lsblk -n -o PKNAME "$src" | head -n1)
+[ -b "$disk" ] || { log "no parent disk for $src"; exit 1; }
+
+# growpart exits 1 with NOCHANGE when the partition already ends at the disk end.
+if out=$(growpart "$disk" "$part" 2>&1); then
+    log "$out"
+    resize2fs "$src"
+elif printf '%s' "$out" | grep -q NOCHANGE; then
+    log "$src already fills $disk"
+else
+    log "growpart failed: $out"
+    exit 1
+fi
+install -d -m 755 "$(dirname "$DONE")"
+touch "$DONE"

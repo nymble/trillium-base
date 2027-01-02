@@ -1,0 +1,18 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Trillium Base image: grow the root filesystem to the card once, on first boot.
+# See /usr/local/sbin/trillium-growroot.
+[Unit]
+Description=Trillium Base: grow the root filesystem to the card (first boot)
+After=local-fs.target
+Before=trillium-firstboot.service
+ConditionPathExists=!/var/lib/trillium-base/growroot-done
+ConditionPathExists=!/etc/growroot-disabled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/trillium-growroot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

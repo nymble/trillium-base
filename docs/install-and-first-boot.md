@@ -23,8 +23,8 @@ partitioning a drive each need the owner's explicit OK. User operations belong i
 
 ## 2. Flash one removable SD card
 
-Raspberry Pi Imager, *Use custom*, the `.img.xz`. Use Ethernet. Provide an SSH public key by
-Imager customisation or an `authorized_keys` file on the boot partition (see [image.md](./image.md)).
+Raspberry Pi Imager, *Use custom*, the `.img.xz`. Use Ethernet. Provide an SSH public key as an
+`authorized_keys` file on the boot partition (see [image.md](./image.md)); Imager customisation is not read.
 No keys, passwords or tokens are in the image.
 
 - **Pass:** the card boots; the unit names itself `tbase-xxxx` and shows a pairing QR on HDMI.
