@@ -9,7 +9,7 @@ edition.workspace = true
 # keeps the crate reusable outside trillium-base (for example in the Weft Apple app).
 license = "Apache-2.0 OR MIT"
 repository.workspace = true
-# fips204 0.5.1 (RUSTSEC-2026-0682 fix) needs Rust 1.85; no binary links this spike, so the workspace MSRV stays 1.82.
+# fips204 0.5.2 (RUSTSEC-2026-0682 and RUSTSEC-2026-0707 fixes) needs Rust 1.85; no binary links this spike, so the workspace MSRV stays 1.82.
 rust-version = "1.85"
 publish = false
 
@@ -23,7 +23,7 @@ curve25519-dalek = "4"
 # Suite 2 (ECDSA P-256). 0.13 is the last line with MSRV below 1.85.
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 # Suite 8 (ML-DSA-65, FIPS 204). 0.5.1 is the first release patched for RUSTSEC-2026-0682; it needs Rust 1.85.
-fips204 = { version = "0.5.1", default-features = false, features = ["ml-dsa-65", "default-rng"] }
+fips204 = { version = "0.5.2", default-features = false, features = ["ml-dsa-65", "default-rng"] }
 sha2 = "0.10"
 # Only for the ksa-cose command-line front end (feature "cli"); the library has no I/O.
 serde_json = { workspace = true, optional = true }

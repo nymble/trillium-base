@@ -322,42 +322,6 @@ pub fn record_cached_holding(
     Ok(id)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn estimate_is_positive_and_capped_without_a_library_drive() {
-        let s = estimate(Path::new("/"));
-        // On this machine /srv/library is usually absent, so the cap applies.
-        if !s.on_library_drive {
-            assert!(
-                s.estimate_bytes <= ESTIMATE_CAP_NO_DRIVE,
-                "{}",
-                s.estimate_bytes
-            );
-        }
-        assert!(s.free_bytes > 0 || s.total_bytes > 0 || s.estimate_bytes == 0);
-        assert!(s.floor_bytes <= FLOOR_CAP);
-    }
-
-    #[test]
-    fn copy_verifies_sha256_and_rejects_a_mismatch() {
-        let dir = std::env::temp_dir().join(format!("tbase-cache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let src = dir.join("in.bin");
-        std::fs::write(&src, b"hello-cache").unwrap();
-        let sha = librarian::sha256_file(&src).unwrap();
-        let dest = copy_verified(&src, &dir.join("c"), &sha).unwrap();
-        assert!(dest.exists());
-        assert_eq!(librarian::sha256_file(&dest).unwrap(), sha);
-        let err = copy_verified(&src, &dir.join("c"), "deadbeef").unwrap_err();
-        assert!(err.contains("sha256 mismatch"), "{err}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
 /// Remove cached copies of a release. Original (non-cache) holdings are left alone.
 pub fn uncache_release(ix: &Index, release_id: i64) -> Result<(usize, u64), String> {
     let e = |x: rusqlite::Error| x.to_string();
@@ -484,4 +448,40 @@ pub struct VerifyReport {
     /// Files present whose catalog entry has no checksum (not verified).
     pub no_checksum: usize,
     pub errors: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn estimate_is_positive_and_capped_without_a_library_drive() {
+        let s = estimate(Path::new("/"));
+        // On this machine /srv/library is usually absent, so the cap applies.
+        if !s.on_library_drive {
+            assert!(
+                s.estimate_bytes <= ESTIMATE_CAP_NO_DRIVE,
+                "{}",
+                s.estimate_bytes
+            );
+        }
+        assert!(s.free_bytes > 0 || s.total_bytes > 0 || s.estimate_bytes == 0);
+        assert!(s.floor_bytes <= FLOOR_CAP);
+    }
+
+    #[test]
+    fn copy_verifies_sha256_and_rejects_a_mismatch() {
+        let dir = std::env::temp_dir().join(format!("tbase-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in.bin");
+        std::fs::write(&src, b"hello-cache").unwrap();
+        let sha = librarian::sha256_file(&src).unwrap();
+        let dest = copy_verified(&src, &dir.join("c"), &sha).unwrap();
+        assert!(dest.exists());
+        assert_eq!(librarian::sha256_file(&dest).unwrap(), sha);
+        let err = copy_verified(&src, &dir.join("c"), "deadbeef").unwrap_err();
+        assert!(err.contains("sha256 mismatch"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
