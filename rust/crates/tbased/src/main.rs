@@ -54,6 +54,7 @@ mod spoken;
 mod state;
 mod storage;
 mod sys;
+mod system;
 mod timefmt;
 mod updates;
 mod zeromic;

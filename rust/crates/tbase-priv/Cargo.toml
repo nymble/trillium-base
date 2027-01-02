@@ -17,6 +17,7 @@ path = "src/bin/tbase-privd.rs"
 serde.workspace = true
 serde_json.workspace = true
 libc.workspace = true
+tbase-system.workspace = true
 
 [lints]
 workspace = true

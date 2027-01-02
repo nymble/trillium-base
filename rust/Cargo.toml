@@ -4,7 +4,7 @@
 
 [workspace]
 resolver = "2"
-members = ["crates/tbase-priv", "crates/tbase-synth", "crates/tbase-core", "crates/tbase-firmware", "crates/tbase-music", "crates/tbase-spoken", "crates/tbase-spoken-model", "crates/tbased", "crates/ksa-cose"]
+members = ["crates/tbase-priv", "crates/tbase-synth", "crates/tbase-core", "crates/tbase-firmware", "crates/tbase-music", "crates/tbase-spoken", "crates/tbase-spoken-model", "crates/tbased", "crates/ksa-cose", "crates/tbase-system"]
 
 [workspace.package]
 version = "0.4.0-beta.8"
@@ -35,6 +35,7 @@ tbase-synth = { path = "crates/tbase-synth" }
 tbase-core = { path = "crates/tbase-core" }
 tbase-priv = { path = "crates/tbase-priv" }
 tbase-firmware = { path = "crates/tbase-firmware" }
+tbase-system = { path = "crates/tbase-system" }
 tbase-music = { path = "crates/tbase-music" }
 tbase-spoken = { path = "crates/tbase-spoken" }
 tbase-spoken-model = { path = "crates/tbase-spoken-model" }

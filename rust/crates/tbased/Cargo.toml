@@ -21,6 +21,7 @@ path = "src/bin/tbasectl.rs"
 tbase-synth.workspace = true
 tbase-core.workspace = true
 tbase-priv.workspace = true
+tbase-system.workspace = true
 tbase-firmware.workspace = true
 tbase-music.workspace = true
 tbase-spoken.workspace = true

@@ -5,6 +5,8 @@ The workspace version is the Trillium Console / pilabd version advertised on the
 
 ## Unreleased
 
+- **System drive report (read-only).** Settings, System drive; `trillium-base system drives [--json]`; `GET /api/v1/system/drives`. Shows where the unit started from, the bootloader version, start-up order and `PCIE_PROBE`, every disk with its partitions, and for NVMe drives the PCIe link, SMART health and whether the drive is fit for the A/B system layout. Gathered by `tbase-privd` (new request `system_inspect`, no arguments) through the new crate `tbase-system`. First phase of console-driven NVMe setup; nothing is written. Tested with fixtures only. See docs/system-drive.md.
+
 ## 0.4.0-beta.8 (2026-12-21)
 
 - **Console-wide update prompt:** when a newer signed release is available, a slim dismissible banner now appears across every console view with one-click Install, a jump to Settings > Updates, and per-version dismissal.

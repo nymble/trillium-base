@@ -249,3 +249,13 @@ fn audit_text_is_clipped() {
     let c = crate::server::clip_for_test(&long);
     assert!(c.len() < 600 && c.ends_with("[clipped]"));
 }
+
+#[test]
+fn system_inspect_is_a_plain_read() {
+    assert!(ok(Request::SystemInspect));
+    let wire = serde_json::to_string(&Request::SystemInspect).unwrap();
+    assert_eq!(wire, r#"{"op":"system_inspect"}"#);
+    // It takes no arguments: anything extra is not a SystemInspect.
+    let e: Envelope = serde_json::from_str(r#"{"request":{"op":"system_inspect"}}"#).unwrap();
+    assert_eq!(e.request, Request::SystemInspect);
+}
